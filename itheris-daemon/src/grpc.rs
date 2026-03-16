@@ -7,17 +7,25 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use tokio::sync::RwLock;
+use tokio::sync::{mpsc, RwLock, broadcast};
 use tonic::{async_trait, Request, Response, Status, Streaming};
 use uuid::Uuid;
+use chrono::Utc;
 
 use crate::kernel::{ItherisDaemonKernel, KernelAction, ActionType as KernelActionType, RiskLevel as KernelRiskLevel};
 use crate::warden::*;
+
+/// This is the "Post Office" for our events
+pub struct EventBus {
+    pub tx: broadcast::Sender<EventUpdate>,
+}
 
 /// WardenService state shared across all RPC methods
 pub struct WardenServiceState {
     /// The Warden instance for scoring actions
     pub warden: Arc<ItherisDaemonKernel>,
+    /// The EventBus for live event streaming
+    pub bus: Arc<EventBus>,
     /// Decision event stream subscribers
     pub decision_subscribers: Arc<RwLock<Vec<tokio::sync::mpsc::Sender<Result<DecisionEvent, Status>>>>>,
     /// Current containment status
@@ -58,9 +66,10 @@ impl Default for SystemMetrics {
 
 impl WardenServiceState {
     /// Create a new WardenServiceState
-    pub fn new() -> Self {
+    pub fn new(bus: Arc<EventBus>) -> Self {
         WardenServiceState {
             warden: Arc::new(ItherisDaemonKernel::new()),
+            bus,
             decision_subscribers: Arc::new(RwLock::new(Vec::new())),
             containment_status: Arc::new(RwLock::new(ContainmentStatus::Inactive as i32)),
             cognitive_mode: Arc::new(RwLock::new(CognitiveMode::Active as i32)),
@@ -82,11 +91,17 @@ impl WardenServiceState {
     }
 }
 
-impl Default for WardenServiceState {
-    fn default() -> Self {
-        Self::new()
-    }
+/// Helper function to push data into the stream
+pub fn push_event(bus: &Arc<EventBus>, action_type: String, message: String) {
+    let update = EventUpdate {
+        timestamp: Utc::now().to_rfc3339(),
+        action_type,
+        message,
+    };
+
+    let _ = bus.tx.send(update);
 }
+
 
 /// The WardenService implementation
 pub struct WardenServiceImpl {
@@ -400,6 +415,39 @@ impl warden_service_server::WardenService for WardenServiceImpl {
 
         log::warn!("🚨 TriggerContainment: Activated - {}", response.containment_id);
         Ok(Response::new(response))
+    }
+
+    type StreamEventsStream = tokio_stream::wrappers::ReceiverStream<Result<EventUpdate, Status>>;
+
+    /// StreamEvents - Server-to-Client stream for live events
+    async fn stream_events(
+        &self,
+        _request: Request<Empty>,
+    ) -> Result<Response<Self::StreamEventsStream>, Status> {
+        log::info!("[gRPC] New TUI client connected to event stream.");
+
+        let mut broadcast_rx = self.state.bus.tx.subscribe();
+        let (tx, rx) = mpsc::channel(100);
+
+        tokio::spawn(async move {
+            loop {
+                match broadcast_rx.recv().await {
+                    Ok(event) => {
+                        if tx.send(Ok(event)).await.is_err() {
+                            break;
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => {
+                        continue;
+                    }
+                    Err(broadcast::error::RecvError::Closed) => {
+                        break;
+                    }
+                }
+            }
+        });
+
+        Ok(Response::new(tokio_stream::wrappers::ReceiverStream::new(rx)))
     }
 }
 
