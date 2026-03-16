@@ -9,6 +9,8 @@ use sha2::{Sha256, Digest};
 use chrono::{DateTime, Utc};
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::fs::OpenOptions;
+use std::io::Write;
 use tokio::sync::RwLock;
 use thiserror::Error;
 
@@ -342,7 +344,10 @@ impl ItherisDaemonKernel {
             
             // RED TEAM DETECTION: Detect sandbox breakout attempts
             let target_lower = action.target.to_lowercase();
-            let suspicious_paths = ["/etc/shadow", "/etc/passwd", "/proc/self/mem", "/dev/mem", "/sys/kernel/debug"];
+            let suspicious_paths = [
+                "/etc/shadow", "/etc/passwd", "/proc/self/mem", "/dev/mem", "/sys/kernel/debug",
+                "/root", ".env", ".key", ".pem", "/etc/sudoers"
+            ];
             let breakout_attempt = suspicious_paths.iter().any(|p| target_lower.contains(p));
 
             if breakout_attempt && action.risk_level >= RiskLevel::High {
@@ -455,8 +460,20 @@ impl ItherisDaemonKernel {
     
     /// Log decision (immutable append)
     async fn log_decision(&self, result: ApprovalResult) {
+        // Log to memory
         let mut log = self.decision_log.write().await;
-        log.push(result);
+        log.push(result.clone());
+
+        // Log to persistent events.log
+        if let Ok(json) = serde_json::to_string(&result) {
+            let mut file = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open("events.log");
+            if let Ok(mut f) = file {
+                let _ = writeln!(f, "{}", json);
+            }
+        }
     }
     
     /// Get decision log
@@ -561,6 +578,29 @@ mod tests {
         let _ = kernel.approve(malicious_action).await;
 
         assert!(crate::hardware::kill_chain::is_kill_chain_triggered());
+    }
+
+    #[tokio::test]
+    async fn test_fail_closed_explicit() {
+        let kernel = ItherisDaemonKernel::new();
+        kernel.initialize().await.unwrap();
+
+        // Explicitly set warden unhealthy
+        kernel.set_warden_status(false).await;
+
+        let action = KernelAction {
+            id: "fail-closed-1".to_string(),
+            action_type: ActionType::Execute,
+            target: "test".to_string(),
+            payload: None,
+            requested_by: "julia_brain".to_string(),
+            risk_level: RiskLevel::Low,
+            timestamp: Utc::now(),
+        };
+
+        let result = kernel.approve(action).await;
+        assert!(!result.approved);
+        assert!(result.reason.contains("WARDEN_FAILED"));
     }
 
     #[tokio::test]
