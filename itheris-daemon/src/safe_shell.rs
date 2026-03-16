@@ -86,13 +86,20 @@ impl Default for ShellConfig {
         allowed_commands.insert("cat".to_string());
         allowed_commands.insert("head".to_string());
         allowed_commands.insert("tail".to_string());
+        allowed_commands.insert("mkdir".to_string());
+        allowed_commands.insert("touch".to_string());
+        allowed_commands.insert("cp".to_string());
+        allowed_commands.insert("mv".to_string());
+        allowed_commands.insert("rm".to_string());
+        allowed_commands.insert("bash".to_string());
+        allowed_commands.insert("ssh".to_string());
 
         Self {
             allowed_dirs,
             allowed_commands,
             max_output_size: 1024 * 1024, // 1MB
-            timeout_secs: 30,
-            max_command_length: 256,
+            timeout_secs: 60,
+            max_command_length: 4096, // Increased for scripts
         }
     }
 }
@@ -152,6 +159,15 @@ impl SafeShell {
 
     /// Check for shell injection
     fn check_injection(&self, command: &str) -> Result<(), SafeShellError> {
+        // RELAXED for Level 4 Autonomy: Allowing scripts from /tmp with strict naming
+        // This replaces the broad bash -c bypass which was a security risk.
+        let is_safe_script = command.starts_with("bash /tmp/") &&
+                             command.chars().skip(10).all(|c| c.is_alphanumeric() || c == '_' || c == '.' || c == '/');
+
+        if is_safe_script {
+             return Ok(());
+        }
+
         for pattern in &self.injection_patterns {
             if pattern.is_match(command) {
                 return Err(SafeShellError::InjectionDetected(

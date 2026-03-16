@@ -11,6 +11,7 @@ use itheris::kernel;
 use itheris::julia_runtime;
 use itheris::secure_boot;
 use itheris::action_listener::start_action_listener;
+use itheris::chronos::start_chronos_loop;
 use hardware::{init_hardware_guard, HardwareGuard, get_hardware_status};
 use kernel::{ApprovalResult, ItherisDaemonKernel, KernelAction, KernelStats};
 use julia_runtime::{init_julia_runtime, JuliaConfig, get_julia_runtime};
@@ -469,6 +470,11 @@ async fn main() -> Result<(), String> {
     let grpc_state_for_actions = grpc_state.clone();
     tokio::spawn(async move {
         start_action_listener("/tmp/itheris_actions.sock", grpc_state_for_actions).await;
+    });
+
+    // Start Chronos Scheduler
+    tokio::spawn(async move {
+        start_chronos_loop().await;
     });
     
     // Start watchdog
