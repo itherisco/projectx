@@ -114,6 +114,8 @@ jobs:
         include("brain/Brain.jl")
         include("cognition/Cognition.jl")
         include("memory/Memory.jl")
+        include("memory/ContextGraph.jl")
+        include("cognition/DirectiveExecutor.jl")
         include("resilience/Resilience.jl")
         
         println("All modules compiled successfully!")
