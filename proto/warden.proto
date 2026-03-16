@@ -377,17 +377,4 @@ service WardenService {
     /// TriggerContainment - Emergency lockdown
     /// Immediately halts agent operations and isolates the kernel
     rpc TriggerContainment(ContainmentRequest) returns (ContainmentResponse);
-
-    /// StreamEvents - Server-to-Client stream for live events
-    rpc StreamEvents (Empty) returns (stream EventUpdate);
-}
-
-/// / Empty message for rpc calls with no parameters
-message Empty {}
-
-/// / Event representation for live streaming to TUI
-message EventUpdate {
-    string timestamp = 1;
-    string action_type = 2;
-    string message = 3;
 }

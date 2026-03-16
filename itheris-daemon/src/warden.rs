@@ -270,19 +270,6 @@ pub struct ContainmentResponse {
     #[prost(string, tag = "7")]
     pub containment_id: ::prost::alloc::string::String,
 }
-/// / / Empty message for rpc calls with no parameters
-#[derive(Clone, Copy, PartialEq, ::prost::Message)]
-pub struct Empty {}
-/// / / Event representation for live streaming to TUI
-#[derive(Clone, PartialEq, ::prost::Message)]
-pub struct EventUpdate {
-    #[prost(string, tag = "1")]
-    pub timestamp: ::prost::alloc::string::String,
-    #[prost(string, tag = "2")]
-    pub action_type: ::prost::alloc::string::String,
-    #[prost(string, tag = "3")]
-    pub message: ::prost::alloc::string::String,
-}
 /// / Status of a brain proposal submitted for kernel approval
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
 #[repr(i32)]
@@ -783,31 +770,6 @@ pub mod warden_service_client {
                 .insert(GrpcMethod::new("warden.WardenService", "TriggerContainment"));
             self.inner.unary(req, path, codec).await
         }
-        /// / StreamEvents - Server-to-Client stream for live events
-        pub async fn stream_events(
-            &mut self,
-            request: impl tonic::IntoRequest<super::Empty>,
-        ) -> std::result::Result<
-            tonic::Response<tonic::codec::Streaming<super::EventUpdate>>,
-            tonic::Status,
-        > {
-            self.inner
-                .ready()
-                .await
-                .map_err(|e| {
-                    tonic::Status::unknown(
-                        format!("Service was not ready: {}", e.into()),
-                    )
-                })?;
-            let codec = tonic::codec::ProstCodec::default();
-            let path = http::uri::PathAndQuery::from_static(
-                "/warden.WardenService/StreamEvents",
-            );
-            let mut req = request.into_request();
-            req.extensions_mut()
-                .insert(GrpcMethod::new("warden.WardenService", "StreamEvents"));
-            self.inner.server_streaming(req, path, codec).await
-        }
     }
 }
 /// Generated server implementations.
@@ -879,20 +841,6 @@ pub mod warden_service_server {
             request: tonic::Request<super::ContainmentRequest>,
         ) -> std::result::Result<
             tonic::Response<super::ContainmentResponse>,
-            tonic::Status,
-        >;
-        /// Server streaming response type for the StreamEvents method.
-        type StreamEventsStream: tonic::codegen::tokio_stream::Stream<
-                Item = std::result::Result<super::EventUpdate, tonic::Status>,
-            >
-            + std::marker::Send
-            + 'static;
-        /// / StreamEvents - Server-to-Client stream for live events
-        async fn stream_events(
-            &self,
-            request: tonic::Request<super::Empty>,
-        ) -> std::result::Result<
-            tonic::Response<Self::StreamEventsStream>,
             tonic::Status,
         >;
     }
@@ -1202,52 +1150,6 @@ pub mod warden_service_server {
                                 max_encoding_message_size,
                             );
                         let res = grpc.unary(method, req).await;
-                        Ok(res)
-                    };
-                    Box::pin(fut)
-                }
-                "/warden.WardenService/StreamEvents" => {
-                    #[allow(non_camel_case_types)]
-                    struct StreamEventsSvc<T: WardenService>(pub Arc<T>);
-                    impl<
-                        T: WardenService,
-                    > tonic::server::ServerStreamingService<super::Empty>
-                    for StreamEventsSvc<T> {
-                        type Response = super::EventUpdate;
-                        type ResponseStream = T::StreamEventsStream;
-                        type Future = BoxFuture<
-                            tonic::Response<Self::ResponseStream>,
-                            tonic::Status,
-                        >;
-                        fn call(
-                            &mut self,
-                            request: tonic::Request<super::Empty>,
-                        ) -> Self::Future {
-                            let inner = Arc::clone(&self.0);
-                            let fut = async move {
-                                <T as WardenService>::stream_events(&inner, request).await
-                            };
-                            Box::pin(fut)
-                        }
-                    }
-                    let accept_compression_encodings = self.accept_compression_encodings;
-                    let send_compression_encodings = self.send_compression_encodings;
-                    let max_decoding_message_size = self.max_decoding_message_size;
-                    let max_encoding_message_size = self.max_encoding_message_size;
-                    let inner = self.inner.clone();
-                    let fut = async move {
-                        let method = StreamEventsSvc(inner);
-                        let codec = tonic::codec::ProstCodec::default();
-                        let mut grpc = tonic::server::Grpc::new(codec)
-                            .apply_compression_config(
-                                accept_compression_encodings,
-                                send_compression_encodings,
-                            )
-                            .apply_max_message_size_config(
-                                max_decoding_message_size,
-                                max_encoding_message_size,
-                            );
-                        let res = grpc.server_streaming(method, req).await;
                         Ok(res)
                     };
                     Box::pin(fut)

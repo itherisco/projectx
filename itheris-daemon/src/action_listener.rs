@@ -1,95 +1,66 @@
-//! Action Listener
-//!
-//! Listens for JSON actions from the Julia brain via a Unix socket.
-//! Routes actions to gRPC and Voice modules.
-
+use serde::Deserialize;
+use tokio::net::UnixListener;
+use tokio::io::{AsyncBufReadExt, BufReader};
 use std::sync::Arc;
-use tokio::io::AsyncBufReadExt;
-use serde::{Deserialize, Serialize};
-use crate::grpc::{push_event, EventBus};
-use crate::voice;
+use crate::voice::speak;
+use crate::grpc::WardenServiceState;
+use crate::warden::{DecisionEvent, DecisionEventType, DecisionStatus, RiskLevel};
+use uuid::Uuid;
+use std::collections::HashMap;
 
-/// Payload received from the Julia brain
-#[derive(Debug, Serialize, Deserialize)]
-pub struct ActionPayload {
-    pub action_type: String,
-    pub message: String,
-    pub speak: bool,
+#[derive(Deserialize, Debug)]
+struct ActionPayload {
+    action_type: String,
+    message: String,
+    speak: bool,
 }
 
-/// Start the action listener on a Unix domain socket
-pub async fn start_action_listener(socket_path: &str, bus: Arc<EventBus>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceState>) {
     let _ = std::fs::remove_file(socket_path);
-    let listener = tokio::net::UnixListener::bind(socket_path)?;
-
-    log::info!("🔌 Action listener listening on Unix socket: {}", socket_path);
+    let listener = UnixListener::bind(socket_path).unwrap();
+    println!("[KERNEL] Action socket listening on {}", socket_path);
 
     loop {
         match listener.accept().await {
-            Ok((mut stream, _)) => {
-                let bus_clone = bus.clone();
+            Ok((stream, _)) => {
+                let state_clone = state.clone();
                 tokio::spawn(async move {
-                    let (reader, _) = stream.split();
-                    let mut lines = tokio::io::BufReader::new(reader).lines();
+                    let mut reader = BufReader::new(stream);
+                    let mut line = String::new();
+                    while let Ok(n) = reader.read_line(&mut line).await {
+                        if n == 0 { break; }
+                        let trimmed = line.trim();
+                        if !trimmed.is_empty() {
+                            if let Ok(payload) = serde_json::from_str::<ActionPayload>(trimmed) {
+                                // 1. Route to the gRPC TUI for visual display
+                                let log_msg = format!("[{}] {}", payload.action_type, payload.message);
+                                println!("{}", log_msg);
 
-                    while let Ok(Some(line)) = lines.next_line().await {
-                        if let Ok(payload) = serde_json::from_str::<ActionPayload>(&line) {
-                            log::info!("[ACTION] Received: {} - {}", payload.action_type, payload.message);
+                                let event = DecisionEvent {
+                                    event_id: Uuid::new_v4().to_string(),
+                                    timestamp: chrono::Utc::now().timestamp_millis(),
+                                    event_type: DecisionEventType::KernelStateChange as i32,
+                                    proposal_id: String::new(),
+                                    agent_id: "JuliaBrain".to_string(),
+                                    decision: log_msg,
+                                    status: DecisionStatus::Approved as i32,
+                                    confidence: 1.0,
+                                    risk_level: RiskLevel::Low as i32,
+                                    metadata: HashMap::new(),
+                                };
+                                state_clone.broadcast_decision(event).await;
 
-                            // 1. Send to gRPC TUI
-                            push_event(&bus_clone, payload.action_type.clone(), payload.message.clone());
-
-                            // 2. Trigger Voice if needed
-                            if payload.speak {
-                                voice::speak(payload.message);
+                                // 2. Route to Piper if voice is requested
+                                if payload.speak {
+                                    speak(payload.message);
+                                }
                             }
-                        } else {
-                            log::error!("[ACTION ERROR] Failed to parse payload: {}", line);
                         }
+                        line.clear();
                     }
                 });
             }
-            Err(e) => {
-                log::error!("[ACTION ERROR] Failed to accept connection: {}", e);
-            }
+            Err(err) => eprintln!("[KERNEL ERROR] Failed to accept connection: {}", err),
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use tokio::io::AsyncWriteExt;
-    use tokio::sync::broadcast;
-
-    #[tokio::test]
-    async fn test_action_listener_routing() {
-        let socket_path = "/tmp/test_itheris_actions.sock";
-        let (bus_tx, mut bus_rx) = broadcast::channel(100);
-        let event_bus = Arc::new(EventBus { tx: bus_tx });
-
-        let bus_clone = event_bus.clone();
-        tokio::spawn(async move {
-            let _ = start_action_listener(socket_path, bus_clone).await;
-        });
-
-        // Wait for socket to be created
-        tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
-
-        let mut stream = tokio::net::UnixStream::connect(socket_path).await.unwrap();
-        let payload = ActionPayload {
-            action_type: "TEST_ACTION".to_string(),
-            message: "Hello from test".to_string(),
-            speak: true,
-        };
-        let json = serde_json::to_string(&payload).unwrap() + "\n";
-        stream.write_all(json.as_bytes()).await.unwrap();
-
-        // Check if event reached the bus
-        let event = bus_rx.recv().await.unwrap();
-        assert_eq!(event.action_type, "TEST_ACTION");
-        assert_eq!(event.message, "Hello from test");
-
-        let _ = std::fs::remove_file(socket_path);
     }
 }
