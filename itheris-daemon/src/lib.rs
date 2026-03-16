@@ -56,6 +56,8 @@ pub mod isolation;
 pub mod warden;
 pub mod hardware;
 pub mod grpc;
+pub mod voice;
+pub mod action_listener;
 
 // Re-export commonly used types
 pub use secrets::{SecretsManager, SecretsError};

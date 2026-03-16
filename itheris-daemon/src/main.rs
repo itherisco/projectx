@@ -5,7 +5,7 @@
 
 
 use chrono::Utc;
-use itheris::grpc::{start_grpc_server, WardenServiceState};
+use itheris::grpc::{start_grpc_server, WardenServiceState, EventBus};
 use itheris::hardware;
 use itheris::kernel;
 use itheris::julia_runtime;
@@ -438,8 +438,21 @@ async fn main() -> Result<(), String> {
         start_http_server(daemon_for_http, config.http_port).await;
     });
     
+    // Initialize EventBus for live streaming
+    let (bus_tx, _) = tokio::sync::broadcast::channel(100);
+    let event_bus = Arc::new(EventBus { tx: bus_tx });
+
+    // Start Action Listener on Unix socket
+    let action_bus = event_bus.clone();
+    tokio::spawn(async move {
+        let socket_path = "/tmp/itheris_actions.sock";
+        if let Err(e) = itheris::action_listener::start_action_listener(socket_path, action_bus).await {
+            log::error!("❌ Action listener error: {}", e);
+        }
+    });
+
     // Start gRPC server for frontend communication
-    let grpc_state = Arc::new(WardenServiceState::new());
+    let grpc_state = Arc::new(WardenServiceState::new(event_bus));
 
     // Background task to monitor cognitive mode and enforce isolation
     let grpc_state_for_isolation = grpc_state.clone();

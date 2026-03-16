@@ -414,6 +414,19 @@ async fn main() -> io::Result<()> {
             }
         });
 
+        // Spawn events stream task
+        let mut event_client = client.clone();
+        let _history_clone: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new())); // We'll just log them to tracing for now
+        tokio::spawn(async move {
+            use itheris::warden::Empty;
+            if let Ok(response) = event_client.stream_events(Empty {}).await {
+                let mut stream = response.into_inner();
+                while let Ok(Some(event)) = stream.message().await {
+                    info!("[LIVE EVENT] [{}] {} - {}", event.timestamp, event.action_type, event.message);
+                }
+            }
+        });
+
         client_opt = Some(client);
     }
 
