@@ -28,13 +28,16 @@ use tracing::{error, info};
 use itheris::warden::{
     warden_service_client::WardenServiceClient,
     TelemetryRequest, TelemetryResponse, DecisionEvent, DecisionRequest,
-    ProposalRequest, AgentType, RiskLevel,
+    ProposalRequest, AgentType, RiskLevel, EventUpdate,
 };
+
+mod event_client;
 
 /// Application state
 struct App {
     telemetry: Arc<Mutex<Option<TelemetryResponse>>>,
     decisions: Arc<Mutex<Vec<DecisionEvent>>>,
+    live_events: Arc<Mutex<Vec<EventUpdate>>>,
     should_quit: AtomicBool,
     selected_panel: usize, // 0: Metabolic, 1: Decision Spine, 2: Warden Status
     connected: Arc<AtomicBool>,
@@ -47,6 +50,7 @@ impl App {
         Self {
             telemetry: Arc::new(Mutex::new(None)),
             decisions: Arc::new(Mutex::new(Vec::new())),
+            live_events: Arc::new(Mutex::new(Vec::new())),
             should_quit: AtomicBool::new(false),
             selected_panel: 0,
             connected: Arc::new(AtomicBool::new(false)),
@@ -293,15 +297,44 @@ fn render(frame: &mut Frame, app: &App, telemetry: &Option<TelemetryResponse>, d
     let main_chunks = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([
-            Constraint::Percentage(33),
-            Constraint::Percentage(34),
-            Constraint::Percentage(33),
+            Constraint::Percentage(30),
+            Constraint::Percentage(30),
+            Constraint::Percentage(40),
         ])
         .split(chunks[1]);
 
     render_metabolic_panel(frame, main_chunks[0], telemetry, app.selected_panel == 0);
     render_decision_spine_panel(frame, main_chunks[1], decisions, app.selected_panel == 1);
-    render_warden_panel(frame, main_chunks[2], app.connected.load(Ordering::Acquire), telemetry, app.selected_panel == 2);
+
+    // Split the 3rd panel into Warden Status and Live Events
+    let right_chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(7),
+            Constraint::Min(5),
+        ])
+        .split(main_chunks[2]);
+
+    render_warden_panel(frame, right_chunks[0], app.connected.load(Ordering::Acquire), telemetry, app.selected_panel == 2);
+
+    // Render Live Events Panel
+    let events_guard = app.live_events.try_lock();
+    let event_items: Vec<ListItem> = if let Ok(guard) = events_guard {
+        if guard.is_empty() {
+            vec![ListItem::new("No live events recorded")]
+        } else {
+            guard.iter().rev().take(10).map(|e| {
+                let msg = format!("[{}] {}", e.action_type, e.message);
+                ListItem::new(msg)
+            }).collect()
+        }
+    } else {
+        vec![ListItem::new("Loading events...")]
+    };
+    let events_list = List::new(event_items)
+        .block(Block::default().title(" Live Events ").borders(Borders::ALL))
+        .style(Style::default().fg(Color::Gray));
+    frame.render_widget(events_list, right_chunks[1]);
 
     // Chat / Input
     let chat_chunks = Layout::default()
@@ -362,7 +395,7 @@ async fn main() -> io::Result<()> {
     let mut terminal = Terminal::new(backend)?;
 
     // Create application state
-    let mut app = App::new();
+    let app = App::new();
     
     // Connect to gRPC
     let addr = "http://localhost:9090";
@@ -374,7 +407,7 @@ async fn main() -> io::Result<()> {
 
     let mut client_opt = None;
 
-    if let Ok(mut client) = client_res {
+    if let Ok(client) = client_res {
         connected_clone.store(true, Ordering::Release);
 
         // Spawn telemetry stream task
@@ -415,15 +448,11 @@ async fn main() -> io::Result<()> {
         });
 
         // Spawn events stream task
-        let mut event_client = client.clone();
-        let _history_clone: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new())); // We'll just log them to tracing for now
+        let event_client = client.clone();
+        let events_store = Arc::clone(&app.live_events);
         tokio::spawn(async move {
-            use itheris::warden::Empty;
-            if let Ok(response) = event_client.stream_events(Empty {}).await {
-                let mut stream = response.into_inner();
-                while let Ok(Some(event)) = stream.message().await {
-                    info!("[LIVE EVENT] [{}] {} - {}", event.timestamp, event.action_type, event.message);
-                }
+            if let Err(e) = crate::event_client::start_event_subscriber(event_client, events_store).await {
+                error!("[FATAL] Event subscriber failed: {}", e);
             }
         });
 
