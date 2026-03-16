@@ -15,6 +15,10 @@ using ..CognitionTypes
 include("../spine/DecisionSpine.jl")
 using ..DecisionSpine
 
+# Import ContextGraph for relational memory
+include("../../memory/ContextGraph.jl")
+using ..ContextGraph
+
 # Export all public functions
 export 
     MindMapAgent,
@@ -170,6 +174,9 @@ struct MindMapAgent <: CognitiveAgent
     
     # Snapshots for backtracking
     chain_snapshots::Dict{String, Vector{Dict}}      # chain_id -> list of snapshots
+
+    # Relational Memory
+    context_graph::ContextGraph.ContextGraphStore
     
     MindMapAgent(id::String = "mindmap_001") = new(
         id,
@@ -190,7 +197,8 @@ struct MindMapAgent <: CognitiveAgent
         Dict{String, ReasoningChain}(),
         Set{String}(),
         Set{Tuple{String, String}}(),
-        Dict{String, Vector{Dict}}()
+        Dict{String, Vector{Dict}}(),
+        ContextGraph.load_context_graph()
     )
 end
 
@@ -788,6 +796,8 @@ function generate_proposal(
                     save_chain_snapshot!(agent, chain_id)
                     
                     node_id = add_reasoning_node(agent, chain_id, concept, confidence; source=source)
+                    # Persist the update
+                    ContextGraph.save_context_graph(agent.context_graph)
                     decision = "node_added"
                     push!(reasoning_parts, "Added node '$concept' to chain $chain_id")
                     push!(evidence, "node_id: $node_id")
@@ -810,6 +820,8 @@ function generate_proposal(
                 push!(reasoning_parts, "Missing node references for edge")
             else
                 edge_id = add_reasoning_edge(agent, chain_id, from_node, to_node, relation; confidence=confidence)
+                # Persist the update
+                ContextGraph.save_context_graph(agent.context_graph)
                 decision = "edge_added"
                 push!(reasoning_parts, "Added $(relation) relationship between nodes")
                 push!(evidence, "edge_id: $edge_id")
@@ -866,6 +878,23 @@ function generate_proposal(
                 push!(evidence, c)
             end
             
+        elseif action == "query_relational_context"
+            # Query the long-term context graph
+            entity_name = get(reasoning_context, "entity_name", "")
+            ctx_data = ContextGraph.query_context(agent.context_graph, entity_name)
+
+            if ctx_data !== nothing
+                decision = "relational_context_found"
+                push!(reasoning_parts, "Found relational context for $entity_name")
+                push!(evidence, "Type: $(ctx_data.entity.type)")
+                for r in ctx_data.relationships
+                    push!(evidence, "Relation: $(r.type) to $(r.entity.name)")
+                end
+            else
+                decision = "no_relational_context"
+                push!(reasoning_parts, "No relational context found for $entity_name")
+            end
+
         else
             decision = "unknown_action"
             push!(reasoning_parts, "Unknown action: $action")

@@ -48,6 +48,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
+      actions: read
     
     steps:
     - name: Checkout code
@@ -114,6 +115,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
+      actions: read
     
     steps:
     - name: Checkout code
@@ -130,6 +132,8 @@ jobs:
         languages: rust, python
         queries: +security-and-quality
         config-file: ./.github/codeql-config.yml
+        # Skip SARIF upload here, it is handled by analyze
+        # upload-sarif: false
     
     - name: Perform CodeQL analysis
       uses: github/codeql-action/analyze@v3
@@ -156,6 +160,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
+      actions: read
     
     steps:
     - name: Checkout code
@@ -172,7 +177,7 @@ jobs:
     - name: Install dependencies
       run: |
         cd adaptive-kernel
-        julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
+        julia --project=. -e 'using Pkg; Pkg.resolve(); Pkg.instantiate(); Pkg.precompile()'
     
     - name: Run Full Penetration Tests
       if: github.event.inputs.test_category == 'all' || !github.event.inputs.test_category
@@ -247,8 +252,8 @@ jobs:
       with:
         name: pentest-results
         path: |
-          pentest_results.json
-          pentest_*.json
+          **/pentest_results.json
+          **/pentest_*.json
         retention-days: 90
     
     - name: Generate Security Summary
@@ -372,6 +377,7 @@ jobs:
     if: always()
     permissions:
       contents: read
+      actions: read
     
     steps:
     - name: Download all artifacts
