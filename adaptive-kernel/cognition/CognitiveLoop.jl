@@ -55,6 +55,10 @@ using .GoalSystem
 include(joinpath(@__DIR__, "..", "brain", "Brain.jl"))
 using .Brain
 
+# Import Action Emitter
+include(joinpath(@__DIR__, "ActionEmitter.jl"))
+using .ActionEmitter
+
 # Import IPC for Rust kernel communication
 include(joinpath(@__DIR__, "..", "kernel", "ipc", "IPC.jl"))
 using .IPC
@@ -198,6 +202,9 @@ function cognition_cycle(state::CognitiveState, raw_input::Dict)::ActionProposal
     if state.metabolic_state.mode == MODE_DREAMING
         state.mode = :dreaming
     elseif state.metabolic_state.mode == MODE_CRITICAL
+        if state.mode != :critical
+            ActionEmitter.emit("STATE_CHANGE", "System memory is critical. Initiating self-preservation protocols.", speak=true)
+        end
         state.mode = :critical
     elseif state.metabolic_state.mode == MODE_RECOVERY
         state.mode = :recovery

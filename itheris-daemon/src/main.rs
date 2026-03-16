@@ -10,6 +10,7 @@ use itheris::hardware;
 use itheris::kernel;
 use itheris::julia_runtime;
 use itheris::secure_boot;
+use itheris::action_listener::start_action_listener;
 use hardware::{init_hardware_guard, HardwareGuard, get_hardware_status};
 use kernel::{ApprovalResult, ItherisDaemonKernel, KernelAction, KernelStats};
 use julia_runtime::{init_julia_runtime, JuliaConfig, get_julia_runtime};
@@ -469,12 +470,19 @@ async fn main() -> Result<(), String> {
     });
 
     let _daemon_for_grpc = daemon.clone();
+    let grpc_state_for_server = grpc_state.clone();
     tokio::spawn(async move {
-        if let Err(e) = start_grpc_server(grpc_state.clone(), config.grpc_port).await {
+        if let Err(e) = start_grpc_server(grpc_state_for_server, config.grpc_port).await {
             log::error!("❌ gRPC server error: {}", e);
         }
     });
     log::info!("🔌 gRPC server will start on port {}", config.grpc_port);
+
+    // Start Action Listener
+    let grpc_state_for_actions = grpc_state.clone();
+    tokio::spawn(async move {
+        start_action_listener("/tmp/itheris_actions.sock", grpc_state_for_actions).await;
+    });
     
     // Start watchdog
     daemon.watchdog().await;
