@@ -8,7 +8,7 @@ use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Gauge, List, ListItem, Paragraph, Row, Table},
+    widgets::{Block, Borders, Gauge, List, ListItem, Paragraph},
     Frame, Terminal,
 };
 use crossterm::{
@@ -18,80 +18,41 @@ use crossterm::{
 };
 use std::{
     io,
+    sync::Arc,
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
-use tokio::sync::mpsc;
-use tracing::{error, info, warn};
+use tokio::sync::Mutex;
+use tracing::{error, info};
 
-mod telemetry {
-    use tonic::codegen::http::uri::Uri;
-    
-    // Simplified telemetry types - in production these would be generated from protobuf
-    #[derive(Debug, Clone)]
-    pub struct TelemetryData {
-        pub energy_level: f64,
-        pub cpu_usage: f64,
-        pub memory_usage: f64,
-        pub tick_rate: f64,
-        pub proposals: Vec<Proposal>,
-        pub warden_uptime_secs: u64,
-        pub connected: bool,
-    }
-
-    #[derive(Debug, Clone)]
-    pub struct Proposal {
-        pub id: String,
-        pub description: String,
-        pub status: ProposalStatus,
-        pub timestamp: i64,
-    }
-
-    #[derive(Debug, Clone, PartialEq)]
-    pub enum ProposalStatus {
-        Pending,
-        Approved,
-        Vetoed,
-    }
-
-    impl Default for TelemetryData {
-        fn default() -> Self {
-            Self {
-                energy_level: 100.0,
-                cpu_usage: 0.0,
-                memory_usage: 0.0,
-                tick_rate: 136.1,
-                proposals: Vec::new(),
-                warden_uptime_secs: 0,
-                connected: false,
-            }
-        }
-    }
-}
-
-use telemetry::{ProposalStatus, TelemetryData};
+use itheris::warden::{
+    warden_service_client::WardenServiceClient,
+    TelemetryRequest, TelemetryResponse, DecisionEvent, DecisionRequest,
+    ProposalRequest, AgentType, RiskLevel,
+};
 
 /// Application state
 struct App {
-    data: TelemetryData,
+    telemetry: Arc<Mutex<Option<TelemetryResponse>>>,
+    decisions: Arc<Mutex<Vec<DecisionEvent>>>,
     should_quit: AtomicBool,
     selected_panel: usize, // 0: Metabolic, 1: Decision Spine, 2: Warden Status
-    last_update: std::time::Instant,
+    connected: Arc<AtomicBool>,
+    input: String,
+    chat_history: Vec<String>,
 }
 
 impl App {
     fn new() -> Self {
         Self {
-            data: TelemetryData::default(),
+            telemetry: Arc::new(Mutex::new(None)),
+            decisions: Arc::new(Mutex::new(Vec::new())),
             should_quit: AtomicBool::new(false),
             selected_panel: 0,
-            last_update: std::time::Instant::now(),
+            connected: Arc::new(AtomicBool::new(false)),
+            input: String::new(),
+            chat_history: Vec::new(),
         }
-    }
-
-    fn update_telemetry(&mut self, data: TelemetryData) {
-        self.data = data;
-        self.last_update = std::time::Instant::now();
     }
 
     fn toggle_quit(&self) {
@@ -115,7 +76,7 @@ impl App {
 fn render_metabolic_panel(
     frame: &mut Frame,
     area: Rect,
-    data: &TelemetryData,
+    telemetry: &Option<TelemetryResponse>,
     selected: bool,
 ) {
     let border_style = if selected {
@@ -132,75 +93,69 @@ fn render_metabolic_panel(
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
-    // Energy gauge
-    let energy_gauge = Gauge::default()
-        .ratio(data.energy_level / 100.0)
-        .label(format!("Energy: {:.1}%", data.energy_level))
-        .style(Style::default().fg(if data.energy_level > 50.0 {
-            Color::Green
-        } else if data.energy_level > 20.0 {
-            Color::Yellow
-        } else {
-            Color::Red
-        }))
-        .block(Block::default().title("Energy"));
+    if let Some(data) = telemetry {
+        // Energy gauge
+        let energy_gauge = Gauge::default()
+            .ratio((data.metabolic_energy / 100.0).clamp(0.0, 1.0) as f64)
+            .label(format!("Energy: {:.1}%", data.metabolic_energy))
+            .style(Style::default().fg(if data.metabolic_energy > 50.0 {
+                Color::Green
+            } else if data.metabolic_energy > 20.0 {
+                Color::Yellow
+            } else {
+                Color::Red
+            }))
+            .block(Block::default().title("Energy"));
 
-    // CPU and Memory info
-    let metrics = vec![
-        Line::from(vec![
-            Span::raw("CPU Usage: "),
-            Span::styled(
-                format!("{:.1}%", data.cpu_usage),
-                Style::default().fg(Color::LightBlue),
-            ),
-        ]),
-        Line::from(vec![
-            Span::raw("Memory: "),
-            Span::styled(
-                format!("{:.1}%", data.memory_usage),
-                Style::default().fg(Color::LightMagenta),
-            ),
-        ]),
-        Line::from(vec![
-            Span::raw("Tick Rate: "),
-            Span::styled(
-                format!("{:.1} Hz", data.tick_rate),
-                Style::default().fg(Color::LightGreen),
-            ),
-        ]),
-    ];
+        // CPU and Memory info
+        let metrics = vec![
+            Line::from(vec![
+                Span::raw("CPU Usage: "),
+                Span::styled(
+                    format!("{:.1}%", data.cpu_usage),
+                    Style::default().fg(Color::LightBlue),
+                ),
+            ]),
+            Line::from(vec![
+                Span::raw("Memory: "),
+                Span::styled(
+                    format!("{:.1}%", data.memory_usage),
+                    Style::default().fg(Color::LightMagenta),
+                ),
+            ]),
+            Line::from(vec![
+                Span::raw("Tick Rate: "),
+                Span::styled(
+                    format!("{:.1} Hz", data.tick_rate),
+                    Style::default().fg(Color::LightGreen),
+                ),
+            ]),
+        ];
 
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(3),
-            Constraint::Length(3),
-            Constraint::Length(1),
-            Constraint::Length(1),
-            Constraint::Length(1),
-        ])
-        .split(inner);
+        let chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([
+                Constraint::Length(3),
+                Constraint::Length(1),
+                Constraint::Length(1),
+                Constraint::Length(1),
+            ])
+            .split(inner);
 
-    frame.render_widget(energy_gauge, chunks[0]);
-    frame.render_widget(
-        Paragraph::new(metrics[0].clone()).block(Block::default().title("CPU")),
-        chunks[1],
-    );
-    frame.render_widget(
-        Paragraph::new(metrics[1].clone()).block(Block::default().title("Memory")),
-        chunks[2],
-    );
-    frame.render_widget(
-        Paragraph::new(metrics[2].clone()),
-        chunks[3],
-    );
+        frame.render_widget(energy_gauge, chunks[0]);
+        frame.render_widget(Paragraph::new(metrics[0].clone()), chunks[1]);
+        frame.render_widget(Paragraph::new(metrics[1].clone()), chunks[2]);
+        frame.render_widget(Paragraph::new(metrics[2].clone()), chunks[3]);
+    } else {
+        frame.render_widget(Paragraph::new("Waiting for telemetry..."), inner);
+    }
 }
 
 /// Render the decision spine panel
 fn render_decision_spine_panel(
     frame: &mut Frame,
     area: Rect,
-    data: &TelemetryData,
+    decisions: &[DecisionEvent],
     selected: bool,
 ) {
     let border_style = if selected {
@@ -218,27 +173,31 @@ fn render_decision_spine_panel(
     frame.render_widget(block, area);
 
     // Create proposal list
-    let proposals: Vec<ListItem> = if data.proposals.is_empty() {
+    let list_items: Vec<ListItem> = if decisions.is_empty() {
         vec![ListItem::new(Line::from(vec![
-            Span::styled("No proposals pending", Style::default().fg(Color::DarkGray)),
+            Span::styled("No decisions recorded", Style::default().fg(Color::DarkGray)),
         ]))]
     } else {
-        data.proposals
+        decisions
             .iter()
-            .map(|p| {
-                let status_color = match p.status {
-                    ProposalStatus::Pending => Color::Yellow,
-                    ProposalStatus::Approved => Color::Green,
-                    ProposalStatus::Vetoed => Color::Red,
+            .rev()
+            .take(10)
+            .map(|d| {
+                let status_color = match d.status {
+                    2 => Color::Green, // Approved
+                    3 => Color::Red,   // Rejected
+                    _ => Color::Yellow,
                 };
-                let status_str = match p.status {
-                    ProposalStatus::Pending => "PENDING",
-                    ProposalStatus::Approved => "APPROVED",
-                    ProposalStatus::Vetoed => "VETOED",
+                let status_str = match d.status {
+                    2 => "APPROVED",
+                    3 => "REJECTED",
+                    4 => "PENDING",
+                    5 => "CONTAINED",
+                    _ => "UNKNOWN",
                 };
                 ListItem::new(Line::from(vec![
-                    Span::raw(format!("{}: ", p.id)),
-                    Span::styled(&p.description, Style::default().fg(Color::White)),
+                    Span::raw(format!("{}: ", d.agent_id)),
+                    Span::styled(&d.decision, Style::default().fg(Color::White)),
                     Span::raw(" ["),
                     Span::styled(status_str, Style::default().fg(status_color)),
                     Span::raw("]"),
@@ -247,7 +206,7 @@ fn render_decision_spine_panel(
             .collect()
     };
 
-    let list = List::new(proposals)
+    let list = List::new(list_items)
         .block(Block::default());
 
     frame.render_widget(list, inner);
@@ -257,7 +216,8 @@ fn render_decision_spine_panel(
 fn render_warden_panel(
     frame: &mut Frame,
     area: Rect,
-    data: &TelemetryData,
+    connected: bool,
+    telemetry: &Option<TelemetryResponse>,
     selected: bool,
 ) {
     let border_style = if selected {
@@ -274,50 +234,46 @@ fn render_warden_panel(
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
-    let uptime = format_duration(data.warden_uptime_secs);
-    let connection_status = if data.connected {
+    let connection_status = if connected {
         Span::styled("CONNECTED", Style::default().fg(Color::Green).add_modifier(Modifier::BOLD))
     } else {
         Span::styled("DISCONNECTED", Style::default().fg(Color::Red).add_modifier(Modifier::BOLD))
     };
 
-    let status_lines = vec![
+    let mut status_lines = vec![
         Line::from(vec![
             Span::raw("Status: "),
             connection_status,
         ]),
         Line::from(vec![
-            Span::raw("Uptime: "),
-            Span::styled(uptime, Style::default().fg(Color::LightCyan)),
-        ]),
-        Line::from(vec![
             Span::raw("Endpoint: "),
             Span::styled("localhost:9090", Style::default().fg(Color::DarkGray)),
         ]),
-        Line::from(vec![
-            Span::raw("Refresh: "),
-            Span::styled("10 Hz", Style::default().fg(Color::DarkGray)),
-        ]),
     ];
+
+    if let Some(data) = telemetry {
+        status_lines.push(Line::from(vec![
+            Span::raw("Cognitive Mode: "),
+            Span::styled(format!("{}", data.cognitive_mode), Style::default().fg(Color::LightCyan)),
+        ]));
+        status_lines.push(Line::from(vec![
+            Span::raw("Active Agents: "),
+            Span::styled(format!("{}", data.active_agent_count), Style::default().fg(Color::LightCyan)),
+        ]));
+    }
 
     let paragraph = Paragraph::new(status_lines).block(Block::default());
     frame.render_widget(paragraph, inner);
 }
 
-fn format_duration(secs: u64) -> String {
-    let hours = secs / 3600;
-    let minutes = (secs % 3600) / 60;
-    let seconds = secs % 60;
-    format!("{:02}:{:02}:{:02}", hours, minutes, seconds)
-}
-
 /// Main render function
-fn render(frame: &mut Frame, app: &App) {
+fn render(frame: &mut Frame, app: &App, telemetry: &Option<TelemetryResponse>, decisions: &[DecisionEvent]) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
             Constraint::Length(3),  // Header
             Constraint::Min(10),  // Main content
+            Constraint::Length(7),  // Chat / Input
             Constraint::Length(3), // Footer
         ])
         .split(frame.size());
@@ -327,9 +283,6 @@ fn render(frame: &mut Frame, app: &App) {
         Line::from(vec![
             Span::styled(" ITHERIS ", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
             Span::styled(" Jarvis/ITHERIS Full OS Interface ", Style::default().fg(Color::White)),
-        ]),
-        Line::from(vec![
-            Span::styled(" Phase 1: TUI Monitor ", Style::default().fg(Color::DarkGray)),
         ]),
     ])
     .block(Block::default().borders(Borders::ALL).title(" ITHERIS TUI "))
@@ -346,9 +299,27 @@ fn render(frame: &mut Frame, app: &App) {
         ])
         .split(chunks[1]);
 
-    render_metabolic_panel(frame, main_chunks[0], &app.data, app.selected_panel == 0);
-    render_decision_spine_panel(frame, main_chunks[1], &app.data, app.selected_panel == 1);
-    render_warden_panel(frame, main_chunks[2], &app.data, app.selected_panel == 2);
+    render_metabolic_panel(frame, main_chunks[0], telemetry, app.selected_panel == 0);
+    render_decision_spine_panel(frame, main_chunks[1], decisions, app.selected_panel == 1);
+    render_warden_panel(frame, main_chunks[2], app.connected.load(Ordering::Acquire), telemetry, app.selected_panel == 2);
+
+    // Chat / Input
+    let chat_chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(4), // Chat history
+            Constraint::Length(3), // Input field
+        ])
+        .split(chunks[2]);
+
+    let chat_items: Vec<ListItem> = app.chat_history.iter().rev().take(3).map(|s| ListItem::new(Line::from(s.as_str()))).collect();
+    let chat_list = List::new(chat_items).block(Block::default().title(" Chat ").borders(Borders::ALL));
+    frame.render_widget(chat_list, chat_chunks[0]);
+
+    let input = Paragraph::new(app.input.as_str())
+        .style(Style::default().fg(Color::Yellow))
+        .block(Block::default().borders(Borders::ALL).title(" Input "));
+    frame.render_widget(input, chat_chunks[1]);
 
     // Footer
     let footer = Paragraph::new(Line::from(vec![
@@ -356,59 +327,14 @@ fn render(frame: &mut Frame, app: &App) {
         Span::styled("↑/↓", Style::default().fg(Color::Yellow)),
         Span::raw(" Navigate ] "),
         Span::raw("["),
+        Span::styled("Enter", Style::default().fg(Color::Yellow)),
+        Span::raw(" Submit ] "),
+        Span::raw("["),
         Span::styled("q", Style::default().fg(Color::Yellow)),
         Span::raw(" Quit ] "),
-        Span::raw("| "),
-        Span::styled("Warden: localhost:9090", Style::default().fg(Color::DarkGray)),
     ]))
     .block(Block::default().borders(Borders::ALL).title(" Controls "));
-    frame.render_widget(footer, chunks[2]);
-}
-
-/// Simulate telemetry data for demo purposes
-/// In production, this would connect to the actual gRPC endpoint
-fn generate_demo_telemetry() -> TelemetryData {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_secs();
-
-    // Generate some demo proposals
-    let proposals = vec![
-        telemetry::Proposal {
-            id: "PROP-001".to_string(),
-            description: "Optimize memory allocation".to_string(),
-            status: ProposalStatus::Pending,
-            timestamp: now as i64,
-        },
-        telemetry::Proposal {
-            id: "PROP-002".to_string(),
-            description: "Approve network request".to_string(),
-            status: ProposalStatus::Approved,
-            timestamp: (now - 10) as i64,
-        },
-        telemetry::Proposal {
-            id: "PROP-003".to_string(),
-            description: "Reject unsafe shell command".to_string(),
-            status: ProposalStatus::Vetoed,
-            timestamp: (now - 30) as i64,
-        },
-    ];
-
-    // Simulate varying metrics
-    let time_factor = (now % 60) as f64 / 10.0;
-    
-    TelemetryData {
-        energy_level: 75.0 + (time_factor.sin() * 20.0),
-        cpu_usage: 15.0 + (time_factor.cos() * 10.0),
-        memory_usage: 40.0 + (time_factor.sin() * 5.0),
-        tick_rate: 136.1,
-        proposals,
-        warden_uptime_secs: now % 86400, // Reset daily
-        connected: true,
-    }
+    frame.render_widget(footer, chunks[3]);
 }
 
 #[tokio::main]
@@ -421,7 +347,7 @@ async fn main() -> io::Result<()> {
         )
         .init();
 
-    info!("Starting ITHERIS TUI - Phase 1 Monitor");
+    info!("Starting ITHERIS TUI - Real-time gRPC Monitor");
 
     // Set up terminal
     enable_raw_mode()?;
@@ -438,11 +364,61 @@ async fn main() -> io::Result<()> {
     // Create application state
     let mut app = App::new();
     
-    // Set up signal handler for graceful shutdown
-    let app_ref = &app;
-    
+    // Connect to gRPC
+    let addr = "http://localhost:9090";
+    let client_res: Result<WardenServiceClient<tonic::transport::Channel>, _> = WardenServiceClient::connect(addr).await;
+
+    let telemetry_clone = Arc::clone(&app.telemetry);
+    let decisions_clone = Arc::clone(&app.decisions);
+    let connected_clone = Arc::clone(&app.connected);
+
+    let mut client_opt = None;
+
+    if let Ok(mut client) = client_res {
+        connected_clone.store(true, Ordering::Release);
+
+        // Spawn telemetry stream task
+        let mut tel_client = client.clone();
+        let connected_tel = Arc::clone(&connected_clone);
+        let tel_store = Arc::clone(&telemetry_clone);
+        tokio::spawn(async move {
+            let request = TelemetryRequest {
+                interval_ms: 500,
+                include_agents: true,
+                include_ipc_latency: true,
+                metric_categories: vec![],
+            };
+
+            let stream = tokio_stream::iter(vec![request]);
+            if let Ok(response) = tel_client.stream_telemetry(stream).await {
+                let mut stream = response.into_inner();
+                while let Ok(Some(telemetry)) = stream.message().await {
+                    let mut guard = tel_store.lock().await;
+                    *guard = Some(telemetry);
+                }
+            }
+            connected_tel.store(false, Ordering::Release);
+        });
+
+        // Spawn decisions stream task
+        let mut dec_client = client.clone();
+        let dec_store = Arc::clone(&decisions_clone);
+        tokio::spawn(async move {
+            let request = DecisionRequest::default();
+            if let Ok(response) = dec_client.stream_decisions(request).await {
+                let mut stream = response.into_inner();
+                while let Ok(Some(event)) = stream.message().await {
+                    let mut guard = dec_store.lock().await;
+                    guard.push(event);
+                }
+            }
+        });
+
+        client_opt = Some(client);
+    }
+
     // Main event loop
-    let result = run_app(&mut terminal, app).await;
+    let result = run_app(&mut terminal, app, client_opt).await;
 
     // Cleanup
     disable_raw_mode()?;
@@ -464,25 +440,21 @@ async fn main() -> io::Result<()> {
 async fn run_app(
     terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>,
     mut app: App,
+    client: Option<WardenServiceClient<tonic::transport::Channel>>,
 ) -> io::Result<()> {
-    // Tick rate: 10 Hz (100ms intervals)
     let tick_rate = Duration::from_millis(100);
-    let mut last_tick = std::time::Instant::now();
-    
-    // Demo mode: Generate simulated telemetry
-    let mut demo_mode = true;
     
     loop {
-        // Render the UI
-        terminal.draw(|f| render(f, &app))?;
+        {
+            let tel_guard = app.telemetry.lock().await;
+            let dec_guard = app.decisions.lock().await;
 
-        // Check for timeout
-        let timeout = tick_rate
-            .checked_sub(last_tick.elapsed())
-            .unwrap_or(Duration::ZERO);
+            // Render the UI
+            terminal.draw(|f| render(f, &app, &tel_guard, &dec_guard))?;
+        }
 
-        // Poll for events with timeout
-        if event::poll(timeout).map_err(|e| io::Error::new(io::ErrorKind::Other, e))? {
+        // Poll for events
+        if event::poll(tick_rate).map_err(|e| io::Error::new(io::ErrorKind::Other, e))? {
             if let Event::Key(key) = event::read().map_err(|e| io::Error::new(io::ErrorKind::Other, e))? {
                 if key.kind == KeyEventKind::Press {
                     match key.code {
@@ -496,25 +468,42 @@ async fn run_app(
                         KeyCode::Down | KeyCode::Char('j') => {
                             app.move_selection_down();
                         }
+                        KeyCode::Char(c) => {
+                            app.input.push(c);
+                        }
+                        KeyCode::Backspace => {
+                            app.input.pop();
+                        }
+                        KeyCode::Enter => {
+                            let input = app.input.clone();
+                            if !input.is_empty() {
+                                app.chat_history.push(format!("User: {}", input));
+                                app.input.clear();
+
+                                // Send to daemon
+                                if let Some(ref c) = client {
+                                    let mut c = c.clone();
+                                    tokio::spawn(async move {
+                                        let request = ProposalRequest {
+                                            proposal_id: uuid::Uuid::new_v4().to_string(),
+                                            agent_id: "user_assistant".to_string(),
+                                            agent_type: AgentType::Executor as i32,
+                                            decision: input,
+                                            confidence: 1.0,
+                                            reasoning: "User requested action via TUI".to_string(),
+                                            evidence: vec![],
+                                            metadata: std::collections::HashMap::new(),
+                                            risk_level: RiskLevel::Medium as i32,
+                                        };
+                                        let _ = c.submit_proposal(request).await;
+                                    });
+                                }
+                            }
+                        }
                         _ => {}
                     }
                 }
             }
-        }
-
-        // Update telemetry (demo mode or try gRPC)
-        if last_tick.elapsed() >= tick_rate {
-            let telemetry = if demo_mode {
-                // In demo mode, generate simulated data
-                generate_demo_telemetry()
-            } else {
-                // In production, would connect to gRPC here
-                // For now, fall back to demo
-                generate_demo_telemetry()
-            };
-            
-            app.update_telemetry(telemetry);
-            last_tick = std::time::Instant::now();
         }
 
         // Check quit flag

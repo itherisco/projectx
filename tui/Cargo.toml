@@ -6,16 +6,19 @@ edition = "2021"
 [dependencies]
 ratatui = "0.26"
 tokio = { version = "1.35", features = ["full"] }
-tonic = "0.11"
-prost = "0.12"
+tonic = "0.12"
+prost = "0.13"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 crossterm = "0.25"
 sysinfo = "0.30"
 chrono = "0.4"
+tokio-stream = "0.1"
+uuid = { version = "1.0", features = ["v4"] }
+itheris = { package = "itheris-daemon", path = "../itheris-daemon" }
 
 [build-dependencies]
-tonic-build = "0.11"
+tonic-build = "0.12"
 
 [[bin]]
 name = "itheris-tui"
