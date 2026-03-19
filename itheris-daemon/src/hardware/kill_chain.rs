@@ -23,6 +23,7 @@
 //! This should only be called from the NMI handler or panic hook.
 
 use crate::hardware::emergency_gpio;
+#[cfg(not(test))]
 use crate::hardware::memory_protector;
 
 /// Emergency flag indicating kill chain has been triggered

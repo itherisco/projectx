@@ -115,11 +115,9 @@ impl Watchdog {
                 let last = *last_kick.read().unwrap();
                 if last.elapsed() > timeout {
                     log::error!("🐕 [WATCHDOG] Liveness timeout! No kick for {:?}. Triggering kill chain...", last.elapsed());
-                    unsafe {
-                        // Note: In a real implementation this would call the kill chain
-                        // We use a stub if we can't access the kill_chain module easily here
-                        // but it should be available if we structure modules correctly.
-                    }
+                    // Note: In a real implementation this would call the kill chain
+                    // We use a stub if we can't access the kill_chain module easily here
+                    // but it should be available if we structure modules correctly.
                 }
             }
         });
@@ -205,14 +203,14 @@ impl Drop for Watchdog {
 }
 
 /// Global watchdog instance (lazily initialized)
-static mut WATCHDOG: Option<Watchdog> = None;
+static WATCHDOG: std::sync::Mutex<Option<Watchdog>> = std::sync::Mutex::new(None);
 
 /// Initialize the watchdog subsystem
 pub fn init_watchdog() -> Result<(), WatchdogError> {
-    unsafe {
-        let mut wd = Watchdog::new()?;
-        wd.configure()?;
-        WATCHDOG = Some(wd);
+    let mut wd = Watchdog::new()?;
+    wd.configure()?;
+    if let Ok(mut guard) = WATCHDOG.lock() {
+        *guard = Some(wd);
     }
     log::info!("🐕 Hardware watchdog initialized");
     Ok(())
@@ -220,8 +218,8 @@ pub fn init_watchdog() -> Result<(), WatchdogError> {
 
 /// Kick the watchdog timer (must be called every 500ms)
 pub fn kick_watchdog() {
-    unsafe {
-        if let Some(ref mut wd) = WATCHDOG {
+    if let Ok(mut guard) = WATCHDOG.lock() {
+        if let Some(ref mut wd) = *guard {
             if let Err(e) = wd.kick() {
                 log::error!("Failed to kick watchdog: {}", e);
             }
@@ -231,19 +229,23 @@ pub fn kick_watchdog() {
 
 /// Get watchdog status
 pub fn get_watchdog_status() -> WatchdogStatus {
-    unsafe {
-        if let Some(ref wd) = WATCHDOG {
+    if let Ok(guard) = WATCHDOG.lock() {
+        if let Some(ref wd) = *guard {
             wd.status()
         } else {
             WatchdogStatus::default()
         }
+    } else {
+        WatchdogStatus::default()
     }
 }
 
 /// Check if hardware watchdog is available
 pub fn is_hardware_available() -> bool {
-    unsafe {
-        WATCHDOG.as_ref().map(|wd| wd.is_hardware_available()).unwrap_or(false)
+    if let Ok(guard) = WATCHDOG.lock() {
+        guard.as_ref().map(|wd| wd.is_hardware_available()).unwrap_or(false)
+    } else {
+        false
     }
 }
 

@@ -108,8 +108,8 @@ struct JuliaRuntimeInner {
 #[cfg(not(feature = "jlrs"))]
 struct JuliaRuntimeInner {
     // Stub implementation
-    state: JuliaState,
-    is_running: AtomicBool,
+    _state: JuliaState,
+    _is_running: AtomicBool,
 }
 
 /// Julia runtime manager with jlrs integration
@@ -117,7 +117,7 @@ pub struct JuliaRuntime {
     #[cfg(feature = "jlrs")]
     inner: Option<Arc<JuliaRuntimeInner>>,
     #[cfg(not(feature = "jlrs"))]
-    inner: Option<Arc<JuliaRuntimeInner>>,
+    _inner: Option<Arc<JuliaRuntimeInner>>,
     config: JuliaConfig,
     state: Arc<AtomicUsize>,
 }
@@ -334,7 +334,7 @@ impl JuliaRuntime {
     /// Create a new Julia runtime manager (stub)
     pub fn new(config: JuliaConfig) -> Self {
         JuliaRuntime {
-            inner: None,
+            _inner: None,
             config,
             state: Arc::new(AtomicUsize::new(JuliaState::Uninitialized as usize)),
         }

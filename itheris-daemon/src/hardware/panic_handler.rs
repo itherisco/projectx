@@ -49,6 +49,7 @@ pub struct CrashInfo {
 
 impl CrashInfo {
     /// Create a new crash info from a panic
+    #[allow(deprecated)]
     pub fn from_panic(info: &std::panic::PanicInfo) -> Self {
         let timestamp = Utc::now().format("%Y-%m-%d %H:%M:%S%.3f UTC").to_string();
         let unix_time = SystemTime::now()
@@ -194,6 +195,7 @@ pub fn write_crash_dump(crash_info: &CrashInfo) -> Option<PathBuf> {
 /// 1. Logs panic information
 /// 2. Writes crash dump to persistent storage
 /// 3. Executes the kill chain
+#[allow(deprecated)]
 fn panic_handler_impl(info: &std::panic::PanicInfo) {
     // Create crash info
     let crash_info = CrashInfo::from_panic(info);

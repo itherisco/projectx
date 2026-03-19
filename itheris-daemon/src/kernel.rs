@@ -466,7 +466,7 @@ impl ItherisDaemonKernel {
 
         // Log to persistent events.log
         if let Ok(json) = serde_json::to_string(&result) {
-            let mut file = OpenOptions::new()
+            let file = OpenOptions::new()
                 .create(true)
                 .append(true)
                 .open("events.log");

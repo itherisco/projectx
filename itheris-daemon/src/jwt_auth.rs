@@ -15,22 +15,21 @@
 //! - **Fail-Closed**: Authentication disabled = DENY ALL (not bypass)
 //! - **Audit**: All auth events logged immutably
 
-use base64::Engine;
 use chrono::{Duration, Utc};
-use hmac::{Hmac, Mac};
+use hmac::Hmac;
 use jsonwebtoken::{
     decode, encode, Algorithm, DecodingKey, EncodingKey, Header, Validation,
 };
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use sha2::Sha256;
 use std::collections::HashMap;
 use std::sync::RwLock;
 use std::time::{Duration as StdDuration, Instant};
 use thiserror::Error;
 
 // HMAC type for HS256
-type HmacSha256 = Hmac<Sha256>;
+type _HmacSha256 = Hmac<Sha256>;
 
 /// Authentication errors
 #[derive(Error, Debug)]
@@ -222,22 +221,6 @@ impl JWTAuth {
     /// Check if authentication is enabled
     pub fn is_enabled(&self) -> bool {
         self.config.enabled
-    }
-
-    /// Generate a secure random secret
-    fn generate_secret_helper(length: usize) -> String {
-        use std::collections::hash_map::DefaultHasher;
-        use std::hash::{Hash, Hasher};
-        
-        let mut hasher = DefaultHasher::new();
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        now.hash(&mut hasher);
-        
-        let hash = hasher.finish();
-        hex::encode(hash.to_le_bytes().repeat((length / 16) + 1)).chars().take(length).collect()
     }
 
     /// Create access token

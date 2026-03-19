@@ -315,16 +315,16 @@ impl Drop for HeartbeatGenerator {
 use std::path::Path;
 
 /// Global heartbeat generator (lazily initialized)
-static mut HEARTBEAT_GENERATOR: Option<HeartbeatGenerator> = None;
+static HEARTBEAT_GENERATOR: std::sync::Mutex<Option<HeartbeatGenerator>> = std::sync::Mutex::new(None);
 
 /// Initialize the heartbeat subsystem
 pub fn init_heartbeat() -> Result<HeartbeatConfig, HeartbeatError> {
     let config = HeartbeatConfig::default();
     
-    unsafe {
-        let mut generator = HeartbeatGenerator::new(config.clone())?;
-        generator.start()?;
-        HEARTBEAT_GENERATOR = Some(generator);
+    let mut generator = HeartbeatGenerator::new(config.clone())?;
+    generator.start()?;
+    if let Ok(mut guard) = HEARTBEAT_GENERATOR.lock() {
+        *guard = Some(generator);
     }
     
     log::info!("💓 Heartbeat subsystem initialized");
@@ -333,8 +333,8 @@ pub fn init_heartbeat() -> Result<HeartbeatConfig, HeartbeatError> {
 
 /// Start the heartbeat
 pub fn start_heartbeat() -> Result<(), HeartbeatError> {
-    unsafe {
-        if let Some(ref mut gen) = HEARTBEAT_GENERATOR {
+    if let Ok(mut guard) = HEARTBEAT_GENERATOR.lock() {
+        if let Some(ref mut gen) = *guard {
             gen.start()?;
         }
     }
@@ -343,8 +343,8 @@ pub fn start_heartbeat() -> Result<(), HeartbeatError> {
 
 /// Stop the heartbeat
 pub fn stop_heartbeat() {
-    unsafe {
-        if let Some(ref mut gen) = HEARTBEAT_GENERATOR {
+    if let Ok(mut guard) = HEARTBEAT_GENERATOR.lock() {
+        if let Some(ref mut gen) = *guard {
             gen.stop();
         }
     }
@@ -352,15 +352,19 @@ pub fn stop_heartbeat() {
 
 /// Get heartbeat state
 pub fn get_heartbeat_state() -> HeartbeatState {
-    unsafe {
-        HEARTBEAT_GENERATOR.as_ref().map(|g| g.state()).unwrap_or_default()
+    if let Ok(guard) = HEARTBEAT_GENERATOR.lock() {
+        guard.as_ref().map(|g| g.state()).unwrap_or_default()
+    } else {
+        HeartbeatState::default()
     }
 }
 
 /// Check if heartbeat is running
 pub fn is_heartbeat_running() -> bool {
-    unsafe {
-        HEARTBEAT_GENERATOR.as_ref().map(|g| g.state().running).unwrap_or(false)
+    if let Ok(guard) = HEARTBEAT_GENERATOR.lock() {
+        guard.as_ref().map(|g| g.state().running).unwrap_or(false)
+    } else {
+        false
     }
 }
 

@@ -27,7 +27,7 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use hmac::{Hmac, Mac};
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use sha2::Sha256;
 use std::collections::HashMap;
 use std::sync::RwLock;
 use std::time::{Duration, Instant};
@@ -512,7 +512,7 @@ mod tests {
     #[test]
     fn test_encrypt_decrypt() {
         let mut manager = SecretsManager::new();
-        let salt = manager.unlock("test_passphrase", None).unwrap();
+        let _salt = manager.unlock("test_passphrase", None).unwrap();
         
         manager.store("api_key", "secret_value").unwrap();
         let value = manager.get("api_key").unwrap();
