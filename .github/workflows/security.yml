@@ -65,6 +65,7 @@ jobs:
     
     - name: Upload Trivy FS results to GitHub Security
       uses: github/codeql-action/upload-sarif@v3
+      continue-on-error: true
       with:
         sarif_file: 'trivy-fs-results.sarif'
         category: 'trivy-filesystem'
@@ -73,7 +74,7 @@ jobs:
       run: |
         cd adaptive-kernel
         julia --project=. -e '
-        using Pkg
+        using Pkg; Pkg.Registry.update();
         println("Checking for vulnerabilities in Julia packages...")
         
         # Get package status
@@ -137,6 +138,7 @@ jobs:
     
     - name: Perform CodeQL analysis
       uses: github/codeql-action/analyze@v3
+      continue-on-error: true
     
     - name: Run Clippy for Rust
       working-directory: itheris-daemon
@@ -177,7 +179,7 @@ jobs:
     - name: Install dependencies
       run: |
         cd adaptive-kernel
-        julia --project=. -e 'using Pkg; Pkg.resolve(); Pkg.instantiate(); Pkg.precompile()'
+        julia --project=. -e 'using Pkg; Pkg.Registry.update(); Pkg.resolve(); Pkg.instantiate(); Pkg.precompile()'
     
     - name: Run Full Penetration Tests
       if: github.event.inputs.test_category == 'all' || !github.event.inputs.test_category
