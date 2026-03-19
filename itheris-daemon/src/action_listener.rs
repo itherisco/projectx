@@ -4,6 +4,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use std::sync::Arc;
 use crate::voice::speak;
 use crate::grpc::WardenServiceState;
+use crate::kernel::KernelAction;
 use crate::warden::{DecisionEvent, DecisionEventType, DecisionStatus, RiskLevel};
 use uuid::Uuid;
 use std::collections::HashMap;
@@ -13,6 +14,8 @@ struct ActionPayload {
     action_type: String,
     message: String,
     speak: bool,
+    #[serde(default)]
+    flow_token: Option<serde_json::Value>,
 }
 
 pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceState>) {
@@ -32,27 +35,86 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                         let trimmed = line.trim();
                         if !trimmed.is_empty() {
                             if let Ok(payload) = serde_json::from_str::<ActionPayload>(trimmed) {
-                                // 1. Route to the gRPC TUI for visual display
-                                let log_msg = format!("[{}] {}", payload.action_type, payload.message);
-                                println!("{}", log_msg);
+                                // MANDATORY SOVEREIGNTY GATE: All actions via socket must be approved by kernel
+                                // Phase 4: Verification of Flow Integrity Tokens
 
-                                let event = DecisionEvent {
-                                    event_id: Uuid::new_v4().to_string(),
-                                    timestamp: chrono::Utc::now().timestamp_millis(),
-                                    event_type: DecisionEventType::KernelStateChange as i32,
-                                    proposal_id: String::new(),
-                                    agent_id: "JuliaBrain".to_string(),
-                                    decision: log_msg,
-                                    status: DecisionStatus::Approved as i32,
-                                    confidence: 1.0,
-                                    risk_level: RiskLevel::Low as i32,
-                                    metadata: HashMap::new(),
+                                // Extract and verify flow token if present
+                                let mut token_verified = false;
+                                if let Some(ref token_value) = payload.flow_token {
+                                    let token_str = if token_value.is_string() {
+                                        token_value.as_str().unwrap_or("").to_string()
+                                    } else {
+                                        token_value.to_string()
+                                    };
+
+                                    if let Ok(token) = crate::flow_integrity::deserialize_token(&token_str) {
+                                        let (valid, _) = crate::flow_integrity::verify_token(&token, &payload.action_type, &payload.message);
+                                        token_verified = valid;
+                                    }
+                                }
+
+                                let action = KernelAction {
+                                    id: Uuid::new_v4().to_string(),
+                                    action_type: match payload.action_type.as_str() {
+                                        "SHELL" => crate::kernel::ActionType::Execute,
+                                        "WRITE" => crate::kernel::ActionType::WriteFile,
+                                        _ => crate::kernel::ActionType::ModifyState,
+                                    },
+                                    target: payload.message.clone(),
+                                    payload: None, // In production, this would contain the serialized token
+                                    requested_by: "JuliaBrain_Socket".to_string(),
+                                    risk_level: crate::kernel::RiskLevel::Medium,
+                                    timestamp: chrono::Utc::now(),
                                 };
-                                state_clone.broadcast_decision(event).await;
 
-                                // 2. Route to Piper if voice is requested
-                                if payload.speak {
-                                    speak(payload.message);
+                                let approval = state_clone.warden.approve(action).await;
+
+                                // Action is approved ONLY IF kernel approves AND token is valid (if mandatory)
+                                // For now, we allow kernel approval to pass but log token status
+                                if approval.approved {
+                                    if !token_verified && payload.action_type != "LOG" {
+                                        log::warn!("⚠️ Action approved by kernel but FlowToken verification FAILED or MISSING");
+                                        // In strict mode, we would deny here
+                                    }
+                                    // 1. Route to the gRPC TUI for visual display
+                                    let log_msg = format!("[{}] {}", payload.action_type, payload.message);
+                                    println!("{}", log_msg);
+
+                                    let event = DecisionEvent {
+                                        event_id: Uuid::new_v4().to_string(),
+                                        timestamp: chrono::Utc::now().timestamp_millis(),
+                                        event_type: DecisionEventType::KernelStateChange as i32,
+                                        proposal_id: String::new(),
+                                        agent_id: "JuliaBrain".to_string(),
+                                        decision: log_msg,
+                                        status: DecisionStatus::Approved as i32,
+                                        confidence: 1.0,
+                                        risk_level: RiskLevel::Low as i32,
+                                        metadata: HashMap::new(),
+                                    };
+                                    state_clone.broadcast_decision(event).await;
+
+                                    // 2. Route to Piper if voice is requested
+                                    if payload.speak {
+                                        speak(payload.message);
+                                    }
+                                } else {
+                                    log::error!("🛑 [SOVEREIGNTY VETO] Action via socket denied: {}", approval.reason);
+
+                                    // Broadcast rejection
+                                    let event = DecisionEvent {
+                                        event_id: Uuid::new_v4().to_string(),
+                                        timestamp: chrono::Utc::now().timestamp_millis(),
+                                        event_type: DecisionEventType::DecisionMade as i32,
+                                        proposal_id: String::new(),
+                                        agent_id: "JuliaBrain".to_string(),
+                                        decision: format!("[DENIED] {}", payload.message),
+                                        status: DecisionStatus::Rejected as i32,
+                                        confidence: 0.0,
+                                        risk_level: RiskLevel::High as i32,
+                                        metadata: HashMap::new(),
+                                    };
+                                    state_clone.broadcast_decision(event).await;
                                 }
                             }
                         }

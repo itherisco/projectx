@@ -1,6 +1,14 @@
 using JSON
 using Dates
 
+# Import Kernel for sovereignty enforcement
+include(joinpath("adaptive-kernel", "kernel", "Kernel.jl"))
+using .Kernel
+
+# Import ActionEmitter for secure unified dispatch
+include(joinpath("adaptive-kernel", "cognition", "ActionEmitter.jl"))
+using .ActionEmitter
+
 # ItherisCore.jl - The "Brain" (Pure Thought)
 # This module consolidates logic from the adaptive-kernel and handles Warden IPC.
 
@@ -35,9 +43,46 @@ end
     dispatch_to_hand(action_type, data)
 Sends an action request to the Rust Warden.
 Format: ITH_ACTION|type|data
+
+SECURITY: Mandatory Kernel approval before dispatch.
 """
 function dispatch_to_hand(action_type, data)
-    println("ITH_ACTION|$action_type|$data")
+    # 1. Create action proposal
+    proposal = ActionProposal(
+        action_type,
+        0.8f0, # Confidence
+        0.1f0, # Cost
+        0.7f0, # Reward
+        0.3f0, # Risk
+        "Brain automated dispatch: $data"
+    )
+
+    # 2. Request Kernel approval (Standalone approve call)
+    try
+        # Using the hardened checkpoint variant of approve
+        # This will throw SovereigntyViolation if risk > threshold
+        token = Kernel.approve(proposal)
+
+        # 3. If approved, dispatch via the ActionEmitter (Unix socket)
+        # This ensures we use the unified production path
+        token_data = Dict(
+            "token_id" => string(token.token_id),
+            "capability_id" => token.capability_id,
+            "signature" => bytes2hex(token.kernel_signature),
+            "risk_score" => token.risk_score
+        )
+
+        ActionEmitter.emit(action_type, data; flow_token=token_data)
+
+        # Also print to STDOUT for legacy logging (prefixed as LOG)
+        println("ITH_EVENT|BRAIN_DISPATCH|Approved action $action_type sent via emitter")
+    catch e
+        if e isa SovereigntyViolation
+            @error "🛑 [SOVEREIGNTY VETO] Action blocked by Kernel" action=action_type reason=e.message
+        else
+            @error "🧠 [BRAIN ERROR] Kernel approval failed" error=string(e)
+        end
+    end
 end
 
 # Lego Registry System

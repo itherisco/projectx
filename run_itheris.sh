@@ -18,16 +18,17 @@ if ! command -v julia &> /dev/null; then
     exit 1
 fi
 
-# Step 1: Build the Rust Warden (Nervous System)
-echo "🦀 Building the Warden..."
-cargo build --release
+# Step 1: Build the ITHERIS Daemon (Secure Nervous System)
+echo "🦀 Building the Daemon..."
+cd itheris-daemon && cargo build --release && cd ..
 
 # Step 2: Ensure assets and legos exist
 mkdir -p assets legos
 
-# Step 3: Launch the Warden
-# The Warden will automatically spawn the Julia Brain
-echo "🧠 Handing control to the Warden..."
+# Step 3: Launch the Daemon
+# The Daemon will manage the Julia runtime and provide gRPC/Socket interfaces
+echo "🧠 Handing control to the ITHERIS Daemon..."
 # Ensure julia uses the correct project path
 export JULIA_PROJECT="./adaptive-kernel"
-./target/release/itheris-warden
+export RUST_LOG=info
+./itheris-daemon/target/release/itheris-daemon
