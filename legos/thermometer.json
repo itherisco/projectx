@@ -1,0 +1,6 @@
+{
+  "name": "DHT22",
+  "category": "agrotech",
+  "priority": 1,
+  "description": "Temperature and Humidity Sensor"
+}
