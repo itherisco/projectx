@@ -28,4 +28,6 @@ mkdir -p assets legos
 # Step 3: Launch the Warden
 # The Warden will automatically spawn the Julia Brain
 echo "🧠 Handing control to the Warden..."
+# Ensure julia uses the correct project path
+export JULIA_PROJECT="./adaptive-kernel"
 ./target/release/itheris-warden

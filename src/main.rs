@@ -55,7 +55,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     loop {
         println!("🧠 Spawning Julia Cortex...");
         let mut child = Command::new("julia")
-            .arg("--project=.")
+            .arg("--project=./adaptive-kernel")
             .arg("ItherisCore.jl")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
