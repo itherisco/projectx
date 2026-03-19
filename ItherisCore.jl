@@ -1,5 +1,6 @@
 using JSON
 using Dates
+using SHA
 
 # Import Kernel for sovereignty enforcement
 include(joinpath("adaptive-kernel", "kernel", "Kernel.jl"))
@@ -65,11 +66,30 @@ function dispatch_to_hand(action_type, data)
 
         # 3. If approved, dispatch via the ActionEmitter (Unix socket)
         # This ensures we use the unified production path
+
+        # Compute params_hash (SHA256 of data)
+        params_hash = bytes2hex(sha256(data))
+
+        # Map risk_score to risk_level string for Rust
+        risk_level = if token.risk_score > 0.8f0
+            "critical"
+        elseif token.risk_score > 0.6f0
+            "high"
+        elseif token.risk_score > 0.3f0
+            "medium"
+        else
+            "low"
+        end
+
         token_data = Dict(
             "token_id" => string(token.token_id),
             "capability_id" => token.capability_id,
-            "signature" => bytes2hex(token.kernel_signature),
-            "risk_score" => token.risk_score
+            "params_hash" => params_hash,
+            "cycle_number" => token.cycle,
+            "created_at" => round(Int, datetime2unix(token.issued_at)),
+            "expires_at" => round(Int, datetime2unix(token.expires_at)),
+            "hmac_hex" => bytes2hex(token.kernel_signature),
+            "risk_level" => risk_level
         )
 
         ActionEmitter.emit(action_type, data; flow_token=token_data)

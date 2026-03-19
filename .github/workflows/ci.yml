@@ -100,7 +100,7 @@ jobs:
     - name: Install Julia dependencies
       run: |
         cd adaptive-kernel
-        julia --project=. -e 'using Pkg; Pkg.Registry.update(); Pkg.resolve(); Pkg.instantiate(); Pkg.precompile()'
+        julia --project=. -e 'using Pkg; try Pkg.Registry.add("General") catch e println(e) end; Pkg.Registry.update(); Pkg.resolve(); Pkg.instantiate(); Pkg.precompile()'
     
     - name: Compile Julia modules
       run: |
@@ -148,7 +148,7 @@ jobs:
     - name: Install linting tools
       run: |
         cd adaptive-kernel
-        julia --project=. -e 'using Pkg; Pkg.Registry.update(); Pkg.resolve(); Pkg.add("JuliaFormatter"); Pkg.add("Cairo")'
+        julia --project=. -e 'using Pkg; try Pkg.Registry.add("General") catch e println(e) end; Pkg.Registry.update(); Pkg.resolve(); Pkg.add("JuliaFormatter"); Pkg.add("Cairo")'
     
     - name: Run JuliaFormatter
       run: |
@@ -201,7 +201,7 @@ jobs:
     - name: Install static analysis tools
       run: |
         cd adaptive-kernel
-        julia --project=. -e 'using Pkg; Pkg.Registry.update(); Pkg.resolve(); Pkg.add("StaticLint"); Pkg.add("SnoopCompile")'
+        julia --project=. -e 'using Pkg; try Pkg.Registry.add("General") catch e println(e) end; Pkg.Registry.update(); Pkg.resolve(); Pkg.add("StaticLint"); Pkg.add("SnoopCompile")'
     
     - name: Run Julia static analysis
       run: |
@@ -265,7 +265,7 @@ jobs:
       run: |
         cd adaptive-kernel
         julia --project=. -e '
-        using Pkg; Pkg.Registry.update(); Pkg.resolve(); Pkg.instantiate()
+        using Pkg; try Pkg.Registry.add("General") catch e println(e) end; Pkg.Registry.update(); Pkg.resolve(); Pkg.instantiate()
         using Test
         
         # Import test infrastructure
@@ -367,7 +367,7 @@ jobs:
       run: |
         cd adaptive-kernel
         julia --project=. -e '
-        using Pkg; Pkg.Registry.update(); Pkg.resolve(); Pkg.instantiate()
+        using Pkg; try Pkg.Registry.add("General") catch e println(e) end; Pkg.Registry.update(); Pkg.resolve(); Pkg.instantiate()
         using Test
         
         ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "test_secret_key_for_testing_only_not_for_production")
@@ -458,7 +458,7 @@ jobs:
       run: |
         cd adaptive-kernel
         julia --project=. -e '
-        using Pkg; Pkg.Registry.update(); Pkg.resolve(); Pkg.instantiate()
+        using Pkg; try Pkg.Registry.add("General") catch e println(e) end; Pkg.Registry.update(); Pkg.resolve(); Pkg.instantiate()
         using Test
         
         ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "test_secret_key_for_testing_only_not_for_production")
@@ -534,7 +534,7 @@ jobs:
       run: |
         cd adaptive-kernel
         julia --project=. -e '
-        using Pkg; Pkg.Registry.update(); Pkg.resolve(); Pkg.instantiate()
+        using Pkg; try Pkg.Registry.add("General") catch e println(e) end; Pkg.Registry.update(); Pkg.resolve(); Pkg.instantiate()
         using Test
         
         ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "test_secret_key_for_testing_only_not_for_production")
@@ -623,7 +623,7 @@ jobs:
     - name: Generate test environment for coverage
       run: |
         cd adaptive-kernel
-        julia --project=. -e 'using Pkg; Pkg.Registry.update(); Pkg.resolve(); Pkg.instantiate(); Pkg.add("Coverage")'
+        julia --project=. -e 'using Pkg; try Pkg.Registry.add("General") catch e println(e) end; Pkg.Registry.update(); Pkg.resolve(); Pkg.instantiate(); Pkg.add("Coverage")'
     
     - name: Run code coverage
       run: |
