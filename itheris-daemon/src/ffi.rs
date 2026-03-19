@@ -1358,9 +1358,15 @@ pub extern "C" fn http_add_domain(domain: *const std::ffi::c_char) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
+    // Mutex to serialize tests that use shared global kernel state
+    // (KERNEL_INITIALIZED, KERNEL_RUNNING, PANIC_IN_PROGRESS, etc.)
+    static KERNEL_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn test_kernel_init() {
+        let _lock = KERNEL_TEST_LOCK.lock().unwrap();
+
         // Reset state
         let _ = kernel_reset();
         
@@ -1378,6 +1384,8 @@ mod tests {
     
     #[test]
     fn test_kernel_status() {
+        let _lock = KERNEL_TEST_LOCK.lock().unwrap();
+
         // Reset state
         let _ = kernel_reset();
         
@@ -1399,6 +1407,8 @@ mod tests {
     
     #[test]
     fn test_panic_state() {
+        let _lock = KERNEL_TEST_LOCK.lock().unwrap();
+
         // Reset state
         let _ = kernel_reset();
         
@@ -1419,6 +1429,8 @@ mod tests {
     
     #[test]
     fn test_send_recv_message() {
+        let _lock = KERNEL_TEST_LOCK.lock().unwrap();
+
         // Reset state
         let _ = kernel_reset();
         
