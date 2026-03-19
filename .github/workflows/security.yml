@@ -74,7 +74,7 @@ jobs:
       run: |
         cd adaptive-kernel
         julia --project=. -e '
-        using Pkg; Pkg.Registry.update();
+        using Pkg; try Pkg.Registry.add(RegistrySpec(url="https://github.com/JuliaRegistries/General.git")) catch e println(e) end; Pkg.Registry.update();
         println("Checking for vulnerabilities in Julia packages...")
         
         # Get package status
@@ -179,7 +179,7 @@ jobs:
     - name: Install dependencies
       run: |
         cd adaptive-kernel
-        julia --project=. -e 'using Pkg; Pkg.Registry.update(); Pkg.resolve(); Pkg.instantiate(); Pkg.precompile()'
+        julia --project=. -e 'using Pkg; try Pkg.Registry.add(RegistrySpec(url="https://github.com/JuliaRegistries/General.git")) catch e println(e) end; Pkg.Registry.update(); Pkg.resolve(); Pkg.instantiate(); Pkg.precompile()'
     
     - name: Run Full Penetration Tests
       if: github.event.inputs.test_category == 'all' || !github.event.inputs.test_category
