@@ -40,7 +40,10 @@ export BrainCore,  Experience,  Thought,  NeuralLayer,  Goal,  ActionProposal,  
        initialize_brain,  infer,  learn!,  dream!,  encode_perception,  
        get_stats,  forward_pass,  plan,  evaluate_plan,  adapt_strategy,
        run_dream_cycle,  train_brain!,  GradientFailureTracker,  GRADIENT_TRACKER,
-       has_invalid_gradients,  handle_critical_gradient_failure,  reset_gradient_tracker!
+       has_invalid_gradients,  handle_critical_gradient_failure,  reset_gradient_tracker!,
+       # Phase 3C - Brick ID Recognition (Gaps B5, C3)
+       LegoBrick,  register_brick,  lookup_brick,  unregister_brick,  add_brick_capability,
+       get_brick_count,  update_brick_last_seen
 
 # ============================================================================
 # GRADIENT FAILURE TRACKING
@@ -192,6 +195,206 @@ end
 function Goal(desc::String,  target::Vector{Float32},  priority::Float32=1.0f0)
     return Goal(uuid4(),  desc,  target,  priority,  now() + Dates.Hour(1),  :active)
 end
+
+# ============================================================================
+# Phase 3C - Brick ID Recognition (Gaps B5, C3)
+# ============================================================================
+
+"""
+    LegoBrick
+
+Represents a physical Lego device that can be identified by its brick_id.
+Used for Gap B5 (brick_id recognition) and C3 (Brain identifying physical devices).
+"""
+mutable struct LegoBrick
+    brick_id::String
+    device_type::String
+    capabilities::Vector{String}
+    last_seen::DateTime
+    registered_at::DateTime
+    is_active::Bool
+    
+    function LegoBrick(brick_id::String, device_type::String)
+        now_time = now()
+        new(
+            brick_id,
+            device_type,
+            String[],
+            now_time,
+            now_time,
+            true
+        )
+    end
+end
+
+"""
+    register_brick(brick_id::String, device_type::String)::Bool
+
+Register a Lego brick device with the Rust kernel.
+Routes through Rust FFI to validate and register.
+
+# Arguments
+- `brick_id::String`: Unique identifier for the brick
+- `device_type::String`: Type of device (e.g., "sensor", "actuator", "thermometer")
+
+# Returns
+- `true` if registration successful, `false` otherwise
+
+# Example
+```julia
+success = register_brick("thermometer_001", "thermometer")
+```
+"""
+function register_brick(brick_id::String, device_type::String)::Bool
+    # Try Rust FFI first
+    try
+        result = @ccall "/home/user/projectx/target/release/libitheris.so"::register_lego_brick(
+            brick_id::Ptr{Cchar},
+            device_type::Ptr{Cchar}
+        )::Int32
+        return result == 0
+    catch
+        # Fallback: track locally if FFI not available
+        @warn "Rust FFI not available, using local brick tracking"
+        _local_bricks[brick_id] = LegoBrick(brick_id, device_type)
+        return true
+    end
+end
+
+"""
+    lookup_brick(brick_id::String)::Bool
+
+Look up if a brick is registered with the system.
+
+# Arguments
+- `brick_id::String`: Unique identifier for the brick
+
+# Returns
+- `true` if brick is found, `false` otherwise
+"""
+function lookup_brick(brick_id::String)::Bool
+    try
+        result = @ccall "/home/user/projectx/target/release/libitheris.so"::lookup_lego_brick(
+            brick_id::Ptr{Cchar}
+        )::Int32
+        return result == 1
+    catch
+        # Fallback: check local tracking
+        return haskey(_local_bricks, brick_id)
+    end
+end
+
+"""
+    unregister_brick(brick_id::String)::Bool
+
+Unregister a Lego brick device.
+
+# Arguments
+- `brick_id::String`: Unique identifier for the brick
+
+# Returns
+- `true` if unregistration successful, `false` otherwise
+"""
+function unregister_brick(brick_id::String)::Bool
+    try
+        result = @ccall "/home/user/projectx/target/release/libitheris.so"::unregister_lego_brick(
+            brick_id::Ptr{Cchar}
+        )::Int32
+        if result == 0
+            delete!(_local_bricks, brick_id)
+        end
+        return result == 0
+    catch
+        # Fallback: remove from local tracking
+        delete!(_local_bricks, brick_id)
+        return true
+    end
+end
+
+"""
+    add_brick_capability(brick_id::String, capability::String)::Bool
+
+Add a capability to a registered brick.
+
+# Arguments
+- `brick_id::String`: Unique identifier for the brick
+- `capability::String`: Capability to add (e.g., "temperature", "humidity")
+
+# Returns
+- `true` if successful, `false` otherwise
+"""
+function add_brick_capability(brick_id::String, capability::String)::Bool
+    try
+        result = @ccall "/home/user/projectx/target/release/libitheris.so"::add_brick_capability(
+            brick_id::Ptr{Cchar},
+            capability::Ptr{Cchar}
+        )::Int32
+        if result == 0
+            # Update local state
+            if haskey(_local_bricks, brick_id)
+                push!(_local_bricks[brick_id].capabilities, capability)
+            end
+        end
+        return result == 0
+    catch
+        # Fallback: update local tracking
+        if haskey(_local_bricks, brick_id)
+            push!(_local_bricks[brick_id].capabilities, capability)
+        end
+        return haskey(_local_bricks, brick_id)
+    end
+end
+
+"""
+    get_brick_count()::Int
+
+Get the count of registered bricks.
+
+# Returns
+- Number of registered bricks
+"""
+function get_brick_count()::Int
+    try
+        result = @ccall "/home/user/projectx/target/release/libitheris.so"::get_registered_brick_count()::UInt
+        return Int(result)
+    catch
+        # Fallback: return local count
+        return length(_local_bricks)
+    end
+end
+
+"""
+    update_brick_last_seen(brick_id::String)::Bool
+
+Update the last seen timestamp for a brick.
+
+# Arguments
+- `brick_id::String`: Unique identifier for the brick
+
+# Returns
+- `true` if successful, `false` otherwise
+"""
+function update_brick_last_seen(brick_id::String)::Bool
+    try
+        result = @ccall "/home/user/projectx/target/release/libitheris.so"::update_brick_last_seen(
+            brick_id::Ptr{Cchar}
+        )::Int32
+        if result == 0 && haskey(_local_bricks, brick_id)
+            _local_bricks[brick_id].last_seen = now()
+        end
+        return result == 0
+    catch
+        # Fallback: update local timestamp
+        if haskey(_local_bricks, brick_id)
+            _local_bricks[brick_id].last_seen = now()
+            return true
+        end
+        return false
+    end
+end
+
+# Local fallback storage for bricks when FFI is not available
+const _local_bricks = Dict{String, LegoBrick}()
 
 # Flux-compatible experience
 struct Experience

@@ -538,6 +538,296 @@ pub fn get_stats() -> FlowStats {
     FLOW_GATE.read().unwrap().get_stats()
 }
 
+// =============================================================================
+// Request/Response Signing (Phase 4A - Gap A6 Completion)
+// =============================================================================
+
+/// A cryptographically signed request with nonce binding
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SignedRequest {
+    /// Unique nonce for this request (hex encoded)
+    pub nonce: String,
+    /// Unix timestamp of request creation
+    pub timestamp: u64,
+    /// Capability being invoked
+    pub capability_id: String,
+    /// JSON parameters for the capability
+    pub params: String,
+    /// FlowToken ID that authorizes this request
+    pub flow_token_id: String,
+    /// HMAC-SHA256 signature over nonce|timestamp|capability|params|token_id
+    pub signature_hex: String,
+}
+
+/// A cryptographically signed response
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SignedResponse {
+    /// Nonce from the request this response is for
+    pub nonce: String,
+    /// Unix timestamp of response creation
+    pub timestamp: u64,
+    /// Success status
+    pub success: bool,
+    /// Response data (JSON string)
+    pub response_data: String,
+    /// HMAC-SHA256 signature over nonce|timestamp|success|response_data
+    pub signature_hex: String,
+}
+
+/// Request signing errors
+#[derive(Error, Debug)]
+pub enum SigningError {
+    #[error("Secret not available")]
+    SecretNotAvailable,
+    #[error("Invalid signature")]
+    InvalidSignature,
+    #[error("Timestamp too old (replay protection)")]
+    TimestampTooOld,
+    #[error("Timestamp in future")]
+    TimestampInFuture,
+    #[error("Signing failed: {0}")]
+    SigningFailed(String),
+}
+
+impl FlowIntegrityGate {
+    /// Generate a cryptographically secure nonce
+    pub fn generate_nonce() -> String {
+        let mut bytes = [0u8; 16];
+        OsRng.fill_bytes(&mut bytes);
+        hex::encode(bytes)
+    }
+
+    /// Sign a request with HMAC-SHA256
+    /// 
+    /// The signature covers: nonce|timestamp|capability_id|params|flow_token_id
+    pub fn sign_request(
+        &self,
+        nonce: &str,
+        timestamp: u64,
+        capability_id: &str,
+        params: &str,
+        flow_token_id: &str,
+    ) -> Result<String, SigningError> {
+        let key = self.secret_key.ok_or(SigningError::SecretNotAvailable)?;
+
+        let mut mac = <HmacSha256 as hmac::Mac>::new_from_slice(&key)
+            .map_err(|e| SigningError::SigningFailed(e.to_string()))?;
+
+        mac.update(nonce.as_bytes());
+        mac.update(b"|");
+        mac.update(&timestamp.to_le_bytes());
+        mac.update(b"|");
+        mac.update(capability_id.as_bytes());
+        mac.update(b"|");
+        mac.update(params.as_bytes());
+        mac.update(b"|");
+        mac.update(flow_token_id.as_bytes());
+
+        let result = mac.finalize();
+        Ok(hex::encode(result.into_bytes()))
+    }
+
+    /// Verify a request signature
+    pub fn verify_request_signature(
+        &self,
+        request: &SignedRequest,
+        max_age_seconds: u64,
+    ) -> Result<bool, SigningError> {
+        let now = Utc::now().timestamp() as u64;
+
+        // Check timestamp is not in the future (allow 5 second skew)
+        if request.timestamp > now + 5 {
+            return Err(SigningError::TimestampInFuture);
+        }
+
+        // Check timestamp is not too old (replay protection)
+        if now - request.timestamp > max_age_seconds {
+            return Err(SigningError::TimestampTooOld);
+        }
+
+        // Verify signature
+        let computed = self.sign_request(
+            &request.nonce,
+            request.timestamp,
+            &request.capability_id,
+            &request.params,
+            &request.flow_token_id,
+        )?;
+
+        // Constant-time comparison
+        if computed.len() != request.signature_hex.len() {
+            return Ok(false);
+        }
+
+        let result = computed.as_bytes()
+            .iter()
+            .zip(request.signature_hex.as_bytes())
+            .fold(0u8, |acc, (a, b)| acc | (a ^ b));
+
+        Ok(result == 0)
+    }
+
+    /// Sign a response with HMAC-SHA256
+    /// 
+    /// The signature covers: nonce|timestamp|success|response_data
+    pub fn sign_response(
+        &self,
+        nonce: &str,
+        timestamp: u64,
+        success: bool,
+        response_data: &str,
+    ) -> Result<String, SigningError> {
+        let key = self.secret_key.ok_or(SigningError::SecretNotAvailable)?;
+
+        let mut mac = <HmacSha256 as hmac::Mac>::new_from_slice(&key)
+            .map_err(|e| SigningError::SigningFailed(e.to_string()))?;
+
+        mac.update(nonce.as_bytes());
+        mac.update(b"|");
+        mac.update(&timestamp.to_le_bytes());
+        mac.update(b"|");
+        mac.update(if success { b"1" } else { b"0" });
+        mac.update(b"|");
+        mac.update(response_data.as_bytes());
+
+        let result = mac.finalize();
+        Ok(hex::encode(result.into_bytes()))
+    }
+
+    /// Verify a response signature
+    pub fn verify_response_signature(
+        &self,
+        response: &SignedResponse,
+    ) -> Result<bool, SigningError> {
+        let computed = self.sign_response(
+            &response.nonce,
+            response.timestamp,
+            response.success,
+            &response.response_data,
+        )?;
+
+        // Constant-time comparison
+        if computed.len() != response.signature_hex.len() {
+            return Ok(false);
+        }
+
+        let result = computed.as_bytes()
+            .iter()
+            .zip(response.signature_hex.as_bytes())
+            .fold(0u8, |acc, (a, b)| acc | (a ^ b));
+
+        Ok(result == 0)
+    }
+
+    /// Create a signed request
+    pub fn create_signed_request(
+        &self,
+        capability_id: &str,
+        params: &str,
+        flow_token_id: &str,
+    ) -> Result<SignedRequest, SigningError> {
+        let nonce = Self::generate_nonce();
+        let timestamp = Utc::now().timestamp() as u64;
+
+        let signature_hex = self.sign_request(
+            &nonce,
+            timestamp,
+            capability_id,
+            params,
+            flow_token_id,
+        )?;
+
+        Ok(SignedRequest {
+            nonce,
+            timestamp,
+            capability_id: capability_id.to_string(),
+            params: params.to_string(),
+            flow_token_id: flow_token_id.to_string(),
+            signature_hex,
+        })
+    }
+
+    /// Create a signed response
+    pub fn create_signed_response(
+        &self,
+        nonce: &str,
+        success: bool,
+        response_data: &str,
+    ) -> Result<SignedResponse, SigningError> {
+        let timestamp = Utc::now().timestamp() as u64;
+
+        let signature_hex = self.sign_response(
+            nonce,
+            timestamp,
+            success,
+            response_data,
+        )?;
+
+        Ok(SignedResponse {
+            nonce: nonce.to_string(),
+            timestamp,
+            success,
+            response_data: response_data.to_string(),
+            signature_hex,
+        })
+    }
+
+    /// Verify a signed request (with token verification)
+    pub fn verify_signed_request(
+        &mut self,
+        request: &SignedRequest,
+        params: &str,
+        max_age_seconds: u64,
+    ) -> (bool, String) {
+        // First verify the signature timestamp
+        if let Err(e) = self.verify_request_signature(request, max_age_seconds) {
+            return (false, format!("Request signature invalid: {}", e));
+        }
+
+        // Get the token and verify it
+        if let Some(token) = self.active_tokens.get(&request.flow_token_id) {
+            let (valid, reason) = self.verify_token(token, &request.capability_id, params);
+            if !valid {
+                return (false, format!("Token verification failed: {}", reason));
+            }
+            // Token was consumed, issue a new one for the response
+            return (true, "OK".to_string());
+        }
+
+        // Token not found in active tokens - might have been used already
+        (false, "Flow token not found or already used".to_string())
+    }
+}
+
+// Global signed request/response functions
+
+/// Generate a nonce for request/response binding
+pub fn generate_nonce() -> String {
+    let mut bytes = [0u8; 16];
+    OsRng.fill_bytes(&mut bytes);
+    hex::encode(bytes)
+}
+
+/// Get current timestamp
+pub fn current_timestamp() -> u64 {
+    Utc::now().timestamp() as u64
+}
+
+/// Validate timestamp for replay protection
+pub fn validate_timestamp(timestamp: u64, max_age_seconds: u64) -> Result<(), SigningError> {
+    let now = Utc::now().timestamp() as u64;
+
+    if timestamp > now + 5 {
+        return Err(SigningError::TimestampInFuture);
+    }
+
+    if now - timestamp > max_age_seconds {
+        return Err(SigningError::TimestampTooOld);
+    }
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -607,5 +897,82 @@ mod tests {
         // Second use should fail
         let (valid2, _) = gate.verify_token(&token, "safe_shell", params);
         assert!(!valid2);
+    }
+
+    #[test]
+    fn test_nonce_generation() {
+        let nonce1 = generate_nonce();
+        let nonce2 = generate_nonce();
+        
+        assert_eq!(nonce1.len(), 32); // 16 bytes = 32 hex chars
+        assert_ne!(nonce1, nonce2); // Should be unique
+    }
+
+    #[test]
+    fn test_request_signing() {
+        let mut gate = FlowIntegrityGate::new();
+        let mut secret = [0u8; 32];
+        OsRng.fill_bytes(&mut secret);
+        gate.initialize(&secret);
+
+        let params = r#"{"command": "echo test"}"#;
+        let token = gate.issue_token("safe_shell", params, RiskLevel::Low)
+            .unwrap();
+
+        // Create signed request
+        let request = gate.create_signed_request(
+            "safe_shell",
+            params,
+            &token.token_id,
+        ).unwrap();
+
+        assert!(!request.nonce.is_empty());
+        assert!(!request.signature_hex.is_empty());
+        assert_eq!(request.capability_id, "safe_shell");
+
+        // Verify the request
+        let result = gate.verify_request_signature(&request, 60);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_response_signing() {
+        let mut gate = FlowIntegrityGate::new();
+        let mut secret = [0u8; 32];
+        OsRng.fill_bytes(&mut secret);
+        gate.initialize(&secret);
+
+        let nonce = generate_nonce();
+        
+        // Create signed response
+        let response = gate.create_signed_response(
+            &nonce,
+            true,
+            "{\"result\": \"success\"}",
+        ).unwrap();
+
+        assert_eq!(response.nonce, nonce);
+        assert!(response.success);
+        assert!(!response.signature_hex.is_empty());
+
+        // Verify the response
+        let result = gate.verify_response_signature(&response);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_timestamp_validation() {
+        let now = current_timestamp();
+        
+        // Current timestamp should be valid
+        assert!(validate_timestamp(now, 60).is_ok());
+
+        // Timestamp from the future should fail
+        let future = now + 100;
+        assert!(validate_timestamp(future, 60).is_err());
+
+        // Old timestamp should fail
+        let old = now - 200;
+        assert!(validate_timestamp(old, 60).is_err());
     }
 }

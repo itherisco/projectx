@@ -498,6 +498,43 @@ pub fn hmac_sha256(key: &[u8], data: &[u8]) -> Vec<u8> {
 /// Verify HMAC-SHA256
 pub fn verify_hmac(key: &[u8], data: &[u8], expected: &[u8]) -> bool {
     let computed = hmac_sha256(key, data);
+
+// =============================================================================
+// FlowToken Secret Management (Phase 1A - Gap A1)
+// =============================================================================
+
+/// Get the FlowToken secret key for HMAC-SHA256 binding
+/// 
+/// This is used by the FlowTokenVerifier to:
+/// - Verify cryptographic binding between messages and tokens (Gap A6)
+/// - Prevent message tampering
+/// 
+/// Returns a 32-byte key suitable for HMAC-SHA256
+pub fn get_flow_token_secret() -> Option<[u8; 32]> {
+    // Try to get from global secrets manager first
+    if let Ok(secret_str) = get_global("flow_token_secret") {
+        if let Ok(secret_bytes) = hex::decode(&secret_str) {
+            if secret_bytes.len() == 32 {
+                let mut key = [0u8; 32];
+                key.copy_from_slice(&secret_bytes);
+                return Some(key);
+            }
+        }
+    }
+    
+    // Fallback: generate a random key (for development/testing)
+    // In production, this should be set via secure configuration
+    None
+}
+
+/// Set the FlowToken secret key
+/// 
+/// # Arguments
+/// * `key` - A 32-byte key for HMAC-SHA256
+pub fn set_flow_token_secret(key: &[u8; 32]) -> Result<(), SecretsError> {
+    let key_hex = hex::encode(key);
+    store_global("flow_token_secret", &key_hex)
+}
     // Constant-time comparison
     if computed.len() != expected.len() {
         return false;

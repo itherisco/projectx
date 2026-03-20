@@ -137,8 +137,10 @@ pub struct HttpConfig {
 impl Default for HttpConfig {
     fn default() -> Self {
         let mut allowed_domains = HashSet::new();
-        allowed_domains.insert("api.github.com".to_string());
+        // Default allowed domains - matches Julia's WHITELIST
+        allowed_domains.insert("api.ipify.org".to_string());
         allowed_domains.insert("httpbin.org".to_string());
+        allowed_domains.insert("jsonplaceholder.typicode.com".to_string());
 
         Self {
             allowed_domains,

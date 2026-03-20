@@ -48,6 +48,7 @@ pub mod safe_http;
 pub mod ffi; // FFI bridge for Julia interop
 pub mod shared_memory; // Shared memory ring buffer for IPC
 pub mod emergency; // Emergency halt and seal mechanism (Phase 6)
+pub mod lego_discovery; // Lego device discovery (Phase 3A - Gap C1, C4)
 pub mod kernel;
 pub mod secure_boot;
 pub mod julia_runtime;
@@ -59,11 +60,24 @@ pub mod grpc;
 pub mod voice;
 pub mod action_listener;
 pub mod chronos;
+pub mod sensor_ingestion;
 
 // Re-export commonly used types
 pub use secrets::{SecretsManager, SecretsError};
 pub use jwt_auth::{JWTAuth, AuthError, Claims, Role, AuthConfig};
-pub use flow_integrity::{FlowIntegrityGate, FlowIntegrityError, FlowToken, RiskLevel as FlowRiskLevel};
+pub use flow_integrity::{
+    FlowIntegrityGate, 
+    FlowIntegrityError, 
+    FlowToken, 
+    RiskLevel as FlowRiskLevel,
+    // Request/Response Signing (Phase 4A)
+    SignedRequest,
+    SignedResponse,
+    SigningError,
+    generate_nonce,
+    current_timestamp,
+    validate_timestamp,
+};
 pub use risk_classifier::{RiskClassifier, RiskError, RiskLevel, Classification};
 pub use secure_confirmation::{SecureConfirmationGate, ConfirmationError, ConfirmationRequest, ConfirmationResult};
 pub use task_orchestrator::{TaskOrchestrator, TaskError, Task, TaskRequest, TaskResult};
@@ -78,6 +92,21 @@ pub use emergency::{
     is_halt_active,
     EmergencyStatus,
     EmergencyError,
+};
+
+// Re-export sensor ingestion types
+pub use sensor_ingestion::{
+    SensorIngestion, 
+    SensorData, 
+    SensorType, 
+    SensorEvent,
+    ValidatedSensorData,
+    SensorValidationError,
+    SensorIngestionError,
+    SENSOR_SOCKET_PATH,
+    create_sensor_socket,
+    parse_sensor_data,
+    to_sensor_event,
 };
 
 // Re-export FFI functions for Julia interop

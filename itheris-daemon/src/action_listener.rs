@@ -6,6 +6,7 @@ use crate::voice::speak;
 use crate::grpc::WardenServiceState;
 use crate::kernel::KernelAction;
 use crate::warden::{DecisionEvent, DecisionEventType, DecisionStatus, RiskLevel};
+use crate::risk_classifier::{assess_action_risk, requires_mandatory_approval, CallerIdentity, RiskLevel as ClassifierRiskLevel};
 use uuid::Uuid;
 use std::collections::HashMap;
 
@@ -53,6 +54,42 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                                     }
                                 }
 
+                                // DYNAMIC RISK ASSESSMENT - Phase 1B Gap A2 Fix
+                                // Replace hardcoded Medium with dynamic assessment based on action type and target
+                                let action_type_str = match payload.action_type.as_str() {
+                                    "SHELL" => "SHELL",
+                                    "WRITE" => "WRITE",
+                                    _ => "MODIFY",
+                                };
+                                
+                                // Create caller identity for risk assessment
+                                let caller = CallerIdentity {
+                                    source: "JuliaBrain_Socket".to_string(),
+                                    trust_level: crate::risk_classifier::TrustLevel::Standard,
+                                    is_privileged: false,
+                                };
+                                
+                                // Dynamically assess risk based on action type and target
+                                let dynamic_risk = assess_action_risk(action_type_str, &payload.message, &caller);
+                                
+                                // Convert ClassifierRiskLevel to KernelRiskLevel
+                                let kernel_risk = match dynamic_risk {
+                                    ClassifierRiskLevel::Critical => crate::kernel::RiskLevel::Critical,
+                                    ClassifierRiskLevel::High => crate::kernel::RiskLevel::High,
+                                    ClassifierRiskLevel::Medium => crate::kernel::RiskLevel::Medium,
+                                    ClassifierRiskLevel::Low => crate::kernel::RiskLevel::Low,
+                                    ClassifierRiskLevel::ReadOnly => crate::kernel::RiskLevel::Low,
+                                };
+                                
+                                // HIGH/CRITICAL CHECK GATE: Log mandatory approval requirements
+                                if requires_mandatory_approval(dynamic_risk) {
+                                    log::warn!(
+                                        "🔒 [RISK GATE] High/Critical action detected: {} - {}",
+                                        payload.action_type,
+                                        crate::risk_classifier::get_approval_requirement(dynamic_risk)
+                                    );
+                                }
+                                
                                 let action = KernelAction {
                                     id: Uuid::new_v4().to_string(),
                                     action_type: match payload.action_type.as_str() {
@@ -63,7 +100,7 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                                     target: payload.message.clone(),
                                     payload: None, // In production, this would contain the serialized token
                                     requested_by: "JuliaBrain_Socket".to_string(),
-                                    risk_level: crate::kernel::RiskLevel::Medium,
+                                    risk_level: kernel_risk,
                                     timestamp: chrono::Utc::now(),
                                 };
 

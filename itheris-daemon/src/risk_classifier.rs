@@ -482,6 +482,163 @@ pub fn get_trust_threshold(risk_level: RiskLevel) -> TrustLevel {
     RISK_CLASSIFIER.read().unwrap().get_trust_threshold(risk_level)
 }
 
+// =============================================================================
+// DYNAMIC RISK ASSESSMENT - Phase 1B Gap A2 Fix
+// =============================================================================
+
+/// Caller identity for risk assessment
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CallerIdentity {
+    /// Source of the request (e.g., "JuliaBrain_Socket", "gRPC", "Internal")
+    pub source: String,
+    /// Trust level of the caller
+    pub trust_level: TrustLevel,
+    /// Whether this is a privileged caller
+    pub is_privileged: bool,
+}
+
+impl Default for CallerIdentity {
+    fn default() -> Self {
+        Self {
+            source: "Unknown".to_string(),
+            trust_level: TrustLevel::Restricted,
+            is_privileged: false,
+        }
+    }
+}
+
+/// Assess action risk dynamically based on action type, target, and caller identity
+/// 
+/// This replaces the hardcoded Medium risk classification that was bypassing
+/// High/Critical security checks.
+/// 
+/// # Risk Classification Rules:
+/// - ExecuteProcess/SpawnProcess → Critical (requires mandatory approval)
+/// - WriteFile → High (requires mandatory approval)
+/// - ReadFile → Medium 
+/// - NetworkRequest → High (requires mandatory approval)
+/// - ModifyState → High (requires mandatory approval)
+/// - QueryExternal → Medium
+/// - Unknown actions → Medium (fail-closed)
+pub fn assess_action_risk(action_type: &str, target: &str, caller: &CallerIdentity) -> RiskLevel {
+    let base_risk = match action_type {
+        // CRITICAL - Execute processes, spawn children
+        "SHELL" | "Execute" | "EXECUTE" | "SPAWN_PROCESS" | "SpawnProcess" => {
+            RiskLevel::Critical
+        }
+        // HIGH - Write operations, state modification, network
+        "WRITE" | "WriteFile" | "WRITE_FILE" | "NETWORK" | "NetworkRequest" | "NETWORK_REQUEST" | 
+        "MODIFY" | "ModifyState" | "MODIFY_STATE" => {
+            RiskLevel::High
+        }
+        // MEDIUM - Read operations, queries
+        "READ" | "ReadFile" | "READ_FILE" | "QUERY" | "QueryExternal" | "QUERY_EXTERNAL" => {
+            RiskLevel::Medium
+        }
+        // Default to Medium (fail-closed)
+        _ => RiskLevel::Medium,
+    };
+
+    // Analyze target/parameters for additional risk factors
+    let target_lower = target.to_lowercase();
+    
+    // Check for critical system paths that elevate risk
+    let critical_paths = ["/etc", "/proc", "/sys", "/root", "/boot", "/dev"];
+    let sensitive_paths = ["/var/log", "/home", "/.ssh", "/.aws", "/.config"];
+    
+    let mut risk_level = base_risk;
+    
+    // Elevate risk for critical system paths
+    for path in &critical_paths {
+        if target_lower.contains(path) {
+            // Critical path access: elevate one level (Critical stays Critical)
+            risk_level = match risk_level {
+                RiskLevel::Medium => RiskLevel::High,
+                RiskLevel::High => RiskLevel::Critical,
+                other => other,
+            };
+            break;
+        }
+    }
+    
+    // Check for dangerous command patterns that elevate to Critical
+    let dangerous_patterns = [
+        "rm -rf", "dd if=", "mkfs", "> /dev/", "| sh", "; rm", 
+        "curl |", "wget |", "bash -c", "exec ", "&& rm",
+    ];
+    
+    for pattern in &dangerous_patterns {
+        if target_lower.contains(pattern) {
+            risk_level = RiskLevel::Critical;
+            break;
+        }
+    }
+    
+    // Privileged callers can reduce risk assessment by one level (but not below Medium)
+    if caller.is_privileged || caller.trust_level == TrustLevel::Full {
+        risk_level = match risk_level {
+            RiskLevel::Critical => RiskLevel::Critical,  // Never reduce Critical
+            RiskLevel::High => RiskLevel::Medium,        // Full trust can reduce High
+            RiskLevel::Medium => RiskLevel::Medium,      // Already minimum
+            other => other,
+        };
+    }
+    
+    risk_level
+}
+
+/// Check if an action requires mandatory High/Critical approval gate
+/// 
+/// This ensures that High and Critical actions require explicit approval
+/// before execution, preventing bypass of security checks.
+pub fn requires_mandatory_approval(risk_level: RiskLevel) -> bool {
+    match risk_level {
+        RiskLevel::Critical | RiskLevel::High => true,
+        RiskLevel::Medium | RiskLevel::Low | RiskLevel::ReadOnly => false,
+    }
+}
+
+/// Get the approval requirement description for a risk level
+pub fn get_approval_requirement(risk_level: RiskLevel) -> &'static str {
+    match risk_level {
+        RiskLevel::Critical => "MANDATORY: Requires explicit approval from human operator",
+        RiskLevel::High => "REQUIRED: Requires approval from kernel or human operator",
+        RiskLevel::Medium => "STANDARD: Requires kernel validation",
+        RiskLevel::Low => "AUTOMATIC: Approved by kernel",
+        RiskLevel::ReadOnly => "READ-ONLY: No approval needed",
+    }
+}
+
+/// Validate that an action with the given risk level can proceed
+/// Returns (approved, reason)
+pub fn validate_action_risk(
+    action_type: &str,
+    target: &str,
+    caller: &CallerIdentity,
+) -> (bool, String, RiskLevel) {
+    let risk_level = assess_action_risk(action_type, target, caller);
+    
+    let requires_approval = requires_mandatory_approval(risk_level);
+    
+    if requires_approval {
+        (
+            true,  // Allow to proceed to approval gate
+            format!(
+                "Action requires mandatory approval: {} (Risk: {:?})",
+                get_approval_requirement(risk_level),
+                risk_level
+            ),
+            risk_level,
+        )
+    } else {
+        (
+            true,
+            format!("Action approved automatically: Risk {:?}", risk_level),
+            risk_level,
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

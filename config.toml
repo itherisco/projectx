@@ -171,6 +171,39 @@ native_ipc_enabled = true
 fail_closed = true
 
 # ============================================================================
+# IOT MQTT CONFIG
+# ============================================================================
+
+[iot]
+# MQTT Broker settings
+mqtt_broker = "localhost"
+mqtt_port = 1883
+mqtt_client_id = "adaptive-brain-iot"
+
+# MQTT Topics
+read_topics = ["sensors/#", "devices/status/#"]
+write_topics = ["devices/control/#", "actuators/#"]
+
+# Allowed device prefixes
+allowed_devices = ["sensor-", "device-", "actuator-", "motor-", "servo-", "relay-", "valve-", "heater-", "cooler-", "light-"]
+
+# MQTT Credentials (optional)
+mqtt_username = ""
+mqtt_password = ""
+
+# TLS/SSL settings
+mqtt_tls_enabled = false
+mqtt_ca_file = ""
+mqtt_cert_file = ""
+mqtt_key_file = ""
+
+# Security
+signing_secret = ""
+rate_limit_window = 60.0
+max_commands_per_minute = 10
+fail_safe_enabled = true
+
+# ============================================================================
 # PHRASE CACHE
 # ============================================================================
 

@@ -1,7 +1,7 @@
 module SafeHTTPRequest
 using UUIDs
-using HTTP
 using URIs
+using JSON
 
 # Import circuit breaker for resilience
 const _circuit_breaker_enabled = Ref(false)
@@ -9,8 +9,166 @@ const _circuit_breaker_enabled = Ref(false)
 # Import RustIPC for fail-closed brain availability check
 using ..RustIPC
 
+# ============================================================================
+# RUST FFI BINDINGS FOR HTTP (SOVEREIGN LAYER)
+# ============================================================================
+
+const LIBITHERIS = "libitheris"
+
 """
-    Enable or disable circuit breaker protection for HTTP requests
+    http_get_ffi(url::String, timeout_secs::Int64)::Dict{String,Any}
+
+Execute HTTP GET through Rust's safe_http sovereign layer.
+This ensures all HTTP requests go through URL whitelist validation,
+rate limiting, and TLS enforcement in Rust.
+"""
+function http_get_ffi(url::String, timeout_secs::Int64=3)::Dict{String,Any}
+    # Check if Rust is available
+    if !is_brain_available()
+        return Dict(
+            "success"=>false,
+            "effect"=>"rust_unavailable",
+            "actual_confidence"=>0.0,
+            "energy_cost"=>0.0,
+            "filter_reason"=>"Rust kernel unavailable - fail-closed"
+        )
+    end
+    
+    try
+        # Call Rust FFI function
+        result_ptr = ccall(
+            (:http_get, LIBITHERIS),
+            Ptr{UInt8},  # Returns C string
+            (Cstring, UInt64),
+            pointer(url),
+            UInt64(timeout_secs)
+        )
+        
+        if result_ptr == C_NULL
+            return Dict(
+                "success"=>false,
+                "effect"=>"null_response",
+                "actual_confidence"=>0.0,
+                "energy_cost"=>0.0
+            )
+        end
+        
+        # Convert C string to Julia string
+        result_json = unsafe_string(result_ptr)
+        
+        # Free the C string
+        ccall(:free, Cvoid, (Ptr{Cvoid},), result_ptr)
+        
+        # Parse JSON response
+        response = JSON.parse(result_json)
+        
+        return Dict(
+            "success"=>get(response, "success", false),
+            "effect"=>get(response, "success", false) ? "fetched" : "http_failed",
+            "actual_confidence"=>get(response, "success", false) ? 0.9 : 0.0,
+            "energy_cost"=>0.03,
+            "data"=>Dict(
+                "status"=>get(response, "status_code", 0),
+                "body_snippet"=>get(response, "body", ""),
+                "error"=>get(response, "error", "")
+            )
+        )
+    catch e
+        return Dict(
+            "success"=>false,
+            "effect"=>"ffi_error: $(typeof(e))",
+            "actual_confidence"=>0.0,
+            "energy_cost"=>0.0
+        )
+    end
+end
+
+"""
+    http_post_ffi(url::String, body::String, timeout_secs::Int64)::Dict{String,Any}
+
+Execute HTTP POST through Rust's safe_http sovereign layer.
+"""
+function http_post_ffi(url::String, body::String, timeout_secs::Int64=3)::Dict{String,Any}
+    if !is_brain_available()
+        return Dict(
+            "success"=>false,
+            "effect"=>"rust_unavailable",
+            "actual_confidence"=>0.0,
+            "energy_cost"=>0.0,
+            "filter_reason"=>"Rust kernel unavailable - fail-closed"
+        )
+    end
+    
+    try
+        result_ptr = ccall(
+            (:http_post, LIBITHERIS),
+            Ptr{UInt8},
+            (Cstring, Cstring, UInt64),
+            pointer(url),
+            pointer(body),
+            UInt64(timeout_secs)
+        )
+        
+        if result_ptr == C_NULL
+            return Dict(
+                "success"=>false,
+                "effect"=>"null_response",
+                "actual_confidence"=>0.0,
+                "energy_cost"=>0.0
+            )
+        end
+        
+        result_json = unsafe_string(result_ptr)
+        ccall(:free, Cvoid, (Ptr{Cvoid},), result_ptr)
+        
+        response = JSON.parse(result_json)
+        
+        return Dict(
+            "success"=>get(response, "success", false),
+            "effect"=>get(response, "success", false) ? "posted" : "http_failed",
+            "actual_confidence"=>get(response, "success", false) ? 0.9 : 0.0,
+            "energy_cost"=>0.03,
+            "data"=>Dict(
+                "status"=>get(response, "status_code", 0),
+                "body_snippet"=>get(response, "body", ""),
+                "error"=>get(response, "error", "")
+            )
+        )
+    catch e
+        return Dict(
+            "success"=>false,
+            "effect"=>"ffi_error: $(typeof(e))",
+            "actual_confidence"=>0.0,
+            "energy_cost"=>0.0
+        )
+    end
+end
+
+"""
+    http_is_url_allowed_ffi(url::String)::Bool
+
+Check if URL is allowed by Rust's whitelist.
+"""
+function http_is_url_allowed_ffi(url::String)::Bool
+    if !is_brain_available()
+        return false  # Fail-closed: if Rust unavailable, deny
+    end
+    
+    try
+        result = ccall(
+            (:http_is_url_allowed, LIBITHERIS),
+            Int32,
+            (Cstring,),
+            pointer(url)
+        )
+        return result == 1
+    catch
+        return false
+    end
+end
+
+"""
+Enable or disable circuit breaker protection for HTTP requests
 """
 function enable_circuit_breaker(enabled::Bool=true)
     _circuit_breaker_enabled[] = enabled
@@ -25,7 +183,7 @@ function is_circuit_breaker_enabled()::Bool
     return _circuit_breaker_enabled[]
 end
 
-export meta, execute, is_url_allowed, parse_url_strictly, enable_circuit_breaker, is_circuit_breaker_enabled
+export meta, execute, is_url_allowed, parse_url_strictly, enable_circuit_breaker, is_circuit_breaker_enabled, http_get_ffi, http_post_ffi, http_is_url_allowed_ffi
 
 function meta()::Dict{String,Any}
     return Dict(
@@ -321,80 +479,66 @@ function reset_http_circuit_breaker()
 end
 
 """
-    Execute the actual HTTP request with circuit breaker tracking
+Execute the actual HTTP request with circuit breaker tracking
+Routes through Rust's safe_http sovereign layer for URL whitelist validation
 """
 function _execute_http_request(url::String, max_size::Int, timeout::Int)::Dict{String,Any}
-    # Use HTTP.jl with proper timeout instead of curl
-    try
-        # Parse URL for HTTP request
-        url_to_fetch = startswith(url, "http") ? url : "http://$url"
-        
-        response = HTTP.get(
-            url_to_fetch;
-            timeout=timeout,
-            readtimeout=timeout
-        )
-        
-        # Record success
-        if _circuit_breaker_enabled[]
-            _record_http_success()
-        end
-        
-        status_code = response.status
-        content_type = get(response.headers, "Content-Type", "text/plain")
-        body = String(response.body)
-        
-        # Content type filter
-        if !is_content_allowed(content_type)
-            return Dict(
-                "success"=>false,
-                "effect"=>"content_type_blocked",
-                "actual_confidence"=>0.0,
-                "energy_cost"=>0.01,
-                "filter_reason"=>"content type '$(content_type)' not allowed"
-            )
-        end
-        
-        # Truncate body to max_size
-        snippet = body[1:min(end, max_size)]
-        
-        # SECURITY: Sanitize output - mask potentially sensitive headers
-        sanitized_headers = Dict{String, String}()
-        sensitive_keys = ["authorization", "cookie", "set-cookie", "x-api-key", "x-auth-token"]
-        for (k, v) in response.headers
-            if lowercase(k) ∈ sensitive_keys
-                sanitized_headers[k] = "***REDACTED***"
+    # First try Rust FFI (sovereign layer)
+    if is_brain_available()
+        try
+            result = http_get_ffi(url, Int64(timeout))
+            
+            # Check if Rust returned success
+            if result["success"]
+                data = result["data"]
+                body = get(data, "body_snippet", "")
+                
+                # Record success
+                if _circuit_breaker_enabled[]
+                    _record_http_success()
+                end
+                
+                # Truncate body to max_size
+                snippet = body[1:min(end, max_size)]
+                
+                return Dict(
+                    "success"=>true, 
+                    "effect"=>"fetched_via_rust", 
+                    "actual_confidence"=>0.9, 
+                    "energy_cost"=>0.03,
+                    "data"=>Dict(
+                        "status"=>get(data, "status", 0),
+                        "body_snippet"=>snippet,
+                        "content_type"=>"application/json",
+                        "headers"=>Dict{String, String}(),
+                        "size_truncated"=>length(body) > max_size
+                    )
+                )
             else
-                sanitized_headers[k] = v
+                # Rust returned failure (URL not whitelisted, rate limited, etc.)
+                error_msg = get(data, "error", "unknown")
+                return Dict(
+                    "success"=>false, 
+                    "effect"=>"rust_rejected: $error_msg", 
+                    "actual_confidence"=>0.0, 
+                    "energy_cost"=>0.0,
+                    "filter_reason"=>error_msg
+                )
             end
+        catch e
+            # FFI failed, fall through to fallback (will fail if Rust unavailable)
+            println("[HTTP] FFI failed: $(typeof(e)), falling back...")
         end
-        
-        return Dict(
-            "success"=>true, 
-            "effect"=>"fetched", 
-            "actual_confidence"=>0.9, 
-            "energy_cost"=>0.03,
-            "data"=>Dict(
-                "status"=>status_code,
-                "body_snippet"=>snippet,
-                "content_type"=>content_type,
-                "headers"=>sanitized_headers,
-                "size_truncated"=>length(body) > max_size
-            )
-        )
-    catch e
-        # Record failure
-        if _circuit_breaker_enabled[]
-            _record_http_failure()
-        end
-        
-        return Dict(
-            "success"=>false, 
-            "effect"=>"http_failed: $(typeof(e))", 
-            "actual_confidence"=>0.0, 
-            "energy_cost"=>0.0
-        )
     end
+    
+    # Fallback: If Rust is unavailable, fail-closed
+    return Dict(
+        "success"=>false, 
+        "effect"=>"rust_unavailable_fail_closed", 
+        "actual_confidence"=>0.0, 
+        "energy_cost"=>0.0,
+        "filter_reason"=>"Rust kernel unavailable - cannot execute HTTP request"
+    )
 end
 
 export get_http_circuit_status, reset_http_circuit_breaker

@@ -10,6 +10,7 @@ export meta, execute
 
 # Import RustIPC for fail-closed brain availability check
 using ..RustIPC
+using JSON
 
 # ============================================================================
 # SECURITY CONFIGURATION - FAIL CLOSED
@@ -158,6 +159,76 @@ end
 
 # Allow SubString input as well
 sanitize_argument(arg::SubString{String}) = sanitize_argument(String(arg))
+
+# ============================================================================
+# RUST FFI SHELL EXECUTION - Routes through Rust sovereign layer
+# ============================================================================
+
+const LIBITHERIS = "libitheris"
+
+"""
+    execute_via_rust - Execute shell command through Rust's safe_shell FFI
+    
+    This is the SOVEREIGN LAYER - all shell commands MUST route through Rust
+    to ensure they go through the command whitelist and security checks.
+    
+    Returns: Dict with stdout, exit_code, success
+"""
+function execute_via_rust(command::String)::Dict{String, Any}
+    # Check if Rust is available
+    if !is_rust_library_available()
+        return Dict(
+            "success" => false,
+            "stdout" => "",
+            "stderr" => "Rust library not available - fail closed",
+            "exit_code" => -1
+        )
+    end
+    
+    try
+        # Call Rust FFI shell_execute function
+        # Signature: shell_execute(command: *const c_char) -> *mut c_char (JSON string)
+        result_ptr = ccall(
+            (:shell_execute, LIBITHERIS),
+            Ptr{Cchar},
+            (Cstring,),
+            command
+        )
+        
+        if result_ptr == C_NULL
+            return Dict(
+                "success" => false,
+                "stdout" => "",
+                "stderr" => "Rust shell_execute returned null",
+                "exit_code" => -1
+            )
+        end
+        
+        # Convert C string to Julia string
+        result_json = unsafe_string(result_ptr)
+        
+        # Free the Rust-allocated memory
+        ccall(:free, Cvoid, (Ptr{Cvoid},), result_ptr)
+        
+        # Parse JSON result
+        result = JSON.parse(result_json)
+        
+        return Dict(
+            "success" => get(result, "success", false),
+            "stdout" => get(result, "stdout", ""),
+            "stderr" => get(result, "stderr", ""),
+            "exit_code" => get(result, "exit_code", -1),
+            "duration_ms" => get(result, "duration_ms", 0)
+        )
+    catch e
+        return Dict(
+            "success" => false,
+            "stdout" => "",
+            "stderr" => "FFI error: $(string(e))",
+            "exit_code" => -1
+        )
+    end
+end
 
 """
     validate_command - Comprehensive command validation
@@ -344,10 +415,27 @@ function execute(params::Dict)::Dict{String, Any}
             end
         end
         
-        # Execute command directly without shell interpretation
-        # Use backtick syntax for safe command execution (safe against injection)
-        cmd_expr = `$(cmd) $(args...)`
-        output = read(cmd_expr, String)
+        # Execute command through Rust's sovereign shell layer
+        # This ensures all shell commands go through the whitelist
+        full_command = join([cmd; args], " ")
+        result = execute_via_rust(full_command)
+        
+        # Check if execution was successful
+        if !result["success"]
+            stderr_msg = result["stderr"]
+            return Dict(
+                "success" => false,
+                "effect" => "Command failed: $stderr_msg",
+                "actual_confidence" => 0.0,
+                "energy_cost" => 0.0,
+                "data" => Dict(
+                    "stdout" => result["stdout"],
+                    "stderr" => result["stderr"],
+                    "exit_code" => result["exit_code"],
+                    "reason" => "Rust shell execution failed"
+                )
+            )
+        end
         
         return Dict(
             "success" => true,
@@ -355,9 +443,11 @@ function execute(params::Dict)::Dict{String, Any}
             "actual_confidence" => 0.85,
             "energy_cost" => 0.1,
             "data" => Dict(
-                "stdout" => output,
-                "exit_code" => 0,
-                "command" => command
+                "stdout" => result["stdout"],
+                "stderr" => result["stderr"],
+                "exit_code" => result["exit_code"],
+                "command" => full_command,
+                "duration_ms" => result["duration_ms"]
             )
         )
     catch e

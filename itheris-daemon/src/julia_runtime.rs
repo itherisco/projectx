@@ -10,6 +10,7 @@
 //! - Control memory limits (metabolic gating)
 //! - Call Julia functions directly with safe scoping
 //! - Async-safe callbacks for parallel cognitive circuits
+//! - Seccomp profile application for syscall filtering
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
@@ -19,6 +20,9 @@ use thiserror::Error;
 use jlrs::prelude::*;
 #[cfg(feature = "jlrs")]
 use jlrs::runtime::{RuntimeBuilder, Runtime, managed::gc::GcFrame};
+
+// Import isolation module for seccomp
+use crate::isolation::{IsolationManager, IsolationConfig, IsolationError};
 
 /// Julia runtime error
 #[derive(Debug, Error)]
@@ -131,6 +135,41 @@ impl JuliaRuntime {
             config,
             state: Arc::new(AtomicUsize::new(JuliaState::Uninitialized as usize)),
         }
+    }
+    
+    /// Spawn Julia with seccomp isolation (GAP A3 FIX)
+    /// 
+    /// This function applies seccomp filtering to the current process BEFORE
+    /// initializing Julia. This ensures Julia runs with restricted syscalls.
+    /// 
+    /// The seccomp profile:
+    /// - Blocks: fork, vfork, execve, prctl, mount, bpf, network, filesystem mods
+    /// - Allows: read, write, mmap, clock_gettime, epoll, etc.
+    /// 
+    /// This is the CRITICAL fix for Gap A3: seccomp profile was written but NOT applied.
+    pub fn spawn_with_seccomp(config: JuliaConfig) -> JuliaResult<Self> {
+        log::info!("[SECCOMP] Applying Julia seccomp profile before Julia initialization...");
+        
+        // Initialize isolation manager (creates cgroup)
+        let mut isolation = IsolationManager::new(IsolationConfig::default());
+        if let Err(e) = isolation.initialize() {
+            log::warn!("[SECCOMP] Failed to initialize isolation: {}, continuing without cgroup", e);
+        }
+        
+        // Apply seccomp filter to THIS process (before Julia init)
+        // This is the GAP A3 fix - previously seccomp was written but never applied
+        if let Err(e) = isolation.apply_seccomp() {
+            log::error!("[SECCOMP] FAILED to apply seccomp: {}", e);
+            return Err(JuliaError::InitError(format!("Seccomp apply failed: {}", e)));
+        }
+        
+        log::info!("[SECCOMP] Seccomp profile APPLIED successfully - Julia will run with restricted syscalls");
+        
+        // Now create and initialize Julia runtime
+        let mut runtime = Self::new(config);
+        runtime.initialize()?;
+        
+        Ok(runtime)
     }
     
     /// Get current state
@@ -338,6 +377,20 @@ impl JuliaRuntime {
             config,
             state: Arc::new(AtomicUsize::new(JuliaState::Uninitialized as usize)),
         }
+    }
+    
+    /// Spawn Julia with seccomp isolation (GAP A3 FIX) - STUB version
+    /// 
+    /// This function applies seccomp filtering before Julia initialization.
+    /// In stub mode, it logs the attempt but doesn't actually apply seccomp.
+    pub fn spawn_with_seccomp(config: JuliaConfig) -> JuliaResult<Self> {
+        log::warn!("[SECCOMP] Julia seccomp requested but jlrs feature not enabled - running in STUB mode");
+        
+        // Create runtime in stub mode
+        let mut runtime = Self::new(config);
+        runtime.initialize()?;
+        
+        Ok(runtime)
     }
     
     /// Get current state

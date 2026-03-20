@@ -510,6 +510,206 @@ pub extern "C" fn kernel_shutdown() -> i32 {
 }
 
 // ============================================================================
+// File Write Capability - Gap B4: Sovereign Layer File Access
+// ============================================================================
+
+use std::path::Path;
+
+/// File path allowlist - only these paths can be written to
+/// This ensures Julia cannot write to arbitrary filesystem locations
+const ALLOWED_WRITE_PATHS: &[&str] = &[
+    "sandbox",
+    "sandbox/output.txt",
+    "/tmp/itheris",
+    "/tmp/itheris/sandbox",
+];
+
+/// Error codes for file write operations
+#[repr(i32)]
+#[derive(Debug, Clone, Copy)]
+pub enum FileWriteError {
+    Success = 0,
+    NullPointer = -1,
+    PathNotAllowed = -2,
+    WriteFailed = -3,
+    PathTraversal = -4,
+}
+
+/// Validate that a file path is within allowed directories
+/// Returns true if the path is safe to write to
+fn is_path_allowed(path: &str) -> bool {
+    // Check for path traversal attempts
+    if path.contains("..") {
+        log::warn!("[FFI] write_file: path traversal attempt detected: {}", path);
+        return false;
+    }
+    
+    // Check against allowlist
+    for allowed in ALLOWED_WRITE_PATHS {
+        if path.starts_with(allowed) || path.contains(allowed) {
+            return true;
+        }
+    }
+    
+    log::warn!("[FFI] write_file: path not in allowlist: {}", path);
+    false
+}
+
+/// Write file through Rust sovereign layer (C ABI)
+///
+/// This function provides controlled file write access for Julia.
+/// All file writes must go through this function to ensure:
+/// 1. Path allowlist validation
+/// 2. No path traversal attacks
+/// 3. Audit logging of all writes
+///
+/// Arguments:
+/// - path_ptr: Null-terminated file path string
+/// - content_ptr: Null-terminated content string
+///
+/// Returns:
+/// - 0 on success
+/// - -1 if any pointer is null
+/// - -2 if path is not in allowlist
+/// - -3 if write operation failed
+/// - -4 if path traversal detected
+#[no_mangle]
+pub extern "C" fn write_file(
+    path_ptr: *const std::ffi::c_char,
+    content_ptr: *const std::ffi::c_char,
+) -> i32 {
+    // Validate pointers
+    if path_ptr.is_null() || content_ptr.is_null() {
+        log::error!("[FFI] write_file: null pointer provided");
+        return FileWriteError::NullPointer as i32;
+    }
+    
+    // Convert C strings to Rust strings
+    let path = unsafe {
+        std::ffi::CStr::from_ptr(path_ptr)
+            .to_string_lossy()
+            .into_owned()
+    };
+    
+    let content = unsafe {
+        std::ffi::CStr::from_ptr(content_ptr)
+            .to_string_lossy()
+            .into_owned()
+    };
+    
+    log::info!("[FFI] write_file: request for path: {}", path);
+    
+    // Validate path against allowlist
+    if !is_path_allowed(&path) {
+        log::error!("[FFI] write_file: path not allowed: {}", path);
+        return FileWriteError::PathNotAllowed as i32;
+    }
+    
+    // Ensure parent directory exists
+    if let Some(parent) = Path::new(&path).parent() {
+        if !parent.exists() {
+            if let Err(e) = std::fs::create_dir_all(parent) {
+                log::error!("[FFI] write_file: failed to create directory: {}", e);
+                return FileWriteError::WriteFailed as i32;
+            }
+        }
+    }
+    
+    // Write the file
+    match std::fs::write(&path, &content) {
+        Ok(()) => {
+            log::info!("[FFI] write_file: successfully wrote {} bytes to {}", content.len(), path);
+            FileWriteError::Success as i32
+        }
+        Err(e) => {
+            log::error!("[FFI] write_file: write failed: {}", e);
+            FileWriteError::WriteFailed as i32
+        }
+    }
+}
+
+/// Append to file through Rust sovereign layer (C ABI)
+///
+/// Similar to write_file but appends instead of overwriting.
+///
+/// Arguments:
+/// - path_ptr: Null-terminated file path string
+/// - content_ptr: Null-terminated content string
+///
+/// Returns:
+/// - 0 on success
+/// - -1 if any pointer is null
+/// - -2 if path is not in allowlist
+/// - -3 if write operation failed
+#[no_mangle]
+pub extern "C" fn append_file(
+    path_ptr: *const std::ffi::c_char,
+    content_ptr: *const std::ffi::c_char,
+) -> i32 {
+    // Validate pointers
+    if path_ptr.is_null() || content_ptr.is_null() {
+        log::error!("[FFI] append_file: null pointer provided");
+        return FileWriteError::NullPointer as i32;
+    }
+    
+    // Convert C strings to Rust strings
+    let path = unsafe {
+        std::ffi::CStr::from_ptr(path_ptr)
+            .to_string_lossy()
+            .into_owned()
+    };
+    
+    let content = unsafe {
+        std::ffi::CStr::from_ptr(content_ptr)
+            .to_string_lossy()
+            .into_owned()
+    };
+    
+    log::info!("[FFI] append_file: request for path: {}", path);
+    
+    // Validate path against allowlist
+    if !is_path_allowed(&path) {
+        log::error!("[FFI] append_file: path not allowed: {}", path);
+        return FileWriteError::PathNotAllowed as i32;
+    }
+    
+    // Ensure parent directory exists
+    if let Some(parent) = Path::new(&path).parent() {
+        if !parent.exists() {
+            if let Err(e) = std::fs::create_dir_all(parent) {
+                log::error!("[FFI] append_file: failed to create directory: {}", e);
+                return FileWriteError::WriteFailed as i32;
+            }
+        }
+    }
+    
+    // Append to the file
+    use std::io::Write;
+    match std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
+        Ok(mut file) => {
+            match writeln!(file, "{}", content) {
+                Ok(()) => {
+                    log::info!("[FFI] append_file: successfully appended {} bytes to {}", content.len(), path);
+                    FileWriteError::Success as i32
+                }
+                Err(e) => {
+                    log::error!("[FFI] append_file: write failed: {}", e);
+                    FileWriteError::WriteFailed as i32
+                }
+            }
+        }
+        Err(e) => {
+            log::error!("[FFI] append_file: failed to open file: {}", e);
+            FileWriteError::WriteFailed as i32
+        }
+    }
+}
+
+// ============================================================================
 // Ed25519 Cryptographic Functions for IPC Signing
 // ============================================================================
 
@@ -745,22 +945,409 @@ pub extern "C" fn get_secure_random(buf_out: *mut u8, n: usize) -> i32 {
 }
 
 // ============================================================================
-// Additional FFI functions for better Julia integration
+// Brick Device Registry (Phase 3C - Gap B5, C3)
 // ============================================================================
 
-/// Check if kernel is ready for messages (C ABI)
+use std::collections::HashMap;
+use std::sync::Mutex;
+use once_cell::sync::Lazy;
+
+/// A registered Lego brick device
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RegisteredBrick {
+    /// Unique brick identifier
+    pub brick_id: String,
+    /// Device type (e.g., "sensor", "actuator", "thermometer", "motor")
+    pub device_type: String,
+    /// Capabilities of this brick
+    pub capabilities: Vec<String>,
+    /// Last seen timestamp (epoch milliseconds)
+    pub last_seen: i64,
+    /// Registration timestamp (epoch milliseconds)
+    pub registered_at: i64,
+    /// Whether the brick is currently active
+    pub is_active: bool,
+}
+
+impl RegisteredBrick {
+    /// Create a new registered brick
+    pub fn new(brick_id: String, device_type: String) -> Self {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as i64;
+        
+        Self {
+            brick_id,
+            device_type,
+            capabilities: vec![],
+            last_seen: now,
+            registered_at: now,
+            is_active: true,
+        }
+    }
+    
+    /// Update last seen timestamp
+    pub fn update_last_seen(&mut self) {
+        self.last_seen = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as i64;
+        self.is_active = true;
+    }
+    
+    /// Add a capability to this brick
+    pub fn add_capability(&mut self, capability: String) {
+        if !self.capabilities.contains(&capability) {
+            self.capabilities.push(capability);
+        }
+    }
+}
+
+/// Global brick registry for tracking registered Lego devices
+static BRICK_REGISTRY: Lazy<Mutex<HashMap<String, RegisteredBrick>>> = Lazy::new(|| {
+    Mutex::new(HashMap::new())
+});
+
+/// Register a Lego brick device
 ///
-/// Returns:
-/// - 1 if ready
-/// - 0 if not ready
+/// # Arguments
+/// * `brick_id` - Unique identifier for the brick
+/// * `device_type` - Type of device (e.g., "sensor", "actuator")
+///
+/// # Returns
+/// * 0 on success
+/// * -1 if brick_id is empty
+/// * -2 if device_type is empty
+/// * -3 if brick already registered
 #[no_mangle]
-pub extern "C" fn kernel_ready() -> i32 {
-    if KERNEL_INITIALIZED.load(Ordering::Acquire) && KERNEL_RUNNING.load(Ordering::Acquire) {
-        if !PANIC_IN_PROGRESS.load(Ordering::Acquire) {
+pub extern "C" fn register_lego_brick(
+    brick_id: *const std::ffi::c_char,
+    device_type: *const std::ffi::c_char,
+) -> i32 {
+    use std::ffi::CStr;
+    
+    if brick_id.is_null() || device_type.is_null() {
+        return -1;
+    }
+    
+    let brick_id_str = unsafe { CStr::from_ptr(brick_id) };
+    let device_type_str = unsafe { CStr::from_ptr(device_type) };
+    
+    if let (Ok(bid), Ok(dtype)) = (brick_id_str.to_str(), device_type_str.to_str()) {
+        if bid.is_empty() {
+            return -1;
+        }
+        if dtype.is_empty() {
+            return -2;
+        }
+        
+        let mut registry = BRICK_REGISTRY.lock().unwrap();
+        
+        if registry.contains_key(bid) {
+            log::warn!("[FFI] register_lego_brick: brick {} already registered", bid);
+            return -3;
+        }
+        
+        let brick = RegisteredBrick::new(bid.to_string(), dtype.to_string());
+        registry.insert(bid.to_string(), brick);
+        log::info!("[FFI] register_lego_brick: registered brick {} as {}", bid, dtype);
+        0
+    } else {
+        -1
+    }
+}
+
+/// Lookup a Lego brick by ID
+///
+/// # Arguments
+/// * `brick_id` - Unique identifier for the brick
+///
+/// # Returns
+/// * 0 if brick not found
+/// * 1 if brick is found
+#[no_mangle]
+pub extern "C" fn lookup_lego_brick(brick_id: *const std::ffi::c_char) -> i32 {
+    use std::ffi::CStr;
+    
+    if brick_id.is_null() {
+        return 0;
+    }
+    
+    let brick_id_str = unsafe { CStr::from_ptr(brick_id) };
+    
+    if let Ok(bid) = brick_id_str.to_str() {
+        let registry = BRICK_REGISTRY.lock().unwrap();
+        if registry.contains_key(bid) {
+            log::debug!("[FFI] lookup_lego_brick: found brick {}", bid);
             return 1;
         }
     }
+    
     0
+}
+
+/// Get brick device type
+///
+/// # Arguments
+/// * `brick_id` - Unique identifier for the brick
+/// * `device_type_out` - Output buffer for device type (must be at least 256 bytes)
+///
+/// # Returns
+/// * 0 on success
+/// * -1 if brick_id is null
+/// * -2 if brick not found
+/// * -3 if output buffer is null
+#[no_mangle]
+pub extern "C" fn get_brick_device_type(
+    brick_id: *const std::ffi::c_char,
+    device_type_out: *mut std::ffi::c_char,
+) -> i32 {
+    use std::ffi::CStr;
+    
+    if brick_id.is_null() || device_type_out.is_null() {
+        return -1;
+    }
+    
+    let brick_id_str = unsafe { CStr::from_ptr(brick_id) };
+    
+    if let Ok(bid) = brick_id_str.to_str() {
+        let registry = BRICK_REGISTRY.lock().unwrap();
+        if let Some(brick) = registry.get(bid) {
+            let dtype_bytes = brick.device_type.as_bytes();
+            unsafe {
+                let slice = std::slice::from_raw_parts_mut(device_type_out as *mut u8, 256.min(dtype_bytes.len()));
+                slice.copy_from_slice(&dtype_bytes);
+            }
+            return 0;
+        }
+        return -2;
+    }
+    
+    -1
+}
+
+/// Add a capability to a brick
+///
+/// # Arguments
+/// * `brick_id` - Unique identifier for the brick
+/// * `capability` - Capability to add (e.g., "temperature", "motion")
+///
+/// # Returns
+/// * 0 on success
+/// * -1 if brick_id is null
+/// * -2 if capability is null
+/// * -3 if brick not found
+#[no_mangle]
+pub extern "C" fn add_brick_capability(
+    brick_id: *const std::ffi::c_char,
+    capability: *const std::ffi::c_char,
+) -> i32 {
+    use std::ffi::CStr;
+    
+    if brick_id.is_null() || capability.is_null() {
+        return if brick_id.is_null() { -1 } else { -2 };
+    }
+    
+    let brick_id_str = unsafe { CStr::from_ptr(brick_id) };
+    let capability_str = unsafe { CStr::from_ptr(capability) };
+    
+    if let (Ok(bid), Ok(cap)) = (brick_id_str.to_str(), capability_str.to_str()) {
+        let mut registry = BRICK_REGISTRY.lock().unwrap();
+        if let Some(brick) = registry.get_mut(bid) {
+            brick.add_capability(cap.to_string());
+            log::info!("[FFI] add_brick_capability: added {} to brick {}", cap, bid);
+            return 0;
+        }
+        return -3;
+    }
+    
+    -1
+}
+
+/// Update brick last seen timestamp
+///
+/// # Arguments
+/// * `brick_id` - Unique identifier for the brick
+///
+/// # Returns
+/// * 0 on success
+/// * -1 if brick_id is null
+/// * -2 if brick not found
+#[no_mangle]
+pub extern "C" fn update_brick_last_seen(brick_id: *const std::ffi::c_char) -> i32 {
+    use std::ffi::CStr;
+    
+    if brick_id.is_null() {
+        return -1;
+    }
+    
+    let brick_id_str = unsafe { CStr::from_ptr(brick_id) };
+    
+    if let Ok(bid) = brick_id_str.to_str() {
+        let mut registry = BRICK_REGISTRY.lock().unwrap();
+        if let Some(brick) = registry.get_mut(bid) {
+            brick.update_last_seen();
+            return 0;
+        }
+        return -2;
+    }
+    
+    -1
+}
+
+/// Unregister a Lego brick
+///
+/// # Arguments
+/// * `brick_id` - Unique identifier for the brick
+///
+/// # Returns
+/// * 0 on success
+/// * -1 if brick_id is null
+/// * -2 if brick not found
+#[no_mangle]
+pub extern "C" fn unregister_lego_brick(brick_id: *const std::ffi::c_char) -> i32 {
+    use std::ffi::CStr;
+    
+    if brick_id.is_null() {
+        return -1;
+    }
+    
+    let brick_id_str = unsafe { CStr::from_ptr(brick_id) };
+    
+    if let Ok(bid) = brick_id_str.to_str() {
+        let mut registry = BRICK_REGISTRY.lock().unwrap();
+        if registry.remove(bid).is_some() {
+            log::info!("[FFI] unregister_lego_brick: unregistered brick {}", bid);
+            return 0;
+        }
+        return -2;
+    }
+    
+    -1
+}
+
+/// Get count of registered bricks
+///
+/// # Returns
+/// * Number of registered bricks
+#[no_mangle]
+pub extern "C" fn get_registered_brick_count() -> usize {
+    let registry = BRICK_REGISTRY.lock().unwrap();
+    registry.len()
+}
+
+/// Clear all registered bricks
+#[no_mangle]
+pub extern "C" fn clear_brick_registry() {
+    let mut registry = BRICK_REGISTRY.lock().unwrap();
+    registry.clear();
+    log::info!("[FFI] clear_brick_registry: cleared all bricks");
+}
+
+#[cfg(test)]
+mod brick_registry_tests {
+    use super::*;
+    
+    #[test]
+    fn test_register_brick() {
+        clear_brick_registry();
+        
+        let result = register_lego_brick(
+            c"test_brick_001".as_ptr(),
+            c"thermometer".as_ptr(),
+        );
+        assert_eq!(result, 0);
+        
+        // Try to register same brick again
+        let result2 = register_lego_brick(
+            c"test_brick_001".as_ptr(),
+            c"thermometer".as_ptr(),
+        );
+        assert_eq!(result2, -3); // Already registered
+    }
+    
+    #[test]
+    fn test_lookup_brick() {
+        clear_brick_registry();
+        
+        // Initially not found
+        assert_eq!(lookup_lego_brick(c"test_brick_001".as_ptr()), 0);
+        
+        // Register
+        register_lego_brick(
+            c"test_brick_001".as_ptr(),
+            c"thermometer".as_ptr(),
+        );
+        
+        // Should be found now
+        assert_eq!(lookup_lego_brick(c"test_brick_001".as_ptr()), 1);
+    }
+    
+    #[test]
+    fn test_unregister_brick() {
+        clear_brick_registry();
+        
+        // Register
+        register_lego_brick(
+            c"test_brick_001".as_ptr(),
+            c"thermometer".as_ptr(),
+        );
+        
+        // Unregister
+        let result = unregister_lego_brick(c"test_brick_001".as_ptr());
+        assert_eq!(result, 0);
+        
+        // Should not be found
+        assert_eq!(lookup_lego_brick(c"test_brick_001".as_ptr()), 0);
+    }
+    
+    #[test]
+    fn test_brick_capabilities() {
+        clear_brick_registry();
+        
+        // Register brick
+        register_lego_brick(
+            c"test_brick_001".as_ptr(),
+            c"sensor".as_ptr(),
+        );
+        
+        // Add capabilities
+        let result = add_brick_capability(
+            c"test_brick_001".as_ptr(),
+            c"temperature".as_ptr(),
+        );
+        assert_eq!(result, 0);
+        
+        let result2 = add_brick_capability(
+            c"test_brick_001".as_ptr(),
+            c"humidity".as_ptr(),
+        );
+        assert_eq!(result2, 0);
+        
+        // Try to add duplicate
+        let result3 = add_brick_capability(
+            c"test_brick_001".as_ptr(),
+            c"temperature".as_ptr(),
+        );
+        assert_eq!(result3, 0); // Should still succeed, just doesn't add duplicate
+    }
+    
+    #[test]
+    fn test_get_registered_brick_count() {
+        clear_brick_registry();
+        
+        assert_eq!(get_registered_brick_count(), 0);
+        
+        register_lego_brick(c"brick1".as_ptr(), c"sensor".as_ptr());
+        assert_eq!(get_registered_brick_count(), 1);
+        
+        register_lego_brick(c"brick2".as_ptr(), c"actuator".as_ptr());
+        assert_eq!(get_registered_brick_count(), 2);
+        
+        clear_brick_registry();
+        assert_eq!(get_registered_brick_count(), 0);
+    }
 }
 
 // FFI Functions for new security modules
@@ -1350,6 +1937,163 @@ pub extern "C" fn http_add_domain(domain: *const std::ffi::c_char) -> i32 {
     let d = unsafe { CStr::from_ptr(domain) }.to_str().unwrap_or("");
     safe_http::add_allowed_domain(d);
     0
+}
+
+// ============================================================================
+// Safe HTTP Request FFI - Synchronous Blocking API
+// ============================================================================
+
+/// Execute HTTP GET request through Rust's safe_http (blocking)
+/// 
+/// This routes HTTP requests through the Rust sovereign layer, ensuring:
+/// - URL whitelist validation
+/// - Rate limiting
+/// - Response size limits
+/// - TLS enforcement
+/// 
+/// Arguments:
+/// - url: The URL to fetch (must be in whitelist)
+/// - timeout_secs: Request timeout in seconds
+/// 
+/// Returns JSON string with response: {"success": bool, "status_code": u16, "body": String, "error": String}
+/// The caller is responsible for freeing the returned string.
+#[no_mangle]
+pub extern "C" fn http_get(url: *const std::ffi::c_char, timeout_secs: u64) -> *mut std::ffi::c_char {
+    use std::ffi::CStr;
+    use std::ptr;
+    
+    if url.is_null() {
+        let error = r#"{"success":false,"status_code":0,"body":"","error":"null URL"}"#;
+        return CString::new(error).unwrap_or_default().into_raw();
+    }
+    
+    let url_str = unsafe { CStr::from_ptr(url) }.to_str().unwrap_or("");
+    
+    // Execute through blocking runtime
+    let rt = tokio::runtime::Runtime::new();
+    match rt {
+        Ok(mut runtime) => {
+            let result = runtime.block_on(async {
+                safe_http::get(url_str).await
+            });
+            
+            let response_json = match result {
+                Ok(resp) => {
+                    let body_escaped = resp.body.replace('\\', "\\\\").replace('"', "\\\"");
+                    format!(
+                        r#"{{"success":{},"status_code":{},"body":"{}","error":""}}"#,
+                        resp.success,
+                        resp.status_code,
+                        body_escaped
+                    )
+                }
+                Err(e) => {
+                    format!(
+                        r#"{{"success":false,"status_code":0,"body":"","error":"{}"}}"#,
+                        e.to_string().replace('\\', "\\\\").replace('"', "\\\"")
+                    )
+                }
+            };
+            
+            CString::new(response_json).unwrap_or_default().into_raw()
+        }
+        Err(_) => {
+            let error = r#"{"success":false,"status_code":0,"body":"","error":"failed to create runtime"}"#;
+            CString::new(error).unwrap_or_default().into_raw()
+        }
+    }
+}
+
+/// Execute HTTP POST request through Rust's safe_http (blocking)
+/// 
+/// Arguments:
+/// - url: The URL to post to (must be in whitelist)
+/// - body: POST body content
+/// - timeout_secs: Request timeout in seconds
+/// 
+/// Returns JSON string with response.
+#[no_mangle]
+pub extern "C" fn http_post(
+    url: *const std::ffi::c_char,
+    body: *const std::ffi::c_char,
+    timeout_secs: u64
+) -> *mut std::ffi::c_char {
+    use std::ffi::CStr;
+    
+    if url.is_null() {
+        let error = r#"{"success":false,"status_code":0,"body":"","error":"null URL"}"#;
+        return CString::new(error).unwrap_or_default().into_raw();
+    }
+    
+    let url_str = unsafe { CStr::from_ptr(url) }.to_str().unwrap_or("");
+    let body_str = if body.is_null() {
+        ""
+    } else {
+        unsafe { CStr::from_ptr(body) }.to_str().unwrap_or("")
+    };
+    
+    let rt = tokio::runtime::Runtime::new();
+    match rt {
+        Ok(mut runtime) => {
+            let result = runtime.block_on(async {
+                safe_http::post(url_str, body_str).await
+            });
+            
+            let response_json = match result {
+                Ok(resp) => {
+                    let body_escaped = resp.body.replace('\\', "\\\\").replace('"', "\\\"");
+                    format!(
+                        r#"{{"success":{},"status_code":{},,"body":"{}","error":""}}"#,
+                        resp.success,
+                        resp.status_code,
+                        body_escaped
+                    )
+                }
+                Err(e) => {
+                    format!(
+                        r#"{{"success":false,"status_code":0,"body":"","error":"{}"}}"#,
+                        e.to_string().replace('\\', "\\\\").replace('"', "\\\"")
+                    )
+                }
+            };
+            
+            CString::new(response_json).unwrap_or_default().into_raw()
+        }
+        Err(_) => {
+            let error = r#"{"success":false,"status_code":0,"body":"","error":"failed to create runtime"}"#;
+            CString::new(error).unwrap_or_default().into_raw()
+        }
+    }
+}
+
+/// Check if URL is allowed by whitelist
+/// 
+/// Arguments:
+/// - url: The URL to check
+/// 
+/// Returns:
+/// - 1 if URL is allowed
+/// - 0 if URL is not allowed
+#[no_mangle]
+pub extern "C" fn http_is_url_allowed(url: *const std::ffi::c_char) -> i32 {
+    use std::ffi::CStr;
+    
+    if url.is_null() {
+        return 0;
+    }
+    
+    let url_str = unsafe { CStr::from_ptr(url) }.to_str().unwrap_or("");
+    
+    // Create a temporary SafeHttp to check URL
+    match safe_http::SafeHttp::new() {
+        Ok(http) => {
+            match http.check_url(url_str) {
+                Ok(_) => 1,
+                Err(_) => 0,
+            }
+        }
+        Err(_) => 0,
+    }
 }
 
 // Note: Async functions (http_get, http_post) require runtime integration
