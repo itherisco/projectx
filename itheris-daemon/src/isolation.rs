@@ -23,9 +23,14 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
+use std::os::unix::fs::{MetadataExt as UnixMetadataExt, PermissionsExt};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use thiserror::Error;
+use rustix::fd::AsRawFd;
+
+// Syscall numbers for seccomp
+const SYS_MUNMAP: u32 = 215;
 
 // ============================================================================
 // SECCOMP BPF CONSTANTS (from linux/seccomp.h)
@@ -465,7 +470,7 @@ impl SeccompFilter {
             SYS_epoll_create1, SYS_epoll_ctl, SYS_epoll_wait,
             SYS_newfstatat, SYS_pread64, SYS_pwrite64,
             SYS_readv, SYS_writev, SYS_pipe2, SYS_eventfd2,
-            SYS_futex, SYS_madvise, SYS_munmap,
+            SYS_MUNMAP,
         ];
         
         let deny_all_idx = instructions.len();
@@ -1266,14 +1271,14 @@ pub enum NamespaceType {
 
 impl NamespaceType {
     /// Get the clone flag for this namespace type
-    pub fn clone_flag(&self) -> libc::culong {
+    pub fn clone_flag(&self) -> u32 {
         match self {
-            NamespaceType::Mount => libc::CLONE_NEWNS,
-            NamespaceType::Pid => libc::CLONE_NEWPID,
-            NamespaceType::Network => libc::CLONE_NEWNET,
-            NamespaceType::User => libc::CLONE_NEWUSER,
-            NamespaceType::Uts => libc::CLONE_NEWUTS,
-            NamespaceType::Ipc => libc::CLONE_NEWIPC,
+            NamespaceType::Mount => libc::CLONE_NEWNS as u32,
+            NamespaceType::Pid => libc::CLONE_NEWPID as u32,
+            NamespaceType::Network => libc::CLONE_NEWNET as u32,
+            NamespaceType::User => libc::CLONE_NEWUSER as u32,
+            NamespaceType::Uts => libc::CLONE_NEWUTS as u32,
+            NamespaceType::Ipc => libc::CLONE_NEWIPC as u32,
         }
     }
 }
@@ -1323,7 +1328,7 @@ pub type NamespaceResult<T> = Result<T, IsolationError>;
 /// This function changes process namespaces and should only be called in child process
 /// after fork, before exec.
 pub unsafe fn create_namespaces(config: &NamespaceConfig) -> NamespaceResult<()> {
-    let mut flags: libc::culong = 0;
+    let mut flags: u32 = 0;
     
     if config.enable_mount_ns {
         flags |= NamespaceType::Mount.clone_flag();
@@ -1521,7 +1526,7 @@ impl IsolationManager {
     /// 6. Add process to cgroup (in parent, after getting PID)
     /// 
     /// This is the GAP A5 fix - ensures Julia cannot escape to host namespace.
-    pub fn spawn_julia_with_isolation(&self, julia_path: &str, args: &[&str]) 
+    pub fn spawn_julia_with_isolation(&mut self, julia_path: &str, args: &[&str]) 
         -> IsolationResult<std::process::Child> 
     {
         use std::process::{Command, Stdio};

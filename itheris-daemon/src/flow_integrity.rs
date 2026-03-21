@@ -785,8 +785,9 @@ impl FlowIntegrityGate {
         }
 
         // Get the token and verify it
-        if let Some(token) = self.active_tokens.get(&request.flow_token_id) {
-            let (valid, reason) = self.verify_token(token, &request.capability_id, params);
+        let token = self.active_tokens.get(&request.flow_token_id).cloned();
+        if let Some(token) = token {
+            let (valid, reason) = self.verify_token(&token, &request.capability_id, params);
             if !valid {
                 return (false, format!("Token verification failed: {}", reason));
             }

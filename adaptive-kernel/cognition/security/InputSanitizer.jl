@@ -89,6 +89,37 @@ struct SanitizationResult
     errors::Vector{SanitizationError}
 end
 
+"""
+    ShellSanitizationResult
+
+Result type for shell command and path sanitization with explicit success/failure.
+Following specification from itheris_critical_fixes.md (lines 489-508).
+"""
+struct ShellSanitizationResult
+    success::Bool
+    value::String  # Sanitized command if success, empty if failed
+    violations::Vector{String}  # List of security violations found
+end
+
+# Convenience constructors for ShellSanitizationResult
+"""
+    SanitizationSuccess(sanitized::String)
+
+Create a successful sanitization result.
+"""
+function SanitizationSuccess(sanitized::String)
+    ShellSanitizationResult(true, sanitized, String[])
+end
+
+"""
+    SanitizationFailure(error_msg::String, violations::Vector{String})
+
+Create a failed sanitization result with violations.
+"""
+function SanitizationFailure(error_msg::String, violations::Vector{String}=String[error_msg])
+    ShellSanitizationResult(false, "", violations)
+end
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # EXPORTS
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -96,6 +127,7 @@ end
 export sanitize_input, sanitize_shell_command, sanitize_path, detect_injection
 export sanitize_sql_patterns, detect_contradictions
 export SanitizationResult, SanitizationError, SanitizationLevel
+export ShellSanitizationResult, SanitizationSuccess, SanitizationFailure
 export CLEAN, SUSPICIOUS, MALICIOUS
 export is_clean, is_malicious, block_until_clean
 
@@ -800,34 +832,46 @@ const INJECTION_PATTERNS = [
 ]
 
 """
-    sanitize_shell_command(cmd::String)::Result{String, ErrorException}
+    sanitize_shell_command(cmd::String)::ShellSanitizationResult
 
 Strict shell command sanitization:
 - Checks against forbidden patterns
 - Validates against allowlist of safe commands
 - Escapes special characters
-- Returns error if suspicious
+- Returns ShellSanitizationResult with explicit success/failure
 
 # Returns
-- `Ok(sanitized_command)` on success
-- `Error(ErrorException(message))` on failure
+- `ShellSanitizationResult` with `success=true` and sanitized command on success
+- `ShellSanitizationResult` with `success=false` and violations on failure
+
+# Example
+```julia
+result = sanitize_shell_command("ls -la")
+if result.success
+    println("Sanitized: ", result.value)
+else
+    println("Violations: ", result.violations)
+end
+```
 """
-function sanitize_shell_command(cmd::String)::Result{String, ErrorException}
+function sanitize_shell_command(cmd::String)::ShellSanitizationResult
+    violations = String[]
+    
     # 1. Check for forbidden patterns
     for pattern in SHELL_FORBIDDEN
         if occursin(pattern, cmd)
-            return Error(ErrorException("Shell command contains forbidden character: $pattern"))
+            push!(violations, "Shell command contains forbidden character: $pattern")
         end
     end
     
     # 2. Check for command substitution
     if occursin(r"\$\(|`", cmd)
-        return Error(ErrorException("Shell command contains command substitution"))
+        push!(violations, "Shell command contains command substitution")
     end
     
     # 3. Check for path traversal
     if occursin(r"\.\.", cmd)
-        return Error(ErrorException("Shell command contains path traversal"))
+        push!(violations, "Shell command contains path traversal")
     end
     
     # 4. Check for dangerous commands
@@ -835,12 +879,21 @@ function sanitize_shell_command(cmd::String)::Result{String, ErrorException}
     words = split(cmd)
     for word in words
         if word in dangerous_cmds
-            return Error(ErrorException("Shell command contains dangerous command: $word"))
+            push!(violations, "Shell command contains dangerous command: $word")
         end
     end
     
     # 5. Validate against allowlist (if provided)
     # Allowlist would be checked here if provided
+    
+    # Return result based on violations found
+    if !isempty(violations)
+        # Log suspicious attempts
+        if occursin(r"(wget|curl|nc|bash|sh|powershell)", cmd)
+            println("[Security] Suspicious shell command attempted: $cmd")
+        end
+        return SanitizationFailure(join(violations, "; "), violations)
+    end
     
     # 6. Escape special characters (defensive)
     sanitized = cmd
@@ -849,16 +902,11 @@ function sanitize_shell_command(cmd::String)::Result{String, ErrorException}
         sanitized = "\"$cmd\""
     end
     
-    # Log suspicious attempts
-    if occursin(r"(wget|curl|nc|bash|sh|powershell)", cmd)
-        println("[Security] Suspicious shell command attempted: $cmd")
-    end
-    
-    return Ok(sanitized)
+    return SanitizationSuccess(sanitized)
 end
 
 """
-    sanitize_path(path::String, allowed_dirs::Vector{String})::Result{String, ErrorException}
+    sanitize_path(path::String, allowed_dirs::Vector{String}=String[])::ShellSanitizationResult
 
 Path traversal prevention:
 1. Resolve to absolute path
@@ -867,19 +915,31 @@ Path traversal prevention:
 4. Check file permissions
 
 # Returns
-- `Ok(sanitized_path)` on success
-- `Error(ErrorException(message))` on failure
+- `ShellSanitizationResult` with `success=true` and sanitized path on success
+- `ShellSanitizationResult` with `success=false` and violations on failure
+
+# Example
+```julia
+result = sanitize_path("/home/user/file.txt", ["/home/user"])
+if result.success
+    println("Sanitized: ", result.value)
+else
+    println("Violations: ", result.violations)
+end
+```
 """
-function sanitize_path(path::String, allowed_dirs::Vector{String}=String[])::Result{String, ErrorException}
+function sanitize_path(path::String, allowed_dirs::Vector{String}=String[])::ShellSanitizationResult
+    violations = String[]
+    
     # 1. Resolve to absolute path (simplified - would use realpath in production)
     # Check for directory traversal
     if occursin(r"\.\.", path)
-        return Error(ErrorException("Path contains directory traversal: .."))
+        push!(violations, "Path contains directory traversal: ..")
     end
     
     # 2. Check for absolute path traversal
     if startswith(path, "/etc/passwd") || startswith(path, "C:\\Windows")
-        return Error(ErrorException("Path attempts system file access"))
+        push!(violations, "Path attempts system file access")
     end
     
     # 3. Verify against allowed directories if provided
@@ -892,7 +952,7 @@ function sanitize_path(path::String, allowed_dirs::Vector{String}=String[])::Res
             end
         end
         if !is_allowed
-            return Error(ErrorException("Path not in allowed directories"))
+            push!(violations, "Path not in allowed directories")
         end
     end
     
@@ -900,11 +960,16 @@ function sanitize_path(path::String, allowed_dirs::Vector{String}=String[])::Res
     dangerous_paths = ["/etc", "/proc", "/sys", "C:\\Windows", "C:\\Program"]
     for dangerous in dangerous_paths
         if startswith(path, dangerous)
-            return Error(ErrorException("Path attempts access to protected system directory"))
+            push!(violations, "Path attempts access to protected system directory")
         end
     end
     
-    return Ok(path)
+    # Return result based on violations found
+    if !isempty(violations)
+        return SanitizationFailure(join(violations, "; "), violations)
+    end
+    
+    return SanitizationSuccess(path)
 end
 
 """

@@ -1,5 +1,5 @@
 #!/usr/bin/env julia
-# ITHERIS-Jarvis Integrated Core v2.0 with Flux.jl - FIXED VERSION
+# ITHERIS-Jarvis Integrated Core v2.0 with Flux.jl - STABLE RELEASE
 # Full Cognitive Operating System with Advanced Capabilities
 
 using Dates
@@ -41,6 +41,8 @@ export BrainCore,  Experience,  Thought,  NeuralLayer,  Goal,  ActionProposal,  
        get_stats,  forward_pass,  plan,  evaluate_plan,  adapt_strategy,
        run_dream_cycle,  train_brain!,  GradientFailureTracker,  GRADIENT_TRACKER,
        has_invalid_gradients,  handle_critical_gradient_failure,  reset_gradient_tracker!,
+       record_gradient_failure!,  record_gradient_success!,
+       get_gradient_status,  get_gradient_stats,  set_thresholds!,
        # Phase 3C - Brick ID Recognition (Gaps B5, C3)
        LegoBrick,  register_brick,  lookup_brick,  unregister_brick,  add_brick_capability,
        get_brick_count,  update_brick_last_seen
@@ -52,21 +54,227 @@ export BrainCore,  Experience,  Thought,  NeuralLayer,  Goal,  ActionProposal,  
 """
 Global gradient failure tracking for training reliability.
 Tracks consecutive failures and alerts when threshold is exceeded.
+
+# Fields
+- `failure_count`: Total count of gradient computation failures
+- `success_count`: Count of successful gradient computations (for recovery detection)
+- `warning_threshold`: Threshold to trigger warning state
+- `critical_threshold`: Threshold to trigger safe mode
+- `safe_mode_active`: Whether safe mode is currently active
+- `last_failure_time`: Unix timestamp of last failure
 """
 mutable struct GradientFailureTracker
+    # Failure tracking (total counts)
+    failure_count::Int
+    success_count::Int
+    
+    # Granular failure tracking (by network type)
     value_failures::Int
     policy_failures::Int
     attention_failures::Int
     main_failures::Int
-    last_failure_time::Dates.DateTime
-    consecutive_failures::Int
-    total_updates::Int
-    failure_threshold::Int
     
-    GradientFailureTracker() = new(0, 0, 0, 0, Dates.now(), 0, 0, 10)
+    # Consecutive failure tracking
+    consecutive_failures::Int
+    
+    # Statistics
+    total_updates::Int
+    
+    # Timestamps (Unix time as Float64)
+    last_failure_time::Float64
+    last_success_time::Float64
+    
+    # Thresholds
+    warning_threshold::Int
+    critical_threshold::Int
+    recovery_threshold::Int  # Successes needed to exit safe mode
+    
+    # Safe mode state
+    safe_mode_active::Bool
+    
+    # Constructor with default thresholds
+    function GradientFailureTracker(
+        warning_threshold::Int=5,
+        critical_threshold::Int=10,
+        recovery_threshold::Int=20
+    )
+        new(
+            0,  # failure_count
+            0,  # success_count
+            0,  # value_failures
+            0,  # policy_failures
+            0,  # attention_failures
+            0,  # main_failures
+            0,  # consecutive_failures
+            0,  # total_updates
+            0.0,  # last_failure_time
+            0.0,  # last_success_time
+            warning_threshold,
+            critical_threshold,
+            recovery_threshold,
+            false  # safe_mode_active
+        )
+    end
 end
 
-const GRADIENT_TRACKER = GradientFailureTracker()
+# Global singleton instance with default thresholds
+const GRADIENT_TRACKER = GradientFailureTracker(5, 10, 20)
+
+"""
+    record_gradient_failure!(tracker::GradientFailureTracker, network_type::Symbol=:general)
+
+Record a gradient computation failure, incrementing counters and checking thresholds.
+"""
+function record_gradient_failure!(
+    tracker::GradientFailureTracker;
+    network_type::Symbol=:general
+)::Symbol
+    current_time = time()  # Unix timestamp
+    tracker.failure_count += 1
+    tracker.consecutive_failures += 1
+    tracker.last_failure_time = current_time
+    
+    # Update network-specific failure count
+    if network_type == :value
+        tracker.value_failures += 1
+    elseif network_type == :policy
+        tracker.policy_failures += 1
+    elseif network_type == :attention
+        tracker.attention_failures += 1
+    elseif network_type == :main
+        tracker.main_failures += 1
+    end
+    
+    # Check threshold levels and emit appropriate warnings/logs
+    if tracker.consecutive_failures >= tracker.critical_threshold && !tracker.safe_mode_active
+        # Enter critical/safe mode
+        tracker.safe_mode_active = true
+        @error "CRITICAL: Gradient failure threshold exceeded - Entering safe mode" 
+            failure_count=tracker.failure_count
+            consecutive_failures=tracker.consecutive_failures
+            critical_threshold=tracker.critical_threshold
+            network_type=network_type
+        return :critical
+    elseif tracker.consecutive_failures >= tracker.warning_threshold
+        @warn "WARNING: Gradient failures approaching critical threshold" 
+            failure_count=tracker.failure_count
+            consecutive_failures=tracker.consecutive_failures
+            warning_threshold=tracker.warning_threshold
+            network_type=network_type
+        return :warning
+    end
+    
+    @debug "Gradient failure recorded" 
+        failure_count=tracker.failure_count
+        consecutive=tracker.consecutive_failures
+    return :failure
+end
+
+"""
+    record_gradient_success!(tracker::GradientFailureTracker)
+
+Record a successful gradient computation. Increments success counter and checks for recovery.
+Returns :recovered if recovery threshold is met, :success otherwise.
+"""
+function record_gradient_success!(tracker::GradientFailureTracker)::Symbol
+    current_time = time()  # Unix timestamp
+    tracker.success_count += 1
+    tracker.last_success_time = current_time
+    tracker.total_updates += 1
+    
+    # Reset consecutive failures on success
+    tracker.consecutive_failures = 0
+    
+    # Check for recovery if in safe mode
+    if tracker.safe_mode_active && tracker.success_count >= tracker.recovery_threshold
+        tracker.safe_mode_active = false
+        @info "Gradient computation recovered - Exiting safe mode"
+            success_count=tracker.success_count
+            recovery_threshold=tracker.recovery_threshold
+        tracker.success_count = 0  # Reset success counter after recovery
+        return :recovered
+    end
+    
+    return :success
+end
+
+"""
+    get_gradient_status(tracker::GradientFailureTracker)
+
+Get current status of gradient tracking as a Symbol.
+Returns :normal, :warning, or :critical based on current state.
+"""
+function get_gradient_status(tracker::GradientFailureTracker)::Symbol
+    if tracker.safe_mode_active
+        return :critical
+    elseif tracker.consecutive_failures >= tracker.warning_threshold
+        return :warning
+    else
+        return :normal
+    end
+end
+
+"""
+    get_gradient_stats(tracker::GradientFailureTracker)
+
+Get a dictionary of current gradient tracking statistics.
+"""
+function get_gradient_stats(tracker::GradientFailureTracker)::Dict{Symbol, Any}
+    return Dict(
+        :failure_count => tracker.failure_count,
+        :success_count => tracker.success_count,
+        :value_failures => tracker.value_failures,
+        :policy_failures => tracker.policy_failures,
+        :attention_failures => tracker.attention_failures,
+        :main_failures => tracker.main_failures,
+        :consecutive_failures => tracker.consecutive_failures,
+        :total_updates => tracker.total_updates,
+        :warning_threshold => tracker.warning_threshold,
+        :critical_threshold => tracker.critical_threshold,
+        :recovery_threshold => tracker.recovery_threshold,
+        :safe_mode_active => tracker.safe_mode_active,
+        :status => get_gradient_status(tracker)
+    )
+end
+
+"""
+    reset_gradient_tracker!(tracker::GradientFailureTracker)
+
+Reset gradient failure counters (call after successful recovery or manual reset).
+"""
+function reset_gradient_tracker!(tracker::GradientFailureTracker)
+    tracker.failure_count = 0
+    tracker.success_count = 0
+    tracker.value_failures = 0
+    tracker.policy_failures = 0
+    tracker.attention_failures = 0
+    tracker.main_failures = 0
+    tracker.consecutive_failures = 0
+    tracker.safe_mode_active = false
+    @info "Gradient failure tracker reset"
+end
+
+"""
+    set_thresholds!(tracker::GradientFailureTracker, warning::Int, critical::Int, recovery::Int)
+
+Update the warning, critical, and recovery thresholds.
+"""
+function set_thresholds!(
+    tracker::GradientFailureTracker,
+    warning::Int,
+    critical::Int,
+    recovery::Int
+)
+    if warning >= critical
+        @warn "Warning threshold should be less than critical threshold"
+        return false
+    end
+    tracker.warning_threshold = warning
+    tracker.critical_threshold = critical
+    tracker.recovery_threshold = recovery
+    @info "Gradient thresholds updated" warning=warning critical=critical recovery=recovery
+    return true
+end
 
 """
     has_invalid_gradients(grads)::Bool
@@ -89,34 +297,46 @@ end
 """
     handle_critical_gradient_failure(network::String)
 
-Handle critical gradient failures by logging and alerting.
+Handle critical gradient failures by logging, alerting, and entering safe mode.
 """
 function handle_critical_gradient_failure(network::String)
-    @error "CRITICAL: Too many consecutive gradient failures in $network" threshold=GRADIENT_TRACKER.failure_threshold
+    tracker = GRADIENT_TRACKER
     
-    # Log to audit trail
-    total_failures = GRADIENT_TRACKER.value_failures + GRADIENT_TRACKER.policy_failures + 
-                     GRADIENT_TRACKER.attention_failures + GRADIENT_TRACKER.main_failures
+    # Mark safe mode as active
+    tracker.safe_mode_active = true
+    
+    @error "CRITICAL: Too many consecutive gradient failures in $network" 
+        threshold=tracker.critical_threshold
+        consecutive_failures=tracker.consecutive_failures
+        failure_count=tracker.failure_count
+    
+    # Log comprehensive stats
+    total_failures = tracker.value_failures + tracker.policy_failures + 
+                     tracker.attention_failures + tracker.main_failures
     @error "Gradient Failure Stats" 
-        value_failures=GRADIENT_TRACKER.value_failures 
-        policy_failures=GRADIENT_TRACKER.policy_failures
-        attention_failures=GRADIENT_TRACKER.attention_failures
-        main_failures=GRADIENT_TRACKER.main_failures
+        value_failures=tracker.value_failures 
+        policy_failures=tracker.policy_failures
+        attention_failures=tracker.attention_failures
+        main_failures=tracker.main_failures
         total_failures=total_failures
-        consecutive=GRADIENT_TRACKER.consecutive_failures
+        consecutive=tracker.consecutive_failures
+        safe_mode_active=tracker.safe_mode_active
+    
+    # Emit telemetry event for monitoring systems
+    @info "GradientFailureTracker Telemetry" 
+        event="critical_failure"
+        network=network
+        stats=get_gradient_stats(tracker)
 end
 
 """
     reset_gradient_tracker!()
 
-Reset gradient failure counters (call after successful recovery).
+Reset gradient failure counters (call after successful recovery or manual reset).
+Calls the reset function on the global GRADIENT_TRACKER instance.
 """
 function reset_gradient_tracker!()
-    GRADIENT_TRACKER.value_failures = 0
-    GRADIENT_TRACKER.policy_failures = 0
-    GRADIENT_TRACKER.attention_failures = 0
-    GRADIENT_TRACKER.main_failures = 0
-    GRADIENT_TRACKER.consecutive_failures = 0
+    reset_gradient_tracker!(GRADIENT_TRACKER)
     @info "Gradient failure tracker reset"
 end
 
@@ -416,13 +636,14 @@ struct Thought
 end
 
 # Action Proposal - for kernel integration
+# Used by Kernel.select_action to return action recommendations
 mutable struct ActionProposal
-    id::UUID
-    action_idx::Int
-    confidence::Float32
-    reasoning::String
-    impact_estimate::Float32
-    timestamp::DateTime
+    capability_id::String       # The capability/function identifier
+    priority_score::Float32    # Computed priority score (0.0-1.0)
+    estimated_cost::Float32    # Estimated computational cost
+    expected_benefit::Float32  # Expected reward/benefit from action
+    risk_level::Float32        # Risk level as float (0.0=low, 0.5=medium, 0.8=high)
+    reasoning::String          # Human-readable explanation of the choice
 end
 
 mutable struct Plan

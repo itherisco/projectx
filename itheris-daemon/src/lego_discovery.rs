@@ -15,7 +15,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use walkdir::WalkDir;
@@ -79,7 +79,7 @@ pub struct DeviceCapability {
 /// The Lego device discovery service
 pub struct LegoDiscoveryService {
     /// Path to the legos directory
-    legos_dir: Path,
+    legos_dir: PathBuf,
     /// Discovered devices cache
     devices: Arc<RwLock<HashMap<String, LegoDevice>>>,
     /// Reference to kernel for capability registration
@@ -88,18 +88,18 @@ pub struct LegoDiscoveryService {
 
 impl LegoDiscoveryService {
     /// Create a new Lego discovery service
-    pub fn new(legos_dir: Path) -> Self {
+    pub fn new(legos_dir: &Path) -> Self {
         Self {
-            legos_dir,
+            legos_dir: legos_dir.to_path_buf(),
             devices: Arc::new(RwLock::new(HashMap::new())),
             kernel: None,
         }
     }
 
     /// Create with kernel reference for capability registration
-    pub fn with_kernel(legos_dir: Path, kernel: Arc<RwLock<ItherisDaemonKernel>>) -> Self {
+    pub fn with_kernel(legos_dir: &Path, kernel: Arc<RwLock<ItherisDaemonKernel>>) -> Self {
         Self {
-            legos_dir,
+            legos_dir: legos_dir.to_path_buf(),
             devices: Arc::new(RwLock::new(HashMap::new())),
             kernel: Some(kernel),
         }
@@ -343,7 +343,7 @@ impl LegoDiscoveryService {
 }
 
 /// Errors that can occur during Lego discovery
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum LegoDiscoveryError {
     #[error("IO error: {0}")]
     IoError(String),
@@ -358,22 +358,9 @@ pub enum LegoDiscoveryError {
     DiscoveryError(String),
 }
 
-impl std::fmt::Display for LegoDiscoveryError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            LegoDiscoveryError::IoError(msg) => write!(f, "IO error: {}", msg),
-            LegoDiscoveryError::ParseError(msg) => write!(f, "Parse error: {}", msg),
-            LegoDiscoveryError::KernelNotAvailable => write!(f, "Kernel not available"),
-            LegoDiscoveryError::DiscoveryError(msg) => write!(f, "Discovery error: {}", msg),
-        }
-    }
-}
-
-impl std::error::Error for LegoDiscoveryError {}
-
 /// Create a default Lego discovery service pointing to /home/user/projectx/legos
 pub fn create_lego_discovery_service() -> LegoDiscoveryService {
-    LegoDiscoveryService::new(Path::new("/home/user/projectx/legos").to_path_buf())
+    LegoDiscoveryService::new(Path::new("/home/user/projectx/legos"))
 }
 
 /// Create a Lego discovery service with kernel integration
@@ -381,7 +368,7 @@ pub fn create_lego_discovery_with_kernel(
     kernel: Arc<RwLock<ItherisDaemonKernel>>,
 ) -> LegoDiscoveryService {
     LegoDiscoveryService::with_kernel(
-        Path::new("/home/user/projectx/legos").to_path_buf(),
+        Path::new("/home/user/projectx/legos"),
         kernel,
     )
 }

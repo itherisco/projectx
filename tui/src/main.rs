@@ -374,7 +374,7 @@ async fn main() -> io::Result<()> {
 
     let mut client_opt = None;
 
-    if let Ok(mut client) = client_res {
+    if let Ok(client) = client_res {
         connected_clone.store(true, Ordering::Release);
 
         // Spawn telemetry stream task

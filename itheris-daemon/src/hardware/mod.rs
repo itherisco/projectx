@@ -83,8 +83,8 @@ impl Default for HardwareConfig {
     }
 }
 
-/// Hardware initialization flag
-static mut HARDWARE_INITIALIZED: bool = false;
+/// Hardware initialization flag (thread-safe)
+static HARDWARE_INITIALIZED: AtomicBool = AtomicBool::new(false);
 
 /// Initialize all hardware subsystems
 /// 
@@ -147,9 +147,7 @@ pub fn init_hardware() -> Result<HardwareConfig, HardwareError> {
     }
     
     // Mark as initialized
-    unsafe {
-        HARDWARE_INITIALIZED = true;
-    }
+    HARDWARE_INITIALIZED.store(true, Ordering::SeqCst);
     
     log::info!("✅ Hardware subsystem initialization complete");
     heartbeat_res

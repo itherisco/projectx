@@ -6,8 +6,10 @@
 //! GPIO Pin mapping (BCM numbering):
 //! - GPIO6 (Pin 31) -> HEARTBEAT_OUT (i9->CM4)
 
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
 use thiserror::Error;
@@ -311,21 +313,19 @@ impl Drop for HeartbeatGenerator {
     }
 }
 
-// Helper for Path trait
-use std::path::Path;
-
-/// Global heartbeat generator (lazily initialized)
-static mut HEARTBEAT_GENERATOR: Option<HeartbeatGenerator> = None;
+/// Global heartbeat generator (thread-safe, lazily initialized)
+static HEARTBEAT_GENERATOR: Mutex<Option<HeartbeatGenerator>> = Mutex::new(None);
 
 /// Initialize the heartbeat subsystem
 pub fn init_heartbeat() -> Result<HeartbeatConfig, HeartbeatError> {
     let config = HeartbeatConfig::default();
     
-    unsafe {
-        let mut generator = HeartbeatGenerator::new(config.clone())?;
-        generator.start()?;
-        HEARTBEAT_GENERATOR = Some(generator);
-    }
+    let mut generator = HeartbeatGenerator::new(config.clone())?;
+    
+    // Store in mutex first (protected), then start to ensure thread-safety
+    let mut guard = HEARTBEAT_GENERATOR.lock().unwrap();
+    *guard = Some(generator);
+    guard.as_mut().unwrap().start()?;
     
     log::info!("💓 Heartbeat subsystem initialized");
     Ok(config)
@@ -333,35 +333,29 @@ pub fn init_heartbeat() -> Result<HeartbeatConfig, HeartbeatError> {
 
 /// Start the heartbeat
 pub fn start_heartbeat() -> Result<(), HeartbeatError> {
-    unsafe {
-        if let Some(ref mut gen) = HEARTBEAT_GENERATOR {
-            gen.start()?;
-        }
+    let mut guard = HEARTBEAT_GENERATOR.lock().unwrap();
+    if let Some(ref mut gen) = *guard {
+        gen.start()?;
     }
     Ok(())
 }
 
 /// Stop the heartbeat
 pub fn stop_heartbeat() {
-    unsafe {
-        if let Some(ref mut gen) = HEARTBEAT_GENERATOR {
-            gen.stop();
-        }
+    let mut guard = HEARTBEAT_GENERATOR.lock().unwrap();
+    if let Some(ref mut gen) = *guard {
+        gen.stop();
     }
 }
 
 /// Get heartbeat state
 pub fn get_heartbeat_state() -> HeartbeatState {
-    unsafe {
-        HEARTBEAT_GENERATOR.as_ref().map(|g| g.state()).unwrap_or_default()
-    }
+    HEARTBEAT_GENERATOR.lock().unwrap().as_ref().map(|g| g.state()).unwrap_or_default()
 }
 
 /// Check if heartbeat is running
 pub fn is_heartbeat_running() -> bool {
-    unsafe {
-        HEARTBEAT_GENERATOR.as_ref().map(|g| g.state().running).unwrap_or(false)
-    }
+    HEARTBEAT_GENERATOR.lock().unwrap().as_ref().map(|g| g.state().running).unwrap_or(false)
 }
 
 #[cfg(test)]

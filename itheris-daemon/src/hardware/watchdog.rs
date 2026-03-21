@@ -6,6 +6,7 @@
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::sync::Arc;
+use std::sync::Mutex;
 use std::sync::RwLock;
 use std::time::{Duration as StdDuration, Instant};
 use thiserror::Error;
@@ -204,47 +205,38 @@ impl Drop for Watchdog {
     }
 }
 
-/// Global watchdog instance (lazily initialized)
-static mut WATCHDOG: Option<Watchdog> = None;
+/// Global watchdog instance (thread-safe, lazily initialized)
+static WATCHDOG: Mutex<Option<Watchdog>> = Mutex::new(None);
 
 /// Initialize the watchdog subsystem
 pub fn init_watchdog() -> Result<(), WatchdogError> {
-    unsafe {
-        let mut wd = Watchdog::new()?;
-        wd.configure()?;
-        WATCHDOG = Some(wd);
-    }
+    let mut wd = Watchdog::new()?;
+    wd.configure()?;
+    let mut guard = WATCHDOG.lock().unwrap();
+    *guard = Some(wd);
     log::info!("🐕 Hardware watchdog initialized");
     Ok(())
 }
 
 /// Kick the watchdog timer (must be called every 500ms)
 pub fn kick_watchdog() {
-    unsafe {
-        if let Some(ref mut wd) = WATCHDOG {
-            if let Err(e) = wd.kick() {
-                log::error!("Failed to kick watchdog: {}", e);
-            }
+    let mut guard = WATCHDOG.lock().unwrap();
+    if let Some(ref mut wd) = *guard {
+        if let Err(e) = wd.kick() {
+            log::error!("Failed to kick watchdog: {}", e);
         }
     }
 }
 
 /// Get watchdog status
 pub fn get_watchdog_status() -> WatchdogStatus {
-    unsafe {
-        if let Some(ref wd) = WATCHDOG {
-            wd.status()
-        } else {
-            WatchdogStatus::default()
-        }
-    }
+    let guard = WATCHDOG.lock().unwrap();
+    guard.as_ref().map(|wd| wd.status()).unwrap_or_default()
 }
 
 /// Check if hardware watchdog is available
 pub fn is_hardware_available() -> bool {
-    unsafe {
-        WATCHDOG.as_ref().map(|wd| wd.is_hardware_available()).unwrap_or(false)
-    }
+    WATCHDOG.lock().unwrap().as_ref().map(|wd| wd.is_hardware_available()).unwrap_or(false)
 }
 
 #[cfg(test)]

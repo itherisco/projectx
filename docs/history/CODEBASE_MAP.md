@@ -1,5 +1,9 @@
 # PHASE 0 Forensic Analysis: CODEBASE_MAP.md
 
+> ⚠️ **DEPRECATED DOCUMENT** ⚠️
+> This document contains historical analysis from PHASE 0 and may not reflect the current system state.
+> For current architecture documentation, see: `docs/architecture/ARCHITECTURE.md`
+
 > **Classification**: Forensic Documentation  
 > **Phase**: PHASE 0 - Baseline Analysis  
 > **Generated**: 2026-03-07  

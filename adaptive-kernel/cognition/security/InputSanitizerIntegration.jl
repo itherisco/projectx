@@ -1,14 +1,14 @@
 """
 # InputSanitizer Integration Example
 # 
-# This shows how to integrate InputSanitizer with SystemIntegrator.jl
+# This shows how to integrate InputSanitizer with the Cognition module
 # to enforce the fail-closed security boundary before Brain access.
 #
-# Add this to your SystemIntegrator.jl
+# Add this to your Cognition.jl or Kernel.jl
 """
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# INTEGRATION SNIPPET FOR SystemIntegrator.jl
+# INTEGRATION SNIPPET FOR Cognition.jl/Kernel.jl
 # ═══════════════════════════════════════════════════════════════════════════════
 
 module InputSanitizerIntegration
@@ -57,7 +57,7 @@ end
 end # module
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# EXAMPLE USAGE IN SystemIntegrator.jl
+# EXAMPLE USAGE IN Cognition.jl or Kernel.jl
 # ═══════════════════════════════════════════════════════════════════════════════
 #
 # Before processing user input through the Brain, add:

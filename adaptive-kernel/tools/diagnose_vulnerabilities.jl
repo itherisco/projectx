@@ -48,7 +48,8 @@ end
 println("\n[CVE-002] AUTHENTICATION BYPASS - Fail-Closed Status")
 println("-" ^ 50)
 
-jwtauth_path = "jarvis/src/auth/JWTAuth.jl"
+# Note: JWT auth is now in Rust - check itheris-daemon/src/jwt_auth.rs
+jwtauth_path = "itheris-daemon/src/jwt_auth.rs"
 if isfile(jwtauth_path)
     jwtauth_content = read(jwtauth_path, String)
     
@@ -82,7 +83,8 @@ end
 println("\n[CVE-003] WEAK ENCRYPTION (XOR Cipher)")
 println("-" ^ 50)
 
-secrets_path = "jarvis/src/config/SecretsManager.jl"
+# Note: Secrets management is now in Rust - check itheris-daemon/src/secrets.rs
+secrets_path = "itheris-daemon/src/secrets.rs"
 if isfile(secrets_path)
     secrets_content = read(secrets_path, String)
     

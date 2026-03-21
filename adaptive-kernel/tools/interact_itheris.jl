@@ -23,31 +23,9 @@ const ACTION_NAMES = Dict(
 )
 
 # ============================================================================
-# 2. Emergency Patch for Missing Structs
+# 2. ActionProposal is now properly defined in ITHERISCore (Core.jl)
+# No longer needs dynamic code evaluation - struct is statically defined
 # ============================================================================
-# If ActionProposal isn't defined in ITHERISCore yet, define it here for the session
-# This struct is required by tests and provides action selection metadata
-if !isdefined(ITHERISCore, :ActionProposal)
-    @eval ITHERISCore begin
-        mutable struct ActionProposal
-            capability_id::String
-            priority_score::Float32
-            estimated_cost::Float32
-            expected_benefit::Float32
-            risk_level::String
-            reasoning::String
-        end
-        
-        # Constructor for convenience
-        function ActionProposal(cap_id::String, priority::Float32, cost::Float32, 
-                                benefit::Float32, risk::String, reason::String)
-            return ActionProposal(cap_id, priority, cost, benefit, risk, reason)
-        end
-        
-        export ActionProposal
-    end
-    println("✓ ActionProposal struct patched into ITHERISCore")
-end
 
 # ============================================================================
 # 3. Initialize the System

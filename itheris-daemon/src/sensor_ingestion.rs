@@ -430,16 +430,18 @@ impl SensorIngestion {
                 let validation_result = data.validate();
                 match validation_result {
                     Ok(()) => ValidatedSensorData {
-                        data,
+                        data: data.clone(),
                         received_at,
                         is_valid: true,
                         error: None,
+                        brick_id: data.brick_id.clone(),
                     },
                     Err(e) => ValidatedSensorData {
-                        data,
+                        data: data.clone(),
                         received_at,
                         is_valid: false,
                         error: Some(e.to_string()),
+                        brick_id: data.brick_id.clone(),
                     },
                 }
             }
@@ -451,10 +453,12 @@ impl SensorIngestion {
                     unit: None,
                     timestamp: None,
                     metadata: None,
+                    brick_id: None,
                 },
                 received_at,
                 is_valid: false,
                 error: Some(format!("JSON parse error: {}", e)),
+                brick_id: None,
             },
         }
     }
@@ -539,9 +543,10 @@ impl SensorIngestion {
                 }
             }
 
-            // Accept with timeout
-            match listener.accept_timeout(Duration::from_millis(100)) {
-                Ok(Some((stream, _addr))) => {
+            // Accept with non-blocking approach
+            listener.set_nonblocking(true).ok();
+            match listener.accept() {
+                Ok((stream, _addr)) => {
                     if let Some(event) = self.handle_connection(stream) {
                         // Send to channel if available
                         if let Some(ref tx) = self.validated_tx {
@@ -549,7 +554,7 @@ impl SensorIngestion {
                         }
                     }
                 }
-                Ok(None) => {
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                     // Timeout, continue
                 }
                 Err(e) => {
@@ -633,10 +638,11 @@ pub fn parse_sensor_data(raw: &[u8]) -> Result<ValidatedSensorData, SensorValida
         .as_millis() as i64;
 
     Ok(ValidatedSensorData {
-        data: parsed,
+        data: parsed.clone(),
         received_at,
         is_valid: true,
         error: None,
+        brick_id: parsed.brick_id.clone(),
     })
 }
 

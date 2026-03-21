@@ -12,7 +12,7 @@
 
 module IsolationLayer
 
-using JSON3
+using JSON
 using Dates
 using SHA
 
@@ -227,7 +227,7 @@ function apply_seccomp_profile(profile::SeccompProfile, output_path::String = "/
     
     try
         open(output_path, "w") do f
-            JSON3.pretty(f, bpf)
+            JSON.print(f, bpf, 4)
         end
         @info "Seccomp profile written to $output_path"
         
@@ -775,6 +775,670 @@ function generate_apply_commands(controller::IsolationController)::Vector{String
     end
     
     return commands
+end
+
+# ============================================================================
+# UNIT TESTS
+# ============================================================================
+
+using Test
+
+"""
+Run all IsolationLayer unit tests.
+"""
+function run_isolation_layer_tests()
+    @testset "IsolationLayer Unit Tests" begin
+        
+        # ========================================================================
+        # SECCOMP PROFILE TESTS
+        # ========================================================================
+        @testset "SeccompProfile Tests" begin
+            
+            @testset "generate_seccomp_profile" begin
+                # Test default IPC-only mode
+                profile = generate_seccomp_profile()
+                @test profile.version == "1.0"
+                @test profile.ipc_only_mode == true
+                @test profile.default_action == "SCMP_ACT_ERRNO(EPERM)"
+                @test length(profile.allowed_syscalls) > 0
+                @test length(profile.blocked_syscalls) > 0
+                
+                # Test non-IPC mode
+                profile2 = generate_seccomp_profile(ipc_only=false)
+                @test profile2.ipc_only_mode == false
+                @test profile2.default_action == "SCMP_ACT_LOG"
+            end
+            
+            @testset "validate_syscall_whitelist" begin
+                profile = generate_seccomp_profile()
+                valid, missing = validate_syscall_whitelist(profile)
+                @test valid == true
+                @test length(missing) == 0
+                
+                # Test with missing required syscall
+                bad_profile = SeccompProfile(
+                    "1.0",
+                    ["read"],  # Missing most required
+                    String[],
+                    "SCMP_ACT_ERRNO(EPERM)",
+                    true,
+                    now()
+                )
+                valid2, missing2 = validate_syscall_whitelist(bad_profile)
+                @test valid2 == false
+                @test "write" in missing2
+                @test "mmap" in missing2
+            end
+            
+            @testset "generate_bpf_filter" begin
+                profile = generate_seccomp_profile()
+                bpf = generate_bpf_filter(profile)
+                
+                @test haskey(bpf, "version")
+                @test haskey(bpf, "filter")
+                @test haskey(bpf, "ipc_only")
+                @test haskey(bpf, "shm_path")
+                @test bpf["version"] == "1.0"
+                @test bpf["ipc_only"] == true
+                @test bpf["shm_path"] == "/dev/shm/itheris_ipc"
+                
+                # Check filter has correct number of instructions
+                @test length(bpf["filter"]) == length(profile.allowed_syscalls) + 1
+            end
+            
+            @testset "apply_seccomp_profile" begin
+                profile = generate_seccomp_profile()
+                # Test with temp file (doesn't require root)
+                temp_path = "/tmp/test_seccomp_$(rand(1000:9999)).json"
+                result = apply_seccomp_profile(profile, temp_path)
+                
+                # Should succeed (file creation)
+                @test result == true
+                @test isfile(temp_path)
+                
+                # Verify content
+                content = read(temp_path, String)
+                @test contains(content, "julia_brain_seccomp")
+                
+                # Cleanup
+                rm(temp_path, force=true)
+            end
+            
+            @testset "SeccompProfile Structure" begin
+                profile = generate_seccomp_profile()
+                
+                # Verify core syscalls are present
+                @test "read" in profile.allowed_syscalls
+                @test "write" in profile.allowed_syscalls
+                @test "mmap" in profile.allowed_syscalls
+                @test "munmap" in profile.allowed_syscalls
+                @test "getpid" in profile.allowed_syscalls
+                @test "clock_gettime" in profile.allowed_syscalls
+                
+                # Verify blocked syscalls
+                @test "fork" in profile.blocked_syscalls
+                @test "execve" in profile.blocked_syscalls
+                @test "socket" in profile.blocked_syscalls
+                @test "mount" in profile.blocked_syscalls
+            end
+        end
+        
+        # ========================================================================
+        # CGROUP CONFIG TESTS
+        # ========================================================================
+        @testset "CgroupConfig Tests" begin
+            
+            @testset "default_cgroup_config" begin
+                config = default_cgroup_config()
+                
+                @test config.cgroup_name == "julia_brain_vm"
+                @test config.cpu_max_percent == 50.0
+                @test config.memory_max_bytes == 4 * 1024 * 1024 * 1024  # 4GB
+                @test config.memory_swap_max_bytes == 1 * 1024 * 1024 * 1024  # 1GB
+                @test config.pids_max == 10
+                @test config.io_weight == 100
+            end
+            
+            @testset "generate_cgroup_config" begin
+                config = default_cgroup_config()
+                cfg = generate_cgroup_config(config)
+                
+                @test haskey(cfg, "cpu.max")
+                @test haskey(cfg, "cpu.weight")
+                @test haskey(cfg, "cpu.uclamp.max")
+                @test haskey(cfg, "memory.max")
+                @test haskey(cfg, "memory.swap.max")
+                @test haskey(cfg, "pids.max")
+                @test haskey(cfg, "io.weight")
+                
+                # Verify values
+                @test contains(cfg["cpu.max"], "50000")  # 50%
+                @test cfg["cpu.weight"] == "5000"  # 50 * 100
+                @test cfg["memory.max"] == string(4 * 1024 * 1024 * 1024)
+                @test cfg["pids.max"] == "10"
+                @test cfg["memory.oom.group"] == "1"
+            end
+            
+            @testset "generate_cgroup_config edge cases" begin
+                # Test minimum CPU (1%)
+                config_min = CgroupConfig("test", 1.0, 1024, 512, 1, 100, now())
+                cfg_min = generate_cgroup_config(config_min)
+                @test parse(Int, split(cfg_min["cpu.weight"], " ")[1]) >= 100
+                
+                # Test maximum CPU (100%)
+                config_max = CgroupConfig("test", 100.0, 1024*1024*1024, 512*1024*1024, 100, 10000, now())
+                cfg_max = generate_cgroup_config(config_max)
+                @test parse(Int, split(cfg_max["cpu.weight"], " ")[1]) <= 10000
+            end
+            
+            @testset "create_cgroup (simulated)" begin
+                # Test with invalid path (won't actually create, just returns error)
+                config = CgroupConfig("/invalid/name", 50.0, 1024, 512, 10, 100, now())
+                success, msg = create_cgroup(config)
+                
+                # Should handle gracefully (either success or meaningful error)
+                @test typeof(success) == Bool
+                @test typeof(msg) == String
+            end
+            
+            @testset "apply_cgroup_limits" begin
+                # Test with valid-looking PID (doesn't require actual cgroup)
+                result = apply_cgroup_limits(12345, "julia_brain_vm")
+                
+                # Returns Bool - may fail without root but shouldn't throw
+                @test typeof(result) == Bool
+            end
+            
+            @testset "enforce_metabolic_budget" begin
+                config = default_cgroup_config()
+                usage = enforce_metabolic_budget(config)
+                
+                @test haskey(usage, "timestamp")
+                @test haskey(usage, "cgroup")
+                @test haskey(usage, "limits")
+                @test haskey(usage, "current")
+                @test haskey(usage, "within_budget")
+                
+                @test usage["cgroup"] == "julia_brain_vm"
+                @test usage["limits"]["cpu_percent"] == 50.0
+                @test usage["limits"]["memory_bytes"] == 4 * 1024 * 1024 * 1024
+                @test usage["limits"]["pids_max"] == 10
+            end
+            
+            @testset "CgroupConfig Structure Validation" begin
+                config = CgroupConfig(
+                    "test_cgroup",
+                    75.5,
+                    2 * 1024 * 1024 * 1024,
+                    512 * 1024 * 1024,
+                    5,
+                    200,
+                    now()
+                )
+                
+                @test config.cgroup_name == "test_cgroup"
+                @test config.cpu_max_percent == 75.5
+                @test config.memory_max_bytes == 2 * 1024 * 1024 * 1024
+                @test config.memory_swap_max_bytes == 512 * 1024 * 1024
+                @test config.pids_max == 5
+                @test config.io_weight == 200
+            end
+        end
+        
+        # ========================================================================
+        # MEMORY BOUNDS AND RING BUFFER GUARD TESTS
+        # ========================================================================
+        @testset "MemoryBounds and RingBufferGuard Tests" begin
+            
+            @testset "default_memory_bounds" begin
+                bounds = default_memory_bounds()
+                
+                @test bounds.base_address == UInt64(0x3000_0000)
+                @test bounds.size_bytes == UInt64(0x0400_0000)  # 64MB
+                @test bounds.guard_page_start == bounds.base_address - UInt64(0x1000)
+                @test bounds.guard_page_end == bounds.base_address + bounds.size_bytes
+                
+                # Verify guard pages are 4KB
+                @test bounds.guard_page_start + UInt64(0x1000) == bounds.base_address
+                @test bounds.guard_page_end - bounds.size_bytes == bounds.base_address
+            end
+            
+            @testset "RingBufferGuard constructor" begin
+                guard = RingBufferGuard()
+                
+                @test guard.enabled == false
+                @test guard.violation_count == 0
+                @test guard.last_violation_time == nothing
+                @test guard.asan_enabled == false
+                @test guard.tsan_enabled == false
+                
+                # Test with sanitizers
+                guard_asan = RingBufferGuard(asan=true)
+                @test guard_asan.asan_enabled == true
+                @test guard_asan.tsan_enabled == false
+                
+                guard_tsan = RingBufferGuard(tsan=true)
+                @test guard_tsan.tsan_enabled == true
+                
+                guard_both = RingBufferGuard(asan=true, tsan=true)
+                @test guard_both.asan_enabled == true
+                @test guard_both.tsan_enabled == true
+            end
+            
+            @testset "check_address_in_bounds" begin
+                guard = RingBufferGuard()
+                bounds = guard.bounds
+                
+                # Test address in ring buffer
+                in_bounds, msg = check_address_in_bounds(guard, bounds.base_address)
+                @test in_bounds == true
+                @test contains(msg, "within ring buffer")
+                
+                # Test address in middle of ring buffer
+                mid_addr = bounds.base_address + (bounds.size_bytes ÷ 2)
+                in_bounds2, msg2 = check_address_in_bounds(guard, mid_addr)
+                @test in_bounds2 == true
+                
+                # Test address at end of ring buffer
+                end_addr = bounds.base_address + bounds.size_bytes - 1
+                in_bounds3, msg3 = check_address_in_bounds(guard, end_addr)
+                @test in_bounds3 == true
+                
+                # Test address in guard page (before)
+                guard_addr = bounds.guard_page_start
+                in_bounds4, msg4 = check_address_in_bounds(guard, guard_addr)
+                @test in_bounds4 == false
+                @test contains(msg4, "guard page")
+                
+                # Test address outside (before)
+                outside_addr = bounds.base_address - UInt64(0x2000)
+                in_bounds5, msg5 = check_address_in_bounds(guard, outside_addr)
+                @test in_bounds5 == false
+                @test contains(msg5, "outside")
+                
+                # Test address outside (after)
+                outside_addr2 = bounds.base_address + bounds.size_bytes + UInt64(0x2000)
+                in_bounds6, msg6 = check_address_in_bounds(guard, outside_addr2)
+                @test in_bounds6 == false
+            end
+            
+            @testset "validate_memory_access (disabled guard)" begin
+                guard = RingBufferGuard()
+                guard.enabled = false
+                
+                # When disabled, all accesses allowed
+                in_bounds, msg = validate_memory_access(guard, UInt64(0x1000_0000), UInt64(4096))
+                @test in_bounds == true
+                @test msg == "Guard not enabled"
+            end
+            
+            @testset "validate_memory_access (enabled guard)" begin
+                guard = RingBufferGuard()
+                enable_memory_guard(guard)
+                
+                bounds = guard.bounds
+                
+                # Valid access
+                in_bounds, msg = validate_memory_access(guard, bounds.base_address, UInt64(4096))
+                @test in_bounds == true
+                @test contains(msg, "validated")
+                
+                # Access at end boundary (valid)
+                end_access = bounds.base_address + bounds.size_bytes - UInt64(4096)
+                in_bounds2, _ = validate_memory_access(guard, end_access, UInt64(4096))
+                @test in_bounds2 == true
+                
+                # Overflow access (invalid)
+                overflow_addr = bounds.base_address + bounds.size_bytes - UInt64(1024)
+                in_bounds3, msg3 = validate_memory_access(guard, overflow_addr, UInt64(4096))
+                @test in_bounds3 == false
+                @test contains(msg3, "overflow")
+                
+                # Outside bounds access
+                in_bounds4, msg4 = validate_memory_access(guard, UInt64(0x1000_0000), UInt64(4096))
+                @test in_bounds4 == false
+            end
+            
+            @testset "validate_memory_access violation tracking" begin
+                guard = RingBufferGuard()
+                enable_memory_guard(guard)
+                
+                @test guard.violation_count == 0
+                @test guard.last_violation_time == nothing
+                
+                # Trigger violation
+                validate_memory_access(guard, UInt64(0x1000_0000), UInt64(4096))
+                
+                @test guard.violation_count == 1
+                @test guard.last_violation_time !== nothing
+            end
+            
+            @testset "enable_memory_guard" begin
+                guard = RingBufferGuard()
+                @test guard.enabled == false
+                
+                result = enable_memory_guard(guard)
+                
+                @test result == true
+                @test guard.enabled == true
+            end
+            
+            @testset "generate_asan_config" begin
+                guard = RingBufferGuard(asan=true)
+                config = generate_asan_config(guard)
+                
+                @test config["asan"] == true
+                @test config["detect_leaks"] == true
+                @test config["halt_on_error"] == true
+                @test haskey(config, "memory_boundary")
+                @test config["memory_boundary"]["ring_buffer_size"] == guard.bounds.size_bytes
+            end
+            
+            @testset "generate_tsan_config" begin
+                guard = RingBufferGuard(tsan=true)
+                config = generate_tsan_config(guard)
+                
+                @test config["tsan"] == true
+                @test config["halt_on_error"] == true
+                @test config["detect_deadlocks"] == true
+                @test config["thread_count_limit"] == 16
+            end
+        end
+        
+        # ========================================================================
+        # ISOLATION CONTROLLER TESTS
+        # ========================================================================
+        @testset "IsolationController Tests" begin
+            
+            @testset "IsolationController constructor" begin
+                controller = IsolationController()
+                
+                @test controller.seccomp_profile == nothing
+                @test controller.cgroup_config == nothing
+                @test controller.is_initialized == false
+                @test controller.last_audit == nothing
+                @test length(controller.isolation_id) == 16
+                @test controller.memory_guard !== nothing
+                
+                # Test with sanitizer options
+                controller2 = IsolationController(enable_asan=true, enable_tsan=true)
+                @test controller2.memory_guard.asan_enabled == true
+                @test controller2.memory_guard.tsan_enabled == true
+            end
+            
+            @testset "initialize_isolation" begin
+                controller = IsolationController()
+                
+                # Initialize (may fail without root, but shouldn't throw)
+                result = initialize_isolation(controller)
+                
+                @test typeof(result) == Bool
+                @test controller.is_initialized == true
+                @test controller.seccomp_profile !== nothing
+                @test controller.cgroup_config !== nothing
+                
+                # Verify seccomp profile
+                @test controller.seccomp_profile.version == "1.0"
+                @test controller.seccomp_profile.ipc_only_mode == true
+                
+                # Verify cgroup config
+                @test controller.cgroup_config.cgroup_name == "julia_brain_vm"
+                @test controller.cgroup_config.cpu_max_percent == 50.0
+                @test controller.cgroup_config.memory_max_bytes == 4 * 1024 * 1024 * 1024
+                
+                # Verify memory guard is enabled
+                @test controller.memory_guard.enabled == true
+            end
+            
+            @testset "initialize_isolation custom params" begin
+                controller = IsolationController()
+                
+                result = initialize_isolation(controller, cpu_limit=25.0, memory_gb=2, ipc_only=false)
+                
+                @test result == true
+                @test controller.cgroup_config.cpu_max_percent == 25.0
+                @test controller.cgroup_config.memory_max_bytes == 2 * 1024 * 1024 * 1024
+                @test controller.seccomp_profile.ipc_only_mode == false
+            end
+            
+            @testset "is_isolation_active" begin
+                controller = IsolationController()
+                
+                @test is_isolation_active(controller) == false
+                
+                initialize_isolation(controller)
+                
+                @test is_isolation_active(controller) == true
+            end
+            
+            @testset "audit_isolation" begin
+                controller = IsolationController()
+                initialize_isolation(controller)
+                
+                audit = audit_isolation(controller)
+                
+                @test haskey(audit, "isolation_id")
+                @test haskey(audit, "timestamp")
+                @test haskey(audit, "is_initialized")
+                @test haskey(audit, "layers")
+                
+                @test audit["isolation_id"] == controller.isolation_id
+                @test audit["is_initialized"] == true
+                
+                # Verify layer details
+                @test haskey(audit["layers"], "seccomp")
+                @test haskey(audit["layers"], "cgroup")
+                @test haskey(audit["layers"], "memory_guard")
+                
+                # Seccomp layer
+                @test audit["layers"]["seccomp"]["enabled"] == true
+                @test audit["layers"]["seccomp"]["version"] == "1.0"
+                
+                # Cgroup layer
+                @test audit["layers"]["cgroup"]["enabled"] == true
+                @test audit["layers"]["cgroup"]["name"] == "julia_brain_vm"
+                
+                # Memory guard layer
+                @test audit["layers"]["memory_guard"]["enabled"] == true
+                @test audit["layers"]["memory_guard"]["asan_enabled"] == true
+                
+                # Verify last audit time updated
+                @test controller.last_audit !== nothing
+            end
+            
+            @testset "audit_isolation uninitialized" begin
+                controller = IsolationController()
+                
+                audit = audit_isolation(controller)
+                
+                @test audit["is_initialized"] == false
+                @test audit["layers"]["seccomp"]["enabled"] == false
+                @test audit["layers"]["cgroup"]["enabled"] == false
+            end
+        end
+        
+        # ========================================================================
+        # UTILITY FUNCTION TESTS
+        # ========================================================================
+        @testset "Utility Function Tests" begin
+            
+            @testset "get_sanitizer_compile_flags (ASan only)" begin
+                flags = get_sanitizer_compile_flags(asan=true, tsan=false)
+                
+                @test "-fsanitize=address" in flags
+                @test "-faddress-sanitizer" in flags
+                @test "-fsanitize-address-use-after-scope" in flags
+                @test "-fsanitize-address-globals-dead-stripping" in flags
+                @test "-fsanitize=thread" ∉ flags
+                @test "-fthread-sanitizer" ∉ flags
+            end
+            
+            @testset "get_sanitizer_compile_flags (TSan only)" begin
+                flags = get_sanitizer_compile_flags(asan=false, tsan=true)
+                
+                @test "-fsanitize=thread" in flags
+                @test "-fthread-sanitizer" in flags
+                @test "-fsanitize=address" ∉ flags
+            end
+            
+            @testset "get_sanitizer_compile_flags (both)" begin
+                flags = get_sanitizer_compile_flags(asan=true, tsan=true)
+                
+                @test "-fsanitize=address" in flags
+                @test "-fsanitize=thread" in flags
+            end
+            
+            @testset "get_sanitizer_compile_flags (neither)" begin
+                flags = get_sanitizer_compile_flags(asan=false, tsan=false)
+                
+                @test length(flags) == 0
+            end
+            
+            @testset "generate_apply_commands" begin
+                controller = IsolationController()
+                initialize_isolation(controller)
+                
+                commands = generate_apply_commands(controller)
+                
+                @test length(commands) > 0
+                @test any(c -> contains(c, "seccomp"), commands)
+                @test any(c -> contains(c, "cgroup"), commands)
+            end
+            
+            @testset "generate_apply_commands uninitialized" begin
+                controller = IsolationController()
+                
+                commands = generate_apply_commands(controller)
+                
+                @test length(commands) == 0
+            end
+        end
+        
+        # ========================================================================
+        # SECURITY BOUNDARY TESTS
+        # ========================================================================
+        @testset "Security Boundary Tests" begin
+            
+            @testset "Blocked syscalls prevent dangerous operations" begin
+                profile = generate_seccomp_profile()
+                
+                # Verify dangerous syscalls are blocked
+                dangerous = ["fork", "vfork", "execve", "socket", 
+                            "mount", "umount", "reboot", "kill"]
+                
+                for syscall in dangerous
+                    @test syscall in profile.blocked_syscalls "$syscall should be blocked"
+                end
+            end
+            
+            @testset "Memory guard prevents out-of-bounds access" begin
+                guard = RingBufferGuard()
+                enable_memory_guard(guard)
+                
+                # Try to access address way outside bounds
+                fake_addr = UInt64(0xFFFF_FFFF_0000_0000)
+                in_bounds, msg = check_address_in_bounds(guard, fake_addr)
+                
+                @test in_bounds == false
+                @test contains(msg, "outside")
+            end
+            
+            @testset "Cgroup prevents resource exhaustion" begin
+                config = default_cgroup_config()
+                
+                # Verify reasonable limits
+                @test config.cpu_max_percent <= 100.0
+                @test config.cpu_max_percent > 0
+                @test config.memory_max_bytes > 0
+                @test config.pids_max > 0
+                @test config.pids_max <= 1000  # Reasonable limit
+            end
+            
+            @testset "IP-only mode blocks network" begin
+                profile = generate_seccomp_profile(ipc_only=true)
+                
+                # Network syscalls should be blocked
+                network_syscalls = ["socket", "connect", "accept", "bind", 
+                                   "listen", "send", "recv"]
+                
+                for syscall in network_syscalls
+                    @test syscall in profile.blocked_syscalls
+                end
+            end
+        end
+        
+        # ========================================================================
+        # EDGE CASE TESTS
+        # ========================================================================
+        @testset "Edge Case Tests" begin
+            
+            @testset "Zero-size memory access" begin
+                guard = RingBufferGuard()
+                enable_memory_guard(guard)
+                
+                # Zero-size access should be valid
+                in_bounds, _ = validate_memory_access(guard, guard.bounds.base_address, UInt64(0))
+                @test in_bounds == true
+            end
+            
+            @testset "Exact boundary access" begin
+                guard = RingBufferGuard()
+                enable_memory_guard(guard)
+                bounds = guard.bounds
+                
+                # Access exactly at start
+                in_bounds1, _ = validate_memory_access(guard, bounds.base_address, UInt64(1))
+                @test in_bounds1 == true
+                
+                # Access exactly at end
+                in_bounds2, _ = validate_memory_access(
+                    guard, 
+                    bounds.base_address + bounds.size_bytes - UInt64(1), 
+                    UInt64(1)
+                )
+                @test in_bounds2 == true
+            end
+            
+            @testset "Multiple violations accumulate" begin
+                guard = RingBufferGuard()
+                enable_memory_guard(guard)
+                
+                for i in 1:5
+                    validate_memory_access(guard, UInt64(0x1000_0000), UInt64(4096))
+                end
+                
+                @test guard.violation_count == 5
+            end
+            
+            @testset "Cgroup name sanitization" begin
+                # Test internal sanitization function
+                # The function is internal so we test through create_cgroup
+                config = CgroupConfig("test/name/with/slashes", 50.0, 1024, 512, 10, 100, now())
+                
+                # Should not throw
+                success, _ = create_cgroup(config)
+                @test typeof(success) == Bool
+            end
+            
+            @testset "Profile copy independence" begin
+                profile1 = generate_seccomp_profile()
+                profile2 = generate_seccomp_profile()
+                
+                # Profiles should be independent copies
+                push!(profile1.allowed_syscalls, "test_syscall")
+                
+                @test "test_syscall" ∉ profile2.allowed_syscalls
+            end
+        end
+    end
+    
+    println("\n✅ All IsolationLayer unit tests passed!")
+end
+
+# Run tests when module is loaded in test mode
+if basename(PROGRAM_FILE) == "IsolationLayer.jl" || 
+   (isdefined(ENV, "JULIA_ISOLATION_TEST") && ENV["JULIA_ISOLATION_TEST"] == "1")
+    run_isolation_layer_tests()
 end
 
 end # module

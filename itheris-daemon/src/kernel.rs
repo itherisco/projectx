@@ -14,21 +14,193 @@ use std::io::Write;
 use tokio::sync::RwLock;
 use thiserror::Error;
 
+// Import types - CapabilityInfo and RiskLevel are defined in this module
+use crate::types::CapabilityRequest;
+
 // Import isolation verification for GAP A5
 use crate::isolation::{verify_isolation, IsolationStatus};
 
-/// Kernel errors
+/// Kernel errors - enhanced with specific subsystem variants for better debugging
 #[derive(Error, Debug)]
 pub enum KernelError {
+    // ========================================================================
+    // Warden Subsystem Errors
+    // ========================================================================
     #[error("Warden validation failed: {0}")]
     WardenFailed(String),
     
+    #[error("Warden signature invalid: {signature}")]
+    WardenSignatureInvalid {
+        /// The invalid signature that was provided
+        signature: String,
+    },
+    
+    #[error("Warden timeout: action {action_id} timed out after {timeout_ms}ms")]
+    WardenTimeout {
+        /// The action that timed out
+        action_id: String,
+        /// Timeout in milliseconds
+        timeout_ms: u64,
+    },
+    
+    // ========================================================================
+    // Capability & Authorization Errors
+    // ========================================================================
     #[error("Action denied: {0}")]
     ActionDenied(String),
     
     #[error("Capability not found: {0}")]
     CapabilityNotFound(String),
     
+    #[error("Capability expired: {capability_id} expired at {expired_at}")]
+    CapabilityExpired {
+        /// The capability that expired
+        capability_id: String,
+        /// When the capability expired
+        expired_at: DateTime<Utc>,
+    },
+    
+    #[error("Permission denied: identity {identity} lacks permission for {action}")]
+    PermissionDenied {
+        /// The identity that was denied
+        identity: String,
+        /// The action that was attempted
+        action: String,
+    },
+    
+    // ========================================================================
+    // Julia Runtime Errors
+    // ========================================================================
+    #[error("Julia runtime error: {0}")]
+    #[source]
+    JuliaRuntimeError(#[from] std::io::Error),
+    
+    #[error("Julia initialization failed: {reason}")]
+    JuliaInitFailed {
+        /// Reason for initialization failure
+        reason: String,
+    },
+    
+    #[error("Julia execution failed: {message}")]
+    JuliaExecutionFailed {
+        /// Error message from Julia
+        message: String,
+    },
+    
+    // ========================================================================
+    // Hardware Subsystem Errors
+    // ========================================================================
+    #[error("Hardware subsystem error: {0}")]
+    HardwareError(String),
+    
+    #[error("Hardware watchdog timeout: system failed to respond within {timeout_ms}ms")]
+    HardwareWatchdogTimeout {
+        /// Watchdog timeout in milliseconds
+        timeout_ms: u64,
+    },
+    
+    #[error("Hardware heartbeat failure: no heartbeat received for {duration_ms}ms")]
+    HardwareHeartbeatFailure {
+        /// Duration without heartbeat in milliseconds
+        duration_ms: u64,
+    },
+    
+    #[error("Memory protection violation: address {address}")]
+    MemoryProtectionViolation {
+        /// The memory address that was accessed
+        address: u64,
+    },
+    
+    // ========================================================================
+    // Isolation Layer Errors
+    // ========================================================================
+    #[error("Isolation verification failed: {0}")]
+    #[source]
+    IsolationError(#[from] std::io::Error),
+    
+    #[error("Process isolation not active: mount_ns={mount}, pid_ns={pid}, net_ns={net}")]
+    IsolationNotActive {
+        /// Whether mount namespace is isolated
+        mount: bool,
+        /// Whether PID namespace is isolated
+        pid: bool,
+        /// Whether network namespace is isolated
+        net: bool,
+    },
+    
+    #[error("Seccomp policy violation: syscall {syscall} blocked")]
+    SeccompViolation {
+        /// The syscall that was blocked
+        syscall: String,
+    },
+    
+    #[error("Cgroup resource limit exceeded: {resource}")]
+    CgroupLimitExceeded {
+        /// The resource that exceeded its limit
+        resource: String,
+    },
+    
+    // ========================================================================
+    // Warden Subsystem (detailed)
+    // ========================================================================
+    #[error("Warden subsystem error: {0}")]
+    WardenError(String),
+    
+    #[error("Warden unhealthy: {reason}")]
+    WardenUnhealthy {
+        /// Reason for unhealthiness
+        reason: String,
+    },
+    
+    // ========================================================================
+    // IPC Errors
+    // ========================================================================
+    #[error("IPC error: {0}")]
+    IPCError(String),
+    
+    #[error("IPC channel closed: {channel}")]
+    IPCChannelClosed {
+        /// The channel that was closed
+        channel: String,
+    },
+    
+    #[error("IPC message too large: size {size} exceeds limit {limit}")]
+    IPCMessageTooLarge {
+        /// Actual message size
+        size: usize,
+        /// Maximum allowed size
+        limit: usize,
+    },
+    
+    #[error("IPC serialization error: {0}")]
+    #[source]
+    IPCSerializationError(#[from] serde_json::Error),
+    
+    // ========================================================================
+    // Configuration Errors
+    // ========================================================================
+    #[error("Configuration error: {0}")]
+    ConfigurationError(String),
+    
+    #[error("Configuration key not found: {key}")]
+    ConfigKeyNotFound {
+        /// The configuration key that was not found
+        key: String,
+    },
+    
+    #[error("Configuration value invalid: {key} = {value}, {reason}")]
+    ConfigValueInvalid {
+        /// The configuration key
+        key: String,
+        /// The invalid value
+        value: String,
+        /// Reason why it's invalid
+        reason: String,
+    },
+    
+    // ========================================================================
+    // Generic Subsystem Error (kept for backward compatibility)
+    // ========================================================================
     #[error("Kernel subsystem error: {0}")]
     SubsystemError(String),
 }
@@ -127,7 +299,7 @@ pub const DEATH_ENERGY_THRESHOLD: f32 = -100.0;
 /// The ITHERIS Fail-Closed Kernel
 pub struct ItherisDaemonKernel {
     /// Capabilities registry
-    capabilities: Arc<RwLock<HashMap<String, Capability>>>,
+    pub capabilities: Arc<RwLock<HashMap<String, Capability>>>,
     /// Decision log (immutable append)
     decision_log: Arc<RwLock<Vec<ApprovalResult>>>,
     /// Warden status (if false, ALL outputs blocked)
@@ -593,6 +765,21 @@ impl ItherisDaemonKernel {
             capabilities_count: self.capabilities.read().await.len() as u64,
         }
     }
+    
+    /// Get list of all capabilities (for API exposure)
+    pub async fn get_capabilities(&self) -> Vec<serde_json::Value> {
+        let caps = self.capabilities.read().await;
+        caps.iter().map(|(name, cap)| {
+            serde_json::json!({
+                "name": name,
+                "identity": cap.identity,
+                "actions": cap.actions.iter().map(|a| format!("{:?}", a)).collect::<Vec<_>>(),
+                "expires_at": cap.expires_at.to_rfc3339(),
+                "max_uses": cap.max_uses,
+                "used_count": cap.used_count,
+            })
+        }).collect()
+    }
 }
 
 impl Default for ItherisDaemonKernel {
@@ -1021,6 +1208,7 @@ impl CapabilityAllowlist {
             ("read_file", "Read files from allowed paths", RiskLevel::Low),
             ("query_metrics", "Query system metrics", RiskLevel::Low),
         ];
+        let low_risk_count = low_risk_caps.len();
 
         // Medium risk capabilities - auto-granted with monitoring
         let medium_risk_caps = vec![
@@ -1029,6 +1217,7 @@ impl CapabilityAllowlist {
             ("execute_sandboxed", "Execute sandboxed commands", RiskLevel::Medium),
             ("safe_shell", "Execute safe shell commands", RiskLevel::Medium),
         ];
+        let medium_risk_count = medium_risk_caps.len();
 
         // High risk capabilities - require human approval
         let high_risk_caps = vec![
@@ -1036,6 +1225,7 @@ impl CapabilityAllowlist {
             ("spawn_process", "Spawn new processes", RiskLevel::High),
             ("modify_state", "Modify system state", RiskLevel::High),
         ];
+        let high_risk_count = high_risk_caps.len();
 
         // Critical capabilities - require human approval + extra verification
         let critical_risk_caps = vec![
@@ -1044,6 +1234,7 @@ impl CapabilityAllowlist {
             ("format_disk", "Format disk partitions", RiskLevel::Critical),
             ("modify_kernel", "Modify kernel state", RiskLevel::Critical),
         ];
+        let critical_risk_count = critical_risk_caps.len();
 
         // Add all capabilities to allowlist
         for (id, desc, risk) in low_risk_caps {
@@ -1073,10 +1264,10 @@ impl CapabilityAllowlist {
         }
 
         log::info!("🛡️  CapabilityAllowlist initialized with {} capabilities", self.allowlist.len());
-        log::info!("   - Low risk (auto-granted): {}", low_risk_caps.len());
-        log::info!("   - Medium risk (auto-granted): {}", medium_risk_caps.len());
-        log::info!("   - High risk (approval required): {}", high_risk_caps.len());
-        log::info!("   - Critical (approval required): {}", critical_risk_caps.len());
+        log::info!("   - Low risk (auto-granted): {}", low_risk_count);
+        log::info!("   - Medium risk (auto-granted): {}", medium_risk_count);
+        log::info!("   - High risk (approval required): {}", high_risk_count);
+        log::info!("   - Critical (approval required): {}", critical_risk_count);
     }
 
     /// Check if a capability is in the allowlist for Julia

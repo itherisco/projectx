@@ -1,5 +1,9 @@
 # ITHERIS + JARVIS System Architecture Document
 
+> ⚠️ **DEPRECATED DOCUMENT** ⚠️
+> This architecture document contains historical analysis from early development phases.
+> For current architecture documentation, see: `docs/architecture/ARCHITECTURE.md`
+
 **Document Version:** 1.0  
 **Date:** 2026-03-07  
 **Classification:** Technical Architecture Report  

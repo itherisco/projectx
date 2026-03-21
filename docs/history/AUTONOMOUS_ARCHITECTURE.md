@@ -1,5 +1,9 @@
 # Autonomous Goal Engine Architecture
 
+> ⚠️ **DEPRECATED DOCUMENT** ⚠️
+> This architecture document is from an early development phase and may not reflect the current implementation.
+> For current autonomous system documentation, see: `adaptive-kernel/autonomy/`
+
 **Version:** 1.0  
 **Date:** 2026-03-09  
 **Status:** Technical Specification  

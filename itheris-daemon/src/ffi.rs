@@ -18,6 +18,7 @@ use ed25519_dalek::{
 };
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
+use std::ffi::CString;
 use once_cell::sync::Lazy;
 use rand_core::RngCore;
 
@@ -949,8 +950,6 @@ pub extern "C" fn get_secure_random(buf_out: *mut u8, n: usize) -> i32 {
 // ============================================================================
 
 use std::collections::HashMap;
-use std::sync::Mutex;
-use once_cell::sync::Lazy;
 
 /// A registered Lego brick device
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]

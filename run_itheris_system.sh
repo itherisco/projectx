@@ -20,6 +20,42 @@ NC='\033[0m' # No Color
 # Project root directory
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# Add GCC from Nix to PATH (required for building proc-macro crates)
+# Check if we have gcc available, otherwise try to use nix-shell
+# Disable nix-shell as it uses older Rust that doesn't support lock file v4
+USE_NIX_SHELL=0
+
+# Also try to find gcc in common Nix store locations as fallback
+find_gcc_path() {
+    for p in /nix/store/*-gcc-wrapper-*/bin; do
+        [ -d "$p" ] && echo "$p" && return 0
+    done
+    return 1
+}
+
+# Set up PATH with GCC and Rust from nix store
+GCC_PATH=$(find_gcc_path 2>/dev/null)
+if [ -n "$GCC_PATH" ] && [ -d "$GCC_PATH" ]; then
+    export PATH="$GCC_PATH:$HOME/.cargo/bin:$HOME/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin:$PATH"
+    
+    # Create a symlink for cc if it doesn't exist (Cargo needs this)
+    if ! command -v cc &> /dev/null; then
+        # Try to find the actual gcc binary
+        GCC_BINARY="$GCC_PATH/gcc"
+        if [ -x "$GCC_BINARY" ]; then
+            # Create cc symlink in /tmp which is usually in PATH
+            mkdir -p /tmp/cc_link
+            ln -sf "$GCC_BINARY" /tmp/cc_link/cc
+            export PATH="/tmp/cc_link:$PATH"
+        fi
+    fi
+    
+    # Also set CC explicitly for Cargo
+    if [ -x "$GCC_PATH/gcc" ]; then
+        export CC="$GCC_PATH/gcc"
+    fi
+fi
+
 # Default configuration
 GRPC_HOST="${ITHERIS_GRPC_HOST:-127.0.0.1}"
 GRPC_PORT="${ITHERIS_GRPC_PORT:-50051}"
@@ -72,6 +108,13 @@ check_dependencies() {
         print_success "Cargo: $(cargo --version)"
     fi
     
+    # Check for C compiler (required for proc-macro crates)
+    if command -v cc &> /dev/null || command -v gcc &> /dev/null || command -v clang &> /dev/null; then
+        print_success "C compiler: $(cc --version 2>/dev/null || gcc --version 2>/dev/null || clang --version 2>/dev/null | head -1)"
+    else
+        missing_deps+=("C compiler (gcc/clang)")
+    fi
+    
     # Check for Julia (optional)
     if command -v julia &> /dev/null; then
         print_success "Julia: $(julia --version)"
@@ -109,21 +152,39 @@ build_components() {
     # Build itheris-daemon
     print_info "Building itheris-daemon (gRPC server)..."
     cd "$PROJECT_ROOT/itheris-daemon"
-    cargo build --release 2>&1 | tail -5
     
-    if [ $? -eq 0 ]; then
+    # Use nix-shell if available and needed
+    # Save output to temp file and capture exit code properly
+    if [ "$USE_NIX_SHELL" = "1" ]; then
+        nix-shell "$PROJECT_ROOT/shell.nix" --run "cargo build --release" 2>&1 | tee /tmp/itheris_build.log | tail -5
+        BUILD_STATUS=${PIPESTATUS[0]}
+    else
+        cargo build --release 2>&1 | tee /tmp/itheris_build.log | tail -5
+        BUILD_STATUS=${PIPESTATUS[0]}
+    fi
+    
+    if [ $BUILD_STATUS -eq 0 ]; then
         print_success "itheris-daemon built successfully"
     else
         print_error "Failed to build itheris-daemon"
+        cat /tmp/itheris_build.log | tail -20
         exit 1
     fi
     
     # Build TUI
     print_info "Building itheris-tui..."
     cd "$PROJECT_ROOT/tui"
-    cargo build --release 2>&1 | tail -5
     
-    if [ $? -eq 0 ]; then
+    # Use nix-shell if available and needed
+    if [ "$USE_NIX_SHELL" = "1" ]; then
+        nix-shell "$PROJECT_ROOT/shell.nix" --run "cargo build --release" 2>&1 | tail -5
+        tui_build_result=$?
+    else
+        cargo build --release 2>&1 | tail -5
+        tui_build_result=$?
+    fi
+    
+    if [ $tui_build_result -eq 0 ]; then
         print_success "itheris-tui built successfully"
     else
         print_error "Failed to build itheris-tui"
@@ -148,8 +209,12 @@ start_grpc_server() {
     
     print_info "Starting gRPC server on $GRPC_HOST:$GRPC_PORT..."
     
-    # Run in background
-    cargo run --release 2>&1 &
+    # Run in background - use nix-shell if available and needed
+    if [ "$USE_NIX_SHELL" = "1" ]; then
+        nix-shell "$PROJECT_ROOT/shell.nix" --run "cargo run --release" 2>&1 &
+    else
+        cargo run --release 2>&1 &
+    fi
     SERVER_PID=$!
     
     # Wait for server to start

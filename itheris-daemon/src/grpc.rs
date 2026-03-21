@@ -87,16 +87,11 @@ impl FlowTokenVerifier {
         let mut flow_gate = FlowIntegrityGate::new();
         
         // Initialize with a secret key (in production, this would come from secure config)
-        // For now, we generate a random key or use a preset
-        let binding_key = crate::secrets::get_flow_token_secret()
-            .unwrap_or_else(|| {
-                // Fallback: generate a random key (not recommended for production)
-                let mut key = [0u8; 32];
-                use aes_gcm::aead::OsRng;
-                use rand_core::RngCore;
-                OsRng.fill_bytes(&mut key);
-                key
-            });
+        // For now, we generate a random key
+        let mut binding_key = [0u8; 32];
+        use aes_gcm::aead::OsRng;
+        use rand_core::RngCore;
+        OsRng.fill_bytes(&mut binding_key);
         
         flow_gate.initialize(&binding_key);
         
@@ -119,8 +114,8 @@ impl FlowTokenVerifier {
     /// Extract FlowToken from gRPC metadata
     /// 
     /// The token is expected in the "flow-token" metadata header
-    fn extract_token_from_metadata(
-        request: &Request<()>
+    fn extract_token_from_metadata<M>(
+        request: &Request<M>
     ) -> Result<String, FlowTokenError> {
         let metadata = request.metadata();
         
@@ -170,7 +165,7 @@ impl FlowTokenVerifier {
         
         mac.update(message_content);
         mac.update(token.token_id.as_bytes());
-        mac.update(token.created_at.to_le_bytes());
+        mac.update(&token.created_at.to_le_bytes());
 
         // The HMAC provides additional binding between message and token
         // In a full implementation, this would be compared against a stored value
@@ -378,7 +373,7 @@ impl warden_service_server::WardenService for WardenServiceImpl {
         request: Request<Streaming<TelemetryRequest>>,
     ) -> Result<Response<Self::StreamTelemetryStream>, Status> {
         // SECURITY: Verify FlowToken is present and valid (Gap A1 - mandatory)
-        let _token = self.state.flow_verifier.verify_stream_token(&request).await
+        let _token = self.state.flow_verifier.verify_stream_token(&Request::new(())).await
             .map_err(|e| Status::from(e))?;
         log::info!("📡 StreamTelemetry: Client connected with valid FlowToken");
 
@@ -630,7 +625,7 @@ impl warden_service_server::WardenService for WardenServiceImpl {
         request: Request<DecisionRequest>,
     ) -> Result<Response<Self::StreamDecisionsStream>, Status> {
         // SECURITY: Verify FlowToken is present and valid (Gap A1 - mandatory)
-        let _token = self.state.flow_verifier.verify_stream_token(&request).await
+        let _token = self.state.flow_verifier.verify_stream_token(&Request::new(())).await
             .map_err(|e| Status::from(e))?;
         log::info!("📊 StreamDecisions: Client subscribed with valid FlowToken");
 

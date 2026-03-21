@@ -366,22 +366,30 @@ impl ItherisDaemon {
     pub async fn get_decision_log(&self) -> Vec<ApprovalResult> {
         self.kernel.get_decision_log().await
     }
+    
+    /// Get list of all capabilities
+    pub async fn get_capabilities(&self) -> Vec<serde_json::Value> {
+        self.kernel.get_capabilities().await
+    }
 }
 
 /// HTTP server for health monitoring and control
 async fn start_http_server(daemon: Arc<ItherisDaemon>, port: u16) {
-    use axum::{Router, routing::get, Json, extract::State};
+    use axum::{Router, routing::{get, post}, Json, extract::Query, extract::State};
     use std::net::SocketAddr;
+    use std::collections::HashMap;
     
     #[derive(Clone)]
     struct DaemonState {
         daemon: Arc<ItherisDaemon>,
     }
     
+    /// Health check endpoint
     async fn health(State(state): State<DaemonState>) -> Json<HealthResponse> {
         Json(state.daemon.health_check().await)
     }
     
+    /// Basic stats endpoint
     async fn stats(State(state): State<DaemonState>) -> Json<serde_json::Value> {
         let kernel_stats = state.daemon.kernel.get_stats().await;
         Json(serde_json::json!({
@@ -392,23 +400,146 @@ async fn start_http_server(daemon: Arc<ItherisDaemon>, port: u16) {
         }))
     }
     
-    async fn approve(State(state): State<DaemonState>, Json(action): Json<KernelAction>) -> Json<ApprovalResult> {
+    /// Detailed system status endpoint
+    #[derive(Deserialize)]
+    struct StatusQuery {
+        extended: Option<bool>,
+    }
+    
+    async fn api_status(Query(query): Query<StatusQuery>, State(state): State<DaemonState>) -> Json<serde_json::Value> {
+        let health = state.daemon.health_check().await;
+        let kernel_stats = state.daemon.kernel.get_stats().await;
+        
+        let base_status = serde_json::json!({
+            "status": health.status,
+            "state": format!("{:?}", health.state),
+            "uptime_secs": health.uptime_secs,
+            "warden_healthy": kernel_stats.warden_healthy,
+        });
+        
+        if query.extended.unwrap_or(false) {
+            Json(serde_json::json!({
+                "status": health.status,
+                "state": format!("{:?}", health.state),
+                "uptime_secs": health.uptime_secs,
+                "warden_healthy": kernel_stats.warden_healthy,
+                "brain_healthy": health.brain_healthy,
+                "approved_actions": kernel_stats.approved,
+                "blocked_actions": kernel_stats.blocked,
+                "capabilities_count": kernel_stats.capabilities_count,
+                "hardware_status": health.hardware_status,
+                "boot_stages": health.boot_stages.iter().map(|s| {
+                    serde_json::json!({
+                        "stage": s.stage,
+                        "passed": s.passed,
+                        "message": s.message,
+                    })
+                }).collect::<Vec<_>>(),
+            }))
+        } else {
+            Json(base_status)
+        }
+    }
+    
+    /// List available capabilities
+    async fn api_capabilities(State(state): State<DaemonState>) -> Json<serde_json::Value> {
+        let caps = state.daemon.kernel.get_capabilities().await;
+        Json(serde_json::json!({
+            "capabilities": caps,
+            "count": caps.len(),
+        }))
+    }
+    
+    /// Query recent actions with optional filtering
+    #[derive(Deserialize)]
+    struct ActionsQuery {
+        limit: Option<usize>,
+        approved: Option<bool>,
+    }
+    
+    async fn api_actions(Query(query): Query<ActionsQuery>, State(state): State<DaemonState>) -> Json<serde_json::Value> {
+        let log = state.daemon.get_decision_log().await;
+        let limit = query.limit.unwrap_or(50);
+        
+        let filtered: Vec<_> = log.into_iter()
+            .filter(|r| query.approved.map(|a| r.approved == a).unwrap_or(true))
+            .take(limit)
+            .collect();
+        
+        Json(serde_json::json!({
+            "actions": filtered,
+            "count": filtered.len(),
+        }))
+    }
+    
+    /// System info endpoint
+    async fn api_info(State(_state): State<DaemonState>) -> Json<serde_json::Value> {
+        Json(serde_json::json!({
+            "name": "ITHERIS Autonomous AI System",
+            "version": "1.0.0",
+            "api_version": "v1",
+            "endpoints": [
+                "/health",
+                "/api/status",
+                "/api/stats",
+                "/api/capabilities",
+                "/api/actions",
+                "/api/info",
+                "/api/approve",
+                "/api/log"
+            ],
+        }))
+    }
+    
+    /// Approve action endpoint (POST)
+    async fn api_approve(State(state): State<DaemonState>, Json(action): Json<KernelAction>) -> Json<ApprovalResult> {
         Json(state.daemon.approve_action(action).await)
     }
     
-    async fn log(State(state): State<DaemonState>) -> Json<Vec<ApprovalResult>> {
-        Json(state.daemon.get_decision_log().await)
+    /// Decision log endpoint
+    #[derive(Deserialize)]
+    struct LogQuery {
+        limit: Option<usize>,
     }
     
+    async fn api_log(Query(query): Query<LogQuery>, State(state): State<DaemonState>) -> Json<serde_json::Value> {
+        let log = state.daemon.get_decision_log().await;
+        let limit = query.limit.unwrap_or(100);
+        
+        Json(serde_json::json!({
+            "log": log.iter().take(limit).collect::<Vec<_>>(),
+            "total": log.len(),
+        }))
+    }
+    
+    // Build the router with all endpoints
     let app = Router::new()
+        // Basic endpoints (no prefix for backward compatibility)
         .route("/health", get(health))
         .route("/stats", get(stats))
-        .route("/approve", axum::routing::post(approve))
-        .route("/log", get(log))
+        // RESTful API endpoints with /api prefix
+        .route("/api/status", get(api_status))
+        .route("/api/info", get(api_info))
+        .route("/api/capabilities", get(api_capabilities))
+        .route("/api/actions", get(api_actions))
+        .route("/api/approve", post(api_approve))
+        .route("/api/log", get(api_log))
+        // Legacy endpoints
+        .route("/approve", post(api_approve))
+        .route("/log", get(api_log))
         .with_state(DaemonState { daemon: daemon.clone() });
     
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
-    log::info!("🌐 HTTP server listening on http://{}", addr);
+    log::info!("🌐 HTTP API server listening on http://{}", addr);
+    log::info!("   Available endpoints:");
+    log::info!("   - GET  /health        - Basic health check");
+    log::info!("   - GET  /stats         - Basic stats");
+    log::info!("   - GET  /api/status    - Detailed system status");
+    log::info!("   - GET  /api/info      - API information");
+    log::info!("   - GET  /api/capabilities - List capabilities");
+    log::info!("   - GET  /api/actions   - Query recent actions");
+    log::info!("   - POST /api/approve   - Submit action for approval");
+    log::info!("   - GET  /api/log       - Decision log");
     
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
     axum::serve(listener, app).await.unwrap();

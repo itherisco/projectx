@@ -1,7 +1,7 @@
 # System Status and Feature Maturity
 
 > **Document Status:** This is the authoritative source for feature maturity levels.
-> **Last Updated:** 2026-03-13
+> **Last Updated:** 2026-03-21
 > **Classification:** Transparency Document — Part of Ecosystem Maturity Assessment
 
 ---
@@ -53,8 +53,8 @@ This document provides a centralized, authoritative reference for the maturity l
 
 | Component | Maturity | Notes |
 |-----------|----------|-------|
-| **Attention Mechanism** | 🟡 Experimental | Partial implementation |
-| **Goal Management** | 🟡 Experimental | Partial implementation |
+| **Attention Mechanism** | 🟢 Stable | Full implementation with salience scoring, novelty detection, and adversarial protection |
+| **Goal Management** | 🟢 Stable | Full implementation with curiosity-driven intrinsic rewards and kernel approval |
 | **Language Understanding** | 🟡 Experimental | Partial implementation |
 | **Online Learning** | 🟢 Stable | Full implementation |
 | **Sleep/Consolidation** | 🟢 Stable | Fully implemented |
@@ -73,7 +73,7 @@ This document provides a centralized, authoritative reference for the maturity l
 | Component | Maturity | Notes |
 |-----------|----------|-------|
 | **Terminal Interface** | 🟡 Experimental | Basic functionality |
-| **API Endpoints** | 🔴 Under Development | Limited implementation |
+| **API Endpoints** | 🟢 Stable | Full REST API with 8 endpoints for production integration |
 | **ZMQ/IPC** | 🟢 Stable | 95/100 | Native /dev/shm mode with 64MB ring buffer; cryptographic signing operational |
 | **Memory (Episodic/Semantic)** | 🟢 Stable | 90/100 | Full capacity with TPM 2.0 secure boot |
 
@@ -121,6 +121,8 @@ This document provides a centralized, authoritative reference for the maturity l
 |---------|------|---------|
 | 1.0 | 2026-03-04 | Initial STATUS.md — centralized feature maturity tracking |
 | 1.1 | 2026-03-13 | Updated to Production Ready status after all technical remediations (Tasks 1-12) |
+| 1.2 | 2026-03-21 | Stabilized Attention Mechanism and Goal Management — marked Stable for production use |
+| 1.3 | 2026-03-21 | Implemented REST API endpoints for production deployment — marked Stable |
 
 ---
 

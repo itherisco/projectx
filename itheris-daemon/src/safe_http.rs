@@ -183,7 +183,7 @@ impl SafeHttp {
     }
 
     /// Check URL is allowed
-    fn check_url(&self, url_str: &str) -> Result<Url, HttpError> {
+    pub fn check_url(&self, url_str: &str) -> Result<Url, HttpError> {
         let url = Url::parse(url_str)
             .map_err(|e| HttpError::UrlNotAllowed(e.to_string()))?;
 
