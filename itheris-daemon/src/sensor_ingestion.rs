@@ -401,7 +401,7 @@ impl SensorIngestion {
             let metadata = std::fs::metadata(socket_path).ok();
             if let Some(meta) = metadata {
                 let mut perms = meta.permissions();
-                perms.set_mode(0o600);
+                perms.set_mode(0o660);
                 let _ = std::fs::set_permissions(socket_path, perms);
             }
         }
@@ -615,7 +615,7 @@ pub fn create_sensor_socket() -> Result<UnixListener, SensorIngestionError> {
         use std::os::unix::fs::PermissionsExt;
         if let Ok(metadata) = std::fs::metadata(socket_path) {
             let mut perms = metadata.permissions();
-            perms.set_mode(0o600);
+            perms.set_mode(0o660);
             let _ = std::fs::set_permissions(socket_path, perms);
         }
     }
