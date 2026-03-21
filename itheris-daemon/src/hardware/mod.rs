@@ -16,6 +16,7 @@ pub mod panic_handler;
 pub mod memory_protector;
 pub mod emergency_gpio;
 
+pub use kill_chain::{execute_kill_chain, is_kill_chain_triggered};
 pub use memory_protector::enforce_oneiric_isolation;
 
 use heartbeat::HeartbeatState;

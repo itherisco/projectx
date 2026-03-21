@@ -72,7 +72,6 @@ pub enum KernelError {
     // Julia Runtime Errors
     // ========================================================================
     #[error("Julia runtime error: {0}")]
-    #[source]
     JuliaRuntimeError(#[from] std::io::Error),
     
     #[error("Julia initialization failed: {reason}")]
@@ -115,8 +114,7 @@ pub enum KernelError {
     // Isolation Layer Errors
     // ========================================================================
     #[error("Isolation verification failed: {0}")]
-    #[source]
-    IsolationError(#[from] std::io::Error),
+    IsolationError(std::io::Error),
     
     #[error("Process isolation not active: mount_ns={mount}, pid_ns={pid}, net_ns={net}")]
     IsolationNotActive {
@@ -173,7 +171,6 @@ pub enum KernelError {
     },
     
     #[error("IPC serialization error: {0}")]
-    #[source]
     IPCSerializationError(#[from] serde_json::Error),
     
     // ========================================================================

@@ -162,7 +162,7 @@ impl BridgeProtocolState {
         manifests.clear();
 
         if !self.legos_dir.exists() {
-            return Err(format!("Legos directory does not exist: {:?}", self.legandos_dir));
+            return Err(format!("Legos directory does not exist: {:?}", self.legos_dir));
         }
 
         for entry in fs::read_dir(&self.legos_dir).map_err(|e| e.to_string())? {

@@ -118,7 +118,7 @@ async fn handle_mqtt_publish(
     
     // Set credentials if provided
     if let (Some(username), Some(password)) = (config.username, config.password) {
-        mqtt_options.set_credentials(&username, &password, None, None);
+        mqtt_options.set_credentials(&username, &password);
     }
     
     // Create async MQTT client
@@ -320,7 +320,7 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                                     "WRITE" => crate::kernel::ActionType::WriteFile,
                                     _ => crate::kernel::ActionType::ModifyState,
                                 },
-                                target: message_owned, // Clone only when necessary
+                                target: message_owned.clone(), // Clone only when necessary
                                 payload: None,
                                 requested_by: "JuliaBrain_Socket".to_string(),
                                 risk_level: kernel_risk,
@@ -354,7 +354,7 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
 
                                 // 2. Route to Piper if voice is requested
                                 if payload.speak {
-                                    speak(message_owned);
+                                    speak(message_owned.clone());
                                 }
                             } else {
                                 log::error!("🛑 [SOVEREIGNTY VETO] Action via socket denied: {}", approval.reason);

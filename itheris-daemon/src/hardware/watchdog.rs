@@ -302,9 +302,7 @@ fn julia_security_monitor(pid: u32) {
                     
                     // Trigger kill chain for security violation
                     unsafe {
-                        if let Some(ref mut chain) = crate::hardware::KILL_CHAIN {
-                            chain.execute();
-                        }
+                        crate::hardware::execute_kill_chain();
                     }
                     
                     break;
