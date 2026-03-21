@@ -59,8 +59,12 @@ pub mod hardware;
 pub mod grpc;
 pub mod voice;
 pub mod action_listener;
+pub mod bridge_protocol; // Itheris Bridge Protocol - Unix socket at /run/itheris/itheris.sock
 pub mod chronos;
 pub mod sensor_ingestion;
+
+// Re-export bridge protocol types
+pub use bridge_protocol::{LegoManifest, BridgeAction, BridgeResult};
 
 // Re-export commonly used types
 pub use secrets::{SecretsManager, SecretsError};

@@ -1,8 +1,11 @@
 """
 # ConsciousnessTelemetry.jl
 
-WebSocket-based real-time telemetry for the Consciousness Metrics dashboard.
-Provides real-time streaming of consciousness metrics to connected clients.
+SOVEREIGN TELEMETRY - All telemetry piped through IPC bridge.
+Julia NEVER acts as a network server.
+
+This module provides telemetry forwarding to Rust Warden via Unix Socket IPC.
+All consciousness metrics are sent to /run/itheris/itheris.sock for external consumption.
 """
 module ConsciousnessTelemetry
 
@@ -13,18 +16,22 @@ using Dates
 # Import ConsciousnessMetrics module
 using ..ConsciousnessMetrics
 
+# ============================================================================
+# SOVEREIGN: Unix Socket IPC Configuration
+# ============================================================================
+
+const SOCKET_PATH = "/run/itheris/itheris.sock"
+
 """
-    TelemetryServer - WebSocket server for real-time consciousness metrics
+SovereignTelemetry - Telemetry pipe through IPC bridge
+Julia NEVER acts as a server - all telemetry goes to Rust Warden
 """
-mutable struct TelemetryServer
-    # Server configuration
-    port::Int
-    host::String
+mutable struct SovereignTelemetry
+    # IPC configuration
+    socket_path::String
     
-    # Server state
-    server_socket::Any  # Union{Server{TCPSocket}, Nothing}
-    is_running::Bool
-    connected_clients::Vector{TCPSocket}
+    # Telemetry state
+    is_connected::Bool
     
     # Telemetry configuration
     broadcast_interval_ms::Int
@@ -35,29 +42,21 @@ mutable struct TelemetryServer
     metrics_ref::Union{Ref{ConsciousnessMetrics}, Nothing}
     context_ref::Union{Ref{ContextTracker}, Nothing}
     
-    # Callbacks
-    on_client_connect::Union{Function, Nothing}
-    on_client_disconnect::Union{Function, Nothing}
-    on_message_received::Union{Function, Nothing}
+    # Callbacks (for local processing)
+    on_telemetry_sent::Union{Function, Nothing}
     
-    function TelemetryServer(;
-        port::Int=8080,
-        host::String="127.0.0.1",
+    function SovereignTelemetry(;
+        socket_path::String="/run/itheris/itheris.sock",
         broadcast_interval_ms::Int=1000,
         include_history::Bool=false,
         max_history_per_message::Int=10
     )
         new(
-            port,
-            host,
-            nothing,
+            socket_path,
             false,
-            TCPSocket[],
             broadcast_interval_ms,
             include_history,
             max_history_per_message,
-            nothing,
-            nothing,
             nothing,
             nothing,
             nothing
@@ -66,12 +65,17 @@ mutable struct TelemetryServer
 end
 
 """
-    TelemetryClient - Client for connecting to consciousness metrics stream
+TelemetryClient - DEPRECATED: Use SovereignTelemetry instead
+Julia should never connect to external servers for telemetry.
+This struct remains for API compatibility but is not used.
 """
 mutable struct TelemetryClient
+    # DEPRECATED - kept for API compatibility only
     host::String
     port::Int
-    socket::Any  # Union{TCPSocket, Nothing}
+    
+    # Marked as unused - all connections go through IPC bridge
+    socket::Nothing  # Always nothing - no direct connections
     is_connected::Bool
     reconnect_attempts::Int
     max_reconnect_attempts::Int
@@ -87,7 +91,7 @@ mutable struct TelemetryClient
         new(
             host,
             port,
-            nothing,
+            nothing,  # Always nothing - no network connections
             false,
             0,
             max_reconnect_attempts,
@@ -98,84 +102,134 @@ mutable struct TelemetryClient
     end
 end
 
-"""
-    start_telemetry_server!(server::TelemetryServer, metrics, context_tracker)
+# ============================================================================
+# SOVEREIGN: Telemetry via IPC Bridge
+# ============================================================================
 
-Start the WebSocket telemetry server.
+"""
+Send telemetry through Unix Socket IPC to Rust Warden
+"""
+function send_via_ipc(socket_path::String, telemetry_data::Dict)::Bool
+    try
+        # Connect to Unix socket
+        socket = Sockets.connect(SocketPath(socket_path))
+        
+        # Build telemetry command
+        command = Dict(
+            "action" => "CONSCIOUSNESS_TELEMETRY",
+            "payload" => telemetry_data,
+            "source" => "julia_brain"
+        )
+        
+        # Send
+        json_payload = JSON.json(command)
+        write(socket, json_payload * "\n")
+        
+        # Read acknowledgment
+        response = readline(socket)
+        close(socket)
+        
+        return true
+    catch e
+        @warn "Failed to send telemetry via IPC: $e"
+        return false
+    end
+end
+
+"""
+    start_sovereign_telemetry!(telemetry::SovereignTelemetry, metrics, context_tracker)
+
+Start SOVEREIGN telemetry - pipes through IPC bridge to Rust Warden.
+Julia NEVER acts as a network server.
+"""
+function start_sovereign_telemetry!(
+    telemetry::SovereignTelemetry,
+    metrics::ConsciousnessMetrics,
+    context_tracker::ContextTracker
+)
+    # Set refs
+    telemetry.metrics_ref = Ref(metrics)
+    telemetry.context_ref = Ref(context_tracker)
+    
+    # Test IPC connection
+    try
+        test_cmd = Dict("action" => "PING", "source" => "julia_brain")
+        socket = Sockets.connect(SocketPath(telemetry.socket_path))
+        write(socket, JSON.json(test_cmd) * "\n")
+        close(socket)
+        telemetry.is_connected = true
+        @info "Consciousness Telemetry: Connected to IPC bridge at $(telemetry.socket_path)"
+    catch e
+        telemetry.is_connected = false
+        @warn "Consciousness Telemetry: IPC bridge not available - telemetry disabled"
+    end
+end
+
+"""
+    start_telemetry_server!(server::TelemetryServer, metrics, context_tracker) - DEPRECATED
+
+Use start_sovereign_telemetry! instead.
+This function now redirects to sovereign telemetry.
 """
 function start_telemetry_server!(
     server::TelemetryServer,
     metrics::ConsciousnessMetrics,
     context_tracker::ContextTracker
 )
-    # Set refs
-    server.metrics_ref = Ref(metrics)
-    server.context_ref = Ref(context_tracker)
+    # Redirect to sovereign telemetry
+    @warn "start_telemetry_server! is deprecated. Use SovereignTelemetry with start_sovereign_telemetry!"
     
-    # Start server (simplified - actual implementation would use proper async)
-    try
-        server.server_socket = listen(IPAddr(server.host), server.port)
-        server.is_running = true
-        
-        @info "Consciousness Telemetry Server started on $(server.host):$(server.port)"
-        
-        # In a full implementation, this would spawn async tasks
-        # for accepting clients and broadcasting
-        
-    catch e
-        @error "Failed to start telemetry server: $e"
-        server.is_running = false
-    end
+    # Create sovereign telemetry and start it
+    sovereign = SovereignTelemetry(
+        socket_path=SOCKET_PATH,
+        broadcast_interval_ms=server.broadcast_interval_ms,
+        include_history=server.include_history,
+        max_history_per_message=server.max_history_per_message
+    )
+    
+    start_sovereign_telemetry!(sovereign, metrics, context_tracker)
+    
+    # Update old server state for compatibility
+    server.is_running = sovereign.is_connected
 end
 
 """
-    stop_telemetry_server!(server::TelemetryServer)
+    stop_telemetry_server!(server::TelemetryServer) - DEPRECATED
 
-Stop the WebSocket telemetry server.
+Use stop_sovereign_telemetry! instead.
 """
 function stop_telemetry_server!(server::TelemetryServer)
-    if !server.is_running
-        return
-    end
-    
-    # Close all client connections
-    for client in server.connected_clients
-        try
-            close(client)
-        catch
-        end
-    end
-    
-    # Close server
-    if server.server_socket !== nothing
-        try
-            close(server.server_socket)
-        catch
-        end
-    end
-    
+    @warn "stop_telemetry_server! is deprecated. Use SovereignTelemetry."
     server.is_running = false
-    server.connected_clients = TCPSocket[]
-    
-    @info "Consciousness Telemetry Server stopped"
 end
 
 """
-    broadcast_metrics(server::TelemetryServer)
+    stop_sovereign_telemetry!(telemetry::SovereignTelemetry)
 
-Broadcast current metrics to all connected clients.
+Stop sovereign telemetry gracefully.
 """
-function broadcast_metrics(server::TelemetryServer)
-    if !server.is_running || isempty(server.connected_clients)
+function stop_sovereign_telemetry!(telemetry::SovereignTelemetry)
+    telemetry.is_connected = false
+    @info "Consciousness Telemetry: Stopped"
+end
+
+"""
+    broadcast_metrics(telemetry::SovereignTelemetry)
+
+SOVEREIGN: Broadcast metrics through IPC bridge to Rust Warden.
+Julia NEVER acts as a network server.
+"""
+function broadcast_metrics(telemetry::SovereignTelemetry)
+    if !telemetry.is_connected
         return
     end
     
     # Get current snapshot
-    if server.metrics_ref === nothing || server.metrics_ref[] === nothing
+    if telemetry.metrics_ref === nothing || telemetry.metrics_ref[] === nothing
         return
     end
     
-    metrics = server.metrics_ref[]
+    metrics = telemetry.metrics_ref[]
     snapshot = metrics.current_snapshot
     
     if snapshot === nothing
@@ -183,15 +237,17 @@ function broadcast_metrics(server::TelemetryServer)
     end
     
     # Build message
-    message = build_telemetry_message(snapshot, server)
+    message = build_telemetry_message(snapshot, telemetry)
     
-    # Broadcast to all clients
-    for client in server.connected_clients
+    # Send through IPC bridge
+    send_via_ipc(telemetry.socket_path, message)
+    
+    # Call callback if set
+    if telemetry.on_telemetry_sent !== nothing
         try
-            write(client, message * "\n")
+            telemetry.on_telemetry_sent(message)
         catch e
-            # Client disconnected, remove from list
-            @warn "Failed to send to client: $e"
+            @warn "Telemetry callback error: $e"
         end
     end
 end
@@ -252,41 +308,23 @@ function get_all_metric_statuses(snapshot::ConsciousnessSnapshot)::Dict
 end
 
 """
-    connect_client!(client::TelemetryClient) -> Bool
+    connect_client!(client::TelemetryClient) -> Bool - DEPRECATED
 
-Connect to telemetry server.
+Julia should never connect to external telemetry servers.
+Use SovereignTelemetry with IPC bridge instead.
 """
 function connect_client!(client::TelemetryClient)::Bool
-    try
-        client.socket = connect(client.host, client.port)
-        client.is_connected = true
-        client.reconnect_attempts = 0
-        
-        if client.on_connect !== nothing
-            client.on_connect()
-        end
-        
-        return true
-    catch e
-        client.is_connected = false
-        @warn "Failed to connect to telemetry server: $e"
-        return false
-    end
+    @warn "connect_client! is deprecated. Use SovereignTelemetry with start_sovereign_telemetry!"
+    client.is_connected = false
+    return false
 end
 
 """
-    disconnect_client!(client::TelemetryClient)
+    disconnect_client!(client::TelemetryClient) - DEPRECATED
 
-Disconnect from telemetry server.
+Use SovereignTelemetry instead.
 """
 function disconnect_client!(client::TelemetryClient)
-    if client.socket !== nothing
-        try
-            close(client.socket)
-        catch
-        end
-    end
-    
     client.is_connected = false
     
     if client.on_disconnect !== nothing
@@ -295,45 +333,21 @@ function disconnect_client!(client::TelemetryClient)
 end
 
 """
-    receive_message(client::TelemetryClient) -> Union{Dict, Nothing}
+    receive_message(client::TelemetryClient) - DEPRECATED
 
-Receive and parse a message from the server.
+Julia should never receive messages from network servers.
 """
 function receive_message(client::TelemetryClient)::Union{Dict, Nothing}
-    if !client.is_connected || client.socket === nothing
-        return nothing
-    end
-    
-    try
-        # Non-blocking read would be implemented here
-        # For now, return nothing as this is simplified
-        return nothing
-    catch e
-        @warn "Error receiving message: $e"
-        disconnect_client!(client)
-        return nothing
-    end
+    return nothing
 end
 
 """
-    send_command(client::TelemetryClient, command::Dict) -> Bool
+    send_command(client::TelemetryClient, command::Dict) - DEPRECATED
 
-Send a command to the telemetry server.
+Use SovereignTelemetry instead.
 """
 function send_command(client::TelemetryClient, command::Dict)::Bool
-    if !client.is_connected || client.socket === nothing
-        return false
-    end
-    
-    try
-        message = JSON.json(command) * "\n"
-        write(client.socket, message)
-        return true
-    catch e
-        @warn "Failed to send command: $e"
-        disconnect_client!(client)
-        return false
-    end
+    return false
 end
 
 """

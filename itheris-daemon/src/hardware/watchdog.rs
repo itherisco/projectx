@@ -6,6 +6,7 @@
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::sync::RwLock;
 use std::time::{Duration as StdDuration, Instant};
@@ -237,6 +238,137 @@ pub fn get_watchdog_status() -> WatchdogStatus {
 /// Check if hardware watchdog is available
 pub fn is_hardware_available() -> bool {
     WATCHDOG.lock().unwrap().as_ref().map(|wd| wd.is_hardware_available()).unwrap_or(false)
+}
+
+// ============================================================================
+// JULIA SECURITY WATCHDOG - Memory & System Call Monitoring
+// ============================================================================
+
+/// Julia process memory limit: 1.5GB (to protect i3 4GB RAM)
+const JULIA_MEMORY_LIMIT_BYTES: u64 = 1536 * 1024 * 1024;
+
+/// Track Julia process handle
+static JULIA_PROCESS: Mutex<Option<std::process::Child>> = Mutex::new(None);
+
+/// Julia security watchdog state
+static JULIA_WATCHDOG_RUNNING: AtomicBool = AtomicBool::new(false);
+
+/// Initialize Julia security watchdog
+/// This monitors Julia process and kills it if it exceeds memory limits
+pub fn init_julia_watchdog(julia_pid: Option<u32>) {
+    if julia_pid.is_none() {
+        log::warn!("[JULIA WATCHDOG] No Julia PID provided, skipping Julia monitoring");
+        return;
+    }
+    
+    let pid = julia_pid.unwrap();
+    log::info!("[JULIA WATCHDOG] Starting security monitoring for Julia PID: {}", pid);
+    
+    // Start monitoring thread
+    std::thread::spawn(move || {
+        julia_security_monitor(pid);
+    });
+}
+
+/// Monitor Julia process for security violations
+fn julia_security_monitor(pid: u32) {
+    JULIA_WATCHDOG_RUNNING.store(true, Ordering::SeqCst);
+    
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        
+        // Check if we should stop
+        if !JULIA_WATCHDOG_RUNNING.load(Ordering::SeqCst) {
+            log::info!("[JULIA WATCHDOG] Stopping monitoring");
+            break;
+        }
+        
+        // Check Julia process memory usage
+        match get_julia_memory_usage(pid) {
+            Ok(memory_bytes) => {
+                if memory_bytes > JULIA_MEMORY_LIMIT_BYTES {
+                    log::error!(
+                        "[JULIA WATCHDOG] Julia exceeded memory limit: {}MB > {}MB",
+                        memory_bytes / (1024 * 1024),
+                        JULIA_MEMORY_LIMIT_BYTES / (1024 * 1024)
+                    );
+                    
+                    // Kill Julia process
+                    if let Err(e) = kill_julia_process(pid) {
+                        log::error!("[JULIA WATCHDOG] Failed to kill Julia: {}", e);
+                    } else {
+                        log::error!("[JULIA WATCHDOG] Julia process killed due to memory limit exceeded");
+                    }
+                    
+                    // Trigger kill chain for security violation
+                    unsafe {
+                        if let Some(ref mut chain) = crate::hardware::KILL_CHAIN {
+                            chain.execute();
+                        }
+                    }
+                    
+                    break;
+                }
+            }
+            Err(e) => {
+                // Process might have exited
+                log::debug!("[JULIA WATCHDOG] Could not read Julia memory: {}", e);
+                break;
+            }
+        }
+    }
+}
+
+/// Get memory usage of a process by PID
+fn get_julia_memory_usage(pid: u32) -> Result<u64, String> {
+    // Read from /proc/<pid>/status
+    let status_path = format!("/proc/{}/status", pid);
+    let content = std::fs::read_to_string(&status_path)
+        .map_err(|e| format!("Failed to read process status: {}", e))?;
+    
+    // Parse VmRSS (Resident Set Size - actual physical memory)
+    for line in content.lines() {
+        if line.starts_with("VmRSS:") {
+            // Extract the number (in kB)
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            if parts.len() >= 2 {
+                let kb: u64 = parts[1].parse()
+                    .map_err(|_| "Failed to parse memory value")?;
+                // Convert to bytes
+                return Ok(kb * 1024);
+            }
+        }
+    }
+    
+    Err("Could not find VmRSS in status".to_string())
+}
+
+/// Kill Julia process
+fn kill_julia_process(pid: u32) -> Result<(), String> {
+    // Use SIGKILL to ensure process termination
+    let output = std::process::Command::new("kill")
+        .arg("-9")
+        .arg(pid.to_string())
+        .output()
+        .map_err(|e| format!("Failed to execute kill: {}", e))?;
+    
+    if !output.status.success() {
+        return Err(format!("kill command failed: {}", String::from_utf8_lossy(&output.stderr)));
+    }
+    
+    log::info!("[JULIA WATCHDOG] Sent SIGKILL to Julia process {}", pid);
+    Ok(())
+}
+
+/// Stop the Julia watchdog
+pub fn stop_julia_watchdog() {
+    JULIA_WATCHDOG_RUNNING.store(false, Ordering::SeqCst);
+    log::info!("[JULIA WATCHDOG] Stop signal sent");
+}
+
+/// Check if Julia watchdog is running
+pub fn is_julia_watchdog_running() -> bool {
+    JULIA_WATCHDOG_RUNNING.load(Ordering::SeqCst)
 }
 
 #[cfg(test)]

@@ -3,6 +3,71 @@
 //! Manages the Julia brain with embedded jlrs runtime,
 //! crash recovery with watchdog timers, and systemd service support.
 
+// ============================================================================
+// SIGNAL HANDLING FOR SOVEREIGNTY
+// ============================================================================
+// Ensure /run/itheris/itheris.sock is properly cleaned up on crash or exit
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+const SOCKET_PATH: &str = "/run/itheris/itheris.sock";
+
+/// Flag to track if we're in shutdown
+static SHUTDOWN_FLAG: AtomicBool = AtomicBool::new(false);
+
+/// Get shutdown flag
+pub fn is_shutting_down() -> bool {
+    SHUTDOWN_FLAG.load(Ordering::SeqCst)
+}
+
+/// Delete the Unix socket file on crash or exit
+fn cleanup_socket() {
+    use std::fs;
+    
+    let socket_path = std::path::Path::new(SOCKET_PATH);
+    if socket_path.exists() {
+        match fs::remove_file(socket_path) {
+            Ok(_) => {
+                log::info!("🧹 Cleaned up IPC socket: {}", SOCKET_PATH);
+            }
+            Err(e) => {
+                log::warn!("⚠️ Failed to clean up IPC socket: {}", e);
+            }
+        }
+    }
+}
+
+/// Setup signal handlers for graceful shutdown and socket cleanup
+fn setup_signal_handlers() {
+    use std::sync::atomic::AtomicUsize;
+    use std::ptr::null;
+    
+    // Set up SIGINT handler
+    unsafe {
+        let sigint = libc::SIGINT;
+        let mut sa: libc::sigaction = std::mem::zeroed();
+        sa.sa_sigaction = Some(signal_handler as *const () as *mut libc::sighandler_t);
+        sa.sa_flags = libc::SA_SIGINFO;
+        libc::sigemptyset(&mut sa.sa_mask);
+        libc::sigaction(sigint, &sa, null());
+        
+        // Set up SIGTERM handler
+        let sigterm = libc::SIGTERM;
+        libc::sigaction(sigterm, &sa, null());
+    }
+}
+
+/// Signal handler - cleans up socket and sets shutdown flag
+unsafe extern "C" fn signal_handler(signum: libc::c_int) {
+    log::warn!("⚠️ Received signal {} - initiating graceful shutdown", signum);
+    SHUTDOWN_FLAG.store(true, Ordering::SeqCst);
+    cleanup_socket();
+}
+
+// ============================================================================
+// MAIN RUNTIME
+// ============================================================================
 
 use chrono::Utc;
 use itheris::grpc::{start_grpc_server, WardenServiceState};
@@ -11,6 +76,7 @@ use itheris::kernel;
 use itheris::julia_runtime;
 use itheris::secure_boot;
 use itheris::action_listener::start_action_listener;
+use itheris::bridge_protocol::{start_bridge_server, BridgeProtocolState};
 use itheris::chronos::start_chronos_loop;
 use hardware::{init_hardware_guard, HardwareGuard, get_hardware_status};
 use kernel::{ApprovalResult, ItherisDaemonKernel, KernelAction, KernelStats};
@@ -24,6 +90,12 @@ use std::time::Duration;
 use tokio::sync::RwLock;
 use tokio::time::interval;
 use itheris::warden::CognitiveMode;
+
+/// Initialize signal handlers at startup
+fn init_signal_handlers() {
+    setup_signal_handlers();
+    log::info!("🛡️ Signal handlers installed (SIGINT/SIGTERM)");
+}
 
 /// Daemon configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -231,6 +303,9 @@ impl ItherisDaemon {
         
         // Set warden unhealthy
         self.kernel.set_warden_status(false).await;
+        
+        // CRITICAL: Clean up IPC socket on shutdown
+        cleanup_socket();
         
         log::info!("✅ Daemon stopped");
     }
@@ -556,6 +631,9 @@ async fn main() -> Result<(), String> {
     log::info!("  ITHERIS Sovereign Runtime Daemon v1.0");
     log::info!("===========================================");
     
+    // Initialize signal handlers for graceful shutdown and socket cleanup
+    init_signal_handlers();
+    
     // Load configuration (or use defaults)
     let config = DaemonConfig::default();
     
@@ -600,8 +678,17 @@ async fn main() -> Result<(), String> {
     // Start Action Listener
     let grpc_state_for_actions = grpc_state.clone();
     tokio::spawn(async move {
-        start_action_listener("/tmp/itheris_actions.sock", grpc_state_for_actions).await;
+        start_action_listener("/run/itheris/itheris_actions.sock", grpc_state_for_actions).await;
     });
+
+    // Start Itheris Bridge Protocol (Action/Result pattern for Julia Brain)
+    let grpc_state_for_bridge = grpc_state.clone();
+    let legos_path = std::path::PathBuf::from("/home/user/projectx/legos");
+    let bridge_state = BridgeProtocolState::new(legos_path, grpc_state_for_bridge);
+    tokio::spawn(async move {
+        start_bridge_server("/run/itheris/itheris.sock", bridge_state).await;
+    });
+    log::info!("🌉 Bridge Protocol will start on /run/itheris/itheris.sock");
 
     // Start Chronos Scheduler
     tokio::spawn(async move {

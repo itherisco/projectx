@@ -1,7 +1,7 @@
 //! # Sensor Ingestion Socket (Gap C2)
 //!
 //! This module implements the sensor ingestion Unix socket for receiving
-//! sensor data from external sources. It creates `/tmp/itheris_sensor.sock`
+//! sensor data from external sources. It creates `/run/itheris/itheris_sensor.sock`
 //! and handles JSON-based sensor data protocol.
 //!
 //! ## Protocol
@@ -36,7 +36,7 @@ use serde::{Serialize, Deserialize};
 use tokio::sync::mpsc;
 
 /// Socket path constant
-pub const SENSOR_SOCKET_PATH: &str = "/tmp/itheris_sensor.sock";
+pub const SENSOR_SOCKET_PATH: &str = "/run/itheris/itheris_sensor.sock";
 
 /// Maximum buffer size for incoming sensor data
 const MAX_BUFFER_SIZE: usize = 8192;

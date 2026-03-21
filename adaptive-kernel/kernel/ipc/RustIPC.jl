@@ -157,46 +157,44 @@ function get_init_error()::Union{Nothing, String}
 end
 
 # ============================================================================
-# Fallback Mode Support
+# Fallback Mode Support - REMOVED FOR SOVEREIGNTY
 # ============================================================================
-
-# Track if we're running in fallback mode
-const _fallback_mode = Ref{Bool}(false)
+# SECURITY FIX: Fallback mode has been REMOVED to prevent security bypass.
+# The system now operates in fail-closed mode - if Rust kernel is unavailable,
+# the Julia brain CANNOT operate. This prevents attacks that manipulate
+# ITHERIS_MODE environment variable to bypass security.
+# ============================================================================
 
 """
     init_rust_ipc()::Bool
 
-Initialize Rust IPC with comprehensive error handling.
-Returns true if successful, false if fallback mode activated.
+Initialize Rust IPC with fail-closed security.
+Returns true if successful, HALTS if Rust kernel unavailable.
+
+SECURITY: This function no longer supports fallback mode. If the Rust kernel
+is unavailable, the system halts to maintain fail-closed security invariants.
 """
 function init_rust_ipc()::Bool
     success = try_load_rust_library()
     
     if !success
-        # FAIL-CLOSED: Do NOT allow fallback in production - halt system
-        # In CI/Testing, allow fallback mode if specified via environment variable
-        if get(ENV, "ITHERIS_MODE", "production") == "production"
-            error("""
-            FATAL SECURITY FAILURE: Rust kernel unavailable.
+        # FAIL-CLOSED: System halts if Rust kernel unavailable
+        # There is NO fallback mode anymore - this prevents security bypass
+        error("""
+        FATAL SECURITY FAILURE: Rust kernel unavailable.
 
-            The Julia brain is strictly advisory and cannot operate
-            without explicit Rust kernel approval for all actions.
+        The Julia brain is strictly advisory and cannot operate
+        without explicit Rust kernel approval for all actions.
 
-            Without the Warden (Rust kernel), flow integrity tokens
-            cannot be verified. System is halting to maintain
-            fail-closed security invariants.
+        Without the Warden (Rust kernel), flow integrity tokens
+        cannot be verified. System is halting to maintain
+        fail-closed security invariants.
 
-            To recover: Ensure Rust kernel is running and properly
-            initialized before starting Julia brain.
-            """)
-        else
-            @warn "ITHERIS starting in FALLBACK MODE (Testing/CI Only)"
-            _fallback_mode[] = true
-            return false
-        end
+        To recover: Ensure Rust kernel is running and properly
+        initialized before starting Julia brain.
+        """)
     end
     
-    _fallback_mode[] = false
     @info "Rust IPC initialized successfully - Warden active"
     return true
 end
@@ -205,8 +203,9 @@ end
     is_brain_available()::Bool
 
 Check if Rust brain is available.
+SECURITY: Now returns false if Rust unavailable (fail-closed).
 """
-is_brain_available() = _rust_available[] && !_fallback_mode[]
+is_brain_available() = _rust_available[]
 
 """
     require_rust_brain(action_name::String="unknown")

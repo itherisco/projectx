@@ -1,0 +1,59 @@
+[Unit]
+Description=ITHERIS Sovereign OS - Rust Warden
+Documentation=https://github.com/itheris/itheris
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=itheris
+Group=itheris
+WorkingDirectory=/opt/itheris
+
+# FIX: Add RuntimeDirectory to create /run/itheris/ for socket
+RuntimeDirectory=itheris
+RuntimeDirectoryMode=0755
+
+# Wait for network to be fully online
+TimeoutStartSec=60
+
+# Environment
+Environment=RUST_LOG=info
+Environment=JULIA_DEPOT_PATH=/opt/itheris/.julia
+Environment=ITHERIS_SOCKET=/run/itheris/itheris.sock
+
+# Executable paths - starts the Rust Warden
+ExecStartPre=/bin/bash -c "mkdir -p /run/itheris && chmod 770 /run/itheris && chown root:itheris /run/itheris"
+ExecStart=/opt/itheris/bin/itheris-warden
+
+# Restart policy
+Restart=always
+RestartSec=10
+
+# Security hardening - Sovereign OS security model
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/log/itheris
+ReadWritePaths=/opt/itheris
+ReadWritePaths=/run/itheris
+
+# Seccomp syscall filtering
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+# Resource limits
+LimitNOFILE=65536
+LimitNPROC=4096
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=itheris-warden
+
+# Watchdog for fail-safe operation
+WatchdogSec=30
+
+[Install]
+WantedBy=multi-user.target

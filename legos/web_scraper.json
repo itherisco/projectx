@@ -1,0 +1,13 @@
+{
+  "name": "web_scraper",
+  "command_template": "curl -s {}",
+  "category": "scraping",
+  "priority": 2,
+  "description": "Simple web scraper - fetches web page content",
+  "allow_network": true,
+  "allow_shell": false,
+  "allow_file_write": false,
+  "allow_file_read": false,
+  "max_duration": 30,
+  "required_trust_level": "standard"
+}

@@ -1,9 +1,9 @@
 module ActionEmitter
 
 using JSON
-using Sockets
+# SOVEREIGNTY: Sockets.jl removed - all socket communication must go through Rust via FFI
 
-const ACTION_SOCKET = "/tmp/itheris_actions.sock"
+const ACTION_SOCKET = "/run/itheris/itheris_actions.sock"
 
 """
     emit(action_type::String, message::String; speak::Bool=false, flow_token::Union{Dict, Nothing}=nothing)

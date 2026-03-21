@@ -91,6 +91,9 @@ tower = "0.4"
 
 # scallop = "0.2"  # For Linux seccomp (optional)
 
+# MQTT client for Sovereign IPC
+rumqttc = "0.24"
+
 [build-dependencies]
 tonic-build = "0.12"
 

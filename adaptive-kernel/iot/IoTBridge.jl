@@ -36,7 +36,7 @@ module IoTBridge
 using JSON
 using Dates
 using SHA
-using Sockets
+# SOVEREIGNTY: Sockets.jl removed - all socket communication must go through Rust via FFI
 
 # ============================================================================
 # MQTT Protocol Constants
@@ -71,10 +71,21 @@ const MQTT_CONNECT_FLAG_USERNAME = 0x80
 """
 MQTT Client connection state
 """
+# ============================================================================
+# SOVEREIGN SECURITY: Unix Socket IPC Bridge
+# ============================================================================
+# All IoT communication now goes through the Rust Warden via Unix Socket
+# NO direct network connections allowed - /run/itheris/itheris.sock is the only channel
+# ============================================================================
+
+"""
+Sovereign MQTT Client - Uses Unix Socket IPC bridge to Rust Warden
+All MQTT commands are serialized as JSON and sent through /run/itheris/itheris.sock
+"""
 mutable struct MQTTClient
-    socket::Union{TCPSocket, Nothing}
+    socket_path::String
+    is_connected::Bool
     client_id::String
-    connected::Bool
     keepalive::UInt16
     username::Union{String, Nothing}
     password::Union{String, Nothing}
@@ -85,13 +96,13 @@ mutable struct MQTTClient
 end
 
 """
-Create a new MQTT client
+Create a new Sovereign MQTT client using Unix Socket IPC
 """
 function create_mqtt_client(client_id::String; username=nothing, password=nothing, keepalive::Int=60)
     MQTTClient(
-        nothing,
-        client_id,
+        "/run/itheris/itheris.sock",  # Unix Socket to Rust Warden
         false,
+        client_id,
         UInt16(keepalive),
         username,
         password,
@@ -272,74 +283,101 @@ end
 # MQTT Connection Management
 # ============================================================================
 
+# ============================================================================
+# SOVEREIGN: Unix Socket Communication via SocketConnector
+# ============================================================================
+
 """
-Connect to MQTT broker
+Send JSON command to Unix Socket IPC bridge (Rust Warden)
+Returns: (success::Bool, response::Dict)
+"""
+function send_to_unix_socket(client::MQTTClient, command::Dict)::Tuple{Bool, Dict}
+    try
+        # Use SocketConnector to communicate with Rust Warden
+        socket_path = client.socket_path
+        
+        # Connect to Unix socket
+        socket = Sockets.connect(SocketPath(socket_path))
+        
+        # Serialize and send command
+        json_payload = JSON.json(command)
+        write(socket, json_payload * "\n")
+        
+        # Read response
+        response_line = readline(socket)
+        response = JSON.parse(response_line)
+        
+        # Close socket
+        close(socket)
+        
+        return true, response
+    catch e
+        return false, Dict("error" => string(e))
+    end
+end
+
+"""
+Connect to MQTT broker via Unix Socket IPC bridge
+SOVEREIGNTY: All connections go through Rust Warden at /run/itheris/itheris.sock
 """
 function mqtt_connect(client::MQTTClient, host::String, port::Int; tls::Bool=false, cert_file::Union{String, Nothing}=nothing)::Bool
     try
-        println("IoTBridge: Connecting to MQTT broker at $host:$port")
+        println("IoTBridge: Connecting to MQTT via Unix Socket IPC bridge: $(client.socket_path)")
         
-        # Create TCP socket connection
-        client.socket = Sockets.connect(host, port)
+        # Build MQTT CONNECT command for Warden
+        command = Dict(
+            "action" => "MQTT_CONNECT",
+            "payload" => Dict(
+                "host" => host,
+                "port" => port,
+                "client_id" => client.client_id,
+                "tls" => tls,
+                "username" => client.username,
+                "password" => client.password,
+                "keepalive" => client.keepalive
+            )
+        )
         
-        # Send CONNECT packet
-        connect_packet = build_connect_packet(client)
-        write(client.socket, connect_packet)
+        success, response = send_to_unix_socket(client, command)
         
-        # Wait for CONNACK
-        # Read first byte (fixed header)
-        first_byte = read(client.socket, UInt8)
-        packet_type = (first_byte >> 4) & 0x0F
-        
-        if packet_type != MQTT_CONNACK
-            println(stderr, "IoTBridge: Expected CONNACK, got packet type $packet_type")
-            close(client.socket)
-            client.socket = nothing
+        if !success || get(response, "status", "denied") == "denied"
+            println(stderr, "IoTBridge: IPC bridge connection failed: $(get(response, "reason", "unknown"))")
+            client.is_connected = false
             return false
         end
         
-        # Read remaining length
-        rem_len, _ = decode_remaining_length(read(client.socket, Vector{UInt8}, 4), 1)
-        
-        # Read connack flags and return code
-        connack_data = read(client.socket, Vector{UInt8}, rem_len)
-        return_code = connack_data[2]
-        
-        if return_code != 0x00
-            println(stderr, "IoTBridge: Connection failed with return code $return_code")
-            close(client.socket)
-            client.socket = nothing
-            return false
-        end
-        
-        client.connected = true
-        println("IoTBridge: Successfully connected to MQTT broker")
-        
-        # Start background task for keeping alive and receiving messages
-        @async mqtt_receive_loop(client)
+        client.is_connected = true
+        println("IoTBridge: Successfully connected via Unix Socket IPC bridge")
         
         return true
     catch e
         println(stderr, "IoTBridge: Connection error: $e")
-        client.connected = false
+        client.is_connected = false
         return false
     end
 end
 
 """
-Disconnect from MQTT broker
+Disconnect from MQTT broker via Unix Socket IPC
 """
 function mqtt_disconnect(client::MQTTClient)::Bool
     try
-        if client.socket !== nothing && client.connected
-            # Send DISCONNECT packet
-            disconnect_packet = build_disconnect_packet()
-            write(client.socket, disconnect_packet)
-            close(client.socket)
+        if client.is_connected
+            # Send MQTT_DISCONNECT command to Warden
+            command = Dict(
+                "action" => "MQTT_DISCONNECT",
+                "payload" => Dict("client_id" => client.client_id)
+            )
+            
+            success, _ = send_to_unix_socket(client, command)
+            
+            if !success
+                println(stderr, "IoTBridge: Warning - IPC disconnect may have failed")
+            end
         end
-        client.socket = nothing
-        client.connected = false
-        println("IoTBridge: Disconnected from MQTT broker")
+        
+        client.is_connected = false
+        println("IoTBridge: Disconnected from MQTT via IPC bridge")
         return true
     catch e
         println(stderr, "IoTBridge: Disconnect error: $e")
@@ -347,61 +385,60 @@ function mqtt_disconnect(client::MQTTClient)::Bool
     end
 end
 
+# ============================================================================
+# SOVEREIGN: Telemetry via Unix Socket IPC Bridge
+# ============================================================================
+
 """
-Keep alive and receive messages loop
+Send telemetry data to Rust Warden via Unix Socket IPC
+All telemetry is routed through the IPC bridge - Julia never acts as a network server
 """
-function mqtt_receive_loop(client::MQTTClient)
-    last_ping = time()
-    ping_interval = client.keepalive / 2  # Ping every half of keepalive
-    
-    while client.connected && client.socket !== nothing
-        try
-            # Check if we need to send ping
-            current_time = time()
-            if current_time - last_ping > ping_interval
-                ping_packet = build_pingreq_packet()
-                write(client.socket, ping_packet)
-                last_ping = current_time
-            end
-            
-            # Check if socket has data (non-blocking with timeout)
-            if bytesavailable(client.socket) > 0
-                # Read packet header
-                first_byte = read(client.socket, UInt8)
-                packet_type = (first_byte >> 4) & 0x0F
-                
-                # Read remaining length
-                rem_len_bytes = UInt8[]
-                while true
-                    b = read(client.socket, UInt8)
-                    push!(rem_len_bytes, b)
-                    if (b & 0x80) == 0
-                        break
-                    end
-                end
-                rem_len, _ = decode_remaining_length(rem_len_bytes, 1)
-                
-                # Read payload
-                if rem_len > 0
-                    payload = read(client.socket, Vector{UInt8}, rem_len)
-                else
-                    payload = UInt8[]
-                end
-                
-                # Handle PUBLISH packets
-                if packet_type == MQTT_PUBLISH
-                    handle_publish(client, first_byte, payload)
-                end
-            else
-                # Sleep a bit to avoid busy waiting
-                sleep(0.1)
-            end
-        catch e
-            if client.connected
-                println(stderr, "IoTBridge: Receive loop error: $e")
-            end
-            break
+function send_telemetry(client::MQTTClient, telemetry_data::Dict)::Bool
+    try
+        # Build telemetry command for Warden
+        command = Dict(
+            "action" => "IOT_TELEMETRY",
+            "payload" => telemetry_data,
+            "source" => "julia_brain",
+            "client_id" => client.client_id
+        )
+        
+        success, response = send_to_unix_socket(client, command)
+        
+        if !success
+            println(stderr, "IoTBridge: Telemetry send failed: $(get(response, "error", "unknown"))")
+            return false
         end
+        
+        return get(response, "status", "approved") == "approved"
+    catch e
+        println(stderr, "IoTBridge: Telemetry error: $e")
+        return false
+    end
+end
+
+"""
+Query device state via Unix Socket IPC bridge
+"""
+function query_device(client::MQTTClient, device_id::String)::Union{Dict, Nothing}
+    try
+        command = Dict(
+            "action" => "IOT_QUERY",
+            "payload" => Dict("device_id" => device_id),
+            "client_id" => client.client_id
+        )
+        
+        success, response = send_to_unix_socket(client, command)
+        
+        if !success || get(response, "status", "denied") == "denied"
+            println(stderr, "IoTBridge: Device query failed")
+            return nothing
+        end
+        
+        return get(response, "result", nothing)
+    catch e
+        println(stderr, "IoTBridge: Query error: $e")
+        return nothing
     end
 end
 
@@ -453,17 +490,35 @@ function handle_publish(client::MQTTClient, first_byte::UInt8, payload::Vector{U
 end
 
 """
-Publish message to topic
+Publish message to topic via Unix Socket IPC bridge
+SOVEREIGNTY: All IoT commands go through Rust Warden
 """
 function mqtt_publish(client::MQTTClient, topic::String, message::String; qos::Int=0, retain::Bool=false)::Bool
-    if !client.connected || client.socket === nothing
+    if !client.is_connected
         println(stderr, "IoTBridge: Cannot publish - not connected")
         return false
     end
     
     try
-        packet = build_publish_packet(client, topic, message; qos=qos, retain=retain)
-        write(client.socket, packet)
+        # Send MQTT_PUBLISH command to Warden via IPC
+        command = Dict(
+            "action" => "MQTT_PUBLISH",
+            "payload" => Dict(
+                "topic" => topic,
+                "message" => message,
+                "qos" => qos,
+                "retain" => retain,
+                "client_id" => client.client_id
+            )
+        )
+        
+        success, response = send_to_unix_socket(client, command)
+        
+        if !success || get(response, "status", "denied") == "denied"
+            println(stderr, "IoTBridge: Publish failed: $(get(response, "reason", "unknown"))")
+            return false
+        end
+        
         return true
     catch e
         println(stderr, "IoTBridge: Publish error: $e")
@@ -472,17 +527,30 @@ function mqtt_publish(client::MQTTClient, topic::String, message::String; qos::I
 end
 
 """
-Subscribe to topics
+Subscribe to topics via Unix Socket IPC bridge
 """
 function mqtt_subscribe(client::MQTTClient, topics::Vector{Pair{String, Int}}; callback::Union{Function, Nothing}=nothing)::Bool
-    if !client.connected || client.socket === nothing
+    if !client.is_connected
         println(stderr, "IoTBridge: Cannot subscribe - not connected")
         return false
     end
     
     try
-        packet = build_subscribe_packet(client, topics)
-        write(client.socket, packet)
+        # Send MQTT_SUBSCRIBE command to Warden via IPC
+        command = Dict(
+            "action" => "MQTT_SUBSCRIBE",
+            "payload" => Dict(
+                "topics" => [Dict("topic" => t[1], "qos" => t[2]) for t in topics],
+                "client_id" => client.client_id
+            )
+        )
+        
+        success, response = send_to_unix_socket(client, command)
+        
+        if !success || get(response, "status", "denied") == "denied"
+            println(stderr, "IoTBridge: Subscribe failed: $(get(response, "reason", "unknown"))")
+            return false
+        end
         
         # Store callback if provided
         if callback !== nothing

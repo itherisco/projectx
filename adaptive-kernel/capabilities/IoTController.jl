@@ -23,7 +23,7 @@ Allows the brain to read sensors and control IoT devices.
 module IoTController
 
 using JSON
-using Sockets
+# SOVEREIGNTY: Sockets.jl removed - all socket communication must go through Rust via FFI
 using SHA
 using Dates
 
