@@ -1,0 +1,52 @@
+[package]
+name = "itheris-warden"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tokio = { version = "1.35", features = ["full"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+chrono = "0.4"
+# log and env_logger are used when observability is disabled
+log = "0.4"
+env_logger = "0.11"
+reqwest = { version = "0.11", features = ["json"], default-features = false }
+async-trait = "0.1"
+toml = "0.8"
+# Observability dependencies (optional)
+tracing = { version = "0.1", optional = true }
+tracing-subscriber = { version = "0.3", optional = true, default-features = false, features = ["fmt", "json", "env-filter"] }
+opentelemetry = { version = "0.30", optional = true }
+opentelemetry-otlp = { version = "0.30", optional = true }
+
+# Use vendored OpenSSL to avoid system dependency issues
+openssl-sys = { version = "0.9", features = ["vendored"] }
+
+[features]
+default = []
+observability = [
+    "tracing",
+    "tracing-subscriber",
+    "opentelemetry",
+    "opentelemetry-otlp"
+]
+
+# Enable llama_cpp for quantized GGUF model inference (requires build deps)
+# Install: sudo apt install pkg-config libssl-dev llvm-dev clang
+llama-cpp = ["dep:llama_cpp"]
+
+[dependencies.llama_cpp]
+version = "0.3.2"
+optional = true
+
+# ============================================================
+# QUANTIZED GGUF MODEL INFERENCE (HP Pavilion g6 - i3, 4GB RAM)
+# ============================================================
+# To enable llama_cpp:
+#   1. Install build dependencies: sudo apt install pkg-config libssl-dev llvm-dev clang
+#   2. Build with: cargo build --features llama-cpp
+#
+# Model: Llama-3.2-1B-Instruct-Q4_K_M.gguf (~800MB RAM)
+# Set ITHERIS_MODEL_PATH environment variable to model location
+# ============================================================

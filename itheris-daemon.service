@@ -1,0 +1,56 @@
+[Unit]
+Description=ITHERIS Sovereign Runtime Daemon
+Documentation=https://github.com/itheris/itheris
+After=network.target
+
+[Service]
+Type=simple
+User=badra
+Group=badra
+WorkingDirectory=/home/badra/projectx
+
+# Runtime directory for sockets (creates /run/itheris/)
+RuntimeDirectory=itheris
+RuntimeDirectoryMode=0755
+
+# Environment - paths configurable via environment variables
+Environment=RUST_LOG=info
+Environment=ITHERIS_SOCKET_PATH=/home/badra/.itheris/run/itheris.sock
+Environment=ITHERIS_DATA_DIR=/home/badra/.itheris
+Environment=ITHERIS_LOG_DIR=/var/log/itheris
+# SECURITY: Move secrets to separate config file or systemd credentials
+# Environment=ITHERIS_GROQ_API_KEY=<load-from-config>
+# Environment=JARVIS_KERNEL_SECRET=<load-from-config>
+
+# Socket pre-creation with proper permissions
+ExecStartPre=/bin/bash -c 'mkdir -p /run/itheris && chmod 770 /run/itheris && chown badra:badra /run/itheris || true'
+
+# Executable paths
+ExecStart=/home/badra/projectx/itheris-daemon/target/release/itheris-daemon
+ExecStartPre=/bin/bash -c 'cd /home/badra/projectx && test -x itheris-daemon/target/release/itheris-daemon || exit 1'
+
+# Restart policy
+Restart=always
+RestartSec=10
+
+# Security hardening
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=read-only
+PrivateTmp=true
+ReadWritePaths=/var/log/itheris
+ReadWritePaths=/run/itheris
+ReadWritePaths=/home/badra/.itheris
+ReadWritePaths=/home/badra/projectx
+
+# Resource limits
+LimitNOFILE=65536
+LimitNPROC=4096
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=itheris-daemon
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,24 @@
+[claw]
+id          = "cve_lookup"
+name        = "CVELookup"
+version     = "1.0.0"
+entry       = "legos/CVELookup.jl"
+function    = "run_claw"
+timeout_sec = 30
+max_ram_mb  = 80
+
+[lep]
+min_score             = 60
+max_risk              = 0.002
+requires_scope        = false
+requires_confirmation = false
+
+[io]
+input_schema  = "task_request_v1"
+output_schema = "claw_result_v1"
+reads        = ["~/.itheris/data/cve.db"]
+writes       = []
+
+[triggers]
+keywords = ["cve", "vulnerability", "exploit", "patch", "severity", "cvss", "cve-"]
+intent   = ["lookup", "query", "analysis", "research"]

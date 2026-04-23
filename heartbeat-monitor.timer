@@ -1,0 +1,11 @@
+[Unit]
+Description=Run GPIO Bridge Heartbeat Monitor continuously
+
+[Timer]
+OnBootSec=30
+OnUnitActiveSec=1
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

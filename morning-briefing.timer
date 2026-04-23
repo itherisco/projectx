@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily ProjectX Jarvis Morning Briefing
+
+[Timer]
+OnCalendar=*-*-* 07:00:00
+Persistent=true
+RandomizedDelaySec=30m
+
+[Install]
+WantedBy=timers.target

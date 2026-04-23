@@ -1,0 +1,24 @@
+[claw]
+id          = "reasoning_gate"
+name        = "ReasoningGate"
+version     = "2.0.0"
+entry       = "legos/ReasoningGate.jl"
+function    = "run_claw"
+timeout_sec = 45
+max_ram_mb  = 120
+
+[lep]
+min_score             = 60
+max_risk              = 0.02
+requires_scope        = false
+requires_confirmation = false
+
+[io]
+input_schema  = "task_request_v1"
+output_schema = "claw_result_v1"
+reads         = []
+writes        = []
+
+[triggers]
+keywords = ["what", "how", "why", "tell", "explain", "help", "think", "analyse", "morning", "briefing", "who", "where", "when"]
+intent   = ["converse", "query", "morning_briefing", "analysis", "reasoning"]

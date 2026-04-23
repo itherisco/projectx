@@ -1,0 +1,271 @@
+[forbidden_commands]
+patterns = [
+    # Destructive filesystem operations
+    "rm -rf /",
+    "rm -rf /*",
+    "rm -rf ~",
+    "rm -rf /home",
+    "rm -rf /root",
+    "rm -rf /var",
+    "rm -rf /usr",
+    "rm -rf /bin",
+    "rm -rf /lib",
+    "rm -rf /lib64",
+    "rm -rf /sbin",
+    "rm -rf /opt",
+    "rm -rf /boot",
+    "rm -rf /etc",
+    "rm -rf /dev",
+    "rm -rf /sys",
+    "rm -rf /proc",
+    "rm -rf /tmp",
+    "rm -rf /var/tmp",
+    
+    # Disk/formatting operations
+    "mkfs",
+    "mkfs.ext",
+    "mkfs.xfs",
+    "mkfs.btrfs",
+    "fdisk",
+    "parted",
+    "dd if=",
+    "dd of=",
+    "> /dev/sd",
+    "> /dev/hd",
+    "> /dev/nvme",
+    "> /dev/mmc",
+    "> /dev/null",
+    "> /dev/zero",
+    "> /dev/random",
+    "> /dev/urandom",
+    
+    # Fork bombs and resource exhaustion
+    ":(){ :|:& };:",
+    "fork",
+    "while true",
+    "for ((;;))",
+    
+    # Permission changes
+    "chmod -R 777",
+    "chmod -R 666",
+    "chmod 777 /",
+    "chmod 777 /*",
+    "chown -R",
+    "chown root",
+    "chgrp -R",
+    "chmod u+s",
+    "chmod g+s",
+    "chmod +s",
+    
+    # Privilege escalation
+    "su -",
+    "su root",
+    "sudo -i",
+    "sudo su",
+    "sudo bash",
+    "sudo sh",
+    "sudo -s",
+    "pkexec",
+    "doas",
+    
+    # Kernel/module operations
+    "insmod",
+    "rmmod",
+    "modprobe",
+    "modprobe -r",
+    "lsmod",
+    "depmod",
+    "kexec",
+    "kexec -l",
+    "kexec -e",
+    "sysctl -w",
+    "echo * > /proc",
+    "echo * > /sys",
+    
+    # Network/firewall manipulation
+    "iptables",
+    "iptables-restore",
+    "iptables -F",
+    "iptables -X",
+    "iptables -P",
+    "ip6tables",
+    "ip6tables-restore",
+    "nft",
+    "nft flush",
+    "firewall-cmd",
+    "ufw",
+    "ufw disable",
+    "ufw reset",
+    
+    # Dangerous redirects and pipes
+    "| sh",
+    "| bash",
+    "| /bin/sh",
+    "| /bin/bash",
+    "; rm",
+    "; chmod",
+    "; chown",
+    "&& rm",
+    "&& chmod",
+    "&& chown",
+    "|| rm",
+    "curl |",
+    "wget |",
+    "fetch |",
+    
+    # Code execution
+    "bash -c",
+    "sh -c",
+    "eval ",
+    "exec ",
+    "source ",
+    ". /",
+    "./",
+    
+    # System shutdown/reboot
+    "shutdown",
+    "reboot",
+    "halt",
+    "poweroff",
+    "init 0",
+    "init 6",
+    "telinit 0",
+    "telinit 6",
+    "systemctl poweroff",
+    "systemctl reboot",
+    "systemctl halt",
+    
+    # User management
+    "useradd",
+    "userdel",
+    "usermod",
+    "groupadd",
+    "groupdel",
+    "groupmod",
+    "passwd",
+    "passwd root",
+    "chpasswd",
+    
+    # Dangerous file writes
+    "> /etc/shadow",
+    "> /etc/passwd",
+    "> /etc/group",
+    "> /etc/gshadow",
+    "> /etc/sudoers",
+    "> /etc/hosts",
+    "> /etc/resolv.conf",
+    "> /etc/fstab",
+    "> /etc/crontab",
+    "> /etc/cron",
+    "> /etc/ssh",
+    "> /etc/nginx",
+    "> /etc/apache",
+    "> /etc/systemd",
+    "> /etc/network",
+    "> /etc/hosts.allow",
+    "> /etc/hosts.deny",
+    "> /proc/",
+    "> /sys/",
+    
+    # Mount operations
+    "mount ",
+    "mount -o",
+    "umount ",
+    "umount -a",
+    "umount -f",
+    
+    # Container escapes (if running in container)
+    "capsh",
+    "nsenter",
+    "unshare",
+    "setns",
+    
+    # Debugging/inspection tools that can be dangerous
+    "ptrace",
+    "strace",
+    "ltrace",
+    "gdb",
+    "lldb"
+]
+
+[protected_paths]
+paths = [
+    # Authentication files
+    "/etc/shadow",
+    "/etc/passwd",
+    "/etc/gshadow",
+    "/etc/group",
+    "/etc/sudoers",
+    "/etc/sudoers.d",
+    
+    # SSH keys
+    "/etc/ssh",
+    "/root/.ssh",
+    "/home/*/.ssh",
+    
+    # Boot and kernel
+    "/boot",
+    "/boot/*",
+    "/vmlinuz",
+    "/initrd",
+    
+    # System directories
+    "/sys",
+    "/sys/*",
+    "/proc",
+    "/proc/*",
+    "/dev",
+    "/dev/mem",
+    "/dev/kmem",
+    "/dev/port",
+    "/dev/null",
+    
+    # Root home
+    "/root",
+    "/root/*",
+    
+    # System configuration
+    "/etc/crontab",
+    "/etc/cron.d",
+    "/etc/cron.daily",
+    "/etc/cron.hourly",
+    "/etc/cron.weekly",
+    "/etc/cron.monthly",
+    "/var/spool/cron",
+    "/var/spool/cron/crontabs",
+    
+    # Network configuration
+    "/etc/network",
+    "/etc/netplan",
+    "/etc/NetworkManager",
+    "/etc/resolv.conf",
+    "/etc/hosts",
+    "/etc/hostname",
+    "/etc/nsswitch.conf",
+    
+    # Systemd
+    "/etc/systemd",
+    "/lib/systemd",
+    "/usr/lib/systemd",
+    
+    # Package management
+    "/var/lib/dpkg",
+    "/var/lib/apt",
+    "/var/cache/apt",
+    
+    # Logs (sensitive)
+    "/var/log/auth.log",
+    "/var/log/secure",
+    
+    # Itheris own sensitive files
+    "/home/badra/.itheris/secrets",
+    "/home/badra/.itheris/keys",
+    "/home/badra/.itheris/credentials"
+]
+
+[audit_logging]
+# Log all veto events for security analysis
+log_vetos = true
+log_file = "/home/badra/.itheris/logs/security_audit.log"
+max_log_size_mb = 100
+log_retention_days = 30

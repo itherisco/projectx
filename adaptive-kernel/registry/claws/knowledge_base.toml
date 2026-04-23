@@ -1,0 +1,24 @@
+[claw]
+id          = "knowledge_base"
+name        = "KnowledgeBase"
+version     = "1.0.0"
+entry       = "legos/KnowledgeBase.jl"
+function    = "run_claw"
+timeout_sec = 30
+max_ram_mb  = 80
+
+[lep]
+min_score             = 55
+max_risk              = 0.001
+requires_scope        = false
+requires_confirmation = false
+
+[io]
+input_schema  = "task_request_v1"
+output_schema = "claw_result_v1"
+reads        = ["~/.itheris/data/knowledge/"]
+writes       = ["~/.itheris/data/knowledge/"]
+
+[triggers]
+keywords = ["know", "learn", "remember", "store", "query", "find", "remember"]
+intent   = ["knowledge", "retrieval", "memory", "learning"]

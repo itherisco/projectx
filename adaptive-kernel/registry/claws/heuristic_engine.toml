@@ -1,0 +1,24 @@
+[claw]
+id          = "heuristic_engine"
+name        = "HeuristicEngine"
+version     = "1.1.0"
+entry       = "legos/HeuristicEngine.jl"
+function    = "run_claw"
+timeout_sec = 60
+max_ram_mb  = 120
+
+[lep]
+min_score             = 65
+max_risk              = 0.005
+requires_scope        = false
+requires_confirmation = false
+
+[io]
+input_schema  = "task_request_v1"
+output_schema = "claw_result_v1"
+reads        = ["~/.itheris/data/", "scope.toml"]
+writes       = ["~/.itheris/logs/"]
+
+[triggers]
+keywords = ["priority", "risk", "score", "assess", "rank", "heuristic", "vuln"]
+intent   = ["assessment", "prioritization", "scoring", "evaluation"]

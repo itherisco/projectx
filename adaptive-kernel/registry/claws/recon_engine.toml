@@ -1,0 +1,24 @@
+[claw]
+id          = "recon_engine"
+name        = "ReconEngine"
+version     = "1.2.0"
+entry       = "legos/ReconEngine.jl"
+function    = "run_claw"
+timeout_sec = 120
+max_ram_mb  = 180
+
+[lep]
+min_score             = 72
+max_risk              = 0.008
+requires_scope        = true
+requires_confirmation = false
+
+[io]
+input_schema  = "task_request_v1"
+output_schema = "claw_result_v1"
+reads        = ["scope.toml", "~/.itheris/data/"]
+writes       = ["~/.itheris/logs/recon/"]
+
+[triggers]
+keywords = ["scan", "recon", "enumerate", "discover", "ports", "assets", "network"]
+intent   = ["recon", "discovery", "enumeration", "mapping"]

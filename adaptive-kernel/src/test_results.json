@@ -1,0 +1,80 @@
+{
+  "total_tests": 10,
+  "passed": 2,
+  "execution_time": 49.508514165878296,
+  "timestamp": "2026-04-07T12:51:39.534",
+  "failed": 8,
+  "skipped": 0,
+  "tests": [
+    {
+      "name": "unit_kernel_test.jl",
+      "time": 23.926652193069458,
+      "status": "failed",
+      "error": "LoadError(\"/home/badra/projectx-main/adaptive-kernel/tests/unit_kernel_test.jl\", 6, LoadError(\"/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl\", 5, LoadError(\"/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl\", 17, UndefVarError(:SocketConnector, 0x00000000000099d0, Main.Kernel))))",
+      "assertions": 0
+    },
+    {
+      "name": "unit_capability_test.jl",
+      "time": 31.722783088684082,
+      "status": "failed",
+      "error": "LoadError(\"/home/badra/projectx-main/adaptive-kernel/tests/unit_capability_test.jl\", 5, Some tests did not pass: 9 passed, 0 failed, 1 errored, 0 broken.)",
+      "assertions": 0
+    },
+    {
+      "name": "integration_simulation_test.jl",
+      "time": 32.61071014404297,
+      "status": "failed",
+      "error": "LoadError(\"/home/badra/projectx-main/adaptive-kernel/tests/integration_simulation_test.jl\", 7, LoadError(\"/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl\", 5, LoadError(\"/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl\", 17, UndefVarError(:SocketConnector, 0x0000000000009c1b, Main.Kernel))))",
+      "assertions": 0
+    },
+    {
+      "name": "test_emotional_causal_integration.jl",
+      "time": 33.09148907661438,
+      "status": "passed",
+      "error": null,
+      "assertions": 1
+    },
+    {
+      "name": "integration_test.jl",
+      "time": 34.0700581073761,
+      "status": "failed",
+      "error": "LoadError(\"/home/badra/projectx-main/adaptive-kernel/tests/integration_test.jl\", 4, LoadError(\"/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl\", 5, LoadError(\"/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl\", 17, UndefVarError(:SocketConnector, 0x0000000000009eb8, Main.IntegrationTests.Kernel))))",
+      "assertions": 0
+    },
+    {
+      "name": "stress_test.jl",
+      "time": 34.94745922088623,
+      "status": "failed",
+      "error": "LoadError(\"/home/badra/projectx-main/adaptive-kernel/tests/stress_test.jl\", 11, LoadError(\"/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl\", 5, LoadError(\"/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl\", 17, UndefVarError(:SocketConnector, 0x000000000000a0ff, Main.Kernel))))",
+      "assertions": 0
+    },
+    {
+      "name": "test_c1_prompt_injection.jl",
+      "time": 40.9634370803833,
+      "status": "failed",
+      "error": "LoadError(\"/home/badra/projectx-main/adaptive-kernel/tests/test_c1_prompt_injection.jl\", 24, Some tests did not pass: 0 passed, 2 failed, 4 errored, 0 broken.)",
+      "assertions": 0
+    },
+    {
+      "name": "test_flow_integrity.jl",
+      "time": 41.83872699737549,
+      "status": "failed",
+      "error": "LoadError(\"/home/badra/projectx-main/adaptive-kernel/tests/test_flow_integrity.jl\", 9, LoadError(\"/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl\", 5, LoadError(\"/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl\", 17, UndefVarError(:SocketConnector, 0x000000000000a3f3, Main.Kernel))))",
+      "assertions": 0
+    },
+    {
+      "name": "test_context_poisoning.jl",
+      "time": 49.48040819168091,
+      "status": "passed",
+      "error": null,
+      "assertions": 1
+    },
+    {
+      "name": "structural_integrity_attack_test.jl",
+      "time": 49.50802516937256,
+      "status": "failed",
+      "error": "LoadError(\"/home/badra/projectx-main/adaptive-kernel/tests/structural_integrity_attack_test.jl\", 9, SystemError(\"opening file \\\"/home/badra/projectx-main/jarvis/src/types.jl\\\"\", 2, nothing))",
+      "assertions": 0
+    }
+  ]
+}

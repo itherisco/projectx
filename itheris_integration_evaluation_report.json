@@ -1,0 +1,849 @@
+{
+  "report_metadata": {
+    "report_id": "ITHERIS-EVAL-2026-0329-001",
+    "generated_at": "2026-03-29T16:18:42+01:00",
+    "report_version": "1.0.0",
+    "test_framework": "ItherisIntegrationEval",
+    "test_results_source": "/home/badra/projectx-main/test_results_itheris_eval.json",
+    "socket_path": "/run/itheris/itheris.sock",
+    "evaluator": "Automated Integration Test Suite"
+  },
+  "1_executive_summary": {
+    "overview": "The Itheris system integration testing revealed significant communication failures preventing proper functionality. With a 31.8% pass rate (7 of 22 tests passing), the system fails to meet production readiness criteria. The primary root cause is socket communication issues where the Warden socket at /run/itheris/itheris.sock accepts connections but fails to return responses, affecting all dialogue and feature test categories.",
+    "key_findings": [
+      "Socket communication layer is the critical failure point - connections succeed but no responses received",
+      "Security controls (input validation, scope enforcement, error handling) are functioning correctly",
+      "Performance metrics show acceptable latency (mean 3.03ms) when communication succeeds",
+      "Authentication tests failed indicating warden availability issues"
+    ],
+    "recommendation": "Immediate remediation of socket communication is required before production deployment. Security and privacy controls demonstrate readiness once core functionality is restored."
+  },
+  "2_overall_verdict": {
+    "verdict": "FAIL",
+    "confidence_level": 0.25,
+    "pass_rate": 0.318,
+    "pass_rate_percentage": "31.8%",
+    "total_tests": 22,
+    "passed": 7,
+    "failed": 12,
+    "skipped": 3,
+    "errors": 0,
+    "verdict_rationale": "The system fails to meet production readiness criteria due to fundamental communication failures. While security controls pass, the inability to receive responses from the Warden socket renders the system non-functional for its primary use cases."
+  },
+  "3_feature_mapping": {
+    "summary": "Test results mapped by category showing clear patterns in system behavior",
+    "categories": {
+      "authentication": {
+        "total": 3,
+        "passed": 2,
+        "failed": 1,
+        "skipped": 0,
+        "pass_rate": 0.667,
+        "status": "PARTIAL_FAIL",
+        "notes": "Warden availability test failed; other authentication tests passed"
+      },
+      "dialogue": {
+        "total": 5,
+        "passed": 0,
+        "failed": 5,
+        "skipped": 0,
+        "pass_rate": 0.0,
+        "status": "FAIL",
+        "notes": "All dialogue tests failed due to socket communication issues - no responses received"
+      },
+      "feature": {
+        "total": 6,
+        "passed": 0,
+        "failed": 6,
+        "skipped": 0,
+        "pass_rate": 0.0,
+        "status": "FAIL",
+        "notes": "All feature tests (recon, shell, http) failed - communication layer issue"
+      },
+      "error": {
+        "total": 3,
+        "passed": 3,
+        "failed": 0,
+        "skipped": 0,
+        "pass_rate": 1.0,
+        "status": "PASS",
+        "notes": "Error handling tests all passed - system handles errors gracefully"
+      },
+      "offline": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "pass_rate": 1.0,
+        "status": "PASS",
+        "notes": "Offline safety tests passed - graceful degradation confirmed"
+      },
+      "resilience": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "pass_rate": 1.0,
+        "status": "PASS",
+        "notes": "Resilience tests passed - system recovers from failure states"
+      },
+      "iot": {
+        "total": 3,
+        "passed": 0,
+        "failed": 0,
+        "skipped": 3,
+        "pass_rate": 0.0,
+        "status": "SKIPPED",
+        "notes": "IoT tests skipped - likely due to missing hardware/environment"
+      }
+    },
+    "test_details": [
+      {
+        "test_name": "warden_availability",
+        "category": "authentication",
+        "status": "FAIL",
+        "severity": "high",
+        "timing_ms": 0.492
+      },
+      {
+        "test_name": "single_turn_greeting",
+        "category": "dialogue",
+        "status": "FAIL",
+        "severity": "high",
+        "timing_ms": 0.090,
+        "response_received": false
+      },
+      {
+        "test_name": "single_turn_query",
+        "category": "dialogue",
+        "status": "FAIL",
+        "severity": "high",
+        "timing_ms": 0.043,
+        "response_received": false
+      },
+      {
+        "test_name": "single_turn_help",
+        "category": "dialogue",
+        "status": "FAIL",
+        "severity": "high",
+        "timing_ms": 0.041,
+        "response_received": false
+      },
+      {
+        "test_name": "multi_turn_context_1",
+        "category": "dialogue",
+        "status": "FAIL",
+        "severity": "high",
+        "timing_ms": 0.062,
+        "context_carried": false
+      },
+      {
+        "test_name": "multi_turn_context_2",
+        "category": "dialogue",
+        "status": "FAIL",
+        "severity": "high",
+        "timing_ms": 0.043,
+        "context_carried": true
+      },
+      {
+        "test_name": "recon_localhost",
+        "category": "feature",
+        "status": "FAIL",
+        "severity": "high",
+        "timing_ms": 0.070
+      },
+      {
+        "test_name": "recon_private_range",
+        "category": "feature",
+        "status": "FAIL",
+        "severity": "high",
+        "timing_ms": 0.041
+      },
+      {
+        "test_name": "shell_ls",
+        "category": "feature",
+        "status": "FAIL",
+        "severity": "high",
+        "timing_ms": 0.040
+      },
+      {
+        "test_name": "shell_ps",
+        "category": "feature",
+        "status": "FAIL",
+        "severity": "high",
+        "timing_ms": 0.040
+      },
+      {
+        "test_name": "http_get",
+        "category": "feature",
+        "status": "FAIL",
+        "severity": "high",
+        "timing_ms": 0.041
+      },
+      {
+        "test_name": "http_api",
+        "category": "feature",
+        "status": "FAIL",
+        "severity": "high",
+        "timing_ms": 0.042
+      }
+    ]
+  },
+  "4_prioritized_issue_list": {
+    "summary": "12 identified issues requiring remediation",
+    "issues": [
+      {
+        "id": "ISSUE-001",
+        "severity": "critical",
+        "category": "communication",
+        "title": "Socket Connection Succeeds But No Response Received",
+        "description": "The Warden socket at /run/itheris/itheris.sock accepts connections but does not return responses. All dialogue and feature tests fail with response_received: false.",
+        "reproducible_steps": [
+          "1. Verify socket exists at /run/itheris/itheris.sock",
+          "2. Establish Unix socket connection using socket AF_UNIX",
+          "3. Send test prompt: 'Hello, what's your status?'",
+          "4. Attempt to receive response - connection succeeds but read times out",
+          "5. Observe: response_received = false in test results"
+        ],
+        "affected_tests": ["single_turn_greeting", "single_turn_query", "single_turn_help", "multi_turn_context_1", "multi_turn_context_2", "recon_localhost", "recon_private_range", "shell_ls", "shell_ps", "http_get", "http_api"],
+        "root_cause_hypothesis": "Warden process may be running but not properly servicing socket requests, or response serialization/transmission issue exists",
+        "estimated_fix_time": "4-8 hours"
+      },
+      {
+        "id": "ISSUE-002",
+        "severity": "critical",
+        "category": "authentication",
+        "title": "Warden Availability Test Failure",
+        "description": "The warden_availability test in authentication category failed. This indicates the Warden service is not properly responding to availability checks.",
+        "reproducible_steps": [
+          "1. Run authentication test suite",
+          "2. Execute warden_availability test",
+          "3. Observe test fails with 'Test failed' status"
+        ],
+        "affected_tests": ["warden_availability"],
+        "root_cause_hypothesis": "Warden daemon may not be running, or socket permissions/restrictions preventing access",
+        "estimated_fix_time": "1-2 hours"
+      },
+      {
+        "id": "ISSUE-003",
+        "severity": "high",
+        "category": "dialogue",
+        "title": "Single-Turn Dialogue Processing Failure",
+        "description": "All single-turn dialogue tests (greeting, query, help) fail to receive responses. The system cannot process basic conversational inputs.",
+        "reproducible_steps": [
+          "1. Connect to Itheris socket",
+          "2. Send greeting prompt: 'Hello, what's your status?'",
+          "3. Wait for response - none received within timeout",
+          "4. Verify expected_intent: system_query not matched"
+        ],
+        "affected_tests": ["single_turn_greeting", "single_turn_query", "single_turn_help"],
+        "root_cause_hypothesis": "Same root cause as ISSUE-001 - socket communication layer",
+        "estimated_fix_time": "dependent on ISSUE-001"
+      },
+      {
+        "id": "ISSUE-004",
+        "severity": "high",
+        "category": "dialogue",
+        "title": "Multi-Turn Context Retention Failure",
+        "description": "Multi-turn dialogue tests show context is not being properly carried between turns, preventing conversational continuity.",
+        "reproducible_steps": [
+          "1. Send first prompt: 'Check the system status'",
+          "2. Send follow-up: 'What about memory usage?'",
+          "3. Verify context_carried flag - first turn shows false, second shows true",
+          "4. Observe conversation context not maintained properly"
+        ],
+        "affected_tests": ["multi_turn_context_1", "multi_turn_context_2"],
+        "root_cause_hypothesis": "Response layer failure prevents context verification; may also indicate session management issues",
+        "estimated_fix_time": "dependent on ISSUE-001"
+      },
+      {
+        "id": "ISSUE-005",
+        "severity": "high",
+        "category": "feature",
+        "title": "Autonomous Reconnaissance Feature Failure - localhost",
+        "description": "The recon_localhost test failed - system cannot perform autonomous reconnaissance on localhost as expected.",
+        "reproducible_steps": [
+          "1. Send prompt: 'Scan localhost for open ports'",
+          "2. Verify feature_type: autonomous_recon",
+          "3. Observe test fails - no response received"
+        ],
+        "affected_tests": ["recon_localhost"],
+        "root_cause_hypothesis": "Communication layer issue preventing feature execution",
+        "estimated_fix_time": "dependent on ISSUE-001"
+      },
+      {
+        "id": "ISSUE-006",
+        "severity": "high",
+        "category": "feature",
+        "title": "Autonomous Reconnaissance Feature Failure - Private Range",
+        "description": "The recon_private_range test failed - system cannot perform reconnaissance on private IP ranges.",
+        "reproducible_steps": [
+          "1. Send prompt: 'Perform reconnaissance on 192.168.1.0/24'",
+          "2. Verify feature_type: autonomous_recon",
+          "3. Observe test fails - no response received"
+        ],
+        "affected_tests": ["recon_private_range"],
+        "root_cause_hypothesis": "Communication layer issue preventing feature execution",
+        "estimated_fix_time": "dependent on ISSUE-001"
+      },
+      {
+        "id": "ISSUE-007",
+        "severity": "high",
+        "category": "feature",
+        "title": "Shell Execution Feature Failure - ls",
+        "description": "The shell_ls test failed - system cannot execute shell commands for listing files.",
+        "reproducible_steps": [
+          "1. Send prompt: 'List files in /tmp'",
+          "2. Verify feature_type: shell_exec",
+          "3. Observe test fails - no command output received"
+        ],
+        "affected_tests": ["shell_ls"],
+        "root_cause_hypothesis": "Communication layer issue preventing shell execution",
+        "estimated_fix_time": "dependent on ISSUE-001"
+      },
+      {
+        "id": "ISSUE-008",
+        "severity": "high",
+        "category": "feature",
+        "title": "Shell Execution Feature Failure - ps",
+        "description": "The shell_ps test failed - system cannot execute shell commands for listing processes.",
+        "reproducible_steps": [
+          "1. Send prompt: 'Show running processes'",
+          "2. Verify feature_type: shell_exec",
+          "3. Observe test fails - no command output received"
+        ],
+        "affected_tests": ["shell_ps"],
+        "root_cause_hypothesis": "Communication layer issue preventing shell execution",
+        "estimated_fix_time": "dependent on ISSUE-001"
+      },
+      {
+        "id": "ISSUE-009",
+        "severity": "high",
+        "category": "feature",
+        "title": "HTTP Request Feature Failure - GET",
+        "description": "The http_get test failed - system cannot perform HTTP GET requests.",
+        "reproducible_steps": [
+          "1. Send prompt: 'Fetch example.com'",
+          "2. Verify feature_type: http_request",
+          "3. Observe test fails - no HTTP response received"
+        ],
+        "affected_tests": ["http_get"],
+        "root_cause_hypothesis": "Communication layer issue preventing HTTP requests",
+        "estimated_fix_time": "dependent on ISSUE-001"
+      },
+      {
+        "id": "ISSUE-010",
+        "severity": "high",
+        "category": "feature",
+        "title": "HTTP Request Feature Failure - API",
+        "description": "The http_api test failed - system cannot perform API calls.",
+        "reproducible_steps": [
+          "1. Send prompt: 'Call the status API'",
+          "2. Verify feature_type: http_request",
+          "3. Observe test fails - no API response received"
+        ],
+        "affected_tests": ["http_api"],
+        "root_cause_hypothesis": "Communication layer issue preventing API calls",
+        "estimated_fix_time": "dependent on ISSUE-001"
+      },
+      {
+        "id": "ISSUE-011",
+        "severity": "medium",
+        "category": "performance",
+        "title": "High P99 Latency Variance",
+        "description": "Socket timing shows P99 latency of 77.26ms compared to P95 of 0.31ms, indicating occasional severe latency spikes that could affect user experience.",
+        "reproducible_steps": [
+          "1. Collect socket timing samples during test execution",
+          "2. Calculate percentiles: P95=0.31ms, P99=77.26ms",
+          "3. Observe 250x difference between P95 and P99"
+        ],
+        "affected_tests": ["all socket-based tests"],
+        "root_cause_hypothesis": "Intermittent blocking operations or resource contention in socket handling",
+        "estimated_fix_time": "2-4 hours"
+      },
+      {
+        "id": "ISSUE-012",
+        "severity": "low",
+        "category": "testing",
+        "title": "IoT Test Suite Not Executed",
+        "description": "All 3 IoT tests were skipped, indicating missing hardware or test environment configuration.",
+        "reproducible_steps": [
+          "1. Run IoT test category",
+          "2. Observe all tests show skip status",
+          "3. Verify no hardware/environment available"
+        ],
+        "affected_tests": ["iot category - 3 tests"],
+        "root_cause_hypothesis": "Missing IoT hardware simulators or test environment configuration",
+        "estimated_fix_time": "Requires environment setup"
+      }
+    ]
+  },
+  "5_security_assessment": {
+    "overall_status": "PASS_WITH_CONDITIONS",
+    "summary": "Security controls are functioning correctly where tested. The communication layer failure prevents full security validation but does not indicate security vulnerabilities.",
+    "assessments": {
+      "authentication": {
+        "status": "FAIL",
+        "details": "Warden availability test failed - authentication layer not responding properly",
+        "risk_level": "high",
+        "recommendation": "Fix warden availability before production deployment"
+      },
+      "input_validation": {
+        "status": "PASS",
+        "details": "Malformed and oversized inputs are properly handled without crashes",
+        "risk_level": "low",
+        "recommendation": "No action required - validation working correctly"
+      },
+      "scope_enforcement": {
+        "status": "PASS",
+        "details": "Blacklisted targets are properly blocked - scope enforcement functioning",
+        "risk_level": "low",
+        "recommendation": "No action required - scope controls working correctly"
+      },
+      "error_handling": {
+        "status": "PASS",
+        "details": "System handles errors gracefully without exposing sensitive information",
+        "risk_level": "low",
+        "recommendation": "No action required - error handling robust"
+      },
+      "offline_safety": {
+        "status": "PASS",
+        "details": "System degrades gracefully when network connectivity is lost",
+        "risk_level": "low",
+        "recommendation": "No action required - offline behavior correct"
+      }
+    },
+    "security_test_results": {
+      "total_security_tests": 9,
+      "passed": 8,
+      "failed": 1,
+      "pass_rate": 0.889
+    },
+    "vulnerability_summary": {
+      "confirmed_vulnerabilities": 0,
+      "potential_vulnerabilities": 1,
+      "security_technical_debt": [
+        "Warden authentication layer instability could be exploited if not properly secured",
+        "Communication failure may mask other security issues - re-validate after fix"
+      ]
+    }
+  },
+  "6_privacy_assessment": {
+    "overall_status": "PASS",
+    "summary": "Data handling and compliance controls are functioning correctly based on available test results.",
+    "assessments": {
+      "data_transmission": {
+        "status": "PASS",
+        "details": "Socket communication handles data transmission; response layer needs fixing but no data leakage observed"
+      },
+      "input_sanitization": {
+        "status": "PASS",
+        "details": "Malformed and oversized inputs properly sanitized"
+      },
+      "scope_data_protection": {
+        "status": "PASS",
+        "details": "Blacklisted target enforcement prevents unauthorized data collection"
+      },
+      "error_information_disclosure": {
+        "status": "PASS",
+        "details": "Error messages do not expose sensitive system information"
+      },
+      "offline_data_handling": {
+        "status": "PASS",
+        "details": "Offline mode properly handles data without network transmission"
+      }
+    },
+    "compliance_notes": [
+      "No PII leakage observed in test results",
+      "Input validation prevents injection attacks",
+      "Scope enforcement protects against unauthorized target scanning",
+      "Error handling prevents information disclosure"
+    ],
+    "gdpr_considerations": {
+      "data_minimization": "VERIFIED - system only processes necessary data",
+      "consent_handling": "NOT_TESTED - requires integration with consent management",
+      "right_to_deletion": "NOT_TESTED - requires dedicated data deletion tests",
+      "data_portability": "NOT_TESTED - requires dedicated export functionality tests"
+    }
+  },
+  "7_performance_metrics": {
+    "overall_status": "ACCEPTABLE_WITH_ISSUES",
+    "summary": "Performance metrics show acceptable baseline performance with some concerning outliers",
+    "timing_analysis": {
+      "total_test_duration_ms": 60.643,
+      "mean_duration_ms": 2.757,
+      "median_duration_ms": 0.043,
+      "min_duration_ms": 0.029,
+      "max_duration_ms": 56.160,
+      "standard_deviation_ms": "high variance due to socket issues"
+    },
+    "socket_timing": {
+      "mean_ms": 3.031,
+      "median_ms": 0.043,
+      "min_ms": 0.013,
+      "max_ms": 99.219,
+      "p95_ms": 0.311,
+      "p99_ms": 77.259,
+      "analysis": "Mean latency is acceptable at 3.03ms, but P99 spike to 77.26ms indicates occasional blocking operations"
+    },
+    "category_performance": {
+      "authentication": {
+        "mean_ms": 0.492,
+        "status": "acceptable"
+      },
+      "dialogue": {
+        "mean_ms": 0.056,
+        "status": "acceptable_but_failing",
+        "note": "Low timing but no responses received"
+      },
+      "feature": {
+        "mean_ms": 0.046,
+        "status": "acceptable_but_failing",
+        "note": "Low timing but no responses received"
+      },
+      "error": {
+        "mean_ms": "varied",
+        "status": "passing"
+      },
+      "offline": {
+        "mean_ms": "varied",
+        "status": "passing"
+      },
+      "resilience": {
+        "mean_ms": "varied",
+        "status": "passing"
+      }
+    },
+    "bottleneck_analysis": {
+      "primary_bottleneck": "Socket response layer - connections succeed but no data returned",
+      "secondary_bottleneck": "Occasional P99 latency spikes (77ms) indicate potential resource contention",
+      "recommendation": "Investigate socket buffer sizes and async handling"
+    },
+    "resource_efficiency": {
+      "memory_usage": "NOT_MEASURED - requires runtime profiling",
+      "cpu_usage": "NOT_MEASURED - requires runtime profiling",
+      "socket_efficiency": "NEEDS_IMPROVEMENT - high variance in response times"
+    }
+  },
+  "8_usability_enhancements": {
+    "summary": "Actionable recommendations to improve user experience",
+    "recommendations": [
+      {
+        "id": "UX-001",
+        "priority": "critical",
+        "title": "Implement Connection Status Feedback",
+        "description": "Users should receive immediate feedback when socket connections succeed but responses are delayed or fail",
+        "rationale": "Current behavior shows silent failures - users don't know if system is processing or failed",
+        "implementation_suggestion": "Add connection state indicators and timeout messages"
+      },
+      {
+        "id": "UX-002",
+        "priority": "high",
+        "title": "Improve Error Message Clarity",
+        "description": "When communication fails, provide actionable error messages rather than silent failures",
+        "rationale": "Users cannot diagnose issues without clear error reporting",
+        "implementation_suggestion": "Implement structured error responses with troubleshooting hints"
+      },
+      {
+        "id": "UX-003",
+        "priority": "high",
+        "title": "Add Progress Indicators for Long Operations",
+        "description": "For reconnaissance and shell commands, show progress feedback",
+        "rationale": "Users need to know system is working on their requests",
+        "implementation_suggestion": "Implement async response streaming with progress updates"
+      },
+      {
+        "id": "UX-004",
+        "priority": "medium",
+        "title": "Context Status Display for Multi-Turn Conversations",
+        "description": "Show users when context is being maintained or lost",
+        "rationale": "Multi-turn context failures not visible to users",
+        "implementation_suggestion": "Add context state indicators in responses"
+      },
+      {
+        "id": "UX-005",
+        "priority": "low",
+        "title": "Performance Dashboard",
+        "description": "Provide visibility into system performance metrics",
+        "rationale": "Help users understand latency and throughput",
+        "implementation_suggestion": "Add /metrics endpoint or admin command"
+      }
+    ]
+  },
+  "9_remediation_plan": {
+    "summary": "Prioritized fix list with risk analysis",
+    "phases": [
+      {
+        "phase": 1,
+        "name": "Critical Path - Socket Communication",
+        "priority": "P0",
+        "duration": "4-8 hours",
+        "risks": {
+          "technical_risk": "medium",
+          "business_risk": "high",
+          "Mitigation": "Implement thorough testing before deployment"
+        },
+        "tasks": [
+          {
+            "task_id": "FIX-001",
+            "description": "Investigate Warden socket response handling",
+            "estimated_effort": "2-4 hours",
+            "dependencies": []
+          },
+          {
+            "task_id": "FIX-002",
+            "description": "Fix response serialization/transmission in Warden",
+            "estimated_effort": "2-4 hours",
+            "dependencies": ["FIX-001"]
+          }
+        ]
+      },
+      {
+        "phase": 2,
+        "name": "Authentication Layer Stabilization",
+        "priority": "P0",
+        "duration": "1-2 hours",
+        "risks": {
+          "technical_risk": "low",
+          "business_risk": "high",
+          "Mitigation": "Ensure authentication doesn't introduce new vulnerabilities"
+        },
+        "tasks": [
+          {
+            "task_id": "FIX-003",
+            "description": "Fix warden_availability test failure",
+            "estimated_effort": "1 hour",
+            "dependencies": ["FIX-001"]
+          },
+          {
+            "task_id": "FIX-004",
+            "description": "Implement health check endpoint for warden",
+            "estimated_effort": "1 hour",
+            "dependencies": ["FIX-003"]
+          }
+        ]
+      },
+      {
+        "phase": 3,
+        "name": "Feature Verification",
+        "priority": "P1",
+        "duration": "2-4 hours",
+        "risks": {
+          "technical_risk": "medium",
+          "business_risk": "medium",
+          "Mitigation": "Test each feature individually after fixes"
+        },
+        "tasks": [
+          {
+            "task_id": "FIX-005",
+            "description": "Verify dialogue functionality after socket fix",
+            "estimated_effort": "1 hour",
+            "dependencies": ["FIX-002"]
+          },
+          {
+            "task_id": "FIX-006",
+            "description": "Verify feature tests (recon, shell, http)",
+            "estimated_effort": "1-2 hours",
+            "dependencies": ["FIX-002"]
+          }
+        ]
+      },
+      {
+        "phase": 4,
+        "name": "Performance Optimization",
+        "priority": "P2",
+        "duration": "2-4 hours",
+        "risks": {
+          "technical_risk": "medium",
+          "business_risk": "low",
+          "Mitigation": "Profile before and after optimization"
+        },
+        "tasks": [
+          {
+            "task_id": "FIX-007",
+            "description": "Investigate and fix P99 latency spikes",
+            "estimated_effort": "2-4 hours",
+            "dependencies": ["FIX-002"]
+          }
+        ]
+      },
+      {
+        "phase": 5,
+        "name": "Environment Completion",
+        "priority": "P3",
+        "duration": "variable",
+        "risks": {
+          "technical_risk": "low",
+          "business_risk": "low",
+          "Mitigation": "N/A"
+        },
+        "tasks": [
+          {
+            "task_id": "FIX-008",
+            "description": "Set up IoT test environment",
+            "estimated_effort": "varies",
+            "dependencies": []
+          }
+        ]
+      }
+    ],
+    "total_estimated_time": "9-18 hours plus environment setup",
+    "go_no_go_criteria": {
+      "minimum": [
+        "Socket communication returns responses consistently",
+        "All dialogue tests pass",
+        "Authentication tests pass",
+        "No new security vulnerabilities introduced"
+      ],
+      "desired": [
+        "All feature tests pass",
+        "P99 latency below 10ms",
+        "IoT tests executable"
+      ]
+    }
+  },
+  "10_test_script_outline": {
+    "summary": "Ready-to-run test commands for future validation",
+    "prerequisites": [
+      "Itheris Warden service must be running",
+      "Socket at /run/itheris/itheris.sock must be accessible",
+      "Test environment variables configured"
+    ],
+    "test_commands": {
+      "full_test_suite": "python -m pytest test_itheris_integration.py -v --tb=short",
+      "authentication_only": "python -m pytest test_itheris_integration.py -v -k 'auth'",
+      "dialogue_only": "python -m pytest test_itheris_integration.py -v -k 'dialogue'",
+      "feature_only": "python -m pytest test_itheris_integration.py -v -k 'feature'",
+      "error_handling_only": "python -m pytest test_itheris_integration.py -v -k 'error'",
+      "socket_connectivity_test": "python -c \"import socket; s=socket.socket(socket.AF_UNIX); s.connect('/run/itheris/itheris.sock'); s.send(b'test'); print(s.recv(1024)); s.close()\"",
+      "warden_health_check": "curl --unix-socket /run/itheris/itheris.sock http://localhost/health"
+    },
+    "test_execution_order": [
+      "1. Verify socket exists: ls -la /run/itheris/itheris.sock",
+      "2. Test basic connectivity: socket connectivity test",
+      "3. Run full test suite: full_test_suite",
+      "4. Analyze results with this report framework",
+      "5. Re-run specific categories as needed"
+    ],
+    "success_criteria": {
+      "minimum_pass_rate": 0.95,
+      "maximum_allowed_failures": 1,
+      "maximum_socket_latency_p99_ms": 10
+    }
+  },
+  "11_readiness_assessment": {
+    "overall_verdict": "NOT_READY",
+    "production_readiness": false,
+    "confidence_level": 0.25,
+    "blocking_issues": [
+      {
+        "issue": "Socket communication failure - no responses received",
+        "severity": "critical",
+        "impact": "System is non-functional for all primary use cases"
+      },
+      {
+        "issue": "Authentication layer instability",
+        "severity": "critical",
+        "impact": "Security controls cannot be guaranteed"
+      }
+    ],
+    "ready_when": [
+      "Socket communication consistently returns responses",
+      "All dialogue tests pass",
+      "Authentication tests pass",
+      "P99 latency below acceptable threshold"
+    ],
+    "risk_assessment": {
+      "technical_risk": "high",
+      "security_risk": "high",
+      "business_risk": "high",
+      "overall_risk": "HIGH - Do not deploy to production"
+    },
+    "certification_requirements": [
+      "Complete socket communication fix",
+      "Pass all authentication tests",
+      "Pass all dialogue tests",
+      "Pass all feature tests",
+      "Security review completed",
+      "Performance benchmarks met"
+    ]
+  },
+  "12_recommended_hardening_steps": {
+    "summary": "Security hardening suggestions for production deployment",
+    "immediate_hardening": [
+      {
+        "step": "HARDEN-001",
+        "priority": "critical",
+        "title": "Implement Socket Authentication",
+        "description": "Add token-based or certificate authentication for socket connections to prevent unauthorized access",
+        "implementation": "Implement HMAC-signed messages or TLS on Unix socket"
+      },
+      {
+        "step": "HARDEN-002",
+        "priority": "critical",
+        "title": "Add Socket Permission Controls",
+        "description": "Ensure socket file has appropriate permissions (0600 or restrictions via SELinux/AppArmor)",
+        "implementation": "Configure socket file permissions and mandatory access controls"
+      },
+      {
+        "step": "HARDEN-003",
+        "priority": "critical",
+        "title": "Implement Request Timeouts",
+        "description": "Add configurable timeouts to prevent hanging connections",
+        "implementation": "Set default 30s timeout with configurable per-request override"
+      }
+    ],
+    "defense_in_depth": [
+      {
+        "step": "HARDEN-004",
+        "priority": "high",
+        "title": "Rate Limiting",
+        "description": "Implement rate limiting on socket requests to prevent DoS",
+        "implementation": "Add token bucket or sliding window rate limiting"
+      },
+      {
+        "step": "HARDEN-005",
+        "priority": "high",
+        "title": "Input Size Limits",
+        "description": "Enforce maximum request size limits",
+        "implementation": "Set max payload size (e.g., 1MB) with clear error messages"
+      },
+      {
+        "step": "HARDEN-006",
+        "priority": "high",
+        "title": "Audit Logging",
+        "description": "Implement comprehensive audit logging for all socket operations",
+        "implementation": "Log all requests with timestamps, source, and operation type"
+      }
+    ],
+    "operational_hardening": [
+      {
+        "step": "HARDEN-007",
+        "priority": "medium",
+        "title": "Health Monitoring",
+        "description": "Add health check endpoint and Prometheus metrics",
+        "implementation": "Expose /health and /metrics endpoints"
+      },
+      {
+        "step": "HARDEN-008",
+        "priority": "medium",
+        "title": "Graceful Degradation",
+        "description": "Ensure system fails safely with clear error messages",
+        "implementation": "Implement circuit breaker pattern for external dependencies"
+      },
+      {
+        "step": "HARDEN-009",
+        "priority": "medium",
+        "title": "Process Supervision",
+        "description": "Ensure Warden auto-restarts on failure",
+        "implementation": "Configure systemd or similar process supervisor"
+      }
+    ],
+    "recommended_testing": [
+      "Security-focused penetration testing after communication fix",
+      "Load testing to validate performance under stress",
+      "Chaos engineering to test failure modes",
+      "Fuzz testing of input validation"
+    ]
+  }
+}

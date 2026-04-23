@@ -1,0 +1,79 @@
+# Build artifacts
+target/
+**/target/
+*.o
+*.so
+*.a
+*.rlib
+*.rmeta
+
+# IDE
+.vscode/
+.idea/
+.cursor/
+.idx/
+.kilo/
+.kilocode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+*.tmp
+*.temp
+
+# Julia
+*.jl.cov
+*.jl.*.cov
+deps/deps.jl
+
+# Logs (all variants)
+*.log
+*.out
+*.pid
+logs/
+
+# Generated runtime files
+*.trained.json
+*.npz
+temp.txt
+julia.out
+julia_out.log
+brain.log
+events.log
+system_start.log
+confirmation_audit.log
+gui.log
+daemon.log
+daemon_output.log
+short_test.log
+
+# IDE history
+.aider.chat.history.md
+.aider.input.history
+.aider.tags.cache.v4/
+
+# Test results (keep structure, ignore outputs)
+test_results/
+test_recovery/
+test_data/
+
+# SQLite databases (if generated at runtime)
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Model checkpoints (large files)
+checkpoints/
+assets/checkpoints/*.json
+
+# Environment variables (contains API keys)
+.env
+
+# Backup files
+*.bak
+*.backup
+*.orig

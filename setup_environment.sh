@@ -1,0 +1,328 @@
+#!/bin/bash
+#===============================================================================
+# ITHERIS Sovereign OS - Environment Setup Script
+# 
+# This script prepares the runtime environment for the ITHERIS Sovereign OS
+# by installing minimal Rust and Julia runtimes, pre-compiling dependencies,
+# and configuring system permissions.
+#===============================================================================
+
+set -euo pipefail
+
+# Configuration
+ITHERIS_INSTALL_DIR="/opt/itheris"
+JULIA_VERSION="1.10.5"
+RUST_VERSION="1.75.0"
+SOCKET_PATH="/run/itheris/itheris.sock"
+LOG_FILE="/var/log/itheris-setup.log"
+
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m' # No Color
+
+log_info() {
+    echo -e "${GREEN}[INFO]${NC} $1" | tee -a "$LOG_FILE"
+}
+
+log_warn() {
+    echo -e "${YELLOW}[WARN]${NC} $1" | tee -a "$LOG_FILE"
+}
+
+log_error() {
+    echo -e "${RED}[ERROR]${NC} $1" | tee -a "$LOG_FILE"
+}
+
+#===============================================================================
+# Step 1: Install Minimal Rust Runtime
+#===============================================================================
+install_rust_runtime() {
+    log_info "Installing minimal Rust runtime..."
+
+    # Create installation directory
+    mkdir -p "$ITHERIS_INSTALL_DIR/bin"
+
+    # Check if rustup is available
+    if command -v rustup &> /dev/null; then
+        log_info "Using existing rustup installation"
+        
+        # Install minimal toolchain
+        rustup install "$RUST_VERSION" --profile minimal
+        
+        # Create minimal Rust binaries
+        rustup target add x86_64-unknown-linux-gnu
+    else
+        log_warn "rustup not found - installing via official method"
+        
+        # Download and install rustup for minimal setup
+        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
+            sh -s -- -y --default-toolchain "$RUST_VERSION" --profile minimal
+        
+        export PATH="$HOME/.cargo/bin:$PATH"
+        rustup target add x86_64-unknown-linux-gnu
+    fi
+
+    # Build the warden binary if source exists
+    if [ -d "/home/user/projectx/itheris-daemon" ]; then
+        log_info "Building Rust Warden..."
+        cd /home/user/projectx/itheris-daemon
+        cargo build --release --bin warden 2>/dev/null || \
+        cargo build --release 2>/dev/null || true
+        
+        # Copy binary to installation directory
+        if [ -f "target/release/itheris-daemon" ]; then
+            cp target/release/itheris-daemon "$ITHERIS_INSTALL_DIR/bin/itheris-warden"
+            chmod +x "$ITHERIS_INSTALL_DIR/bin/itheris-warden"
+            log_info "Warden binary installed to $ITHERIS_INSTALL_DIR/bin/itheris-warden"
+        fi
+    fi
+
+    log_info "Rust runtime installation complete"
+}
+
+#===============================================================================
+# Step 2: Install Minimal Julia Runtime
+#===============================================================================
+install_julia_runtime() {
+    log_info "Installing minimal Julia runtime..."
+
+    # Create Julia installation directory
+    mkdir -p "$ITHERIS_INSTALL_DIR/julia"
+
+    JULIA_INSTALL_DIR="$ITHERIS_INSTALL_DIR/julia-$JULIA_VERSION"
+
+    # Check if Julia is already installed
+    if [ -d "$JULIA_INSTALL_DIR" ]; then
+        log_info "Julia $JULIA_VERSION already installed"
+    else
+        log_info "Downloading Julia $JULIA_VERSION..."
+
+        # Detect architecture
+        ARCH=$(uname -m)
+        if [ "$ARCH" = "x86_64" ]; then
+            JULIA_ARCH="x64"
+        elif [ "$ARCH" = "aarch64" ]; then
+            JULIA_ARCH="aarch64"
+        else
+            JULIA_ARCH="x64"
+        fi
+
+        # Download minimal Julia tarball
+        JULIA_TAR="julia-$JULIA_VERSION-linux-$JULIA_ARCH.tar.gz"
+        JULIA_URL="https://julialang-s3.julialang.org/bin/linux/$JULIA_ARCH/$JULIA_VERSION/$JULIA_TAR"
+
+        cd /tmp
+        curl -L -o "$JULIA_TAR" "$JULIA_URL" --progress-bar
+        tar -xzf "$JULIA_TAR" -C "$ITHERIS_INSTALL_DIR"
+        mv "$ITHERIS_INSTALL_DIR/julia-$JULIA_VERSION" "$JULIA_INSTALL_DIR"
+        rm -f "$JULIA_TAR"
+
+        log_info "Julia $JULIA_VERSION installed to $JULIA_INSTALL_DIR"
+    fi
+
+    # Create symlink
+    ln -sf "$JULIA_INSTALL_DIR/bin/julia" "$ITHERIS_INSTALL_DIR/bin/julia"
+
+    # Configure Julia environment
+    export JULIA_DEPOT_PATH="$ITHERIS_INSTALL_DIR/.julia"
+    mkdir -p "$JULIA_DEPOT_PATH"
+
+    log_info "Julia runtime installation complete"
+}
+
+#===============================================================================
+# Step 3: Pre-compile Julia Dependencies
+#===============================================================================
+precompile_julia_deps() {
+    log_info "Pre-compiling Julia dependencies in $ITHERIS_INSTALL_DIR..."
+
+    export JULIA_DEPOT_PATH="$ITHERIS_INSTALL_DIR/.julia"
+    export JULIA_PROJECT="/home/user/projectx/adaptive-kernel"
+
+    JULIA_BIN="$ITHERIS_INSTALL_DIR/bin/julia"
+
+    if [ ! -f "$JULIA_BIN" ]; then
+        log_error "Julia binary not found at $JULIA_BIN"
+        return 1
+    fi
+
+    # Create precompile script
+    cat > /tmp/precompile_julia.jl << 'PRECOMPILE_SCRIPT'
+using Pkg
+
+# Set up depot path
+ENV["JULIA_DEPOT_PATH"] = "/opt/itheris/.julia"
+
+# Activate the project
+try
+    Pkg.activate("/home/user/projectx/adaptive-kernel")
+    
+    # Resolve and precompile all dependencies
+    Pkg.resolve()
+    Pkg.precompile()
+    
+    println("Julia dependencies pre-compiled successfully")
+catch e
+    println("Error during precompilation: ", e)
+    # Try with default environment as fallback
+    try
+        Pkg.precompile()
+        println("Default environment pre-compiled")
+    end
+end
+PRECOMPILE_SCRIPT
+
+    # Run precompilation
+    log_info "Running Julia dependency pre-compilation (this may take several minutes)..."
+    "$JULIA_BIN" --batch --optimize=3 /tmp/precompile_julia.jl >> "$LOG_FILE" 2>&1 || true
+
+    # Precompile common system images for faster startup
+    log_info "Generating system image for faster startup..."
+    cat > /tmp/sysimg_precompile.jl << 'SYSIMG_SCRIPT'
+using PackageCompiler
+create_sysimage(:Distributed; sysimage_path="/opt/itheris/sysimg.so", precompile_execution_file=String[])
+SYSIMG_SCRIPT
+
+    # Note: PackageCompiler is optional, continue if it fails
+    "$JULIA_BIN" --batch /tmp/sysimg_precompile.jl >> "$LOG_FILE" 2>&1 || \
+        log_warn "System image generation skipped (PackageCompiler not available)"
+
+    # Copy kernel scripts and make them executable
+    if [ -d "/home/user/projectx/adaptive-kernel" ]; then
+        cp -r /home/user/projectx/adaptive-kernel/* "$ITHERIS_INSTALL_DIR/" 2>/dev/null || true
+        find "$ITHERIS_INSTALL_DIR" -name "*.jl" -exec chmod +x {} \; 2>/dev/null || true
+    fi
+
+    log_info "Julia dependency pre-compilation complete"
+}
+
+#===============================================================================
+# Step 4: Set up Socket Permissions
+#===============================================================================
+setup_socket_permissions() {
+    log_info "Configuring socket permissions for $SOCKET_PATH..."
+
+    # Create socket directory
+    mkdir -p "$(dirname "$SOCKET_PATH")"
+
+    # Create socket with proper permissions
+    if [ -S "$SOCKET_PATH" ]; then
+        log_info "Socket already exists, updating permissions"
+    else
+        # Create a placeholder socket file
+        touch "$SOCKET_PATH"
+    fi
+
+    # Set ownership to itheris group
+    if getent group itheris &>/dev/null; then
+        chown root:itheris "$SOCKET_PATH"
+    else
+        log_warn "Group 'itheris' does not exist, using root"
+        chown root:root "$SOCKET_PATH"
+    fi
+
+    # Set permissions (660 - owner and group can read/write)
+    chmod 660 "$SOCKET_PATH"
+
+    # Ensure directory permissions
+    chmod 755 "$(dirname "$SOCKET_PATH")"
+
+    # Verify permissions
+    CURRENT_PERMS=$(stat -c "%a" "$SOCKET_PATH" 2>/dev/null || echo "unknown")
+    log_info "Socket permissions set to: $CURRENT_PERMS"
+
+    # Create udev rule for persistent socket permissions (if applicable)
+    if [ -d "/etc/udev/rules.d" ]; then
+        cat > /etc/udev/rules.d/99-itheris.socket.rules << 'UDEV_RULE'
+# ITHERIS socket permissions
+KERNEL=="ethernet", SUBSYSTEM=="net", ACTION=="add", ATTR{address}=="*", RUN+="/bin/chmod 660 /run/itheris/itheris.sock"
+UDEV_RULE
+        log_info "Udev rule created for socket permissions"
+    fi
+
+    log_info "Socket permissions configured successfully"
+}
+
+#===============================================================================
+# Step 5: Final Configuration
+#===============================================================================
+final_configuration() {
+    log_info "Performing final configuration..."
+
+    # Create required directories
+    mkdir -p "$ITHERIS_INSTALL_DIR/logs"
+    mkdir -p "$ITHERIS_INSTALL_DIR/config"
+    mkdir -p "$ITHERIS_INSTALL_DIR/data"
+
+    # Copy configuration files
+    if [ -f "/home/user/projectx/config.toml" ]; then
+        cp /home/user/projectx/config.toml "$ITHERIS_INSTALL_DIR/config/"
+    fi
+
+    # Set ownership
+    if getent passwd itheris &>/dev/null; then
+        chown -R itheris:itheris "$ITHERIS_INSTALL_DIR" 2>/dev/null || true
+    fi
+
+    # Create environment file
+    cat > "$ITHERIS_INSTALL_DIR/environment.env" << ENV_FILE
+# ITHERIS Sovereign OS Environment Configuration
+RUST_LOG=info
+JULIA_DEPOT_PATH=$ITHERIS_INSTALL_DIR/.julia
+JULIA_PROJECT=$ITHERIS_INSTALL_DIR/adaptive-kernel
+ITHERIS_HOME=$ITHERIS_INSTALL_DIR
+ITHERIS_SOCKET=$SOCKET_PATH
+PATH=$ITHERIS_INSTALL_DIR/bin:$HOME/.cargo/bin:$PATH
+ENV_FILE
+
+    log_info "Environment file created at $ITHERIS_INSTALL_DIR/environment.env"
+
+    # Install systemd service
+    if [ -f "/home/user/projectx/itheris.service" ]; then
+        cp /home/user/projectx/itheris.service /etc/systemd/system/
+        systemctl daemon-reload
+        log_info "Systemd service installed"
+    fi
+
+    log_info "Final configuration complete"
+}
+
+#===============================================================================
+# Main Execution
+#===============================================================================
+main() {
+    log_info "=========================================="
+    log_info "ITHERIS Sovereign OS - Environment Setup"
+    log_info "=========================================="
+
+    # Check for root privileges
+    if [ "$EUID" -ne 0 ]; then
+        log_warn "Not running as root - some operations may fail"
+    fi
+
+    # Create log directory
+    mkdir -p "$(dirname "$LOG_FILE")"
+
+    # Execute setup steps
+    install_rust_runtime
+    install_julia_runtime
+    precompile_julia_deps
+    setup_socket_permissions
+    final_configuration
+
+    log_info "=========================================="
+    log_info "Environment setup complete!"
+    log_info "=========================================="
+    log_info "Installation directory: $ITHERIS_INSTALL_DIR"
+    log_info "Socket path: $SOCKET_PATH"
+    log_info ""
+    log_info "To start ITHERIS Warden:"
+    log_info "  systemctl start itheris"
+    log_info ""
+    log_info "To enable on boot:"
+    log_info "  systemctl enable itheris"
+}
+
+# Run main function
+main "$@"

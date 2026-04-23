@@ -1,0 +1,47 @@
+[Unit]
+Description=ITHERIS Sovereign OS - Rust Warden
+Documentation=https://github.com/itheris/itheris
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=badra
+Group=badra
+WorkingDirectory=/home/badra/projectx
+
+# Wait for network to be fully online
+TimeoutStartSec=60
+
+# Environment - all paths configurable via environment variables
+Environment=RUST_LOG=info
+Environment=JULIA_DEPOT_PATH=/home/badra/.julia
+Environment=ITHERIS_SOCKET_PATH=/home/badra/.itheris/run/itheris.sock
+Environment=ITHERIS_ACTIONS_SOCKET_PATH=/home/badra/.itheris/run/itheris_actions.sock
+Environment=ITHERIS_BRIDGE_SOCKET_PATH=/home/badra/.itheris/run/itheris_bridge.sock
+Environment=ITHERIS_SENSOR_SOCKET_PATH=/home/badra/.itheris/run/itheris_sensor.sock
+Environment=ITHERIS_DATA_DIR=/home/badra/.itheris
+Environment=ITHERIS_LOG_DIR=/home/badra/.itheris/logs
+Environment=ITHERIS_RUNTIME_DIR=/home/badra/.itheris/run
+
+# Executable paths - starts the Rust Warden
+ExecStart=/home/badra/projectx/itheris-daemon/target/release/itheris-daemon
+
+# Restart policy
+Restart=always
+RestartSec=10
+
+# Security settings for user service (relaxed for compatibility)
+NoNewPrivileges=false
+PrivateTmp=true
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=itheris-warden
+
+# Watchdog for fail-safe operation
+WatchdogSec=30
+
+[Install]
+WantedBy=multi-user.target

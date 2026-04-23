@@ -1,0 +1,24 @@
+[claw]
+id          = "action_emitter"
+name        = "ActionEmitter"
+version     = "1.0.0"
+entry       = "legos/ActionEmitter.jl"
+function    = "run_claw"
+timeout_sec = 90
+max_ram_mb  = 100
+
+[lep]
+min_score             = 78
+max_risk              = 0.01
+requires_scope        = true
+requires_confirmation = true
+
+[io]
+input_schema  = "task_request_v1"
+output_schema = "claw_result_v1"
+reads        = ["scope.toml", "~/.itheris/data/"]
+writes       = ["~/.itheris/logs/actions/"]
+
+[triggers]
+keywords = ["execute", "run", "perform", "emit", "action", "command", "do"]
+intent   = ["execution", "action", "operation"]

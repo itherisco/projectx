@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="AdaptiveKernel" tests="10" failures="8" skipped="0" time="51.193">
+  <testcase name="unit_kernel_test.jl" time="23.927">
+    <failure message="LoadError("/home/badra/projectx-main/adaptive-kernel/tests/unit_kernel_test.jl", 6, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x00000000000099d0, Main.Kernel))))"></failure>
+  </testcase>
+  <testcase name="unit_capability_test.jl" time="31.723">
+    <failure message="LoadError("/home/badra/projectx-main/adaptive-kernel/tests/unit_capability_test.jl", 5, Some tests did not pass: 9 passed, 0 failed, 1 errored, 0 broken.)"></failure>
+  </testcase>
+  <testcase name="integration_simulation_test.jl" time="32.611">
+    <failure message="LoadError("/home/badra/projectx-main/adaptive-kernel/tests/integration_simulation_test.jl", 7, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x0000000000009c1b, Main.Kernel))))"></failure>
+  </testcase>
+  <testcase name="test_emotional_causal_integration.jl" time="33.091">
+  </testcase>
+  <testcase name="integration_test.jl" time="34.07">
+    <failure message="LoadError("/home/badra/projectx-main/adaptive-kernel/tests/integration_test.jl", 4, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x0000000000009eb8, Main.IntegrationTests.Kernel))))"></failure>
+  </testcase>
+  <testcase name="stress_test.jl" time="34.947">
+    <failure message="LoadError("/home/badra/projectx-main/adaptive-kernel/tests/stress_test.jl", 11, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x000000000000a0ff, Main.Kernel))))"></failure>
+  </testcase>
+  <testcase name="test_c1_prompt_injection.jl" time="40.963">
+    <failure message="LoadError("/home/badra/projectx-main/adaptive-kernel/tests/test_c1_prompt_injection.jl", 24, Some tests did not pass: 0 passed, 2 failed, 4 errored, 0 broken.)"></failure>
+  </testcase>
+  <testcase name="test_flow_integrity.jl" time="41.839">
+    <failure message="LoadError("/home/badra/projectx-main/adaptive-kernel/tests/test_flow_integrity.jl", 9, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x000000000000a3f3, Main.Kernel))))"></failure>
+  </testcase>
+  <testcase name="test_context_poisoning.jl" time="49.48">
+  </testcase>
+  <testcase name="structural_integrity_attack_test.jl" time="49.508">
+    <failure message="LoadError("/home/badra/projectx-main/adaptive-kernel/tests/structural_integrity_attack_test.jl", 9, SystemError("opening file \"/home/badra/projectx-main/jarvis/src/types.jl\"", 2, nothing))"></failure>
+  </testcase>
+</testsuite>

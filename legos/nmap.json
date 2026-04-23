@@ -1,0 +1,13 @@
+{
+  "name": "nmap",
+  "command_template": "nmap -T4 -A {}",
+  "category": "cyber",
+  "priority": 2,
+  "description": "Network Mapping Tool - scans network hosts and services",
+  "allow_network": true,
+  "allow_shell": true,
+  "allow_file_write": false,
+  "allow_file_read": false,
+  "max_duration": 60,
+  "required_trust_level": "elevated"
+}

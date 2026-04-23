@@ -1,0 +1,21 @@
+#!/bin/bash
+# Shared runtime defaults for canonical ITHERIS startup.
+
+set -euo pipefail
+
+export ITHERIS_HOME="${ITHERIS_HOME:-$HOME/.itheris}"
+export ITHERIS_RUN_DIR="${ITHERIS_RUN_DIR:-/run/itheris}"
+export ITHERIS_LOG_DIR="${ITHERIS_LOG_DIR:-${ITHERIS_HOME}/logs}"
+export ITHERIS_DATA_DIR="${ITHERIS_DATA_DIR:-${ITHERIS_HOME}/data}"
+
+if ! mkdir -p "${ITHERIS_RUN_DIR}" 2>/dev/null; then
+  export ITHERIS_RUN_DIR="${ITHERIS_HOME}/run"
+  mkdir -p "${ITHERIS_RUN_DIR}"
+fi
+mkdir -p "${ITHERIS_LOG_DIR}" "${ITHERIS_DATA_DIR}"
+
+export ITHERIS_SOCKET_PATH="${ITHERIS_SOCKET_PATH:-${ITHERIS_RUN_DIR}/itheris.sock}"
+export ITHERIS_ACTIONS_SOCKET_PATH="${ITHERIS_ACTIONS_SOCKET_PATH:-${ITHERIS_RUN_DIR}/itheris_actions.sock}"
+export ITHERIS_BRIDGE_SOCKET_PATH="${ITHERIS_BRIDGE_SOCKET_PATH:-${ITHERIS_RUN_DIR}/itheris_bridge.sock}"
+export ITHERIS_DEPLOYMENT_PROFILE="${ITHERIS_DEPLOYMENT_PROFILE:-dev}"
+export ITHERIS_STRICT_CONFIRMATION="${ITHERIS_STRICT_CONFIRMATION:-1}"

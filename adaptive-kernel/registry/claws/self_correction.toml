@@ -1,0 +1,24 @@
+[claw]
+id          = "self_correction"
+name        = "SelfCorrection"
+version     = "1.0.0"
+entry       = "legos/SelfCorrection.jl"
+function    = "run_claw"
+timeout_sec = 60
+max_ram_mb  = 100
+
+[lep]
+min_score             = 68
+max_risk              = 0.004
+requires_scope        = false
+requires_confirmation = false
+
+[io]
+input_schema  = "task_request_v1"
+output_schema = "claw_result_v1"
+reads        = ["~/.itheris/data/", "scope.toml"]
+writes       = ["~/.itheris/logs/corrections/"]
+
+[triggers]
+keywords = ["correct", "fix", "repair", "recover", "retry", "retry", "error"]
+intent   = ["correction", "repair", "recovery", "fix"]

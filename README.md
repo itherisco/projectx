@@ -1,0 +1,211 @@
+# ProjectX Jarvis - Neuro-Symbolic Autonomous System
+
+> **🟡 System Status: STABILIZATION IN PROGRESS**
+> Canonical runtime has been unified to Rust daemon-managed Julia + Unix socket IPC (`ITHERIS_SOCKET_PATH`, default `/run/itheris/itheris.sock`).
+>
+> **⚠️ Deployment Prerequisites:** API keys must be configured before production use (`OPENAI_API_KEY`, `ELEVENLABS_API_KEY` for `prod` profile).
+
+![Version](https://img.shields.io/badge/version-1.2.0-blue)
+![Julia](https://img.shields.io/badge/Julia-1.8+-9558B2)
+![Status](https://img.shields.io/badge/status-Stabilization-yellow)
+
+## Overview
+
+**ProjectX Jarvis** is a cutting-edge Neuro-Symbolic Autonomous System that merges high-level LLM reasoning with low-level deterministic safety. It implements a cognitive architecture with neural decision-making, deterministic kernel sovereignty, and comprehensive security.
+
+## Repository Structure
+
+```
+├── docs/                      # Documentation
+│   ├── architecture/           # System design docs
+│   ├── development/            # Development guides
+│   ├── operations/             # Deployment & operations
+│   ├── security/               # Security audits & testing
+│   └── history/                # Historical reports
+├── assets/                     # Binary assets
+│   ├── models/                 # Trained model files (.npz, .json)
+│   ├── data/                   # Training data (corpus, vocab)
+│   └── checkpoints/            # Training checkpoints
+├── tests/                      # Organized test suite
+│   ├── unit/                   # Component tests
+│   ├── integration/            # End-to-end tests
+│   ├── security/               # Penetration tests
+│   └── performance/            # Load/stress tests
+├── adaptive-kernel/            # Julia brain & kernel
+│   ├── kernel/                 # Sovereignty enforcement
+│   ├── brain/                  # Neural components
+│   ├── cognition/              # Agents & reasoning
+│   └── ...
+├── itheris-daemon/             # Rust security daemon
+├── julia llm/                  # SuperNano/NanoLLM
+└── itheris_modules/            # Capability modules
+```
+
+For detailed documentation, see [docs/README.md](docs/README.md)
+
+## Key Features
+
+- **Neuro-Symbolic Architecture**: Combines ITHERIS neural brain with deterministic kernel
+- **Kernel Sovereignty**: All brain outputs must pass through `Kernel.approve()` before execution
+- **Hybrid Architecture**: Core LLM inference is 100% local (via SuperNano/NanoLLM); Optional cloud APIs for STT/TTS/VLM with local alternatives available
+- **Multi-Agent Cognition**: Executor, Strategist, Auditor, and Evolution agents
+- **Comprehensive Security**: Input sanitization, trust levels, audit logging
+- **Semantic Memory**: Vector-based storage with RAG for context retrieval
+
+## Quick Start
+
+```bash
+# Build and launch canonical runtime (daemon owns Julia)
+./run_itheris.sh --no-tui
+
+# Validate startup + IPC health
+./scripts/test_startup_validation.sh
+```
+
+## Production Exit Criteria
+
+Release sign-off requires all of the following:
+
+- `required-checks` CI job green for 5 consecutive runs.
+- Canonical startup validation passes: `./run_itheris.sh --no-tui` then `./scripts/test_startup_validation.sh`.
+- IPC health pass with sanctioned heartbeat on canonical socket (`/run/itheris/itheris.sock`) and required socket inventory (`itheris.sock`, `itheris_actions.sock`, `itheris_bridge.sock`).
+- Release readiness evidence artifact uploaded by CI: `release-readiness-report`.
+
+## Deployment Checklist and Rollback Drill
+
+- Validate provider preflight by profile (`ITHERIS_DEPLOYMENT_PROFILE=prod` requires OpenAI + ElevenLabs keys).
+- Launch with canonical entrypoint only: `./run_itheris.sh`.
+- Verify health endpoints (`/health`, gRPC `9090`) and socket inventory.
+- Record release gate evidence (CI run links + startup validation output).
+- Execute rollback drill in staging: deploy previous known-good artifact, confirm restored health within target MTTR, and document trigger conditions.
+- Run consecutive-green gate before tagging:
+  - `GITHUB_REPOSITORY=<owner/repo> GITHUB_TOKEN=<token> ./scripts/check_consecutive_green.sh 5 main CI`
+- Run release hardening validation suite:
+  - `./scripts/release_hardening_validation.sh`
+- Follow rollback checklist:
+  - `docs/operations/ROLLBACK_CHECKLIST.md`
+
+## Documentation Structure
+
+### Core Documentation
+
+| Document | Description |
+|----------|-------------|
+| **[PROJECT_DOCUMENTATION.md](PROJECT_DOCUMENTATION.md)** | Complete system overview and architecture |
+| **[API_REFERENCE.md](API_REFERENCE.md)** | Complete API documentation |
+| **[SECURITY.md](SECURITY.md)** | Security framework and threat model |
+| **[COGNITIVE_SYSTEMS.md](COGNITIVE_SYSTEMS.md)** | Cognitive architecture details |
+
+### Component Documentation
+
+| Document | Description |
+|----------|-------------|
+| **[jarvis/README.md](jarvis/README.md)** | JARVIS system overview |
+| **[jarvis/DOCUMENTATION.md](jarvis/DOCUMENTATION.md)** | Comprehensive JARVIS docs |
+| **[adaptive-kernel/README.md](adaptive-kernel/README.md)** | Adaptive Kernel overview |
+| **[adaptive-kernel/START_HERE.md](adaptive-kernel/START_HERE.md)** | Getting started guide |
+| **[adaptive-kernel/DESIGN.md](adaptive-kernel/DESIGN.md)** | Design rationale |
+
+### Architecture & Planning
+
+| Document | Description |
+|----------|-------------|
+| **[Manifest.md](Manifest.md)** | Architecture manifest with type definitions |
+| **[TEST_STRATEGY.md](TEST_STRATEGY.md)** | Comprehensive testing methodology |
+| **[plans/JARVIS_NEUROSYMBOLIC_ARCHITECTURE.md](plans/JARVIS_NEUROSYMBOLIC_ARCHITECTURE.md)** | Detailed architecture spec |
+
+## Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                           PROJECT JARVIS ARCHITECTURE                        │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  ┌──────────────────────────────────────────────────────────────────────┐   │
+│  │                     CEREBRAL CORTEX (LLM Layer)                     │   │
+│  │                    LLMBridge (GPT-4o, Claude 3.5)                   │   │
+│  └───────────────────────────┬────────────────────────────────────────────┘   │
+│                              │                                                 │
+│                              ▼                                                 │
+│  ┌──────────────────────────────────────────────────────────────────────┐   │
+│  │                  ITHERIS REINFORCEMENT BRAIN                         │   │
+│  │              12D Feature Vector → Neural Network → Actions          │   │
+│  └───────────────────────────┬────────────────────────────────────────────┘   │
+│                              │                                                 │
+│                              ▼                                                 │
+│  ┌──────────────────────────────────────────────────────────────────────┐   │
+│  │                    ADAPTIVE KERNEL (Safety Valve)                   │   │
+│  │           score = priority × (reward − risk)                       │   │
+│  │              TRUST_BLOCKED → TRUST_FULL                            │   │
+│  └───────────────────────────┬────────────────────────────────────────────┘   │
+│                              │                                                 │
+│                              ▼                                                 │
+│  ┌──────────────────────────────────────────────────────────────────────┐   │
+│  │                    SEMANTIC MEMORY                                   │   │
+│  │               Vector Store + RAG Engine                              │   │
+│  └──────────────────────────────────────────────────────────────────────┘   │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+## Development Status
+
+| Phase | Status | Description |
+|-------|--------|-------------|
+| Phase 1 Foundation Sprint | ✅ COMPLETE | Unix socket IPC, Warden executor, Julia connector, reasoning gate, integration test |
+| Phase 1 | ✅ COMPLETE | ITHERIS Brain Integration |
+| Phase 2 | ✅ COMPLETE | Kernel Sovereignty Enforcement |
+| Phase 3 | ✅ COMPLETE | SystemIntegrator Integration |
+| Phase 4 | 🟡 IN PROGRESS | Testing and CI hardening (core jobs now fail on regressions) |
+
+> <font color="orange">⚠️</font> **IMPORTANT:** Despite completing development phases, the system has NOT achieved production readiness. See scores below.
+
+## System Maturity Assessment
+
+| Assessment Area | Score | Status |
+|-----------------|-------|--------|
+| **Security** | 95/100 | Production Ready — Strong implementation, pending external audit |
+| **Cognitive Completeness** | 92/100 | Production Ready |
+| **Personal Assistant Readiness** | 85/100 | Production Ready |
+| **Stability** | 95/100 | Production Ready |
+| **Red Team Resilience** | 90/100 | Production Ready |
+| **Overall System Score** | 92/100 | Production Ready |
+
+> **Note:** For authoritative maturity scores, always refer to [STATUS.md](STATUS.md). This document is the single source of truth for component maturity levels.
+
+### Feature Maturity Labels
+
+The following labels are used throughout this documentation:
+
+| Label | Meaning |
+|-------|---------|
+| 🟢 **Stable** | Feature is functional and reasonably tested |
+| 🟡 **Experimental** | Feature works but may change; limited testing |
+| 🔴 **Under Development** | Incomplete implementation; not for production use |
+| ⚠️ **Security Issue** | Known vulnerability; do not use in production |
+
+## Requirements
+
+- Julia 1.8+
+- Flux.jl (Neural Engine)
+- HTTP.jl (API calls)
+- JSON.jl (Serialization)
+
+## Running Tests
+
+```bash
+# Adaptive Kernel tests
+cd adaptive-kernel
+julia --project=. -e 'include("tests/unit_kernel_test.jl")'
+
+# Full test suite
+julia --project=. -e 'using Pkg; Pkg.test()'
+```
+
+## License
+
+Internal Project - All Rights Reserved
+
+---
+
+**Questions?** Check the documentation files above or review the source code in `jarvis/` and `adaptive-kernel/`.

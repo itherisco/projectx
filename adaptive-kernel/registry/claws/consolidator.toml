@@ -1,0 +1,24 @@
+[claw]
+id          = "consolidator"
+name        = "Consolidator"
+version     = "1.0.0"
+entry       = "legos/Consolidator.jl"
+function    = "run_claw"
+timeout_sec = 45
+max_ram_mb  = 90
+
+[lep]
+min_score             = 62
+max_risk              = 0.003
+requires_scope        = false
+requires_confirmation = false
+
+[io]
+input_schema  = "task_request_v1"
+output_schema = "claw_result_v1"
+reads        = ["~/.itheris/data/", "scope.toml"]
+writes       = ["~/.itheris/logs/"]
+
+[triggers]
+keywords = ["merge", "combine", "consolidate", "aggregate", "summarize"]
+intent   = ["consolidation", "aggregation", "merge"]

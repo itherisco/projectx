@@ -1,0 +1,76 @@
+name: Release Tag Gate
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release-readiness-gate:
+    name: Release Readiness Gate
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Julia
+        uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.10'
+
+      - name: Install Julia verification dependencies
+        run: |
+          cd adaptive-kernel
+          julia --project=. -e 'using Pkg; Pkg.resolve(); Pkg.instantiate(); Pkg.add(["JSON", "ZMQ"]); Pkg.precompile()'
+
+      - name: Validate consecutive green CI runs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          chmod +x scripts/check_consecutive_green.sh
+          ./scripts/check_consecutive_green.sh 5 main CI
+
+      - name: Provider health preflight (prod)
+        env:
+          ITHERIS_DEPLOYMENT_PROFILE: prod
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: |
+          chmod +x scripts/provider_health_check.sh
+          ./scripts/provider_health_check.sh
+
+      - name: Release hardening validation
+        env:
+          JARVIS_EVENT_LOG_KEY: release-hardening-key
+        run: |
+          chmod +x scripts/release_hardening_validation.sh
+          ./scripts/release_hardening_validation.sh
+
+      - name: Validate AI readiness controls
+        run: |
+          chmod +x scripts/validate_ai_readiness.sh
+          ./scripts/validate_ai_readiness.sh
+
+      - name: Enforce readiness gate policy
+        run: |
+          python3 scripts/check_readiness_gates.py
+
+      - name: Verify audit chain integrity
+        run: |
+          julia --project=adaptive-kernel scripts/check_audit_chain.jl
+
+  publish-tag-release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-22.04
+    needs: [release-readiness-gate]
+    steps:
+      - name: Create GitHub release from tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.ref_name }}"
+          gh release view "${TAG}" >/dev/null 2>&1 || gh release create "${TAG}" --generate-notes --title "${TAG}"

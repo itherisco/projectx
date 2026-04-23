@@ -1,0 +1,13 @@
+{
+  "name": "port_scan",
+  "command_template": "nmap -p {} {}",
+  "category": "cyber",
+  "priority": 2,
+  "description": "Port scanner - scans specific ports on target",
+  "allow_network": true,
+  "allow_shell": true,
+  "allow_file_write": false,
+  "allow_file_read": false,
+  "max_duration": 45,
+  "required_trust_level": "elevated"
+}

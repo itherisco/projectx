@@ -1,0 +1,13 @@
+{
+  "name": "read_file",
+  "command_template": "cat {}",
+  "category": "data",
+  "priority": 1,
+  "description": "File reader - reads content from specified file",
+  "allow_network": false,
+  "allow_shell": false,
+  "allow_file_write": false,
+  "allow_file_read": true,
+  "max_duration": 10,
+  "required_trust_level": "standard"
+}

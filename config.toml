@@ -1,0 +1,387 @@
+# Brian Configuration Template
+# Copy this file to config.toml and fill in your API keys
+# IMPORTANT: Set API keys via environment variables (do not hardcode)
+# - LLM API key: ITHERIS_GROQ_API_KEY
+
+# ============================================================================
+# COMMUNICATION CONFIG (Ears/Mouth)
+# ============================================================================
+
+[communication]
+# Speech-to-Text (STT) Provider
+stt_provider = "openai"  # Options: :openai (whisper), :coqui, :whisper_cpp
+stt_api_key = "your-openai-api-key-here"  # Your OpenAI API key for Whisper
+
+# Whisper.cpp settings (for low-RAM systems)
+whisper_bin = "/home/badra/whisper.cpp/main"  # Path to whisper.cpp main binary
+whisper_model = "/home/badra/whisper.cpp/models/ggml-tiny.bin"  # Path to tiny model
+
+# Text-to-Speech (TTS) Provider
+tts_provider = "elevenlabs"  # Options: :elevenlabs, :openai
+tts_api_key = "your-elevenlabs-api-key-here"  # Your ElevenLabs API key
+tts_voice_id = "21m00Tcm4TlvDq8ikWAM"  # Default voice ID
+
+# Vision Language Model (VLM) - optional
+vlm_provider = "openai"  # Options: :openai (gpt4-v), :anthropic (claude-v)
+vlm_api_key = "your-openai-api-key-here"  # Your API key
+
+# Safety threshold for auto-confirmation
+require_confirmation_threshold = "TRUST_STANDARD"  # TRUST_RESTRICTED, TRUST_LIMITED, TRUST_STANDARD, TRUST_FULL
+
+# ============================================================================
+# SECURITY CONFIG (CRITICAL)
+# ============================================================================
+
+[security]
+# Fail-closed security model - block by default
+fail_closed = true
+
+# Require kernel approval for all actions
+require_kernel_approval = true
+
+# Minimum score threshold (0-100)
+# Lowered to 50 to allow read-only status queries without strict approval
+score_threshold = 50
+
+# Entropy injection threshold for context poisoning defense (0.0-1.0)
+# Higher values require more disagreement before entropy injection triggers
+# Recommended: 0.90+ for production environments
+entropy_threshold = 0.90
+
+# Enable all security features
+warden_enabled = true
+sovereignty_gate_enabled = true
+capability_registry_enabled = true
+
+# Kernel approval bypass is DISABLED - cannot be overridden
+kernel_approval_bypass = false
+kernel_approval_bypass_override = false
+
+# Input sanitization
+input_sanitizer_strict = true
+prompt_injection_block = true
+
+# LEP (Law Enforcement Point) Configuration
+# These values cannot be bypassed - they are hardcoded in the Rust security layer
+[lep]
+# LEP Veto Equation: score = priority × (reward - risk)
+# Negative scores automatically veto the action
+priority_weight = 1.0
+reward_weight = 1.0
+risk_weight = 1.0
+
+# Score threshold below which actions are vetoed (0.0 = fail-closed)
+veto_threshold = 0.0
+
+# Hard limit: any risk estimate above this triggers automatic veto
+# This is the "unbendable" constitutional boundary
+max_risk_threshold = 0.01
+
+# Encryption settings
+encryption_algorithm = "AES-256-GCM"  # Not XOR
+
+# Audit logging
+audit_all_decisions = true
+
+# ============================================================================
+# SOCKET CONFIG (Communication Channels)
+# ============================================================================
+
+[sockets]
+# Unix Domain Socket for action proposals (Mouth - sending to Warden)
+action_socket = "/run/itheris/itheris_actions.sock"
+
+# Unix Domain Socket for feedback responses (Ears - receiving from Warden)
+feedback_socket = "/run/itheris/itheris.sock"
+
+# Fallback paths (home directory variant)
+action_socket_fallback = "/home/badra/.itheris/run/itheris_actions.sock"
+feedback_socket_fallback = "/run/itheris/itheris.sock"
+
+# Socket connection settings
+socket_timeout = 30.0
+socket_retry_delay = 2.0
+max_retries = 3
+
+# Learning mechanism - reward signals for feedback
+reward_approved = 10.0
+reward_denied = -50.0
+
+# ============================================================================
+# OPENCLAW CONFIG (Tool Container)
+# ============================================================================
+
+[openclaw]
+# Docker endpoint for OpenClaw tools
+endpoint = "http://localhost:3000"
+
+# Optional API key for OpenClaw
+api_key = ""
+
+# Request timeout in seconds
+timeout = 30.0
+
+# Number of retries on failure
+retry_count = 3
+
+# Enable kernel veto checks before tool execution
+kernel_veto_enabled = true
+
+# ============================================================================
+# LLM CONFIG (Brain)
+# ============================================================================
+
+[llm]
+# LLM Provider
+provider = "groq"  # Options: :openai, :anthropic, :local, :groq
+
+# Groq API Key (free tier available at console.groq.com)
+# API key - set via ITHERIS_GROQ_API_KEY environment variable (do not hardcode)
+api_key = ""
+
+# Model to use (llama3.1-8b-instant is fastest, free)
+model = "llama-3.1-8b-instant"  # Options: llama-3.1-8b-instant, llama-3.1-70b-versatile, etc.
+
+# Temperature (0.0 = deterministic, 1.0 = creative)
+temperature = 0.7
+
+# Maximum tokens per response
+max_tokens = 2000
+
+# ============================================================================
+# SYSTEM CONFIG
+# ============================================================================
+
+[system]
+# Vector store path for long-term memory
+vector_store_path = "./brian_vector_store.json"
+
+# Wake word to activate Brian
+wake_word = "Brian"
+
+# Demo mode (skips real audio I/O for testing)
+demo_mode = false
+
+# Log level
+log_level = "info"  # Options: debug, info, warn, error
+
+# ============================================================================
+# KERNEL CONFIG
+# ============================================================================
+
+[kernel]
+# Path to kernel configuration
+config_path = "./adaptive-kernel/registry/capability_registry.json"
+
+# Default goal priority
+default_goal_priority = 0.8
+
+# Self-monitoring intervals (seconds)
+monitoring_interval = 60
+
+# ============================================================================
+# IPC CONFIG (Native Shared Memory)
+# ============================================================================
+
+[ipc]
+# Native IPC mode: shared_memory (TCP fallback is deprecated)
+mode = "shared_memory"
+
+# Shared memory path (Linux tmpfs)
+shm_path = "/dev/shm/itheris_ipc"
+
+# Shared memory size: 64MB (supports 1.97M thoughts/second)
+shm_size = 67108864  # 64MB in bytes
+
+# Ring buffer entries (lock-free)
+ring_buffer_entries = 1024
+
+# Enable native IPC (disable for TCP fallback only)
+native_ipc_enabled = true
+
+# Fail-closed: halt if Rust kernel unavailable
+fail_closed = true
+
+# ============================================================================
+# IOT MQTT CONFIG
+# ============================================================================
+
+[iot]
+# MQTT Broker settings
+mqtt_broker = "localhost"
+mqtt_port = 1883
+mqtt_client_id = "adaptive-brain-iot"
+
+# MQTT Topics
+read_topics = ["sensors/#", "devices/status/#"]
+write_topics = ["devices/control/#", "actuators/#"]
+
+# Allowed device prefixes
+allowed_devices = ["sensor-", "device-", "actuator-", "motor-", "servo-", "relay-", "valve-", "heater-", "cooler-", "light-"]
+
+# MQTT Credentials (optional)
+mqtt_username = ""
+mqtt_password = ""
+
+# TLS/SSL settings
+mqtt_tls_enabled = false
+mqtt_ca_file = ""
+mqtt_cert_file = ""
+mqtt_key_file = ""
+
+# Security
+signing_secret = ""
+rate_limit_window = 60.0
+max_commands_per_minute = 10
+fail_safe_enabled = true
+
+# ============================================================================
+# PHRASE CACHE
+# ============================================================================
+
+[phrase_cache]
+# Maximum number of phrases to cache
+max_size = 100
+
+# ============================================================================
+# RECONFIG
+# ============================================================================
+
+[recon]
+# Path to legos directory for recon modules
+legos_path = "./legos"
+
+# ============================================================================
+# PROACTIVE NOTIFICATION CONFIG
+# ============================================================================
+
+[proactive]
+# Enable proactive goal scanning and notifications
+enabled = true
+
+# Scan interval in minutes (how often to check for proactive opportunities)
+scan_interval_minutes = 5
+
+# Minimum confidence threshold (0.0-1.0) for proactive suggestions
+min_confidence = 0.6
+
+# Enable voice (TTS) announcements for high-urgency proactive goals
+voice_announcements = true
+
+# Enable GUI notifications via ZMQ/IPC
+gui_notifications = true
+
+# Enable console output for all proactive goals
+console_notifications = true
+
+# Maximum notifications per day (rate limiting)
+max_daily_notifications = 20
+
+# Minimum seconds between notifications (prevent spam)
+min_interval_seconds = 60
+
+# Urgency thresholds for notification channels
+high_urgency_threshold = 0.8    # Triggers voice + GUI + console
+medium_urgency_threshold = 0.5  # Triggers GUI + console
+
+# Path to memory journal for discoveries
+journal_path = "./memories.jsonl"
+
+# Default scan timeout in seconds
+scan_timeout = 5
+
+# Common ports to scan
+common_ports = [21, 22, 23, 25, 53, 80, 110, 143, 443, 465, 587, 993, 995, 3306, 3389, 5432, 5900, 6379, 8080, 8443]
+
+# Enable active recon
+recon_enabled = true
+
+# Common phrases to pre-cache for low-latency responses
+common_phrases = [
+    "On it, Brian",
+    "Right away",
+    "I'm on it",
+    "Consider it done",
+    "Let me check",
+    "Searching now",
+    "One moment please",
+    "I've completed that task",
+    "Sorry, I couldn't do that",
+    "I've noted that for later",
+    "Good morning",
+    "Good afternoon",
+    "Good evening",
+    "How can I help you",
+    "I'm listening"
+]
+
+# ============================================================================
+# PERFORMANCE OPTIMIZATION CONFIG (v1.3.0)
+# ============================================================================
+
+[performance]
+# UDP IPC buffer size in bytes (default: 65536 = 64KB)
+# Larger buffers improve throughput for high-frequency events
+ipc_buffer_size = 65536
+
+# Adaptive polling configuration (milliseconds)
+# Lower minimum = lower latency, higher maximum = lower CPU during idle
+ipc_poll_min_ms = 1
+ipc_poll_max_ms = 100
+ipc_backoff_multiplier = 1.5
+
+# Socket timeouts and retry configuration
+socket_timeout = 30.0
+socket_max_retries = 3
+
+# ============================================================================
+# BRAIN/CORTEX CONFIG (v1.3.0)
+# ============================================================================
+
+[brain]
+# Decision cache size - LRU cache for repeated decisions
+# Larger cache = more memory but better hit rate
+cache_size = 128
+
+# Feature quantization precision (decimal places)
+# Controls cache granularity - 2 = cache similar states
+quantization_precision = 2
+
+# State vector dimensions
+state_vector_size = 25
+policy_output_size = 8
+
+# Model file paths (checked in order)
+model_paths = [
+    "itheris_system_tasks_improved.json",
+    "itheris_enhanced_trained.json",
+    "itheris_continuous_trained.json"
+]
+
+# ============================================================================
+# SOVEREIGN CORTEX CONFIG (v1.3.0)
+# ============================================================================
+
+[sovereign_cortex]
+# Path to quantized GGUF model
+model_path = "/models/llama-3.2-1b-instruct-q4_k_m.gguf"
+
+# Inference parameters (optimized for i3, 4GB RAM)
+max_tokens = 128
+context_size = 2048
+threads = 4
+batch_size = 8
+
+# ============================================================================
+# SYSTEM OPERATIONAL CONFIG (v1.3.0)
+# ============================================================================
+
+[system_ops]
+# Process restart delays (seconds)
+julia_restart_delay = 5
+daemon_startup_timeout = 30
+
+# IPC handshake configuration (seconds)
+ipc_handshake_timeout = 30
+ipc_max_retries = 5
+ipc_retry_delay = 2

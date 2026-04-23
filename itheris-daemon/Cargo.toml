@@ -1,0 +1,166 @@
+[package]
+name = "itheris-daemon"
+version = "1.0.0"
+edition = "2021"
+authors = ["ITHERIS Team"]
+description = "ITHERIS Sovereign Runtime Daemon - Manages Julia brain subprocess with fail-closed security"
+license = "PROPRIETARY"
+
+[lib]
+name = "itheris"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "itheris-daemon"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { version = "1.35", features = ["full"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+ed25519-dalek = { version = "2.0", features = ["rand_core", "std"] }
+hex = "0.4"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1.0", features = ["v4", "serde"] }
+thiserror = "1.0"
+log = "0.4.8"
+env_logger = "0.11"
+tempfile = "3.10"
+async-trait = "0.1"
+base64 = "0.22"
+axum = "0.7"
+regex = "1.10"
+libc = "0.2"
+walkdir = "2.4"
+rand = "0.8"
+tracing = { version = "0.1", optional = true }
+tracing-subscriber = { version = "0.3", optional = true, default-features = false, features = ["fmt", "json"] }
+tracing-log = { version = "0.2", optional = true }
+tracing-opentelemetry = { version = "0.2", optional = true }
+opentelemetry = { version = "0.30", optional = true }
+opentelemetry-otlp = { version = "0.30", optional = true, features = ["tonic"] }
+
+# Cryptographic random number generation
+getrandom = "0.2"
+rand_core = "0.6"
+
+# Directory handling
+dirs = "5.0"
+
+once_cell = "1.19"
+
+# CLI argument parsing
+clap = { version = "4.4", features = ["derive"] }
+
+# Hardware watchdog and GPIO (optional - falls back to software simulation)
+# rustix for MSR access (model-specific registers) on x86
+rustix = { version = "0.38", features = ["fs", "mm"] }
+
+# ============================================
+# NEW: Security & Encryption Dependencies
+# ============================================
+
+# AES-GCM for secrets encryption
+aes-gcm = "0.10"
+
+# Argon2 for key derivation (better than PBKDF2)
+argon2 = "0.5"
+
+# JWT support
+jsonwebtoken = { version = "10", features = ["rust_crypto"] }
+
+# HMAC for token authentication
+hmac = "0.12"
+
+# Time-lock encryption / rate limiting
+# Used for rate limiting and cryptographic time delays
+
+# TPM 2.0 support (optional - falls back to software)
+tss-esapi = { version = "7.4", optional = true }
+
+# Async HTTP client for safe_http_request
+reqwest = { version = "0.12", features = ["json", "rustls-tls", "blocking", "multipart"], default-features = false }
+
+# URL validation
+url = "2"
+
+# TOML configuration parsing
+toml = "0.8"
+
+# IP network handling (CIDR blocks)
+ipnet = "2"
+
+# ============================================
+# Observability Dependencies
+# ============================================
+# Structured logging and distributed tracing
+# (Dependencies already declared above with optional flags)
+
+# ============================================
+# gRPC Dependencies
+# ============================================
+
+# gRPC server with tonic
+tonic = "0.12"
+
+# Protobuf types
+prost = "0.13"
+tokio-stream = { version = "0.1", features = ["net"] }
+
+# Tower for gRPC service utilities
+tower = "0.4"
+
+# Tower HTTP middleware (compression, timeout)
+tower-http = { version = "0.5", features = ["compression-full", "timeout"] }
+
+
+# Time-based scheduling
+tokio-cron-scheduler = "0.13"
+
+# scallop = "0.2"  # For Linux seccomp (optional)
+
+# URL encoding for search
+urlencoding = "2"
+
+# MQTT client for Sovereign IPC
+rumqttc = "0.24"
+
+# ZeroMQ for GUI communication
+zmq = "0.10"
+
+# SQLite for user data storage
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+# Plugin loading support
+libloading = "0.8"
+
+[build-dependencies]
+tonic-build = "0.12"
+
+[dev-dependencies]
+mockall = "0.12"
+rand = "0.8"
+
+[features]
+default = ["audit"]
+audit = []
+observability = [
+    "tracing",
+    "tracing-subscriber",
+    "tracing-log",
+    "tracing-opentelemetry",
+    "opentelemetry",
+    "opentelemetry-otlp"
+]
+tpm = ["dep:tss-esapi"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[profile.dev]
+opt-level = 0
+panic = "abort"

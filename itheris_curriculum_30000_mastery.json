@@ -1,0 +1,8 @@
+{
+  "avg_reward": 0.0067862105,
+  "curriculum_level": 4,
+  "episode": 20000,
+  "success_rate": 0.51,
+  "timestamp": "2026-04-16T22:55:18.911",
+  "training_duration_sec": 1.5511879920959473
+}
