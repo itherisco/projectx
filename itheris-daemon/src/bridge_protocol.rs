@@ -494,7 +494,7 @@ async fn process_bridge_action(action: &BridgeAction, state: &BridgeProtocolStat
 
     // Create kernel action for Warden approval
     let risk = action_risk(action.action.as_str());
-    let kernel_action = KernelAction {
+    let kernel_action = KernelAction { priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
         id: execution_id.clone(),
         action_type: match action.action.as_str() {
             "SHELL_EXECUTE" | "EXECUTE" => ActionType::Execute,

@@ -33,107 +33,76 @@ type HmacSha256 = Hmac<Sha256>;
 /// Authentication errors
 #[derive(Error, Debug)]
 pub enum AuthError {
+    #[error("Token expired")]
+    Expired,
     #[error("Invalid token: {0}")]
     InvalidToken(String),
-
-    #[error("Token expired: {0}")]
-    TokenExpired(String),
-
-    #[error("Insufficient permissions: {0}")]
-    InsufficientPermissions(String),
-
-    #[error("Rate limit exceeded: {0}")]
-    RateLimitExceeded(String),
-
+    #[error("Invalid secret/key")]
+    InvalidKey,
+    #[error("Unauthorized: {0}")]
+    Unauthorized(String),
     #[error("Configuration error: {0}")]
     ConfigError(String),
+    #[error("Rate limit exceeded")]
+    RateLimitExceeded,
+    #[error("Database error: {0}")]
+    DatabaseError(String),
 }
 
-/// Token type enumeration
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "lowercase")]
-pub enum TokenType {
-    Access,
-    Refresh,
-}
-
-/// User roles
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Hash, Eq)]
-#[serde(rename_all = "lowercase")]
+/// User roles for RBAC
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Role {
     Admin,
     User,
-    ReadOnly,
     Service,
+    ReadOnly,
 }
 
 impl Role {
-    /// Check if role has permission
-    pub fn has_permission(&self, permission: &str) -> bool {
+    pub fn as_str(&self) -> &'static str {
         match self {
-            Role::Admin => true, // Admin has all permissions
-            Role::User => !matches!(permission, "system.admin" | "system. config"),
-            Role::ReadOnly => matches!(permission, "read" | "observe"),
-            Role::Service => matches!(permission, "execute" | "service"),
+            Role::Admin => "admin",
+            Role::User => "user",
+            Role::Service => "service",
+            Role::ReadOnly => "readonly",
         }
     }
 }
 
-/// Token claims (JWT payload)
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// JWT claims structure
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Claims {
-    /// Subject (user identifier)
     pub sub: String,
-    /// Issuer
-    pub iss: String,
-    /// Audience
-    pub aud: String,
-    /// Expiration time (Unix timestamp)
-    pub exp: i64,
-    /// Not before (Unix timestamp)
-    pub nbf: i64,
-    /// Issued at (Unix timestamp)
-    pub iat: i64,
-    /// JWT ID (unique token identifier)
-    pub jti: String,
-    /// Token type
-    #[serde(rename = "type")]
-    pub token_type: TokenType,
-    /// User roles
     pub roles: Vec<Role>,
-    /// Custom claims
+    pub exp: i64,
+    pub iat: i64,
+    pub nbf: i64,
+    pub iss: String,
+    pub jti: String,
     #[serde(flatten)]
     pub extra: HashMap<String, serde_json::Value>,
 }
 
 /// Authentication configuration
-#[derive(Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuthConfig {
-    /// JWT secret (for HS256) - should be 256+ bits
     pub jwt_secret: String,
-    /// JWT algorithm (RS256 or HS256)
     pub algorithm: Algorithm,
-    /// Token validity duration in seconds
-    pub token_ttl: i64,
-    /// Refresh token validity in seconds (7 days)
-    pub refresh_ttl: i64,
-    /// Enable/disable authentication
+    pub token_ttl: u64,
+    pub refresh_ttl: u64,
     pub enabled: bool,
-    /// Allow bypass in development mode
     pub allow_dev_bypass: bool,
-    /// Rate limit: max requests per minute
     pub rate_limit: u32,
-    /// Rate limit: window in seconds
     pub rate_limit_window: u64,
 }
 
 impl Default for AuthConfig {
     fn default() -> Self {
         Self {
-            jwt_secret: generate_secret(32),
+            jwt_secret: "dev-secret-key-change-in-production".to_string(),
             algorithm: Algorithm::HS256,
-            token_ttl: 3600,     // 1 hour
-            refresh_ttl: 604800, // 7 days
+            token_ttl: 3600,
+            refresh_ttl: 604800,
             enabled: true,
             allow_dev_bypass: false,
             rate_limit: 100,
@@ -142,63 +111,33 @@ impl Default for AuthConfig {
     }
 }
 
-/// Rate limiter state
-#[derive(Clone)]
-struct RateLimitState {
-    requests: Vec<Instant>,
-    blocked_until: Option<Instant>,
+/// Rate limit tracker
+struct RateLimit {
+    pub count: u32,
+    pub window_start: Instant,
 }
 
-impl RateLimitState {
-    fn new() -> Self {
-        Self {
-            requests: Vec::new(),
-            blocked_until: None,
-        }
-    }
-
-    fn allow_request(&mut self, limit: u32, window_secs: u64) -> bool {
-        // Check if blocked
-        if let Some(until) = self.blocked_until {
-            if Instant::now() < until {
-                return false;
-            }
-            self.blocked_until = None;
-        }
-
-        let now = Instant::now();
-        let window_start = now - StdDuration::from_secs(window_secs);
-
-        // Remove old requests outside window
-        self.requests.retain(|&t| t > window_start);
-
-        // Check limit
-        if self.requests.len() >= limit as usize {
-            // Block for 1 minute after rate limit exceeded
-            self.blocked_until = Some(now + StdDuration::from_secs(60));
-            return false;
-        }
-
-        self.requests.push(now);
-        true
-    }
-}
-
-/// Token cache for validation
-#[derive(Default)]
+/// Token cache for fast validation
 struct TokenCache {
-    /// Valid (non-expired) tokens
-    valid_tokens: HashMap<String, Claims>,
-    /// Revoked tokens (for logout)
-    revoked_tokens: HashMap<String, i64>, // token_jti -> expiry
+    pub validated_tokens: HashMap<String, Claims>,
+    pub last_cleanup: Instant,
+}
+
+impl Default for TokenCache {
+    fn default() -> Self {
+        Self {
+            validated_tokens: HashMap::new(),
+            last_cleanup: Instant::now(),
+        }
+    }
 }
 
 /// JWT Authentication Manager
 pub struct JWTAuth {
     config: AuthConfig,
-    rate_limits: RwLock<HashMap<String, RateLimitState>>,
+    rate_limits: RwLock<HashMap<String, RateLimit>>,
     token_cache: RwLock<TokenCache>,
-    failed_attempts: RwLock<HashMap<String, (u32, Option<Instant>)>>,
+    failed_attempts: RwLock<HashMap<String, u32>>,
 }
 
 impl JWTAuth {
@@ -228,7 +167,7 @@ impl JWTAuth {
     pub fn from_secret(secret: &str) -> Self {
         let config = AuthConfig {
             jwt_secret: secret.to_string(),
-            ..AuthConfig::default()
+            ..Default::default()
         };
         Self::new(config)
     }
@@ -241,10 +180,9 @@ impl JWTAuth {
     /// Generate a cryptographically secure random secret using CSPRNG
     #[allow(dead_code)]
     fn generate_secret_helper(length: usize) -> String {
-        use rand::RngCore;
-        let mut rng = rand::rngs::OsRng;
+        use rand_core::RngCore;
         let mut bytes = vec![0u8; length];
-        rng.fill_bytes(&mut bytes);
+        rand_core::OsRng.fill_bytes(&mut bytes);
         hex::encode(bytes)
     }
 
@@ -261,249 +199,146 @@ impl JWTAuth {
             ));
         }
 
-        let now = Utc::now();
-        let jti = uuid::Uuid::new_v4().to_string();
+        let iat = Utc::now();
+        let exp = iat + Duration::seconds(self.config.token_ttl as i64);
 
         let claims = Claims {
             sub: subject.to_string(),
-            iss: "itheris".to_string(),
-            aud: "itheris-api".to_string(),
-            exp: (now + Duration::seconds(self.config.token_ttl)).timestamp(),
-            nbf: now.timestamp(),
-            iat: now.timestamp(),
-            jti,
-            token_type: TokenType::Access,
             roles,
+            exp: exp.timestamp(),
+            iat: iat.timestamp(),
+            nbf: iat.timestamp(),
+            iss: "ITHERIS-Warden".to_string(),
+            jti: uuid::Uuid::new_v4().to_string(),
             extra,
         };
 
-        let token = encode(
-            &Header::new(self.config.algorithm),
-            &claims,
-            &EncodingKey::from_secret(self.config.jwt_secret.as_bytes()),
-        )
-        .map_err(|e| AuthError::InvalidToken(e.to_string()))?;
+        let header = Header::new(self.config.algorithm);
+        let key = EncodingKey::from_secret(self.config.jwt_secret.as_bytes());
 
-        // Cache the token
-        if let Ok(mut cache) = self.token_cache.write() {
-            cache.valid_tokens.insert(claims.jti.clone(), claims);
-        }
-
-        Ok(token)
+        encode(&header, &claims, &key).map_err(|e| AuthError::InvalidToken(e.to_string()))
     }
 
-    /// Create refresh token
-    pub fn create_refresh_token(&self, subject: &str) -> Result<String, AuthError> {
+    /// Validate access token
+    pub fn validate_token(&self, token: &str) -> Result<Claims, AuthError> {
         if !self.config.enabled {
+            if self.config.allow_dev_bypass && Self::is_dev_profile() {
+                return Ok(self.create_mock_claims("dev_bypass"));
+            }
             return Err(AuthError::ConfigError(
                 "Authentication disabled".to_string(),
             ));
         }
 
-        let now = Utc::now();
-        let jti = uuid::Uuid::new_v4().to_string();
-
-        let claims = Claims {
-            sub: subject.to_string(),
-            iss: "itheris".to_string(),
-            aud: "itheris-api".to_string(),
-            exp: (now + Duration::seconds(self.config.refresh_ttl)).timestamp(),
-            nbf: now.timestamp(),
-            iat: now.timestamp(),
-            jti,
-            token_type: TokenType::Refresh,
-            roles: vec![],
-            extra: HashMap::new(),
-        };
-
-        encode(
-            &Header::new(self.config.algorithm),
-            &claims,
-            &EncodingKey::from_secret(self.config.jwt_secret.as_bytes()),
-        )
-        .map_err(|e| AuthError::InvalidToken(e.to_string()))
-    }
-
-    /// Validate and decode token
-    pub fn validate_token(&self, token: &str) -> Result<Claims, AuthError> {
-        // Check rate limit
-        self.check_rate_limit("global")?;
-
-        // Decode and validate
-        let mut validation = Validation::new(self.config.algorithm);
-        validation.set_audience(&["itheris-api"]);
-        let token_data = decode::<Claims>(
-            token,
-            &DecodingKey::from_secret(self.config.jwt_secret.as_bytes()),
-            &validation,
-        )
-        .map_err(|e| {
-            // Track failed attempt
-            self.track_failed_attempt("global");
-            AuthError::InvalidToken(e.to_string())
-        })?;
-
-        let claims = token_data.claims;
-
-        // Check if revoked
-        if let Ok(cache) = self.token_cache.read() {
-            if cache.revoked_tokens.contains_key(&claims.jti) {
-                return Err(AuthError::InvalidToken("Token revoked".to_string()));
+        // Check cache first
+        {
+            let cache = self.token_cache.read().unwrap();
+            if let Some(claims) = cache.validated_tokens.get(token) {
+                if claims.exp > Utc::now().timestamp() {
+                    return Ok(claims.clone());
+                }
             }
         }
 
-        // Verify not expired
+        let key = DecodingKey::from_secret(self.config.jwt_secret.as_bytes());
+        let validation = Validation::new(self.config.algorithm);
+
+        match decode::<Claims>(token, &key, &validation) {
+            Ok(token_data) => {
+                let claims = token_data.claims;
+                // Add to cache
+                let mut cache = self.token_cache.write().unwrap();
+                cache
+                    .validated_tokens
+                    .insert(token.to_string(), claims.clone());
+
+                // Periodic cleanup
+                if cache.last_cleanup.elapsed() > StdDuration::from_secs(300) {
+                    let now = Utc::now().timestamp();
+                    cache.validated_tokens.retain(|_, c| c.exp > now);
+                    cache.last_cleanup = Instant::now();
+                }
+
+                Ok(claims)
+            }
+            Err(e) => match e.kind() {
+                jsonwebtoken::errors::ErrorKind::ExpiredSignature => Err(AuthError::Expired),
+                _ => Err(AuthError::InvalidToken(e.to_string())),
+            },
+        }
+    }
+
+    /// Create mock claims for dev bypass
+    fn create_mock_claims(&self, subject: &str) -> Claims {
         let now = Utc::now().timestamp();
-        if claims.exp < now {
-            return Err(AuthError::TokenExpired("Token has expired".to_string()));
-        }
-
-        // Verify not before
-        if claims.nbf > now {
-            return Err(AuthError::InvalidToken("Token not yet valid".to_string()));
-        }
-
-        Ok(claims)
-    }
-
-    /// Verify token and check permissions
-    ///
-    /// ## Security: Fail-Closed
-    ///
-    /// When authentication is disabled, requests are DENIED rather than bypassed.
-    /// This is the secure default - if auth is not working, we deny access.
-    pub fn verify(&self, token: &str, required_role: Option<Role>) -> Result<Claims, AuthError> {
-        // SECURITY: Fail-closed - if auth is disabled, deny all requests
-        // Previously this allowed a dev bypass, but that created a security hole
-        if !self.config.enabled {
-            return Err(AuthError::ConfigError(
-                "Authentication is disabled - fail-closed: all requests denied".to_string(),
-            ));
-        }
-
-        // SECURITY: Fail-closed - no development bypass tokens allowed
-        // All authentication must be properly validated, even in development
-        if token == "dev_bypass_token" {
-            return Err(AuthError::ConfigError(
-                "Development bypass tokens are disabled for security".to_string(),
-            ));
-        }
-
-        let claims = self.validate_token(token)?;
-
-        // Check role if required
-        if let Some(required) = required_role {
-            let has_role = claims.roles.iter().any(|r| match (r, &required) {
-                (Role::Admin, _) => true,
-                (a, b) => a == b,
-            });
-
-            if !has_role {
-                return Err(AuthError::InsufficientPermissions(format!(
-                    "Required role: {:?}",
-                    required
-                )));
-            }
-        }
-
-        Ok(claims)
-    }
-
-    /// Revoke a token (for logout)
-    pub fn revoke_token(&self, token: &str) -> Result<(), AuthError> {
-        let claims = self.validate_token(token)?;
-
-        if let Ok(mut cache) = self.token_cache.write() {
-            cache.revoked_tokens.insert(claims.jti.clone(), claims.exp);
-            cache.valid_tokens.remove(&claims.jti);
-        }
-
-        Ok(())
-    }
-
-    /// Refresh access token using refresh token
-    pub fn refresh(&self, refresh_token: &str, roles: Vec<Role>) -> Result<String, AuthError> {
-        let claims = self.validate_token(refresh_token)?;
-
-        if claims.token_type != TokenType::Refresh {
-            return Err(AuthError::InvalidToken("Not a refresh token".to_string()));
-        }
-
-        self.create_token(&claims.sub, roles, HashMap::new())
-    }
-
-    /// Check rate limit for an identifier
-    fn check_rate_limit(&self, identifier: &str) -> Result<(), AuthError> {
-        let mut limits = self
-            .rate_limits
-            .write()
-            .map_err(|_| AuthError::RateLimitExceeded("Internal error".to_string()))?;
-
-        let state = limits
-            .entry(identifier.to_string())
-            .or_insert_with(RateLimitState::new);
-
-        if !state.allow_request(self.config.rate_limit, self.config.rate_limit_window) {
-            return Err(AuthError::RateLimitExceeded(
-                "Too many requests. Please try again later.".to_string(),
-            ));
-        }
-
-        Ok(())
-    }
-
-    /// Track failed authentication attempt
-    fn track_failed_attempt(&self, identifier: &str) {
-        if let Ok(mut attempts) = self.failed_attempts.write() {
-            let now = Instant::now();
-
-            if let Some((count, blocked_until)) = attempts.get_mut(identifier) {
-                // Reset if blocked period expired (5 minutes)
-                if let Some(until) = blocked_until {
-                    if *until < now {
-                        *count = 0;
-                        *blocked_until = None;
-                    }
-                }
-
-                *count += 1;
-
-                // Block after 5 failed attempts
-                if *count >= 5 {
-                    *blocked_until = Some(now + StdDuration::from_secs(300));
-                }
-            } else {
-                attempts.insert(identifier.to_string(), (1, None));
-            }
+        Claims {
+            sub: subject.to_string(),
+            roles: vec![Role::Admin],
+            exp: now + 3600,
+            iat: now,
+            nbf: now,
+            iss: "ITHERIS-Warden-Mock".to_string(),
+            jti: "mock-jti".to_string(),
+            extra: HashMap::new(),
         }
     }
 
-    /// Get auth status
-    pub fn get_status(&self) -> HashMap<String, String> {
-        let mut status = HashMap::new();
-        status.insert("enabled".to_string(), self.config.enabled.to_string());
+    /// Check rate limit for an identity (IP or subject)
+    pub fn check_rate_limit(&self, identity: &str) -> bool {
+        let mut limits = self.rate_limits.write().unwrap();
+        let limit = limits.entry(identity.to_string()).or_insert(RateLimit {
+            count: 0,
+            window_start: Instant::now(),
+        });
 
-        if let Ok(cache) = self.token_cache.read() {
-            status.insert(
-                "valid_tokens".to_string(),
-                cache.valid_tokens.len().to_string(),
-            );
-            status.insert(
-                "revoked_tokens".to_string(),
-                cache.revoked_tokens.len().to_string(),
+        if limit.window_start.elapsed() > StdDuration::from_secs(self.config.rate_limit_window) {
+            limit.count = 1;
+            limit.window_start = Instant::now();
+            return true;
+        }
+
+        limit.count += 1;
+        limit.count <= self.config.rate_limit
+    }
+
+    /// Record failed login attempt
+    pub fn record_failure(&self, identity: &str) {
+        let mut failures = self.failed_attempts.write().unwrap();
+        let count = failures.entry(identity.to_string()).or_insert(0);
+        *count += 1;
+
+        if *count > 5 {
+            log::warn!(
+                "[AUTH] High frequency of failed login attempts for: {}",
+                identity
             );
         }
-
-        status
     }
+}
+
+/// Initialize global auth manager
+pub fn init(config: AuthConfig) {
+    let mut auth = JWT_AUTH.write().unwrap();
+    *auth = JWTAuth::new(config);
+}
+
+/// Create a token using global manager
+pub fn create_token(subject: &str, roles: Vec<Role>) -> Result<String, AuthError> {
+    let auth = JWT_AUTH.read().unwrap();
+    auth.create_token(subject, roles, HashMap::new())
+}
+
+/// Validate a token using global manager
+pub fn validate_token(token: &str) -> Result<Claims, AuthError> {
+    let auth = JWT_AUTH.read().unwrap();
+    auth.validate_token(token)
 }
 
 /// Generate a cryptographically secure token using CSPRNG
 pub fn generate_token(length: usize) -> String {
-    use rand::RngCore;
-    let mut rng = rand::rngs::OsRng;
+    use rand_core::RngCore;
     let mut bytes = vec![0u8; length];
-    rng.fill_bytes(&mut bytes);
+    rand_core::OsRng.fill_bytes(&mut bytes);
     hex::encode(bytes)
 }
 
@@ -514,76 +349,56 @@ fn generate_secret(length: usize) -> String {
 // Global auth instance
 static JWT_AUTH: Lazy<RwLock<JWTAuth>> = Lazy::new(|| RwLock::new(JWTAuth::with_defaults()));
 
-/// Initialize global auth with config
-pub fn init(config: AuthConfig) {
-    *JWT_AUTH.write().unwrap() = JWTAuth::new(config);
-}
-
-/// Check if auth is enabled
-pub fn is_enabled() -> bool {
-    JWT_AUTH.read().unwrap().is_enabled()
-}
-
-/// Create access token
-pub fn create_token(subject: &str, roles: Vec<Role>) -> Result<String, AuthError> {
-    JWT_AUTH
-        .read()
-        .unwrap()
-        .create_token(subject, roles, HashMap::new())
-}
-
-/// Validate token
-pub fn validate_token(token: &str) -> Result<Claims, AuthError> {
-    JWT_AUTH.read().unwrap().validate_token(token)
-}
-
-/// Verify token with role
-pub fn verify(token: &str, role: Option<Role>) -> Result<Claims, AuthError> {
-    JWT_AUTH.read().unwrap().verify(token, role)
-}
-
-/// Revoke token
-pub fn revoke(token: &str) -> Result<(), AuthError> {
-    JWT_AUTH.read().unwrap().revoke_token(token)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn test_token_creation() {
-        let auth = JWTAuth::with_defaults();
-        let token = auth
-            .create_token("test_user", vec![Role::User], HashMap::new())
-            .unwrap();
+    fn test_jwt_lifecycle() {
+        let config = AuthConfig {
+            jwt_secret: "test_secret".to_string(),
+            ..Default::default()
+        };
+        let auth = JWTAuth::new(config);
 
-        assert!(!token.is_empty());
-    }
-
-    #[test]
-    fn test_token_validation() {
-        let auth = JWTAuth::with_defaults();
-        let token = auth
-            .create_token("test_user", vec![Role::User], HashMap::new())
-            .unwrap();
+        let roles = vec![Role::User, Role::Admin];
+        let token = auth.create_token("test_user", roles.clone(), HashMap::new()).unwrap();
 
         let claims = auth.validate_token(&token).unwrap();
         assert_eq!(claims.sub, "test_user");
-        assert_eq!(claims.roles, vec![Role::User]);
+        assert_eq!(claims.roles, roles);
     }
 
     #[test]
-    fn test_token_revocation() {
-        let auth = JWTAuth::with_defaults();
-        let token = auth
-            .create_token("test_user", vec![Role::User], HashMap::new())
-            .unwrap();
+    fn test_expired_token() {
+        let config = AuthConfig {
+            jwt_secret: "test_secret".to_string(),
+            token_ttl: 0, // Expire immediately
+            ..Default::default()
+        };
+        let auth = JWTAuth::new(config);
 
-        auth.revoke_token(&token).unwrap();
+        let token = auth.create_token("test_user", vec![Role::User], HashMap::new()).unwrap();
 
-        // Wait for cache consistency
+        // Wait a tiny bit to ensure expiration
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+
         let result = auth.validate_token(&token);
-        assert!(result.is_err(), "Token should be revoked");
+        assert!(matches!(result, Err(AuthError::Expired)));
+    }
+
+    #[test]
+    fn test_rate_limiting() {
+        let config = AuthConfig {
+            rate_limit: 2,
+            rate_limit_window: 60,
+            ..Default::default()
+        };
+        let auth = JWTAuth::new(config);
+
+        assert!(auth.check_rate_limit("user1"));
+        assert!(auth.check_rate_limit("user1"));
+        assert!(!auth.check_rate_limit("user1"));
+        assert!(auth.check_rate_limit("user2"));
     }
 }

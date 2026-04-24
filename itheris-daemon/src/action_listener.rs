@@ -547,7 +547,7 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                                 );
                             }
                             
-                            let action = KernelAction {
+                            let action = KernelAction { priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
                                 id: Uuid::new_v4().to_string(),
                                 action_type: match action_type_ref {
                                     "SHELL" => crate::kernel::ActionType::Execute,

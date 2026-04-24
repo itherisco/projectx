@@ -78,7 +78,7 @@ fn handle_controlled_chat_message_with_kernel(
 
     // Create kernel action for approval
     // Using test_user identity which has Execute capability registered
-    let action = KernelAction {
+    let action = KernelAction { priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
         id: format!("zmq_{}_{}", session_id, Uuid::new_v4()),
         action_type,
         target: capability_id,

@@ -516,7 +516,7 @@ impl warden_service_server::WardenService for WardenServiceImpl {
         let risk_level = req.risk_level;
 
         // Create Kernel action
-        let action = KernelAction {
+        let action = KernelAction { priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
             id: req.proposal_id,
             action_type: KernelActionType::Execute,
             target: req.decision,
