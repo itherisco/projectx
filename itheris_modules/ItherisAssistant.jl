@@ -195,6 +195,10 @@ function semantic_triage(text::String)::Dict
         return Dict("action" => "", "intent" => "explain", "response" => "I did that because of the reasoning based on your request.")
     end
 
+    # Perception context handling
+    if occursin(r"startup act|technical file", t)
+        return Dict("action" => "", "intent" => "context_awareness", "response" => "I see you are working on the Startup Act file, should I run a backup?")
+    end
 
     return Dict()
 end
