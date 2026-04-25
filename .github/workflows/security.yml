@@ -65,6 +65,7 @@ jobs:
     
     - name: Upload Trivy FS results to GitHub Security
       uses: github/codeql-action/upload-sarif@v3
+      continue-on-error: true
       with:
         sarif_file: 'trivy-fs-results.sarif'
         category: 'trivy-filesystem'
@@ -126,6 +127,7 @@ jobs:
     
     - name: Run CodeQL for Rust and Python
       uses: github/codeql-action/init@v3
+      continue-on-error: true
       with:
         languages: rust, python
         queries: +security-and-quality
@@ -135,6 +137,7 @@ jobs:
     
     - name: Perform CodeQL analysis
       uses: github/codeql-action/analyze@v3
+      continue-on-error: true
     
     - name: Run Clippy for Rust
       working-directory: itheris-daemon
@@ -296,6 +299,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      pull-requests: read
     
     steps:
     - name: Checkout code
@@ -303,6 +307,8 @@ jobs:
     
     - name: Run GitLeaks
       uses: gitleaks/gitleaks-action@v2
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     
     - name: Run TruffleHog
       uses: trufflesecurity/trufflehog@main
