@@ -1,0 +1,12 @@
+{
+    "name": "web_fuzzer",
+    "description": "Test web app for vulnerabilities using WebFuzzer.jl",
+    "category": "cyber",
+    "priority": 3,
+    "allow_network": true,
+    "allow_shell": false,
+    "allow_file_write": true,
+    "allow_file_read": true,
+    "max_duration": 1200,
+    "required_trust_level": "elevated"
+}

@@ -14,9 +14,13 @@ pub mod heartbeat;
 pub mod kill_chain;
 pub mod panic_handler;
 pub mod memory_protector;
+pub mod memory;
+pub mod thermal;
 pub mod emergency_gpio;
 pub mod tpm;
 
+pub use memory::MemoryMonitor;
+pub use thermal::ThermalMonitor;
 pub use kill_chain::{execute_kill_chain, is_kill_chain_triggered};
 pub use memory_protector::enforce_oneiric_isolation;
 

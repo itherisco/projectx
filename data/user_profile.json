@@ -1,0 +1,16 @@
+{
+  "consent": {
+    "continuous_learning": true,
+    "enable_proactivity": true,
+    "share_with_kernel": true,
+    "store_interaction_log": true,
+    "store_life_context": true,
+    "store_preferences": true
+  },
+  "created_at": "2026-04-25T11:47:48.319",
+  "life_context": {},
+  "preferences": {},
+  "recurring_goals": {},
+  "trust_score": 0.7,
+  "user_id": "4ea8272d-8688-4011-84a3-3b8fc34cd31b"
+}

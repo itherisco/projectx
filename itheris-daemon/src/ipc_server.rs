@@ -203,7 +203,7 @@ fn intent_to_action_type(intent: &str, target: &str) -> Option<ActionType> {
         "network_request" | "http" => Some(ActionType::NetworkRequest),
         "fetch_data" => Some(ActionType::NetworkRequest),
         "spawn_process" | "spawn" => Some(ActionType::SpawnProcess),
-        "query_external" | "query" => Some(ActionType::QueryExternal),
+        "query_external" | "query" | "query_status" => Some(ActionType::QueryExternal),
         _ => {
             // Try to match on target for capability names
             match target.to_lowercase().as_str() {
@@ -283,6 +283,17 @@ async fn handle_request(
         risk_level,
         timestamp: chrono::Utc::now(),
     };
+
+    // Handle status queries directly (Fast Path)
+    if request.intent == "query_status" {
+        if request.target == "system_memory" {
+            let free_kb = crate::hardware::MemoryMonitor::get_free_memory_kb().unwrap_or(0);
+            return WardenResponse::sanctioned(serde_json::json!({
+                "free_kb": free_kb,
+                "free_mb": free_kb / 1024
+            }));
+        }
+    }
 
     // Get approval from kernel (Rules of Engagement and Capability Allowlist)
     let approval = kernel.approve(action).await;

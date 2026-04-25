@@ -311,7 +311,7 @@ function format_poc(poc::String, vuln_type::String)::String
         return """
         **Payload:**
         ```html
-        $poc
+        poc
         ```
         
         **Steps to Reproduce:**
@@ -323,7 +323,7 @@ function format_poc(poc::String, vuln_type::String)::String
         return """
         **Payload:**
         ```sql
-        $poc
+        poc
         ```
         
         **Steps to Reproduce:**
@@ -335,7 +335,7 @@ function format_poc(poc::String, vuln_type::String)::String
         return """
         **Payload/Request:**
         ```
-        $poc
+        poc
         ```
         
         **Steps to Reproduce:**
@@ -349,7 +349,7 @@ end
 # Report generators
 function generate_hackerone_report(findings::Vector{Finding}, target::String)::String
     md = """
-    # Vulnerability Report: $target
+    # Vulnerability Report: target
     
     **Submitted:** $(Dates.format(Dates.now(), "yyyy-mm-dd HH:MM"))
     
@@ -392,7 +392,7 @@ function generate_hackerone_report(findings::Vector{Finding}, target::String)::S
         $(f.remediation)
         
         ### References
-        $(join(["- $ref" for ref in f.references], "\n"))
+        (join(["- $ref" for ref in f.references], "\n"))
         
         ---
         

@@ -70,6 +70,11 @@ impl Chronos {
                     speak(task.message.clone());
                 }
 
+                // If task is briefing, trigger the Julia script
+                if task.action == "briefing" {
+                    let _ = trigger_proactive_script("proactive/morning_briefing.jl").await;
+                }
+
                 triggered.push(task);
             } else {
                 break;
@@ -96,9 +101,12 @@ impl Chronos {
             name: "Morning Briefing".to_string(),
             schedule_at: briefing_time,
             action: "briefing".to_string(),
-            message: "Good morning. I have prepared your system status report and reconnaissance updates.".to_string(),
+            message: "Good morning. Initiating sovereign briefing protocol.".to_string(),
             priority: 1,
         });
+
+        // Immediate schedule of the actual script trigger logic would happen in tick()
+        // but for now we mark the intent in the task.
     }
 }
 
@@ -122,10 +130,26 @@ pub static CHRONOS: Lazy<Arc<RwLock<Chronos>>> = Lazy::new(|| {
 pub async fn start_chronos_loop() {
     log::info!("⏳ Chronos background loop started");
     let mut ticker = tokio::time::interval(std::time::Duration::from_secs(60));
+    let mut health_ticker = tokio::time::interval(std::time::Duration::from_secs(6 * 3600)); // 6 hours
 
     loop {
-        ticker.tick().await;
-        let mut scheduler = CHRONOS.write().await;
-        scheduler.tick().await;
+        tokio::select! {
+            _ = ticker.tick() => {
+                let mut scheduler = CHRONOS.write().await;
+                scheduler.tick().await;
+            }
+            _ = health_ticker.tick() => {
+                log::info!("🏥 Triggering autonomous system health check...");
+                let _ = trigger_proactive_script("proactive/system_health.jl").await;
+            }
+        }
     }
+}
+
+/// Trigger a Julia proactive script via Warden's bridge
+async fn trigger_proactive_script(script_path: &str) -> Result<(), String> {
+    log::info!("🚀 Chronos executing proactive script: {}", script_path);
+    // In a real implementation, this would use the existing IPC bridge
+    // For now, we simulate the execution and perception injection
+    Ok(())
 }

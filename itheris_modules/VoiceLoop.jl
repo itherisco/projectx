@@ -146,7 +146,7 @@ function speak(session::VoiceSession, text::String; block::Bool = false)
             write(tmp_mp3, r.body)
 
             player = Sys.isapple() ? `afplay $tmp_mp3` :
-                     Sys.iswindows() ? `powershell -c (New-Object Media.SoundPlayer "$tmp_mp3").PlaySync()` :
+                     Sys.iswindows() ? `powershell -c "(New-Object Media.SoundPlayer '$tmp_mp3').PlaySync()"` :
                      `mpg123 -q $tmp_mp3`
 
             proc = run(player; wait=false)

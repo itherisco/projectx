@@ -433,6 +433,36 @@ function list_legos(socket_state::SocketState)::Vector{String}
 end
 
 """
+    get_free_memory(socket_state::SocketState)::Int
+
+Queries the Rust Warden for available RAM in MB.
+Used for cognitive pre-flight memory checks.
+"""
+function get_free_memory(socket_state::SocketState)::Int
+    action = Dict(
+        "intent" => "query_status",
+        "target" => "system_memory",
+        "params" => Dict{String, Any}()
+    )
+
+    response = send_action(action, socket_state)
+
+    if response["status"] == "sanctioned" && response["result"] !== nothing
+        res = response["result"]
+        # Result might be in KB or direct MB
+        if res isa Dict || res isa JSON3.Object
+            if haskey(res, "free_kb")
+                return Int(res["free_kb"] ÷ 1024)
+            elseif haskey(res, "free_mb")
+                return Int(res["free_mb"])
+            end
+        end
+    end
+
+    return 0 # Fallback to 0 if query fails (trigger heuristic fallback)
+end
+
+"""
     process_thought_buffer(buffer::ThoughtBuffer, socket_state::SocketState)::Vector{Dict}
 
 Process all thoughts in the buffer, sending to Warden
@@ -483,6 +513,7 @@ export
     port_scan,
     web_scrape,
     read_file,
-    list_legos
+    list_legos,
+    get_free_memory
 
 end  # module
