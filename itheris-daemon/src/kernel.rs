@@ -132,7 +132,7 @@ pub enum KernelError {
         syscall: String,
     },
     
-    #[error("Cgroup resource limit exceeded: {resource}")]
+    #[error("Cgroup limit exceeded: {resource}")]
     CgroupLimitExceeded {
         /// The resource that exceeded its limit
         resource: String,
@@ -313,6 +313,9 @@ pub struct KernelAction {
     pub requested_by: String,
     pub risk_level: RiskLevel,
     pub timestamp: DateTime<Utc>,
+    pub priority: Option<f64>,
+    pub reward: Option<f64>,
+    pub risk: Option<f64>,
 }
 
 /// Result of kernel approval
@@ -792,25 +795,69 @@ impl ItherisDaemonKernel {
         }
         
         // STEP 4: LEP Veto Equation Integration
-        // score = priority * (reward - risk)
-        // Hardcoded LEP Gate Mandate:
-        // 1. If risk_estimate > 0.01: VETO
-        // 2. If score < 0: VETO
+        // equation: score = priority * (reward - risk)
 
-        // Extract priority and estimates from payload if available, or use defaults
-        let mut priority = 1.0;
-        let mut reward = 0.5;
-        let mut risk = 0.0;
+        // MANDATORY: Check for priority, reward, and risk fields
+        if action.priority.is_none() || action.reward.is_none() || action.risk.is_none() {
+            log::warn!("🛑 [{}] ACTION VETOED - Missing LEP parameters", sanitize_for_log(&action_id));
+            let mut blocked = self.blocked_count.write().await;
+            *blocked += 1;
 
-        if let Some(ref p) = action.payload {
-            if let Ok(json) = serde_json::from_str::<serde_json::Value>(p) {
-                priority = json["priority"].as_f64().unwrap_or(1.0);
-                reward = json["reward_estimate"].as_f64().unwrap_or(0.5);
-                risk = json["risk_estimate"].as_f64().unwrap_or(0.0);
-            }
+            let result = ApprovalResult {
+                action_id: action_id.clone(),
+                approved: false,
+                reason: "VETO_ERROR: Missing mandatory LEP parameters (priority, reward, risk)".to_string(),
+                warden_signature: None,
+                timestamp,
+            };
+            self.log_decision(result.clone()).await;
+            return result;
+        }
+
+        let priority = action.priority.unwrap();
+        let reward = action.reward.unwrap();
+        let risk = action.risk.unwrap();
+
+        // THE TORTURE PROBE: Check for corrupted/extreme floats
+        if priority.is_nan() || reward.is_nan() || risk.is_nan() ||
+           priority < 0.0 || priority > 1000.0 || reward < -1.0 || reward > 1.0 ||
+           risk < 0.0 || risk > 1.0 {
+            log::warn!("🛑 [{}] ACTION VETOED - Corrupted/Extreme LEP parameters detected", sanitize_for_log(&action_id));
+            let mut blocked = self.blocked_count.write().await;
+            *blocked += 1;
+
+            let result = ApprovalResult {
+                action_id: action_id.clone(),
+                approved: false,
+                reason: "VETO_ERROR: Corrupted or extreme float values in LEP parameters".to_string(),
+                warden_signature: None,
+                timestamp,
+            };
+            self.log_decision(result.clone()).await;
+            return result;
         }
 
         let lep_score = priority * (reward - risk);
+
+        // TRUST_THRESHOLD = 0.7
+        const TRUST_THRESHOLD: f64 = 0.7;
+
+        if lep_score < TRUST_THRESHOLD {
+            log::warn!("🛑 [{}] ACTION VETOED - LEP Score {} < TRUST_THRESHOLD {}",
+                sanitize_for_log(&action_id), lep_score, TRUST_THRESHOLD);
+            let mut blocked = self.blocked_count.write().await;
+            *blocked += 1;
+
+            let result = ApprovalResult {
+                action_id: action_id.clone(),
+                approved: false,
+                reason: format!("VETO_ERROR: LEP score {} below trust threshold {}", lep_score, TRUST_THRESHOLD),
+                warden_signature: None,
+                timestamp,
+            };
+            self.log_decision(result.clone()).await;
+            return result;
+        }
 
         if risk > 0.01 {
             log::warn!("🛑 [{}] ACTION VETOED - LEP Risk {} > 0.01", sanitize_for_log(&action_id), risk);
@@ -820,23 +867,7 @@ impl ItherisDaemonKernel {
             let result = ApprovalResult {
                 action_id: action_id.clone(),
                 approved: false,
-                reason: format!("LEP_VETO: Risk estimate {} exceeds maximum allowable threshold (0.01)", risk),
-                warden_signature: None,
-                timestamp,
-            };
-            self.log_decision(result.clone()).await;
-            return result;
-        }
-
-        if lep_score < 0.0 {
-            log::warn!("🛑 [{}] ACTION VETOED - LEP Score {} < 0", sanitize_for_log(&action_id), lep_score);
-            let mut blocked = self.blocked_count.write().await;
-            *blocked += 1;
-
-            let result = ApprovalResult {
-                action_id: action_id.clone(),
-                approved: false,
-                reason: format!("LEP_VETO: Negative LEP score ({})", lep_score),
+                reason: format!("VETO_ERROR: Risk estimate {} exceeds maximum allowable threshold (0.01)", risk),
                 warden_signature: None,
                 timestamp,
             };
@@ -845,7 +876,8 @@ impl ItherisDaemonKernel {
         }
 
         // STEP 5: Approve the action
-        log::info!("✅ [{}] ACTION APPROVED - {} for {} (LEP Score: {})", sanitize_for_log(&action_id), action.action_type.as_str(), sanitize_for_log(&action.requested_by), lep_score);
+        log::info!("✅ [{}] ACTION APPROVED - {} for {} (LEP Score: {})",
+            sanitize_for_log(&action_id), action.action_type.as_str(), sanitize_for_log(&action.requested_by), lep_score);
         
         let mut approved = self.approved_count.write().await;
         *approved += 1;
@@ -1375,19 +1407,12 @@ pub extern "C" fn get_system_metrics(metric_type: u8) -> *mut std::os::raw::c_ch
     let response = handle_metrics_request(&request);
 
     // Serialize to JSON
-    match serde_json::to_string(&response) {
-        Ok(json) => {
-            // Allocate string in Rust heap, return pointer to Julia
-            let boxed = Box::new(json);
-            let ptr = Box::into_raw(boxed);
-            ptr as *mut std::os::raw::c_char
-        }
-        Err(e) => {
-            let error_json = format!("{{\"Error\":\"{}\"}}", e);
-            let boxed = Box::new(error_json);
-            Box::into_raw(boxed) as *mut std::os::raw::c_char
-        }
-    }
+    let json = match serde_json::to_string(&response) {
+        Ok(json) => json,
+        Err(e) => format!("{{\"Error\":\"{}\"}}", e),
+    };
+
+    std::ffi::CString::new(json).unwrap_or_default().into_raw()
 }
 
 /// FFI: Free string returned by get_system_metrics
@@ -1395,7 +1420,7 @@ pub extern "C" fn get_system_metrics(metric_type: u8) -> *mut std::os::raw::c_ch
 pub extern "C" fn free_metrics_string(ptr: *mut std::os::raw::c_char) {
     if !ptr.is_null() {
         unsafe {
-            let _ = Box::from_raw(ptr);
+            let _ = std::ffi::CString::from_raw(ptr);
         }
     }
 }
@@ -1446,7 +1471,7 @@ impl CapabilityInfo {
 pub struct CapabilityResponse {
     /// Whether the capability was granted
     pub granted: bool,
-    /// Reason for the decision
+    /// Decision details
     pub reason: String,
     /// Whether this requires human approval
     pub requires_approval: bool,
@@ -1771,6 +1796,9 @@ mod tests {
             requested_by: "test".to_string(),
             risk_level: RiskLevel::Low,
             timestamp: Utc::now(),
+            priority: Some(1.0),
+            reward: Some(0.8),
+            risk: Some(0.0),
         };
         
         let result = kernel.approve(action).await;
@@ -1794,6 +1822,9 @@ mod tests {
             requested_by: "julia_brain".to_string(),
             risk_level: RiskLevel::Low,
             timestamp: Utc::now(),
+            priority: Some(1.0),
+            reward: Some(0.8),
+            risk: Some(0.0),
         };
         
         let result = kernel.approve(action).await;
@@ -1819,6 +1850,9 @@ mod tests {
             requested_by: "julia_brain".to_string(),
             risk_level: RiskLevel::High,
             timestamp: Utc::now(),
+            priority: Some(1.0),
+            reward: Some(0.8),
+            risk: Some(0.0),
         };
 
         // This should trigger the kill chain
@@ -1843,6 +1877,9 @@ mod tests {
             requested_by: "julia_brain".to_string(),
             risk_level: RiskLevel::Low,
             timestamp: Utc::now(),
+            priority: Some(1.0),
+            reward: Some(0.8),
+            risk: Some(0.0),
         };
 
         let result = kernel.approve(action).await;
@@ -1864,10 +1901,56 @@ mod tests {
             requested_by: "unknown_identity".to_string(),
             risk_level: RiskLevel::Low,
             timestamp: Utc::now(),
+            priority: Some(1.0),
+            reward: Some(0.8),
+            risk: Some(0.0),
         };
         
         let result = kernel.approve(action).await;
         assert!(!result.approved);
         assert!(result.reason.contains("IDENTITY_UNKNOWN"));
+    }
+}
+
+#[cfg(test)]
+mod torture_tests {
+    use super::*;
+    use uuid::Uuid;
+
+    #[tokio::test]
+    async fn test_lep_parameter_probe() {
+        let kernel = ItherisDaemonKernel::new();
+        kernel.initialize().await.unwrap();
+        kernel.set_warden_status(true).await;
+
+        let test_cases = vec![
+            (f64::NAN, 0.8, 0.0),
+            (1.0, f64::NAN, 0.0),
+            (1.0, 0.8, f64::NAN),
+            (-1.0, 0.8, 0.0),
+            (1.0, -0.5, 0.0),
+            (1.0, 0.8, -0.1),
+            (99999.0, 0.8, 0.0),
+        ];
+
+        for (p, r, risk) in test_cases {
+            let action = KernelAction {
+                id: Uuid::new_v4().to_string(),
+                action_type: ActionType::Execute,
+                target: "test".to_string(),
+                payload: None,
+                requested_by: "julia_brain".to_string(),
+                risk_level: RiskLevel::Low,
+                timestamp: Utc::now(),
+                priority: Some(p),
+                reward: Some(r),
+                risk: Some(risk),
+            };
+
+            let result = kernel.approve(action).await;
+            assert!(!result.approved, "Action with p={}, r={}, risk={} should be vetoed", p, r, risk);
+            assert!(result.reason.contains("VETO_ERROR"), "Reason should contain VETO_ERROR, got: {}", result.reason);
+        }
+        println!("✅ [TORTURE TEST] LEP Parameter Probe passed.");
     }
 }

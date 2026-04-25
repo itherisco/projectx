@@ -274,7 +274,7 @@ async fn handle_request(
         return WardenResponse::vetoed("Strict confirmation: flow_token required for high-risk IPC actions");
     }
 
-    let action = KernelAction {
+    let action = KernelAction { priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
         id: uuid::Uuid::new_v4().to_string(),
         action_type,
         target: request.target.clone(),

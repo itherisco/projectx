@@ -42,7 +42,7 @@ fn cleanup_socket() {
     use std::fs;
 
     let socket_path_value = std::env::var("ITHERIS_SOCKET_PATH")
-        .unwrap_or_else(|_| DEFAULT_SOCKET_PATH.to_string());
+        .unwrap_or_else(|_| get_default_socket_path());
     let socket_path = std::path::Path::new(&socket_path_value);
     if socket_path.exists() {
         match fs::remove_file(socket_path) {

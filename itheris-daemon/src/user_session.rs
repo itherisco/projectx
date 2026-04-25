@@ -492,7 +492,7 @@ mod tests {
     fn create_test_manager() -> (UserSessionManager, TempDir) {
         let temp_dir = TempDir::new().unwrap();
         let user_store = Arc::new(UserStore::new(temp_dir.path()).unwrap());
-        let jwt_auth = Arc::new(JWTAuth::new("test-secret-for-unit-tests-only").unwrap());
+        let jwt_auth = Arc::new(JWTAuth::from_secret("test-secret-for-unit-tests-only"));
         let manager = UserSessionManager::new(user_store, jwt_auth);
         (manager, temp_dir)
     }
