@@ -1,0 +1,3592 @@
+[
+    {
+        "file": "train.jl",
+        "sha256": "19af221341c7c255ac0328f03a39417eb59de218e7a336560c4a59ee8b4187dd",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "Project.toml",
+        "sha256": "26dbe312d7b07491f67eaec7a51c1ac0d73717c443030a7898f36998d8fb0369",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "eval.jl",
+        "sha256": "47a1e45bcde49c3fd68fe8b750b9a18704f0b141e0ebf725916b8a9f2a2fd370",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "install_julia_deps.jl",
+        "sha256": "a9513fbc81e18a4aef407aab477d3bc6133581586d7a58773e0ec53917b06ac4",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "audit_results.json",
+        "sha256": "7b41abe4a22322f000d16b4015dfa31e9282d5fde31f26fafabdee7a94a840d3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "test_results_itheris_eval.json",
+        "sha256": "2b59a7041869e97d3b296acd5c42d4a33e2db247e59752fcded632701e12210c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris_curriculum_5000.json",
+        "sha256": "8cbd798f00ac38030b251ace8454f23121b2973557f5886afe102b78ef3f8a4e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "yeswehack_bounty_config.json",
+        "sha256": "d4dbfee64fdb88522aec9830df0043fc911638a1c880c6e246ca4b98056b257e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris_curriculum_30000_mastery.json",
+        "sha256": "01557f2b53df0772d80e636b8106250d4b6a7478d9cba70d7b1f4b21f7a164cd",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "test_syntax.jl",
+        "sha256": "44694848cbda2f2e9bcd3ae07735ea059b18234a8a66eb457f4836cbf8047224",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris_integration_evaluation_report.json",
+        "sha256": "4e0584ca4d50cf6215cf50b219d3f053b54a32505127fe2baa8c0681295820b9",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "Cargo.toml",
+        "sha256": "86860b0e3af2df98f8f8a928555956db8044eb882f15936de67bddabd374cdb0",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris_curriculum_extreme_100000.json",
+        "sha256": "0c6611aa018cbc60156cff754e023d451f314814d25950e50a890e304107cd39",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "train_direct.jl",
+        "sha256": "9806afdae9d64ecd5ce2b6e18ec9ff52f85a891f5233c255551f8173c0d15935",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris_curriculum_mastery_70000.json",
+        "sha256": "077f92990522914cc7cc98e9c4ab40fe1f1dc07aaf441573172d4534f3556bcf",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris_curriculum_improved_45000.json",
+        "sha256": "30a2692c584428c5ddfd1f29ce5a65d4d177530a29268fcbb606da8053c379e1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "test_brain_fixes.jl",
+        "sha256": "de0774a01d8e322e02d4dca5e159000b600117cb73443e5c82504eadd06cd14d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "standalone_demo.jl",
+        "sha256": "d28c1709fe3a2e8ce2a4a1f9eb200b27baae0fe4f7c21dd5d735414949ca01f1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris_curriculum_10000_level4.json",
+        "sha256": "3f694f75d4971ad063d9484c6d33210887ae31cd2e819b78145f163754e9664a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris_with_learning.jl",
+        "sha256": "bd821c97aa9462ff39ee0974e1a4c4e09fc8c1e7ca34f04788c6c30703caa9b9",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris_curriculum_master_120000.json",
+        "sha256": "bccbdf28c495026bc7cf568498de2b97dea6c89579f6d853c96a8cc3fbcad4db",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "run_full_demo.jl",
+        "sha256": "03ce07cead8e283a5bbb1d0a00c4c5ee32bea23c1d203e7d41fe35333b04fc7a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "demo_system.jl",
+        "sha256": "6283ab85bc6a9ea20e83be0157a47aee598952527f18a96a12935eb15b89abec",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "train_nlp.jl",
+        "sha256": "b963a3b6b171eec57ca665f83161673a598a9de829eca70192f45234739db6ea",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "config.toml",
+        "sha256": "2851d36511ee84ae63dc0d584fe3f6f40a58842d0c8e8f57804dcb1dfa1a84bb",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "offensive_security/PortScanner.jl",
+        "sha256": "7406688c537d391878d9f11ccff00a168b58816f31e9b5187ab454d30292d286",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "offensive_security/WebFuzzer.jl",
+        "sha256": "e8ecbdbbd6a9a01d106a4f09bc65961030b1a4c9b503d1803dd4e3d7f0dc70b4",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "offensive_security/SubdomainEnumerator.jl",
+        "sha256": "9fc5fc631ddc1ad9fce52b7d5c4edca3af6e322b08096ef7a5f9392dff7c70a7",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "offensive_security/ExploitDB.jl",
+        "sha256": "364167df9e44ab928b1196e1eb77b974920ae6c5fa353c5da9b3fe129c8603ea",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "offensive_security/CVELookup.jl",
+        "sha256": "6e51d5f6a12af1bd33582a4ec7045892ab7b619ffeb628d541f55eb530343a67",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "offensive_security/BugBountyReporter.jl",
+        "sha256": "66c254f91942deedf3278c74d91291c2178f0f360b1db417d635fe810cb117b6",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "proactive/morning_briefing.jl",
+        "sha256": "0b4c825e73e90fb0b9915e70ca853e571e6d83c33e76202fecf1d54163a84573",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/test.jl",
+        "sha256": "42a92983ef5cef4c82293114be95d972df3076d9b22a7a5dc2143ee47cf01ffa",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/Project.toml",
+        "sha256": "d1ebe7e991dafb4ada3986867495dfd8f74ca5a3e87fe1cbfef6937c8663cff3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/Manifest.toml",
+        "sha256": "0f96c1361cf0cc0167f4e0da1b590ae6748bc0edd2338a28c41b1a8c5555916a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/test_mod.jl",
+        "sha256": "1aa2228a42bd96672e0003be9880ffe77353fe88e27c5a3b8dd1b29c78063b8f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/self_improvement_state.json",
+        "sha256": "9ec93efbe1facae5d3207f3e4c98534ef3f901d90364aa1d6498207a07b7c9c2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/precompile.jl",
+        "sha256": "4a3043d01bea111f1752123b3153ee160c928b94609e0625e8e4ac4551bbeb44",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/test_goal_ledger.jl",
+        "sha256": "788e352f04dd951b56d736c22fff001133c841db61d35042b0a12db67c911be6",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/test_ipc_results.json",
+        "sha256": "26df64f9d0165f1d06b586c649f8da459c5d7e0f6cac40288414b47caad89b1f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/run.jl",
+        "sha256": "a1bec4c750ce9044b0739206830a0bdea1a01daa9047d35f8a53d53bae17b1de",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/context_poisoning_results.json",
+        "sha256": "e4c937c0369e9a1bec0e8533152310396848ab8e0940d968e8a0ee20063d43ed",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/test_brain.jl",
+        "sha256": "32ad3ae9817d07b07b28ce4469da34a234bbd10859165a01cb51948212dc2970",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/proactive/ProactiveIntelligence.jl",
+        "sha256": "c0bbb5378ba742ec084d09af1207593ed1aabf56f27614f557fcbfcaf7d6c5e7",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/proactive/Proactive.jl",
+        "sha256": "9fc9649e544a139ac23418fd743a82ade620118e5407815e585adb2dd805d976",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/proactive/ProactiveNotifier.jl",
+        "sha256": "8d6199d83881703f0cee9ab4edf5e5c597eb68bdfc481a9f17f1ae400eb1dada",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/proactive/PredictiveAssistant.jl",
+        "sha256": "829cda56d9113740f109de638ffc17b76f4cdf468b9196a3494136c01d6459b6",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/proactive/ProactiveEngine.jl",
+        "sha256": "b344a63009c3b1aa90f2528c3f8171bfffa672f865ce4f41e1aa664fdd7651c7",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/proactive/SystemHealthMonitor.jl",
+        "sha256": "1845c7a82d1a8bc0d727225f2b4a930e64b6b12682a48363616b2521fcc38af7",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/proactive/test_proactive.jl",
+        "sha256": "1eed24b787cd8182c7de89da4cec52ad8bdffed651c77e1d5aaf76496b15ee59",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/proactive/PatternDetector.jl",
+        "sha256": "181060af9c3570da618aae952f534b313e9582e4cd670c2182f67b12da41e1d4",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/test/simple_test.jl",
+        "sha256": "a84930b2dd9eb9748007785b5349f083ab14b91f1a7852c267a7f5fde9aa0a6d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/test/runtests.jl",
+        "sha256": "ece3d10626dae6df936f627c01af2eef77141741e58cf57002639a0b472b0092",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/test/minimal_test.jl",
+        "sha256": "aa6cb322892a0840001a4b3d68165c059ce5d91b3e0c40f7d1886210a7e10d09",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/nlp/NLPipeline.jl",
+        "sha256": "d79a5824253d4c6c429d5365e841fbf1a3125c551fce3c8f0ff937411be22050",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/brain/Brain.jl",
+        "sha256": "a11943ff53d9ba12c349e3966c0bc67a43304641092487a89cc5a7a30cfa7608",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/brain/BrainReconIntegration.jl",
+        "sha256": "f286c3562cc985486a9b1e74f43db30ff04e943a88fd1d49611510755e118547",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/brain/NeuralBrainCore.jl",
+        "sha256": "f2cbe19d2d0914870c37d4c040c3d990dd98fb4123973e31fde92de4d9901e3c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/brain/itheris_core/Core.jl",
+        "sha256": "26bcea158397ee61d44dd5a2d2e0f77f9b4a6991e196c5ff4081e9814620bd21",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/integrations/calendar/CalendarClient.jl",
+        "sha256": "298e0d1a84c56c6ab5713aeccde5da570021d1f67b3fb30c483344fe796afd7c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/integrations/email/EmailClient.jl",
+        "sha256": "5dbd848033ef96877598d08fb0da825392df3a7c73625436f4036c37ae9482f6",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/integrations/external/ExternalAPIs.jl",
+        "sha256": "7fbaab3221b8af6cf9bb3d6fe6434203508d3d3dc521a8d1573b5f67d7059387",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/integrations/messaging/Messaging.jl",
+        "sha256": "e028ec8b5553282810b788a1f218ec4a195483e77e15d07b00be666a4f7e5ac5",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/run_daemon.jl",
+        "sha256": "c3f3671978bc2e87dc32c2a93a294d54a75e8a6815c18d1da890c3c68294fef9",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/run_llm_bridge.jl",
+        "sha256": "23896392bf6c873450e28c3658af6278d09b289aa05b97cabb9aec90f8bcdfd2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/test_sovereign_reasoning.jl",
+        "sha256": "a767594b11968eb58fba4a5fa3ec81632b4e870c2c2c0c4953cd11e2addf16d2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/standalone_bridge.jl",
+        "sha256": "ef0008b1f199a2a9203b843950e5cfcd10c16b590e2b6ed7bb16d27a1694bae0",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/run_heartbeat_test.jl",
+        "sha256": "26c13c292c50129c5fc3c67c599ef8cbf382d396a9501edd3f684ee8d9ea144b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/NLPBridge.jl",
+        "sha256": "e80070f8de281afa85a717c12d36d6defe256507a24eff26a8bc6de5849d50e4",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/run_kernel.jl",
+        "sha256": "3b8d539e731e7d98e969f942e53e52ffff8f57a10b1359ebc14d4012c90936be",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/setup_environment.jl",
+        "sha256": "8313415ebff28512df50fa533de5fbbf0438102710b43853cf8fe67d821a09d2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/run_simple.jl",
+        "sha256": "8bafd43ac33bcf316717f8c2308bfcad4dd3bca3f2d185e41d01831650cbefb3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/test_results.json",
+        "sha256": "eb45d7d0904af13a6c4a5c14bee596c8e780e981993c0f6ee7c766612cb8e942",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/startup_procedures.jl",
+        "sha256": "c04f60e006bc2dd417ce1086637d28c3f806f0ae0a6be3f7c0ffd1cbdd9bbbec",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/test_ipc_validation.jl",
+        "sha256": "dd7de782a0ad4ffcf1d7b8597fbf3ef37c0fa8ca938b536a53b0754e58df9319",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/CognitiveRuntime.jl",
+        "sha256": "2805c4414015ba78a341896002e7d6fe4efb824af1d57e38fe22999f702d7cb8",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/AdaptiveKernel.jl",
+        "sha256": "4869f31b0ddd93b074b06156145bb713b39f163ab88b1f352910accd16750bd0",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/brain_sync.jl",
+        "sha256": "19e271c18c02018dc90e5f19cc597d1deca64b87579b04417bb8a80faa8c646b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/test_heartbeat.jl",
+        "sha256": "bb30f17e6529ca010ac2e858aaef8c27d70dae9f3333ffd40a42eaa09fa93692",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/run_minimal_bridge.jl",
+        "sha256": "2cebbf30aefba8722bcf6c57e22f162d469fcb5b16cecf9e507763e00b14722d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/zmq_bridge.jl",
+        "sha256": "39611f43d04c301b6eadb0762152c416bdfe07ef806a17dd41b39115ba7ac7c2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/run.jl",
+        "sha256": "a1bec4c750ce9044b0739206830a0bdea1a01daa9047d35f8a53d53bae17b1de",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/runtests.jl",
+        "sha256": "48b9aed95e321dcfe174354aebf9184a0f7ba4383e471ac72334f587505aa418",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/run_cognitive.jl",
+        "sha256": "c3e5359528c1261198b1271d2c24d362c75a0f1770597891f98fd6672769cd2a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/BrainBootstrap.jl",
+        "sha256": "9eba4af26ff24c07b4582a68ff448c56272233558be254316ab916de5a207539",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/run_minimal.jl",
+        "sha256": "02f0762aa66298f4d4ef35c12e9616542b7c844ce2b56c4bfe9cd32f28ca0344",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/SharedTypes/types.jl",
+        "sha256": "c29d606c80b85b0261ef18aaa2df46e537125f512c00edf192f3a2177966b0fd",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/Kernel/Kernel.jl",
+        "sha256": "07ee5330c47437982db2a44e4a8d837690e74fbabeb3a397fb1f7db7e8065845",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/src/Persistence/Persistence.jl",
+        "sha256": "fd949ec3372c4d87575916c01b1ae8da573200a6f0476cd2c9b9471fa3f39ae5",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/registry/ToolRegistry.jl",
+        "sha256": "dde1c73d11e1e46d41bccc787af0ed7d187e8a0e82246e2271c6b4a18015a92a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/registry/capability_registry.json",
+        "sha256": "bca28bbb7a6cb848b4bcb365cae449267670b9ddb254bdca5baca6018bf6a827",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/registry/claws/reasoning_gate.toml",
+        "sha256": "f7af74703be757e72a50323002f941ab37195369bd2807ef6911f4b0bc141e43",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/registry/claws/recon_engine.toml",
+        "sha256": "b7692a088328788b6c60d7fb4b73f32e7e76e615f0d7e192e750c7d9b84e4bd4",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/registry/claws/action_emitter.toml",
+        "sha256": "33d2b457626229980d482c0f3b0cd37951332d340ea49127785cab5ac4d39b13",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/registry/claws/knowledge_base.toml",
+        "sha256": "75d3d1fd2402990f0586ac7ec27f08eb7e89d9a0f744311838a08022a935fc66",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/registry/claws/self_correction.toml",
+        "sha256": "b820158bb7bf2bf6b52ea8bad6f52b07b8cfc326b85e2e950eba1eb717a6b549",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/registry/claws/heuristic_engine.toml",
+        "sha256": "39e4da795e345983ebe713affa23955f862c2a3e5926853f821862bd1b45ebc2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/registry/claws/consolidator.toml",
+        "sha256": "38d64382d3dc8d5b060327c69b86f6532456f09b52288b1e9c333ec72faebcf3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/registry/claws/cve_lookup.toml",
+        "sha256": "1d66c3816f2994cd639c67dcca4e888607f7b19a1a21ab34f42b4a6ed9d08ba6",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/persistence/debug_tags.jl",
+        "sha256": "f4b7a62800a52fdd404d0f92acf3dac1f639358b83601f8072e7af17ed9c2df3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/persistence/Checkpointer.jl",
+        "sha256": "bd66a3e4c2be9c98b601be8e0cd13d3cc94753dfbf53d29c055b3f346c4b2811",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/persistence/SqliteJournal.jl",
+        "sha256": "1816f6ac30030ce2a9c67db860f066ccd9696ea9918d18b9e2211cd83d6491a0",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/persistence/SQLiteMemory.jl",
+        "sha256": "376126b98356a61a949adf64795c7ef175066046e3593ee091342cacbe59cf2f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/persistence/GoalJournal.jl",
+        "sha256": "6b02cbd2b827aeefa7ce1e5c317ff034928b2d3a3b9c1c224ae5614c2f75f101",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/persistence/GoalJournalExtended.jl",
+        "sha256": "867398f426419b61bf03236be436785b5fa729d75bcb9f52ef1482b00765529b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/iot/IoTBridge.jl",
+        "sha256": "1774d13f85bb26af032c6d05ddedc2d8b0d85ea14738f7b0e15d664675fd8a51",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/scratchspaces/44cfe95a-1eb2-52ea-b672-e2afdf69b78f/registry_updates.toml",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/integration/Conversions.jl",
+        "sha256": "e834ac8e25c5c49fdfa9160964bcfec1cb939741e9300b37d79556abe4a7d7ec",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/integration/EvolutionFederationBridge.jl",
+        "sha256": "9f7eec2b50d08bda7f66b20ad240df5824730450ebfcf4f5e22f339b9ba20689",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/ipc/ItherisBridge.jl",
+        "sha256": "1ff70bc8fb87dd6267095aef9dae8eca5bcf777dcfffbab6e926b0feeee51a93",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/ipc/AdaptiveLLMBridge.jl",
+        "sha256": "bd4dcec85079b718b92653d9bb39a0ab745752123819dba01c26f2dd84ed58d0",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/ipc/LocalLLMBridge.jl",
+        "sha256": "7347366ab4d2116a80ceaca47de96b3d25db08be4d800a2b70e293feadd51cdb",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/ipc/NanoLLMBridge.jl",
+        "sha256": "a8c3c1198ba915c5647478726e4c961f8db0a49519d7a594bf48d92aa3ec2891",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/mcp/ModelContextProtocol.jl",
+        "sha256": "ea1d3f20af58a7356579617a833a4bc3e16f90de493de609a5262a6a44df5019",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/ActionEmitter.jl",
+        "sha256": "e2e876fc5730dac50a4e1ce1ef987548047df018e3ba7306c6f7275d8a80b28e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/CognitiveLoop.jl",
+        "sha256": "05af8fbe5366dfc895ddd0302243e2998d134960d087884a2a8b622c3fe62008",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/EnumerationEmitter.jl",
+        "sha256": "e725503201e9e403e5d1c3bfa893e40f11c139827852069a6592fff620855140",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/ReAct.jl",
+        "sha256": "35e4ae44cc10f7b12c8ad0e274146803b302a4adb416732b3facc2b952cf1107",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/Toolbox.jl",
+        "sha256": "30a185310c05c258c9c457e5d04d1b14654038d6c809597584e90347da1a6242",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/DirectiveExecutor.jl",
+        "sha256": "7d1871373c8bfb26098e5fb636ad6f2b461bd04dbb6f6338c1ce79598e1d1051",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/types.jl",
+        "sha256": "49ec8d3f3006cc8662bcfeaa27d6f887e32d4c2e6c6e25db87925b1bb75fc287",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/Cognition.jl",
+        "sha256": "8cd84db170ad90674dacb2fe5549e5fde1283456e0abecd585877c7a734b1e7a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/Integrator.jl",
+        "sha256": "44ad1068619e8e2a723aa8dd0d1d2112de5d9143cdf7fa28ac73776883e229a8",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/spine/DecisionSpine.jl",
+        "sha256": "b3738253e1dfda591f0ff159153aca9eab4222a06b8944521afcb58e6bc941e1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/spine/ProposalAggregation.jl",
+        "sha256": "7cbe6bb4072e9323961f39cb6d81afb748427b8bab7ebf2391028d8992eb8f5a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/spine/Commitment.jl",
+        "sha256": "87bd924ab5a2c869628460587e970b14c02ec0715c4b30847709aa98935407a6",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/spine/ConflictResolution.jl",
+        "sha256": "c4d25f09f6d0246a872c7af084211f8ece81ee59e97fd70e81fa4cfe4cea63fa",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/metabolic/MetabolicController.jl",
+        "sha256": "6220b092a4702b5f51e8c3b5aecc0ca190ed410011402b27716a09b97a2aaa94",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/agents/CodeAgent.jl",
+        "sha256": "41c65766170eda61b60ec86b22f19a8f5da9ae1d0af524c3d2d0782f5053109e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/agents/ExecutionSandbox.jl",
+        "sha256": "53e34fd92c6b503855ae8959623f237adfc2ee6e1449b05679c85519c868ca0c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/agents/PolicyValidator.jl",
+        "sha256": "c6b4d3d1651aadcdc5daff2796c205b5632ca3e4cd35d99053144d8d4d114da1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/agents/Strategist.jl",
+        "sha256": "b8362ccbfb3bff402f29abaff81df3f14666b11e0304f3d937aa71585e8504fc",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/agents/ScriptSynthesizer.jl",
+        "sha256": "5ff3f5c5261e42806a27859e52ed60375b0b53a86e96482783a720e8d35acae9",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/agents/MindMapAgent.jl",
+        "sha256": "4604c8f649078e25fd61c7245fb6bd43a51d9bdac4b4fb9f2ee465f227597d18",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/agents/Executor.jl",
+        "sha256": "f24383692483cee4dc899856d77bd97f0e8aed09c043c89c81ab99539c3ff577",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/agents/EvolutionEngine.jl",
+        "sha256": "93102bb9efd449b037589ea9616bc1f29520cc30dc5cc23ae1135fe89ca3617e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/agents/WebSearchAgent.jl",
+        "sha256": "4802cc14570f4e9f4d308be8116f07438009cd0fb6dd5afde090187fa6c03744",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/agents/Auditor.jl",
+        "sha256": "d7b3d5ac53dfea6d204deebae45bcf4a917caf9d2e30d64399c5643276c832bf",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/agents/Agents.jl",
+        "sha256": "3a803f35f3a693798dd3944b7d781064f9803fc64d4347cac87373910b85baf7",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/worldmodel/WorldModel.jl",
+        "sha256": "d00e73fd52b4ba038d47f4029889530821f00e59e251cdd369d16a57ca08fff1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/attention/Attention.jl",
+        "sha256": "5a21220047a78f5c57e0fd547d78a369f030bf5da30c908a0003a76e653086d9",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/consolidation/Sleep.jl",
+        "sha256": "028614a5591a04cad0f1340aff986a91e24009e5cdbb8db70eccc186f2b1cfa4",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/orchestrator/CycleMonitor.jl",
+        "sha256": "60c948439b06acec95da7f6d005a1564a578653aba2b11a2dd40bd90127f6022",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/orchestrator/FailoverHandler.jl",
+        "sha256": "090a524450393da6adb95f86db72848f1a9c6a9fea0c344c9cca1988b6705ea8",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/orchestrator/orchestrator_helpers.jl",
+        "sha256": "ef13c1cdf8c8e33a82ba8e82ba6a2554a3b033a154fa125ed8d24b417d026e36",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/orchestrator/OrchestratorState.jl",
+        "sha256": "49cd0fa78ddeeae12bc5ec4ccb23f0a52705a79fabfec9811bd2afbed4902b33",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/orchestrator/CognitiveOrchestrator.jl",
+        "sha256": "e0ec87f16f9f5e16172ebb0039e1dd9a511de59f7e1f21ceed2ef860776f411f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/oneiric/test_federated_intelligence.jl",
+        "sha256": "a1b2a07dc63cf71652e7a4cca5f728225d529fc2358ef51c26563a1c72bb684b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/oneiric/HallucinationTrainer.jl",
+        "sha256": "eb725cbca2e5016a9ee0d82353039e8f3faa2665af89dc396c578cd168efec61",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/oneiric/OneiricWardenIntegration.jl",
+        "sha256": "33522f06e7b7512c0c32e30e90e8484aa8760f29fffa284eb43aba59621b620c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/oneiric/MemoryReplay.jl",
+        "sha256": "6cbf5396b72350e61d78ad5cf2302d0524eb3410cc6b1c8b1a54f7711b80ca7c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/oneiric/OneiricFederationIntegration.jl",
+        "sha256": "e7375eb8e58fe0fa7bbbe28551b361e069e02cbe1cf20286b03e2ac2a96d9e14",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/oneiric/FederatedIntelligence.jl",
+        "sha256": "fd0971672ad50e4d10fb4f588b6f22f79578d107a1742a3f353e027ccde7b34f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/oneiric/SynapticHomeostasis.jl",
+        "sha256": "d742549c7bf47950710f0f9b5a92ffb3f57aa77c02ea23d9afe9a79ed490b515",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/oneiric/OneiricController.jl",
+        "sha256": "9c7f0ea1950d62923e80e82c0efde0f54ddd85131daa14ddb049c2ab5a10879f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/metacognition/SelfModel.jl",
+        "sha256": "682d5ece939e92c3bb947e2f6686ada359201300c3e13c111231f451160625f8",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/coordination/AgentCoordinator.jl",
+        "sha256": "72df592d3f5289eb1e00b989b6000aa3c3f5d391e38882ac43d0e6953422b0cf",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/goals/GoalSystem.jl",
+        "sha256": "b491b290cc0ae56adc7ac13593164716e17bdd8963c19b5c27d2133a04c8cb22",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/reality/RealityIngestion.jl",
+        "sha256": "fa39a1a2957ed3c107aa1a112fa19b2610b927ba1097c9eeb2612910c389652a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/security/InputSanitizerIntegration.jl",
+        "sha256": "0cb24d12b2e1278bda3cdc779b8d5496875140e099faa6eb63356d4be610a4a8",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/security/InputSanitizerTests.jl",
+        "sha256": "fee98d55295043037849d7b70174f35cb9f4055b4fa88aefc8d14eeec84a22ac",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/security/InputSanitizer.jl",
+        "sha256": "6a24f0f5786cae1ace6d3be6a5a7013bd7ac00c55cfa25b585ec09446f3314ea",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/learning/PolicyGradient.jl",
+        "sha256": "e448ec581c7c9386fbb88dcf66cbe36967153bbad73c18be00d5fe2ff409d7bf",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/learning/AdaptationEngine.jl",
+        "sha256": "afaaf22270375055cf4b07004b7decb41c38c38667499d0f4ae40732aeceaf82",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/learning/OnlineLearning.jl",
+        "sha256": "9dca3eccc0b854c312ebbff1bb39964dbf2bcdce89cb26623b06f431e7877cce",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/language/LanguageUnderstanding.jl",
+        "sha256": "e3b10ae1d573da7d282641ceb6357523fa6dcc24d01e99e2352a95418aadd6d7",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/goal_coherence/GoalCoherence.jl",
+        "sha256": "6f626515bb80179b2f7c7683c043a4c6d4e00a7e28d8f443b17cf021cb245e32",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/consciousness/ConsciousnessMetrics.jl",
+        "sha256": "fa5bf2717378469ddb5c65cabeaaa37c182ca10b39863095468f1f4b25d5af1d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/consciousness/ConsciousnessMetricsIntegration.jl",
+        "sha256": "16be86e6564c306153ec09367ab50544f99d2b05a35c0b57f1e2a4dc1ab6f00d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/consciousness/Consciousness.jl",
+        "sha256": "62cd804b4483a6bd699fcf2e31867c032d4cbe6ab671f1aec77dd94be0ede3e0",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/consciousness/ConsciousnessTelemetry.jl",
+        "sha256": "a3199ada91607c81af4ed1261d4cbbb588f894b87eddea39297444ae0bf6a867",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/feedback/Emotions.jl",
+        "sha256": "cd010d8d05433826872f9b60da19cec1a7832abba63c3a880cbd66ea71b1c6d5",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/feedback/PainFeedback.jl",
+        "sha256": "e31d2c6ec6c14da24ac652185c6323753b70fc61d98d615c3f4f121ad706826e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/dreaming/DreamEngine.jl",
+        "sha256": "37d4d3c9e20e445f7a051b195b4106596a13e01f1e32f2992b92ffa45578060a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/planning/TaskPlanner.jl",
+        "sha256": "0280e99db1ba744b143cc9707b3e509c8f3bcf65a5f130640fcccfb63bf3e0f8",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/context/Context.jl",
+        "sha256": "664316d9698cfe3b1a714c2cc0fd5f7658cfb197f42a25a2b98659bd33e6c4a5",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/cognition/context/WorkingMemory.jl",
+        "sha256": "ff3fa3205731e46a132b9d9eccda85592bf6c2433ed57b1a8a4baafbc086f4dc",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/sensory/GeofenceMonitor.jl",
+        "sha256": "ac8f3ce3b447d9a038512708fc7010c790afc0936907d9cd5057f1c2eb9c1a0c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/sensory/VisionPerception.jl",
+        "sha256": "6936d0d363b488edde0a4ac683144cc20311ed7635aad7197054f74e5219d269",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/sensory/SensoryProcessing.jl",
+        "sha256": "5bc1fe84929797178a45f19c190bec661151752cbf1cb203f9e448d6d6fb8e5d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/sensory/OpenClawWorkflow.jl",
+        "sha256": "fe297b2b4cddf13fd64a8a5d03171b12d03b7d9155689215695725202f9e194d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/sensory/MultimodalIntegration.jl",
+        "sha256": "2bcc5555ef30e198b9499b20fb5b99283b433182c6a1ec7c8583f27c19717e1c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/federated/FederatedLearning.jl",
+        "sha256": "d69b86fdd7e57bcfedd96030e2f532e92440e99477e53478217afab2967d694e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/resilience/CrashRecovery.jl",
+        "sha256": "5d7f64ce9fbf526ba8f5fcbb3f96e0dfb29fb48f4db13c323cae675e2b30d7b3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/resilience/CircuitBreaker.jl",
+        "sha256": "ce256aef268f8b39237fcf6c8156dc7211a7645d0da757b4378ae909c2b1dbff",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/resilience/CircuitBreakerIntegration.jl",
+        "sha256": "6411018c87c96a4909c9457a34b3cae7a16f6725a75fd5988975a1bb2ae9eada",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/resilience/ChaosInjector.jl",
+        "sha256": "385929937668aef57bd6ab25cc0f0e520002a2b325d2dbde37f7158c2f9a236f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/resilience/HealthMonitor.jl",
+        "sha256": "20e79589cf6b3273a11180e7bee1ee1b6bd9ed69a1b85465f3a0b3e75b84ba92",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/resilience/ErrorRecovery.jl",
+        "sha256": "5323bca7cd73d010210024a3c78061a0d2925b978306f014cdb865bc582605f8",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/resilience/Resilience.jl",
+        "sha256": "7b159fb367d7f6d36134b73d6269d688757c25a357cf8522e4abe268e745d10d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/registries/General.toml",
+        "sha256": "3911597dfbbe66fab1b94e0bb48c122d49e0d2848f30b66ca5c23c47197071d1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/autonomy/HardwareDeploymentVerifier.jl",
+        "sha256": "b8c5b44d1796efeca64ee27ffa238ca056eca1c0b7816ce4b5117e0be10e054c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/autonomy/run_goal_engine.jl",
+        "sha256": "83048c0aca10039731bc7f7a3531eaae6015b02a650bc79bd8c5d6efb38f6ef1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/autonomy/AutonomyTypes.jl",
+        "sha256": "2ceeadf2b39d622576b9b829dd30e8f684c07fde9ee2893dfe8077ece3363199",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/autonomy/BayesianHyperparameterTuner.jl",
+        "sha256": "a650bfba1c5488261593dbbe8a5841b4c79fb13e3ac491f1570f2a286eb11014",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/autonomy/state_observer.jl",
+        "sha256": "aafca41d28a1927ed6ec791c466fc4a83b7f5014216e273444b51e3dcfa61ccf",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/autonomy/test_integration.jl",
+        "sha256": "a7a8c74c75336575831339a4b05ecc99dd2aba873727b47cc6b9c0e2e88992de",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/autonomy/goal_engine.jl",
+        "sha256": "ac0748cab8e4b87f42bf8124bb49797eba110a4f2fc8257ba2cd5bd44a4743fc",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/autonomy/SovereignWatchdog.jl",
+        "sha256": "9191b88ef1093acc9375f8c114d2fcb221deb6324cf4a4c5331029e728de344f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/autonomy/SelfImprovementEngine.jl",
+        "sha256": "4b4027f1e31f7d3ae56dd56a1870e725d6903e7340b939a8f4c4180617023081",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/autonomy/test_modules.jl",
+        "sha256": "ab2ac1d6f232f2cf25bb6c5cd507ba932693ac032613fcf930c0f6de9270c041",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/autonomy/validate_goal_engine.jl",
+        "sha256": "d3f35053277b3ad9928062eec231a6cc25b7b8646071af61ca65e43dd57f4d22",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/autonomy/goal_memory.jl",
+        "sha256": "aef826a1d17d95eb4e2cab5c47d77f3f0b870ef159d48ebad44e81c9a25480ff",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/autonomy/planner.jl",
+        "sha256": "800fac25de16a07280b19cfc5541680105b144b9d0716dd9a94625cddf96af9d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/autonomy/HardwareSelfCorrection.jl",
+        "sha256": "2f65413d5f7801f8f329a1b387d9928ef64314aa08f2599d10d463239c70f9db",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/autonomy/goal_generator.jl",
+        "sha256": "7b1a220b14ed6356b93a25f7de619e8260ab554c8806d41bdee1f83c2a777fab",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/autonomy/goal_evaluator.jl",
+        "sha256": "fc85a404db9eece3c5ba38d475e5d2f07a5e02799d6572d6652ac40063a0c747",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/autonomy/goal_scheduler.jl",
+        "sha256": "f828075402404771943dfe9ac2717a32c0bb4024e662094fde52b239fa79e6dc",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/autonomy/goal_executor.jl",
+        "sha256": "0153308c234ad3c8ec598944248dd46fe18b26cfc468cc9e9d419e26a8eb547e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/autonomy/enable_self_improvement.jl",
+        "sha256": "0e5823673078e85e1db8ef032edc7b1e152a6c8592d5286ed4d79cd61282d4a3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/perception/VoiceBridge.jl",
+        "sha256": "7323c2721d786eb6b13b1a96056679282bc18fcd230b9e795d9c4b92d153b738",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/perception/PerceptionStream.jl",
+        "sha256": "5da530c46f4c1e91938da69a9ad14f6692863e30c516ea4a1c411adf273bf30e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/perception/Sensors.jl",
+        "sha256": "800c89f449baac34eb3fb8d2ccf1aae5689b290861dfad2e8ca2de6d00ea2c47",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/perception/vision/Vision.jl",
+        "sha256": "02934b7074e5c7f783b64a3e31dbebcd4ff0213796b573f17e5d2c015b06db0b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/perception/voice/VoiceIO.jl",
+        "sha256": "cc379cad4087132182832e5b79ac64d24bb9d83822208d2c25c3d02e14215be1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/perception/sensors/SystemSensor.jl",
+        "sha256": "34ccbfb28c6ac9f864fbb3e3ce617d0a6309a8f33f3dfaed49daba429008159c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/perception/sensors/CalendarSensor.jl",
+        "sha256": "329e0bfc0707eb1514cdc4c97ec85d3b74186dd31ad62f63e34c726762b6ceac",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/perception/sensors/MQTTSensor.jl",
+        "sha256": "8190b8fe78835093e223cbf79db29b8226d9a553621a08eedfec4d054818a9a0",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/perception/sensors/AudioSensor.jl",
+        "sha256": "5b55503053ee27d42f3dbc5f55b023e303de84fdea55ac4b06fa8de8dd44ffb3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/evolution/StaticAnalyzer.jl",
+        "sha256": "8e79f75571f0480ff16d7ae9a9250d381e999923e7151b8521ce24c36504a42b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/evolution/Promoter.jl",
+        "sha256": "b49f2fc5f819f2804cf0e710b658442060ea9bf566406d11c099a03bc78a90ba",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/evolution/SandboxRunner.jl",
+        "sha256": "90e5a3624d6252c7d88bd7973de6bebb6732f81f1066f807d1a16a3dac7d6330",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/evolution/EvolutionAgent.jl",
+        "sha256": "d9b858b305295b4516059c44e41bfc492fb5a893be9de4a562ba6c6445b2764d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/evolution/ModuleProposal.jl",
+        "sha256": "1215441e8eb8b62c09d5a57613fa7e3e664c654f32bd59cba3b645040db34fef",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/evolution/BenchmarkHarness.jl",
+        "sha256": "9a02d7ae873c0440a7f9d427b4bce3c723230ecb55f67c9c80d0ce800db3ad9d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/evolution/Evolution.jl",
+        "sha256": "29ad7a1996191d5a3d1baa262a634f775916c6cf4b17b712c4b3978bd2c5101c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/evolution/SafetyVerifier.jl",
+        "sha256": "892428b024a9576a8e61746a17903f5ea7a283c9464685fa27dc4ed8d2193ab2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/evolution/PromotionGate.jl",
+        "sha256": "79091eaa2fa2110136fdb59cca714fea954b7745852484b03611c5da3f4bbdd0",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/telemetry/Telemetry.jl",
+        "sha256": "7d75d83625a507ed08714f40ebd4ba87f001a378291139d6529769b383e27849",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/telemetry/MetricsCollector.jl",
+        "sha256": "c653b2d3c33b4b721a98810fbe20901784803727d684854847859c58190b6333",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/sandbox/ExecutionSandbox.jl",
+        "sha256": "1b3c44dc287fff923985e2613abe3325c8222c146861cf99bb468dbfeb947e37",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/knowledge/KnowledgeGraph.jl",
+        "sha256": "150ab7700d921fd77aa70538476cfc5eb578383fcb1bea938ff9e582637fd280",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/reasoning/CausalEngine.jl",
+        "sha256": "aeedb1406e8f7e87619da3e7e3e0cb2d2311c1e688ae6d7bd1d22b9355d75d5d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/reasoning/CausalBridge.jl",
+        "sha256": "0217b95d40f72f71b8d1092974b1949b118e76dedd6d69b7a5e5c3b46531319f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/memory/Memory.jl",
+        "sha256": "bb4c137d38e3ff5b674a1c54e7c314b2bcb60db7ad945f2464000f2edcebd58c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/memory/VAECompression.jl",
+        "sha256": "64400e262480a9e987790f54162b02cbfdc03d713de127c50dc63f8720ba3466",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/memory/SemanticMemory.jl",
+        "sha256": "2798c50ac43fafc6a8a8a4aafbffb5b3be83300cc381b9850099496a708a223f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/memory/ContextGraph.jl",
+        "sha256": "887f76c305038dfa9f86d9b9a51e9d22881489d070ce368e267b5f57074e175e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/memory/GoalLedger.jl",
+        "sha256": "d493e90896b68cc46dd7fe1a916671f0bdc3cdaf2640f2950ac0dad81a15d812",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/memory/ScriptMemory.jl",
+        "sha256": "9919d46f1e80f40e0058a2270bf0c6c6c388d0d115b417ab72a2183780d4b8d2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/capabilities/observe_network.jl",
+        "sha256": "17431e214289166c0d92287b459c8ff06dc2fa72168892342d4d28b6a104c13a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/capabilities/write_file.jl",
+        "sha256": "13c6f0e0665d43c080dd9dcea93cb53b4d13504c5ffa58a47437a23860acb520",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/capabilities/EmailClient.jl",
+        "sha256": "5745a89674792d9030b789d47d88bb85fdf4c12612aa40e679eece59dfd1c220",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/capabilities/Calendar.jl",
+        "sha256": "26214279db5ddc727ece266ff617fff23add4e9d03567b5052427f69f31af7d5",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/capabilities/DelegationMatrix.jl",
+        "sha256": "8bd6401aa5fc5294ba9821b5753869e9f2c7002d04f7629f2acca71b99821b97",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/capabilities/safe_shell.jl",
+        "sha256": "62ff32631c5f8838f4e5bffddae4e1d245d22df3314aa2a5b3b2ff719dafea9e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/capabilities/gps_location.jl",
+        "sha256": "f4a9ef2612c5bfa50171127056fe3570b108fe9d8f14790eea5373b7bc221446",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/capabilities/observe_processes.jl",
+        "sha256": "736bc184b8f0e39f816324fb976fe4e60a38b08596161fdb6fe029c8cf38d10c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/capabilities/safe_http_request.jl",
+        "sha256": "69df02663eea6d16b41af744ad0d5551f39fb0c9f03deb9c3299d61f992db631",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/capabilities/observe_filesystem.jl",
+        "sha256": "212ab598ed822319b1c2ac7d4d9b22123d6fa68112f9cf94e327f5695d410a0a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/capabilities/DatabaseConnector.jl",
+        "sha256": "c0d666f4681998e01c353040ffecb1a6641ef9a0803a244c952ed07d86dbee14",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/capabilities/IoTController.jl",
+        "sha256": "5b3c67e36736f93bb59746d4bc17f1099ef3dea48273c978e3ebdffef59766b2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/capabilities/observe_cpu.jl",
+        "sha256": "c11ca61990dd47a585edf40672f51e408d8e6652fed892362ac21a1268b704c5",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/capabilities/nlp/NLPEngine.jl",
+        "sha256": "bc5a64f979ebb37717d48075b91f964b2fd2a9f2f6915fc896b6ca0f2998c130",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/capabilities/nlp/DataLoader.jl",
+        "sha256": "4ae512efa8381bd348eda6e42686b885708a5e288e855fa4fa112a45458d80c6",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/capabilities/nlp/ModelPersistence.jl",
+        "sha256": "04a79ea6185fc828c0185bc118c9622a4ce9ed22b6d0daeefc68f20594630aa8",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/capabilities/vision/VisionProcessor.jl",
+        "sha256": "2715fce24aded5546114f82d775b30cfd2224fb89182ee314e7bd741185bac73",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/capabilities/web/ContentExtractor.jl",
+        "sha256": "5c1b188bd0c877e9cceb1997a02fb8477eb73136c102558a397e6c81f927eed4",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/capabilities/web/BrowserController.jl",
+        "sha256": "a9318ed81af24a5b70eebd53a8bf6ec392907f4fd8505793f47572ccd874e2d3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/execution/CapabilityExecutor.jl",
+        "sha256": "00ad5eeda551aea348e6771890748bee8e02860844f52c6a298315daf34bf102",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/planning/AutonomousPlanner.jl",
+        "sha256": "c2b04874822871c6fc19bd7049ab829362d6efb023a8d68fa787606b48d75bba",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/planning/Planner.jl",
+        "sha256": "bc6c136da753f9de550be094fa2b54ee104484734596962a1331906f7e4c636b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/metrics_service.jl",
+        "sha256": "fc10c6e358f84e5c36a5117c25b32ed8b0dc62ae4b8f3cdc8013d9e20274350c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/kernel_interface.jl",
+        "sha256": "e3c2183e64ec6fe86dbc57674e7eb586bfa2aeafc394211dc333b25d195c47ba",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/Kernel.jl",
+        "sha256": "d9089411f673c786458f9dfe47a83a5f64424dd96283e38a5e6e0477695de7a1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/ServiceManager.jl",
+        "sha256": "49cc911628a852f8ca35ff815128dc3ee4fbcef6770b24673af67d5cbd7aeed2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/StateValidator.jl",
+        "sha256": "33cd9eb0215a9d3c3b16a794a87b78d343edc5049787a19365010f53b9967649",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/trust/SecureConfirmationGate.jl",
+        "sha256": "c781d608b7279e5a2c9f679a031fc09166b574ea25f6003bffeed5c5ef4201e1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/trust/TrustLevels.jl",
+        "sha256": "5c691c0cbb31c148968f35d61dfa9a980a53b7e4d314718c1ed72f8dd45384b0",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/trust/Trust.jl",
+        "sha256": "a8e3dcfd3c9669029be24287dcf77f331d1bd9fe78ac744988c7eb37b5fa7824",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/trust/RiskClassifier.jl",
+        "sha256": "1106503d1bb0f530786245fd37be411c356285ba92272b13fca0fdc25d1b890f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/trust/Types.jl",
+        "sha256": "046584175547c097b86033f04716831929e476354e8607c90e56fe8b362ab4ae",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/trust/FlowIntegrity.jl",
+        "sha256": "ba1057efea278bb748ba885807ff0a5c6e5cbcef5e21b7318fa0896db4aee399",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/trust/ConfirmationGate.jl",
+        "sha256": "0228f2991e41d993af57b4773ee3e0166758b0dff4710e8677f56f902293f943",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/metacognition/MetacognitiveVetoGate.jl",
+        "sha256": "37613866e101a39d083d567e01db944e0f5f95d219466aca55619d6a50b75ea2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/observability/SystemObserver.jl",
+        "sha256": "9f07782f03651e7e2f12ebded9091e07fa6bf3e26a9e576af29c8a6a8840f25a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/validation/LLMOutputValidator.jl",
+        "sha256": "f7f3d8408bb1d80ce3e6e105fd78159975a5796e1bc7c0c502fb7fb318f06c28",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/validation/WorldModelValidator.jl",
+        "sha256": "cc25b0af762be2eee0fc23ce8bcbd479a311a07405a5a5023150559c23e2783f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/ipc/ChatProtocol.jl",
+        "sha256": "33da160b1771622a8abe9862171bcc499c2027785218f260115ff24bcb54a7cf",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/ipc/SovereignReasoning.jl",
+        "sha256": "d86646c8dc0c780b346627e1ba82058558effe39e15f3d1901c4e6d8b7ae1a65",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/ipc/IPCKeyManagement.jl",
+        "sha256": "e992bafef0dc095aa4d2768a49b9f80f3857633f4ea1c8d77216f126eaf1a39a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/ipc/SocketConnector.jl",
+        "sha256": "2ea7febba33225f8a76e933580c7984b9f38a56d2e1c5a8583c407039e90c83a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/ipc/RustIPC.jl",
+        "sha256": "2d91afc6a8372cfd522e912c5f787e134f10e1023cd24652c3608200c3fdedef",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/ipc/WardenSocket.jl",
+        "sha256": "a9c81efa0ea917e9c16ac4fcffc424ca4783fa5deaa307c6c617c852117dae3f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/ipc/ZMQBridge.jl",
+        "sha256": "896ae1aba4cca8fd83c77c94e500066365afe9a0299cadaf5bcd34a0cec998b5",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/security/RateLimiter.jl",
+        "sha256": "f040ba2e58b87e75f28faa63efcc5ff1a99a28b5dd4ddda487cc5746b278a7a3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/security/EPTSandbox.jl",
+        "sha256": "6ebe4e4fa4e31ab5804815a34dcc954da1dd64dc27a264e455fc3fe88d06cd82",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/security/NeuralFirewall.jl",
+        "sha256": "b870866e55856d9f63b9ed89ca8224cfe814475c1bccf6145de6e29bbe166b56",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/security/IsolationLayer.jl",
+        "sha256": "fbe982b871241a9ec88582763becc79eeac36865dac147f558107f27f68fdf99",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/security/HardwareKillChainTests.jl",
+        "sha256": "9a0bf1d974b98410a15ac4d8f4d035366d6332d897a90dd772c13ae156e48b99",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/security/TPM2Validation.jl",
+        "sha256": "1dbc7b56b858a6b6528d258198c122aac736abc0c3e1c08da69c96535652781e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/security/AuditLogger.jl",
+        "sha256": "132428d7d41d5caa6e995c4ec19737c4c696760b203b6bf065b768e54e753883",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/security/KeyManagement.jl",
+        "sha256": "f9a67ff9f1e968335512dfa6ecfee02346e8439d57b50618b2f18ca86fbee09f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/security/Crypto.jl",
+        "sha256": "42d45059b3824f34fed83394d96640ad18492d534cb3558fc3b70a748d7b7ad4",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/security/SecurityIntegration.jl",
+        "sha256": "6f1bb826d7d671d57f5158b6ab1fd4bf00715a573eb33ba600dec11aeab6447e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/kernel/security/SecureBoot.jl",
+        "sha256": "09d38026bf9854bc3a62acfde2adb0764f02d4fbfa15b99652bc289f642a7ed4",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/tools/diagnose_ipc.jl",
+        "sha256": "09fec76bc36703a90479e77a7332974d36903c372ad429e244ce0945af39feb1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/tools/diagnose_vulnerabilities.jl",
+        "sha256": "a824f639a1df2aef3cd32274e3df75604a1879a04ff9bed82d45c571fbfc2c09",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/tools/inspect_log.jl",
+        "sha256": "6fb3e298b1ab6c70e9799c0bf49035bc75a288fedc99bffa978a5ef621ab3d66",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/tools/interact_itheris.jl",
+        "sha256": "453db15300d44b8c88aac325e25842393a0cd53afd87a794573cc72fb4af9e6a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/training/UnifiedTrainingPipeline.jl",
+        "sha256": "4c4ff027bb41b213015ac8851809231975fdb2728d4e14ea5b80d6387a9a07b4",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/harness/ClawRunner.jl",
+        "sha256": "d1730714de23a95211b4647ac1ed7714dea47751abdfbe5034d412831cc61828",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/harness/continuous_run.jl",
+        "sha256": "5cd5524ba71a7574f1749531d73fa37a1f6c0395dbbc9862f13b9343d903a8d1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/harness/run.jl",
+        "sha256": "0698aab668291fc2d6c7255038efd4558cbcd52d39cbf8749cd62a5798167707",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "adaptive-kernel/auth/SessionManager.jl",
+        "sha256": "59a7b5ace139e315e0a30fd0cdcfb902603fc3a6ead80c182bd59cbb67416af6",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "config/security_blacklist.toml",
+        "sha256": "1f5c6cbb2cadda3cbba25c9e552d742fc3bb2e4786f944b5baf135bd410b6098",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "src/sovereign_cortex.rs",
+        "sha256": "dd2aa44f295a5a1e2cda3956c38e7a457807922dba24635908fbfd70088a4997",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "src/main.rs",
+        "sha256": "bdfdf646ca15be0386c0dc971535364085f2ddff4ba9eb00ccd7d012c7b9d3ad",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "src/config.rs",
+        "sha256": "f6d262da6e6b966120fc19618dbdcd4cf031851b7d2397f16cd4f5f44612f7fa",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "src/error.rs",
+        "sha256": "e43020cfaf4d4c94770def65da53aacf90e5663c3017ff393a985085d8c140a2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "src/handlers/network.rs",
+        "sha256": "a419dbab2c42bf07693ca0391ec5dd0fd345ff6d2d2a3430dab509d635ac34ab",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "src/handlers/mod.rs",
+        "sha256": "307bedfde6d25ad027ac2412b20d846413624dc4154d1284f98ecf80b0dda6a1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris_modules/Project.toml",
+        "sha256": "454477d6e0c768e8b6e2664e3c008bf88c744332f7d1b3b64214916f51573ef5",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris_modules/SimpleHelp.jl",
+        "sha256": "7bea68703886c7088fcceb31c7a188bd6cac50b12bfa1e7f9d1319380a2307e1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris_modules/Manifest.toml",
+        "sha256": "8ec6c38fb20bb7969a9a55804e33acac205e5b2a91b374cec7c2d0db54660289",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris_modules/VoiceLoop.jl",
+        "sha256": "fdb49ed33b60959cc8ae318cbfaa2512c60614436222eb18df3dbdd81289ad23",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris_modules/ItherisAssistant.jl",
+        "sha256": "d92e9a919fb976e50dc2d8a786832b2445c00f584e3c35e571e9d9c2939c0f72",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris_modules/UserModel.jl",
+        "sha256": "5d31ea0e2366acc157d8fb943226cef3490be69e6088007789db2e583e13fab6",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris_modules/Evaluation.jl",
+        "sha256": "2bf45f65bc5d472b2a42b75f6f183dd06a694e6215bfb888eb60357bb5e146c0",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris_modules/SensoryInput.jl",
+        "sha256": "c671c0d470b99fb3994d4c3bdb4f3bab6883764b8b654352ec16cd8cd114bb6d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris_modules/CapabilityConnectors.jl",
+        "sha256": "b8f31f89577690efd32768fac8cc63f6461e5fd153cdb1e769aa146c96f8c6ef",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris_modules/ProactiveGoalEngine.jl",
+        "sha256": "ac845d354f51e49b06e74605242b2d9601d05af8a8375d90838d6d37690cf322",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tui/Cargo.toml",
+        "sha256": "09f06466255fcab86f0e7fac4ee019841c79e29cfc477ba92e4e21aec7514249",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tui/build.rs",
+        "sha256": "5b5219523d3e3fe56604f3701002ddb36e9f7d82951f8489b8be066693ab0c86",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tui/src/main.rs",
+        "sha256": "f79b6b6681d659722021df78c834effd11450df2e9ad2a3f9f4858e5ec901aab",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/ActionEmitter.jl",
+        "sha256": "838134467c61e95d77038e95f2168cf273f0ab3df1fde0fd8393c5db8d0e443d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/Project.toml",
+        "sha256": "09843efa74df16558717771378024815787ed05e4e5936940194579834be96a8",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/bug_bounty_reporter.json",
+        "sha256": "909cd086e13bcfffaf50633f4ae6a435960201d66dd7092747b386ee60806c66",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/test_bridge.jl",
+        "sha256": "671f9369d60751527be92c195b120ffa069947b2c40c4dc3d7e3b894956417d7",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/read_file.json",
+        "sha256": "2c494a80dfe5d85dcef90ba5451262882ee10d8a07b3cf94873ef8f2d0b9b3a5",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/KnowledgeBase.jl",
+        "sha256": "8fe51817781bd0db1785d8484bb105e43e5f213bd6e0bc43f0376c6e54898b21",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/Manifest.toml",
+        "sha256": "603f0f03fb90aa56d1ad2a8f3d456d0de26302946f69659be4760364660e61ac",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/web_scraper.json",
+        "sha256": "bc3c608b9e12ef98fdafc02a5e6cac30ddfed987937ac34248e53a27cd43d658",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/port_scan.json",
+        "sha256": "40b16a4e28bbae0005d459ffc98c3efa0199a9a21a7cdab3f78bdeb8c8b71698",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/SyncProvider.jl",
+        "sha256": "e53d0472de60eebd5cfc9b0565a4b6140756554d43033820893272970a22d969",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/exploit_db.json",
+        "sha256": "0d78eb46ef18ed77c20596a4234fa5c59c3f104eac631fe74ae5cde7afbb144f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/port_scanner.json",
+        "sha256": "45cbe080576fb724d08325f4223685e615ba061d3b8595a8f249a487a14d840c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/nmap.json",
+        "sha256": "a0156826505cb8df85df9f8c4fcaf3375affca511fe06eaedf209f295dbf318b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/Consolidator.jl",
+        "sha256": "3d1d5a06ede38f490538b5fea6c0b461598a5162a0554d654b18d293d711b908",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/HeuristicEngine.jl",
+        "sha256": "4ade1fe862f3c33cd8179db63bef9d2540d02b8d824edb51f34d7f91f40f3e2c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/subdomain_enumerator.json",
+        "sha256": "b37f1afca70abe1107417549d0ec5a9253e2df148632e4045f8b650a7f510f98",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/ReasoningGate.jl",
+        "sha256": "c1ef6536f8647b1eeb6086b4c0467e6b3009a5cbf2c2c930ae4fc3b8e1f41596",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/ResponseListener.jl",
+        "sha256": "a4ee383dd38babd9ed9cd8039e69b1c058b88b878e9d703dad72c830795617c4",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/ReconEngine.jl",
+        "sha256": "c98d23b4aced4b1396d41701d771cadc3a3cd07e075bdd2f7d04d5babcd1803d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/SocketClient.jl",
+        "sha256": "3285509b7917b489b03d859831b371fe9266ca639910dccef2940e1b33280246",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/thermometer.json",
+        "sha256": "53a6f278694275b0a8cf499a680cd7ba6bc5bdf84b1adcab9ad411141f7b3626",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/web_fuzzer.json",
+        "sha256": "d2061de2b97eddb8a789ca2569ca474895d6702d2d07916bf2a85ec514f41db0",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/SelfCorrection.jl",
+        "sha256": "320db14fce4bec58638cab6d8a9bbc7cb8fee7d10c05fb889a5becd1de3de7be",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "legos/PassiveObserver.jl",
+        "sha256": "cbd95ecdbd4b3418b13481f1aaaed7f559f1d2463098578b173a3d79c2533a36",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "cognition/user/UserModel.jl",
+        "sha256": "5d31ea0e2366acc157d8fb943226cef3490be69e6088007789db2e583e13fab6",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "cognition/goals/ProactiveGoalEngine.jl",
+        "sha256": "ac845d354f51e49b06e74605242b2d9601d05af8a8375d90838d6d37690cf322",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "cognition/evaluation/Evaluation.jl",
+        "sha256": "5b5700c4df48d06fd0268e982343db123f718c60c60931cd04cdf3b46f9039e9",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "cognition/sensory/SensoryInput.jl",
+        "sha256": "c671c0d470b99fb3994d4c3bdb4f3bab6883764b8b654352ec16cd8cd114bb6d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "scripts/check_audit_chain.jl",
+        "sha256": "d46e95b2cc21d9597c295a4e7849a93cd5d8138ccfb1af3bc1f56319f6648055",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "scripts/generate_release_readiness_report.jl",
+        "sha256": "1178c9cccfaf4b4d4c250c893c57070e09d5de84e27b860f951eb77c3fcf7c9e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "scripts/migrate_knowledge_base.jl",
+        "sha256": "024988a92b3c931f22e25bd319de06f9f173649b8c7dacd259e5d3484069420d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "scripts/generate_sovereign_report.jl",
+        "sha256": "de6f08575c8b2ffa254ffc44240fbbde0a0aecd5d1fe2db7b1246f3a75a5814d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "data/user_profile.json",
+        "sha256": "24546141251297a0fb560c8afdb90712ea343145de830015536cd0f07264e354",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/.rustc_info.json",
+        "sha256": "445e266dec106e45a24c8a8c39a9339928691f5501ffb33d2f8c70dcff45061d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/itoa-c180e29ac2b51b4d/lib-itoa.json",
+        "sha256": "af00b18745d782eee302336582d9bf3e6323f00c179e54afd872ba1a04599761",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/num-traits-b727faa56d6dc648/build-script-build-script-build.json",
+        "sha256": "d0515ecad1e7f2d6eb1ed2a3e5bc084950c5f25edba20ed06bfd75d7443d6c8c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/async-trait-dbb82fc2b51ca00f/lib-async_trait.json",
+        "sha256": "0bd3e3643f67dc34b3052b8cbb982b7f0836bdfdbd7c19ba104ae4fb52612557",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/proc-macro2-eca6b6b3659d092d/run-build-script-build-script-build.json",
+        "sha256": "30167180d582782ea4df8ca67d77469f7fa4550916a97077188e33a5eb387712",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/log-af1f96d6ae71b3ff/lib-log.json",
+        "sha256": "488bcc707df5597f33efa6f224a8be19007c8fc6d5856953ba6016ce21d5936c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/icu_properties-d1bc0b371de5ec52/lib-icu_properties.json",
+        "sha256": "1ee9ecfb7625252fcde3de2d9f9da2c94200c620bf5e25d3d61909698c0f0224",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/scopeguard-f9270d062a6d4284/lib-scopeguard.json",
+        "sha256": "cd0e8528557b0157d9127a23eccfd00727f85fc1b26642e5b3b1cece1c0f2619",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/slab-23c512c231a230b5/lib-slab.json",
+        "sha256": "4a2e7af674a544f8fc05481534a103893086b5637d3f1c98e5bc09f8fbb2600e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/zmij-53a24a856e0aa1fb/lib-zmij.json",
+        "sha256": "7e5ffa619ea65fa7c3dedbceeda153a1a6c8890d03bef2d372bc47e0364677f6",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/displaydoc-0fe418f89be6913e/lib-displaydoc.json",
+        "sha256": "9979fced9c452c3fc78f2b514b71ceee76d1cf7c4c2b5b9adfc2556400823cea",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/toml_edit-7c274b95fbbe31b1/lib-toml_edit.json",
+        "sha256": "8182e0343a63438571bc77901449272c56e55f373815b6e4c822f5a0c5a9d449",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/proc-macro2-59fb65d883d68442/build-script-build-script-build.json",
+        "sha256": "c7bc1d3b5d73cf650b535e95e616f6143a12f9a91275537292e5aecf7101feb9",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/form_urlencoded-573050515a14bf72/lib-form_urlencoded.json",
+        "sha256": "a4beb5d3ae1441c99d8b2f515aae2022fbcf43195fb802ad1daa57bb46285fba",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/icu_properties_data-7a653a03e0b689ed/run-build-script-build-script-build.json",
+        "sha256": "cb552841ed4b17662b0ee3b36a2b77ca0e850854a391a26d919c49775415341a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/num-traits-ce444acdf40fd65a/lib-num_traits.json",
+        "sha256": "90ffd1ed31f961041fb5358923c835e4329259387e0b0791a65245ef81fa55d8",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/try-lock-4bc48beb5373f2cd/lib-try_lock.json",
+        "sha256": "0a77551964f5ccfdffd6069a543c835d58cfbed737d5b840ecb5e0094c98a884",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/serde_core-01b76d065b9e4012/lib-serde_core.json",
+        "sha256": "b197e14d21a102062179202dc454fad34e5a7709dd2039c235a2e768e80d8d5a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/httparse-4499966ee4ebfc03/build-script-build-script-build.json",
+        "sha256": "3f264a5deaf8c9e177d283a94a244c6bf1c9bcedde4baad144dc5efe9bd038c3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/regex-automata-b5df6da0ffc35112/lib-regex_automata.json",
+        "sha256": "1c7f556f55e5b663cd9bb5576eb4babc09a4770c28f1f791867f9cacd511803d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/tokio-macros-f6ee95f7e6eef553/lib-tokio_macros.json",
+        "sha256": "1c23cad1a2fd3a3e9bd25f65afef989edad144e22edd7e322a7f97db67976758",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/icu_collections-94786d339c4ad22d/lib-icu_collections.json",
+        "sha256": "f7f16f1cea178be3ea87697ac875b0187c728e16fe0dcbfa56fdeead30e2c843",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/equivalent-364f9b6ad821cc98/lib-equivalent.json",
+        "sha256": "39ba8f4116981c50f63b66bec4f0e38c25dd7bb23235c489ab12409cbdc7fe15",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/idna-e3bd4e61beeceb2a/lib-idna.json",
+        "sha256": "aeea5af240e6a708f0e1ba97221b5e2de25b0886a221c6791131d8a448d7ddb0",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/url-26b708cf1901ea26/lib-url.json",
+        "sha256": "7253ff0f7159d422804b31996ab3c2d92391eb14f0407141b6bf5ce920c28b8c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/zerovec-derive-fad32a4527daa225/lib-zerovec_derive.json",
+        "sha256": "19f22a40dfa1616a3efb164046e99dadf28caa55ad33643deb2055abc6749126",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/writeable-87e5be81463ba8f7/lib-writeable.json",
+        "sha256": "a265a9fb51c9ed44a72e70dc2cd3a034eb27ee7a79adc8c04b7ba66246c3e3ba",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/pkg-config-1e654476b0db9b64/lib-pkg_config.json",
+        "sha256": "03c470224745afc4bdac32f2bd01c1b0c48bd239ff0a8800ba486b6950f9ca8e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/indexmap-573fd6b88c7f4a5b/lib-indexmap.json",
+        "sha256": "dc21b1e3648a6e9ea23143ffc2babbc1b14db4853648575ed5c07174c582eead",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/futures-core-5583206b8c49eb29/lib-futures_core.json",
+        "sha256": "28e5899a6898c831335f20b9da7ee197b1eb8785e6eb5d634e0e7d21b66ea63b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/icu_normalizer_data-12f807dfb51ef7bd/lib-icu_normalizer_data.json",
+        "sha256": "7a950620473b244305b3a1fa1c24e941aea39276890b40c91d1e3b96b7718334",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/libc-3871bc5681dc8fd0/run-build-script-build-script-build.json",
+        "sha256": "c19deab23b9e1496c8734a36e5251be7e249f96acc9504e7eec0c6cc36c1f9e3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/futures-sink-ce53412c0c73e956/lib-futures_sink.json",
+        "sha256": "620fcccc9f79b7deb956e5a05dcec5a041b7998b93698405160638abca11abb7",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/tracing-7a2add51958bdc48/lib-tracing.json",
+        "sha256": "7c297e2c616cd7c2b02d4079490ae1c33762859d58fb087d60920de51c59ac76",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/zerovec-39b4236646d2e03f/lib-zerovec.json",
+        "sha256": "f1fc76770fdd5509416f62e5d0c8d101fc673f72f939c44a5ee385e6fe3c365b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/pin-project-lite-650d64e1ce7efc14/lib-pin_project_lite.json",
+        "sha256": "1dc3e12fa948f51f086fb799714844a25074bdf632feb634c8dd5c75895dac1f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/yoke-e42e42f0be14b003/lib-yoke.json",
+        "sha256": "96039044fd93336ae5bc1982edf13378e3a786b9e11df468e8847ad34724b314",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/icu_normalizer_data-f62cd16dfd316ab2/build-script-build-script-build.json",
+        "sha256": "2f2597bdd00fe4aebceb23364f408876745f27f70bb9fe1617112713e04fc8eb",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/stable_deref_trait-83735c19c2e3d8a2/lib-stable_deref_trait.json",
+        "sha256": "cef4a2b999e4a8cff20f3a696ca459a9d619b19b33213ac2e9172144cb3329ec",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/httparse-f8ac398a02999c5f/run-build-script-build-script-build.json",
+        "sha256": "48e4816c18977e08f1f76f8a272df36bd1abf4ada81da9f6f770af285ada8a19",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/serde-c80382b27f70d824/run-build-script-build-script-build.json",
+        "sha256": "bf65212fa9a5f763f4c5466f498246c854e746f6cd40ecdceedc60b19d7e644a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/parking_lot_core-0b9c9b58b128f550/run-build-script-build-script-build.json",
+        "sha256": "1cc0c6878273e990b8c8cec3dfbe9e0ffcaabb6a32b43a77515889e3bcb2edbe",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/itheris-warden-648bacbf3d7acd1f/bin-itheris-warden.json",
+        "sha256": "51d9b7bee6837acb24eca51738a695d705fdd76d29d4e8a882e665ffdc729763",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/reqwest-e63e67dc62064dd6/lib-reqwest.json",
+        "sha256": "6c4cd20e5daae74f37bc3bf571397b3e0c3b012b95e08634fd059bf20f9b0d21",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/smallvec-ea455f2b48ee55dc/lib-smallvec.json",
+        "sha256": "d919c93936e90cbc4f2d224f2ea908d6f8755f9cbd7fb410c6b86bae3af6388d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/icu_provider-de08bfc97fea371b/lib-icu_provider.json",
+        "sha256": "b442b9ba30fa8ca31e4b7374fb68ddcff6d3f2e36fc2fced445ff43aabb1aef9",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/is_terminal_polyfill-6cd1c576bbff5759/lib-is_terminal_polyfill.json",
+        "sha256": "193083da83d835c27344b184e60025c7aaaf977b1ea421815ba433be7c0e81aa",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/hashbrown-48f27f6043dc50b7/lib-hashbrown.json",
+        "sha256": "4cbf62c4ed5d6467f07703e2126586a795abf730d007df945f07a0a6c8872a5f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/libc-e7d3cec3bfcf91a0/lib-libc.json",
+        "sha256": "d0c65366f63b4e5faf7ed4cb6e178c1a85749f774c66d85b05e43e8b16b08f39",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/socket2-af202d68d4045c57/lib-socket2.json",
+        "sha256": "8e34bc3f8fbb52d6fd48114f4d66ea44b4c9a0643c3bf7b8a9b2dd08cdf22664",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/openssl-sys-49f242b1ab4b5860/build-script-build-script-main.json",
+        "sha256": "dcd706e049e01ea6308a89cba19edd7d32f479eca17ea597bdcd10526c5c2ea3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/quote-522f3ff9ee457532/build-script-build-script-build.json",
+        "sha256": "6a0329c0848138cb1ec83ca4206581c3ab6c234b673e12769cf30f4e9d766514",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/zerotrie-93c470055b820021/lib-zerotrie.json",
+        "sha256": "789226db9861b29ce7584b51568a8bcf2a2644b37d4d23813df1543997bc4f0a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/serde-3da16be2fc31a942/build-script-build-script-build.json",
+        "sha256": "682a6c85c807c666475b6bebc25225d3b98dc2ad87c897881a1192ff2b4fa335",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/http-987ee83138c3a00d/lib-http.json",
+        "sha256": "a1720b1f7c9d8d9b9ceb08a5fa2898f24e6c8b928a0c4c3d2295e59cfac341c6",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/quote-ca0183ca5fc2f7d2/lib-quote.json",
+        "sha256": "11737f7155f82cd9dbae0ed1339190761a1a91ff2a51ae2553fb11bff76e200c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/litemap-0bd3cde15e353ddc/lib-litemap.json",
+        "sha256": "49e1e242402464eeddfe9add01d0d7b7081ce9f04891ba167241221094adfc21",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/bytes-73077db55e69a9d1/lib-bytes.json",
+        "sha256": "3431ee2c3761c037d82a64210e6c1cb02e8b3a8772ba2fc484162b4ca74a66a5",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/jiff-6ab9cd5bf6340067/lib-jiff.json",
+        "sha256": "ca385cae5b71bc1761bd2a0868cf2a59c15e029f9a562d18cae34777f6c1d3e6",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/icu_normalizer_data-8652607252b2c474/run-build-script-build-script-build.json",
+        "sha256": "f8cc7948a5bcc861728408c6fe4f341f60f4946c6e9b2c84a52d2eb14cdd8403",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/sync_wrapper-1b214d4ef1957b1e/lib-sync_wrapper.json",
+        "sha256": "9c19e7c7c51a912df002dbb747384270b3f2c5fe14ac8af0b1766c0d28e97d95",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/regex-syntax-d93f819fb5a5e734/lib-regex_syntax.json",
+        "sha256": "30191d8b1897a3d7f396bfb15c45f4bf322a5c9546d974bdd2d5ba4f29a3d0c4",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/synstructure-103c4e99f56b0609/lib-synstructure.json",
+        "sha256": "b6495dae588221c532e5707d2633607d241244de28fab4430d1d76a21581fd97",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/cfg-if-b8c685c3ec20d4c2/lib-cfg_if.json",
+        "sha256": "003a791e27f668df057c906dab9e784e8cd3fbf09a0b2c2223172288de8cdb68",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/fnv-a8bf428a95990e29/lib-fnv.json",
+        "sha256": "90d655e6568269c01f4515f925afd7cbcf1bce78af4afe1503cd2a901639bf44",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/winnow-50503007f0ab5626/lib-winnow.json",
+        "sha256": "c11ba8181529e16aca63555d7d5967c4e3e8eb384734815e053eb69f1c1fc4c1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/potential_utf-42fb45e019c1a3e5/lib-potential_utf.json",
+        "sha256": "d3fbcc394b2ba31e0426e8d9ca80a00de3b17fd4fda1e1f739a1bbadcee4c1c5",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/parking_lot_core-8d86afa65bfc5832/lib-parking_lot_core.json",
+        "sha256": "a33ff1b0018783622bbc26fcfe001f5412228f9080c17c657935ea5ba7cf9eb6",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/parking_lot-bb114ea0c0ef2907/lib-parking_lot.json",
+        "sha256": "7c9fbba27784fc9b582bb251f761e06ee09aa25c692eeb92090fdb825fe8cd17",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/icu_properties_data-ad0e7f9a3fd50b48/lib-icu_properties_data.json",
+        "sha256": "48e1dae473f0066e1c9ff1a83734d98a3b361f4be13135c9e3ea8dfa4df87b70",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/httparse-e62c569fcfe7d237/lib-httparse.json",
+        "sha256": "f680db679078a950969ba3f7a4572f5b2f994f15e01175414826e4e72233176f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/parking_lot_core-d8b900c1eeb10f02/build-script-build-script-build.json",
+        "sha256": "3b1266bbbc914f1781efe50cfa6c73bd001a09ecd7bf825dc8b1391925cdf675",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/regex-c5e739671803c8b4/lib-regex.json",
+        "sha256": "ed2f77e9704e01121e9932c6587bda76aa4bb82070c4bab1715db5354ec72e61",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/futures-util-bc19112e19456c0f/lib-futures_util.json",
+        "sha256": "811a3115ac2781c59096e0f2d7cf1314343e1944a68eaba16d4c1832aade2d3f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/toml-9ffd259f7d321c60/lib-toml.json",
+        "sha256": "526438fac4a21101ef17ffe255985ef8620bc6dffca8c9e9dacf8ca1d9df907f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/icu_properties_data-ea859a43e9d259ea/build-script-build-script-build.json",
+        "sha256": "41ec3d757d7b4d14b1ee56db80c0c6f461b5ef112c7c6e736c0f5033a187dd6b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/tokio-util-f4304a87dafc9b2f/lib-tokio_util.json",
+        "sha256": "f616418fa176dfc3c79f015d62a96e139310acd41c24faf09f18799f829faa79",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/openssl-sys-0f907ef8799be511/run-build-script-build-script-main.json",
+        "sha256": "1f3409fd907b31047da542a545281ab6a67bdad7a479de250093dfec71e2729e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/cc-5b46d25e1321afea/lib-cc.json",
+        "sha256": "c05e756646b93041da92c17b394fa15c477af2dbd1da1ee90b75bcf20fbf23db",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/mio-7fcea35229d4dc1f/lib-mio.json",
+        "sha256": "5081511d47a128e368c9156868d7fc015258b0163c5a32154a8fd316cf75a0e9",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/icu_normalizer-00f711a923770370/lib-icu_normalizer.json",
+        "sha256": "2bb2d6eaa069ee53c4ae127d572a9569d4ada83075bdebab1a6f3b7ad4fb231a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/once_cell-f031b7db5ef08372/lib-once_cell.json",
+        "sha256": "dec4339d0b5afbc3e2b5beb462be6cfb199e9a38db4ee2e0c689af57220f9096",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/vcpkg-8960ee95a8c8575e/lib-vcpkg.json",
+        "sha256": "44d80d04b446eab07cddfa2c24eb3da8088bf528d8fc9df1bbb4b1c156544d77",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/aho-corasick-0784df521ba7de0c/lib-aho_corasick.json",
+        "sha256": "f1680cc3e64b7c68af9adbab7998df41300573faf083758a004be7dbc4ef2ba9",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/memchr-e90b363c2dd4c930/lib-memchr.json",
+        "sha256": "67b849354f804424b49844bd6f4f82568bf7b621b5232b5e45e730682ba7747e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/zmij-e0f30f748dd677a6/build-script-build-script-build.json",
+        "sha256": "000cb3891362d0071b87ce12e24f85fe55fead20651ec0b52dde8895c5d9aed9",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/env_filter-72a93277da26b7ad/lib-env_filter.json",
+        "sha256": "2f398522db16a08b9f723f073d5eab2f9ce0b9c59444fd605d8389162f3c681e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/httpdate-64f0e0046d2ea100/lib-httpdate.json",
+        "sha256": "a9f9219db87c40bb98129f6259c471fcaec2ed3e971e115a0825165da81a531e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/futures-task-9af7cb214abfacad/lib-futures_task.json",
+        "sha256": "981c154537bf00c25cbb87af2208a1c5e9c3a4f572085f984f99671814e01cab",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/futures-channel-aa47270a3ad482ff/lib-futures_channel.json",
+        "sha256": "f54ef67c4f6fd1acc50c321a35c9ccc447f907a4a560580f2b47f6cb1ad0ea48",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/serde-b0126f25584e7c98/lib-serde.json",
+        "sha256": "1ef96de32add25c518e8827b47ddfc7eb72f4578108fea8834b5f2323f5f61a3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/utf8_iter-0ecfd3c456d0865a/lib-utf8_iter.json",
+        "sha256": "00bb7617eaf598a1cda93a9c0704a2ebea5245b228cc91b1703b48b08374f624",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/serde_json-6018d5b507f4f795/run-build-script-build-script-build.json",
+        "sha256": "403dd274609db3d9d3819657e5f0ba3a0b45919460d37cbf734864e0653f8740",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/http-body-6c8e67aa9e3571da/lib-http_body.json",
+        "sha256": "b30a3bcd01ed4a28c24b70fd0d9088bc316f211c466ebb005f68a332b1c5f948",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/yoke-derive-22226f24f623d812/lib-yoke_derive.json",
+        "sha256": "a94a6ca15f8bfee8dbe8655ab054c7e30af569a5d7a2cc66f7ae3ada2773ec92",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/proc-macro2-0454c554b14b2896/lib-proc_macro2.json",
+        "sha256": "5163eaf484b08d2df872b01a7d42e3ca5731cd073cce6db045088d9ea5b8097d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/idna_adapter-23b406dc72a39ea0/lib-idna_adapter.json",
+        "sha256": "b8632ae87bd6a9f4034a21f2382902cb03833f334ded8a586cf0f4b572d7dfb1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/errno-3776ea9775340287/lib-errno.json",
+        "sha256": "10ecea6cd0901ca333d40bbf2f88e912aa46c2cfe23b7a2b7ba42aece3de4893",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/anstyle-query-1ef5b43cf69a40c1/lib-anstyle_query.json",
+        "sha256": "864f121b031940b2bc8382613587ca22059c2414d736ad736d0892b4643fedf1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/zerofrom-2495c6a53a3ed3fe/lib-zerofrom.json",
+        "sha256": "84169581375a45566d10a2287d2b97092726cd333d77bfaeef8288407263bd41",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/hyper-36ea06590142e99b/lib-hyper.json",
+        "sha256": "10fd9c014e11c9a81f62fdcfaab7433a0d154b015a7e7f784f1b9fe48cc560a0",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/zerofrom-derive-136d5ddc93640b17/lib-zerofrom_derive.json",
+        "sha256": "6671cc90cc3fe5fc97b62e9ec6cf270097b6deb4b794aa98ae4143a484685beb",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/want-fd240fce026ca084/lib-want.json",
+        "sha256": "2e204df327bf9dcb5abac302251465944ff06ee6e1857ac2cf26445539958e8f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/toml_datetime-05560f45b590ef85/lib-toml_datetime.json",
+        "sha256": "e535b1d2d98a95034ff948753c389236bc8e79789c1d51152d8fef6a6f8c5d70",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/tracing-core-26e50f3bf5ddb8ff/lib-tracing_core.json",
+        "sha256": "ac6fc9eb28ae62e672f22fe1dc240f3ffb6744fa7b0e4c8545a267d07201a1a4",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/anstyle-1e8a9ba3329ed3c9/lib-anstyle.json",
+        "sha256": "20b1243a8e6a855f06a13d0a7cf11573698b7fbd34d52583d540ed59ff4c4e48",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/find-msvc-tools-5029fcbb61c5cb0e/lib-find_msvc_tools.json",
+        "sha256": "5353adf369ac65e5b30571a8cabdcccd0ff08b5cb9980c56a9eb87a8ccacaa6c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/autocfg-f1d5f364d2c6b38e/lib-autocfg.json",
+        "sha256": "29de4f174bcb5bab198e93ca188da2f89a238eefc4625852bb28a54e9de1761a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/encoding_rs-9611c6177c56d397/lib-encoding_rs.json",
+        "sha256": "521a919b9d87526cd305ffecdd1084bed895ce3fd05ffe30850e3f9ac98c2a9e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/base64-acbf8336784f572d/lib-base64.json",
+        "sha256": "edafb1aa8b4fd3d46773ce6390d9927d4b2b2866310df6f7b1805d86e14fd455",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/serde_core-10e2da29e93378c1/build-script-build-script-build.json",
+        "sha256": "c513d74a323124f8d26a7e9a0e8b5e659cadb1f5ea8f7b59dfd550930a657e4c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/num-traits-a8003fc97022a99f/run-build-script-build-script-build.json",
+        "sha256": "685325474547c1e4bf6b345260f2832d2474dbb3f1351ad71bb84fa3bceb8f1a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/socket2-75f1f0c9239f8530/lib-socket2.json",
+        "sha256": "13cc97c7599fd006db64cff33b11e3721d5efe408963bb64a459100e3147a400",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/libc-c5f1dd3bf733624d/build-script-build-script-build.json",
+        "sha256": "4eff8bfef2361a81875f0d66ac00bffcf262392bb58f1b9e202d00b4ee5c7e35",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/shlex-2f7ca575291eb6b6/lib-shlex.json",
+        "sha256": "164bc03d9263f2f8805c7be07d852fd65e62563d469766576599614646b88269",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/syn-3a7d564428263fe7/lib-syn.json",
+        "sha256": "d64344fb733b1b001a445c33702a90991d810064f13846057302d454bf3e60de",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/quote-e7e3cb3fa7dec76d/run-build-script-build-script-build.json",
+        "sha256": "a8410e72e12653d981acc0d822b7e1d949bd0e4dc6d1353ac3e3a9f9aba3d66e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/ipnet-c4dadd98efa7bab5/lib-ipnet.json",
+        "sha256": "b6cd1530bc39d21eee4b009f6156cd007da94655e070587dc9bb7dae29316203",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/serde_core-5d180ef88bb24f97/run-build-script-build-script-build.json",
+        "sha256": "93f7b85f45a591cc7dd15127f5c1fc204507432b6543353212c4ff8f497a3107",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/chrono-7c0afb06c14a11eb/lib-chrono.json",
+        "sha256": "04137414f13abf82d48affe5c2294728cbad9e5d6bdf79108bce125294a8a4a2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/icu_locale_core-48e4580ac52e6d04/lib-icu_locale_core.json",
+        "sha256": "a21361486bfc517bf67ec8d7dbf12dc6ea7c4dc5d6fd5236fb15448aeae79050",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/iana-time-zone-c35039dfacfc895f/lib-iana_time_zone.json",
+        "sha256": "b4d37f74a9fe1828ec83f5eb6b0d400f8533dfb6b103dc0dbac0eb11c66f4b63",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/tower-service-335bb054a2edba08/lib-tower_service.json",
+        "sha256": "118a7a92e0670cca34ef88dbd199eff9ce0b7657d80dafc5e07cef37971d5fd8",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/serde_json-bfdb398b92b2aace/build-script-build-script-build.json",
+        "sha256": "61dc525e8853cf1a058d807a188af5ad770c30bde7f7cb85005ffeca4262c712",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/serde_derive-03a27f0f68ac1bfb/lib-serde_derive.json",
+        "sha256": "9b15a4b568e6d55d65b2bdf164d3997192407198cbe1d4d24fa6a09b09a485d8",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/signal-hook-registry-23b727d5ded52006/lib-signal_hook_registry.json",
+        "sha256": "317aad468c31991fcf6d2f31c368424e662dc0de39e730c2918c8e6e2f810cf8",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/tinystr-79a4a59fe6e1ddcc/lib-tinystr.json",
+        "sha256": "624670390ed2485983ee77cf2f2b3dcce9dc5e72a932b810b56859fbedb10546",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/ryu-d802cd0953d5a280/lib-ryu.json",
+        "sha256": "bfa2d98100fb74a3f59c514b47ffce710ae677cc211cf9eecc5c95ab73a98b37",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/zmij-61ed2ab881b5b6b1/run-build-script-build-script-build.json",
+        "sha256": "473d6ee3c6e543045b0c0f980572431add4ed2336ff1e127ae379d9bbba9effd",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/unicode-ident-2046154b3dc3f7c4/lib-unicode_ident.json",
+        "sha256": "69c361f02130182875854391c4b73da1758bdf4191b089bab489bbfaf988c4be",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/toml_write-9027802505f9fa70/lib-toml_write.json",
+        "sha256": "7f5878171a9220b2a4c959313ac5aa49d845b4692600f22853c25baeb1f394d7",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/serde_urlencoded-77682fa427a4645c/lib-serde_urlencoded.json",
+        "sha256": "8deabbb88611ac380d29d21454dd55a167e822892580a07ca91592a3729768e4",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/tokio-1bb38d98a5808bd7/lib-tokio.json",
+        "sha256": "831fdedf193ed21010a3530ae077b8a8a8a813b749e34c7def69155bc18bb778",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/h2-b452bbeccf67e3a9/lib-h2.json",
+        "sha256": "a1f0d418dbeac2a53b79e21d3688c3d629f6a6f49d8907116961abd1db3b706d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/utf8parse-7ca40e6f28b980e0/lib-utf8parse.json",
+        "sha256": "4e30fcc0743ec138f05cdfb021ddd183075293edfab22c8256c674b752602ad7",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/anstyle-parse-69e1edc8970006f5/lib-anstyle_parse.json",
+        "sha256": "36d0d53ab4bc1d66db2a1da22530f4b5dd36267ae696d6d728a494750bdfc3f2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/percent-encoding-b6764e71103d5f71/lib-percent_encoding.json",
+        "sha256": "d765bfc6abe98b3472d1739fff2004b71d75e95343196946db14f572b20250ba",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/colorchoice-f5909cc1757616e4/lib-colorchoice.json",
+        "sha256": "b4ef383d9386833012244244a24d192d3d2781320561e16552904b60ee3b9ce1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/serde_json-d178be466ff52030/lib-serde_json.json",
+        "sha256": "d23a2e2e94d5f37f2a47096b95d442ece817a1ca3e1c9c7eb459cbec56b837c2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/lock_api-1c3bbf92d1550d7f/lib-lock_api.json",
+        "sha256": "78281a4428421109a91112d98499634b031258471ee9dfe47c683c336a88298a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/mime-6094a7a1a1fab7df/lib-mime.json",
+        "sha256": "832ea94212f5956aacf7268b364410a892439acc7c81f0804ce85dedf780c16f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/serde_spanned-c2dac88011b00ace/lib-serde_spanned.json",
+        "sha256": "17d5c1ed0081cdd40b18cc1a80958e39a01508c29c750553b0cd6a824c6326ba",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/openssl-sys-c038a877b4e38bb8/lib-openssl_sys.json",
+        "sha256": "9177ec1e98097e5c526e6216e7343abc82068e2b51433a8ed8a4b04da8ba74b7",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/openssl-src-59968c404fd3ab90/lib-openssl_src.json",
+        "sha256": "ac144110b18345550db0f58da7581a27d8d6a1e50cd0099c160f7484fb15a7ed",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/anstream-d4180e5116146e44/lib-anstream.json",
+        "sha256": "aef4c05ee6ce3b54ffe0705cf10efa805d8c59ef54d1838676d060f449f7637d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/.fingerprint/env_logger-96ab37ee171c35a3/lib-env_logger.json",
+        "sha256": "4740772417fd67c727e8342ec527a680c776cb8bdd0c62fa1edd0acc09b066d3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/build/serde-c80382b27f70d824/out/private.rs",
+        "sha256": "f8e9470772811a1bdcd201fb21e14cbf37a57d192b38cd98f66bd4a83442c26b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "target/debug/build/serde_core-5d180ef88bb24f97/out/private.rs",
+        "sha256": "27ad1b5fb4eebeb1da6419cbfad3ac1922ed1d817fcbab0a1dae1bdfd38d8307",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "ui/VoiceLoop.jl",
+        "sha256": "6de5e19908956080e5359f989349557bc7045e4bb8ee06def425724075c54b10",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "ui/itheris-comm/Cargo.toml",
+        "sha256": "60db6fc899416738c5770c890e4c63eaf713b03e97b3e252dae9fa97395ff484",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "ui/itheris-comm/src/ipc.rs",
+        "sha256": "13f735910e5c701369f47739bbfc1dc148c3a608a739b1d43717b0aa96fc7b79",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "ui/itheris-comm/src/perception.rs",
+        "sha256": "894ed3b85bd32f58aa98130273a4784dd4bf30bd178f225522434798e4b16227",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "ui/itheris-comm/src/main.rs",
+        "sha256": "bc9cfc98fb17a7066f0810122da72b784a98b745d62264ee7eed9bf13b1b6bf2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "capabilities/connectors/CapabilityConnectors.jl",
+        "sha256": "b8f31f89577690efd32768fac8cc63f6461e5fd153cdb1e769aa146c96f8c6ef",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/models/ItherisCore.jl",
+        "sha256": "dcae31ed0c34ff68dba942f971b1c4f1564d46d5285d54edb7d3c10260e6bb72",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/models/itheris_advanced_arch.jl",
+        "sha256": "7bb003e56cc7321562d32b55af5dd038097c867da4a138b6adb9c5acbf22aeb4",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/models/itheris_advanced_arch.json",
+        "sha256": "59640d8ad3322be691bc0e32c6bd279c277574b49d4c80416407e6d7db3e0332",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/models/itheris_system_tasks_improved.jl",
+        "sha256": "44aedcfc1025e45bbdc524d1fe9bac38e18357e4b009215c4f4b27037bbfb20b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/models/itheris_nlp_trained.json",
+        "sha256": "8454adcaa07dbc04e6ac0868689c08757400c06c8b238be608aaee042be1de9f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/models/itheris_brain_integration.jl",
+        "sha256": "5e44eca1e0039e7a4f99d7b38b779891a39bbb07ed3dfe6b4386746917c50632",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/models/itheris_continuous_learning.jl",
+        "sha256": "3dc94eaebe755b99c72d0bc3db7c82dfde521b4b60aab5ce4a9085505069e043",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/models/itheris_enhanced_learning.jl",
+        "sha256": "cd6b87767241cfc152b4b6757df6bf5587c97539b6c7e0adae16369aaf664caf",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/best_brain.json",
+        "sha256": "45e94ced7f7da938f4bd0f37906ad83cd2e2fd4888e78612af2a9c8a1116e65e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/checkpoint_700.json",
+        "sha256": "1783b5bef1ec5087f5f83cf1f30a3b2db766972257561bf7c65a4138b0cdb6d1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/enhanced_100.json",
+        "sha256": "8a6b43fdb3324d90c7e327f0d6ad7edd9f5b5569710a4aef1dbce613efb07c2c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/checkpoint_100.json",
+        "sha256": "02252aa29e72bb702e45b252d60eddb47e60681aa1523fb80b3c9e1c8e2e7b8d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/checkpoint_800.json",
+        "sha256": "e5cb0d15f50e9f73d2c21f0fdeceeebe4b577ab2a64ec9b34ffcf3a43fd1e72b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/checkpoint_200.json",
+        "sha256": "9bca45063212988c23ef26c74f366bd42cbdbaa4717a2b7dd7fb24f06dad6c1b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/checkpoint_900.json",
+        "sha256": "4351465120736d84729eff6fc94a0b1c5e384026636d79da9faedab714328cce",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/checkpoint_400.json",
+        "sha256": "0075b5d4b0f5846bb0baa2b3a895bd98096fc81cc4213181cdeef3feebf3b123",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/enhanced_300.json",
+        "sha256": "40cefd691cfc6d1a6edb9f8854f6b8af9034873de98998ccedeb224b3c70392b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/enhanced_400.json",
+        "sha256": "9d1a6d1772e9b51392be80ea8a9833ec3342d95820a36535254e563676c72073",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/enhanced_600.json",
+        "sha256": "155e2f7a031bc77160e170d2fb0ce72f27253d695d80d295bed5af19764d7cd2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/enhanced_1000.json",
+        "sha256": "37f37dd17b25e867d5d40cfc32598597f8e43caca93ea8c15f9c200f6f2506fb",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/checkpoint_500.json",
+        "sha256": "f3965d86c60d9678ebac8d14be097714996e9184ab31160dba12b55fe12df72b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/enhanced_800.json",
+        "sha256": "8e8e7d714c58934b3b832fa7c52a5677a01891399d7e4829064b162ad491e973",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/enhanced_700.json",
+        "sha256": "97b0bee88cae39cd77823804a7cdbbbc5e4d4086f08bb52e47e4647a4b6fcaa8",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/checkpoint_300.json",
+        "sha256": "8a3be5a8d425bee3e411ce25a3c78decf8f021a1520dc348ef5e5c833bb06121",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/enhanced_200.json",
+        "sha256": "9e3f8bacaf4e5ee055402364fa44dba0d2d5a0388cd7ae95368fd49375a0adf7",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/checkpoint_1000.json",
+        "sha256": "04a4582202b456d1a91ba3683872cc19eb1f5730c20d5e2b7418334e2effd94d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/enhanced_500.json",
+        "sha256": "9f28a4f0ade91a6b41154669025e1430cdb3c109728e846bfed5995dfc830800",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/checkpoint_600.json",
+        "sha256": "955595af10257c09b172d7e9bc759fa107494d783bdeccb848baa18f289fab9b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/teaching_checkpoints/enhanced_900.json",
+        "sha256": "4f7aea7b377d129b2d7061cc05d0df4782e750370839ca5da065e5470464d5e5",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "assets/data/vocab.json",
+        "sha256": "56e3a634292db086b55e2d30f3885ebdf5b3135a849fc5e131571e44de33a168",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_evolution_federation_integration.jl",
+        "sha256": "99a6e645cdb836b8ade23d6d984ce88c5eaad8627b66d7ccf2b2b8d24aae8b9e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_DreamEngine.jl",
+        "sha256": "48ddab6a47f844b748a18d7a61c113590d1bec2a8d75fedcc71ffaabd25a2010",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_offline_recovery.jl",
+        "sha256": "21f684c92bba894dfd2432497e4800c99b6334a0226ab4f07b1e7614da16fc81",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_stage4_self_improvement.jl",
+        "sha256": "6ef2beea634d9af198fa6de3468b76f45fcb2ede32be1217a38fe2da11e0f92d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/integration_3_1_1.jl",
+        "sha256": "0164dc29778e064c17720511afb9f4f391a8a086c5b105e2da00f057e9891005",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_integration.jl",
+        "sha256": "4e0d81f96531431015bc575ca29f5a06e938fceda7266a0ca4020d2d41916296",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/extended_training.jl",
+        "sha256": "3d753be6dd965a1f25d460dc253f68c882bf83703a979428a43f7f9839b5d694",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_sharedtypes_phase2_integration.jl",
+        "sha256": "77ea51ab3fc72da19dd258595b845eb0d31078f54eda4088419c0726f45adf57",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_unified_training.jl",
+        "sha256": "155944d432f989358cab592d90ff6ed941420847a1bbb340dc8e21194f811a22",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/debug_integration.jl",
+        "sha256": "6fc4d34e07eb9ff049d3671567c36fe05dbf69d3932e327cdad4b225dc3d28b3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_provider_preflight.jl",
+        "sha256": "8e63e391faf7f6fae01a7ef4b8ce867937ca8041760571b6ed9a36d614571e75",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_autonomous_planning.jl",
+        "sha256": "23526ecbfcb4417da927861ec07828c6de01963f2b51eeb66b3ff642337a5839",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_evolution_federation_simple.jl",
+        "sha256": "da2f0361c8219c36ab0ca7837d53d095e0fe425ce8b39605bdb11f9e5d212d1b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_phase3.jl",
+        "sha256": "5ab8038d44a4796a765f3967a8e727961f7c32a59b1419c0c9406fb6fdc72c88",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_trust_audit_integration.jl",
+        "sha256": "85cb7fe784327fe2dba1b7a30ad38c72b055673127b03b6dbaf99072e2817c10",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/comprehensive_capability_test.jl",
+        "sha256": "e3d0af2114feb9bca37b280f163677891d23e457ad00d7811b4437a76ea1b730",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_policy_gradient.jl",
+        "sha256": "4f72ebb3ddbc7a5fcaa4eb39a90a0f03ee5f619fe7bf60b095cda5c192683de8",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_knowledge_base_sqlite.jl",
+        "sha256": "c16ac87f351528230f96e8a16d6424d5f4ddc41fec77f254b59cba7ae25bfe41",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_autonomy.jl",
+        "sha256": "aa5efe49e2a19d8df14e9adcc8b529eca33bf51ad1fce712f06c7e15941f8dd1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/realistic_simulation_test.jl",
+        "sha256": "81d30c3e479e06c3cb8720feec2ad78476d1794801380f3bd57acceb1ef8db14",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_agentic_reasoning.jl",
+        "sha256": "75cf3628a4a0aafef244086741acd876aa6c047bf95a9e778fee87e6e03f0028",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_emotional_causal_integration.jl",
+        "sha256": "f22ba3d54380a3d7a06de53dc54e3125bae6a996555ad0779300d1204029c81f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_itheris_integration.jl",
+        "sha256": "23fabfedb474c0f4fffd5389e72845d079f04086e3f934b9300ee7dcc9f7e1c9",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/integration_simulation_test.jl",
+        "sha256": "baaf675b06a3d80d111e49a025e1466d1a8bed27c2c15e6adc18d679bb16ee38",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_ipc_comprehensive_integration.jl",
+        "sha256": "2f603c900df38533d850c64eb410060b87703adf2780d626c39922fb3a7b0784",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/integration_test.jl",
+        "sha256": "f49c7c6c6cb1d9f429cb3fd505a3b73f2f0db2603eb312fcd8c0f8bcd37309e0",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_multimodal_sensory.jl",
+        "sha256": "3e3fbbbb8dc467f734632f28c95369cfcaa33c8d6e9af0e69341635626f0c60f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_telemetry_monitoring.jl",
+        "sha256": "2b8fe257d687095df1a09e0acedc43e722b2a30bed2ed079221ffd942c11b171",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_ipc_integration.jl",
+        "sha256": "09012f4605007d920a8954e282daf02757610010587373ea2ca5cd9a6fbd82e0",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_cognitive_orchestrator.jl",
+        "sha256": "353f2e80f6b095a324f120513f388dde690a4b9f8a97746bd96912645de20a7e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/personal_assistant_scenarios_test.jl",
+        "sha256": "723984ab430acd4487667f19d8095e862f06b26e11d27efef88107332b105055",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/integration/test_phases_2_5_integration.jl",
+        "sha256": "357fcffa58d1c66ff5e0b330ec6546680745e03a15f7f3e93b2689f6f4859698",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_ipc_signing.jl",
+        "sha256": "833f56caab535eed1bdcfc8aee599cebca9f0017e903781a593319fd6f8577df",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_fuzz_llm_prompts.jl",
+        "sha256": "e93dfec60356c3da571469a2e063eb502a7e65d20b55c2e9f2cd490e4d559420",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_fail_closed_verification.jl",
+        "sha256": "471d28f1b282694b1236ec6a8968c2e756cd13c75bd23502394dcb3392218690",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_rust_ipc_ffi.jl",
+        "sha256": "e5ce4b9316aa68078d4869918babeb25ed2112ddf94bb256a4237e51e0477792",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_llmbridge_sanitizer_integration.jl",
+        "sha256": "9e0274d35f53694320bbe58d8dae98d7b47f5c3866252ad1723a89c9332056de",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_flow_integrity.jl",
+        "sha256": "bbdd3ecdfeb7a20d2da57fe58d6104657500ae5dea48c731a1d2239fa4c04c2e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_isolation_stress.jl",
+        "sha256": "9f145b8e1d88f0b8ca44ff978399ba749c1151e0089c3245ad2f14668dafd000",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_security_enhanced.jl",
+        "sha256": "e17ecaaf3cbdb4977b008e0fdf9c4db5c53dba77f6bb445024c0e6453d27eb48",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_p0_p2_hardening.jl",
+        "sha256": "04e024d91662ec83825e5d571fca970633bf5898f8e67534b7e108c8be77316c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/pentest_results.json",
+        "sha256": "a86e60bfd6b66e2abc7caee3f16b7778eda0b1b47d4398eddbe19712c8a99c61",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_security_pentest.jl",
+        "sha256": "d5d435524267723db12055763f743536c522c32f6b84a8707d18f824df3e3a41",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_sovereign_micro_kernel.jl",
+        "sha256": "9250a19de8f162f196754dd6a7b9b92afcb18ee015bd34f17029c8a8679f3e95",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_sovereign_cognition.jl",
+        "sha256": "937c6ab22ae07808b08ce31674780cb6825a77eeb7ce70eef9d097970eb8e837",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_ffi_boundary.jl",
+        "sha256": "dff37d2d30a19be54ec65909daf4427967d9c6ea34da55cf3cc6218df6133b22",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/security_regression_suite.jl",
+        "sha256": "5c4dbeefe3eafdf7fe6557cf6a8917bdb83e1043209aea9f0c06889ff717fbca",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/structural_integrity_attack_test.jl",
+        "sha256": "43f6b07cb19ec0787e798a33ceae60cbb5298f8064325bb2c16ffe3435dce9b9",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_c4_confirmation_bypass.jl",
+        "sha256": "8436b8a0fb9059dd1ec00421667c657d2af7425aeaac18b319fa5b02b3d6c0ab",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_warden_bypass_attempt.jl",
+        "sha256": "37b877517289756dbb2640cc01ad58973888ab8ee5d303e2e88688886b956734",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_runtime_isolation_verification.jl",
+        "sha256": "a58c3929ce9045dcf09a7679a90e8e142ebd2a44cb7944cd86b2524bd736a374",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_key_management.jl",
+        "sha256": "68949cd8a55e5c2c3a2adfebdb0923cdc049c3de091bb14df41b1f2afd158060",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_context_poisoning.jl",
+        "sha256": "c5175b12ea088d589ae86ddac01c7389f48c082294c64e349c3c95481fd55607",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_execution_sandbox_shell_routing.jl",
+        "sha256": "720ea5c81c0e1a0ac590b1dedcb89d885edc93aae2ca2b7197b80db226542e36",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_ui_security_integration.jl",
+        "sha256": "77652857a25e6776a0eb18a38537f1eaa21df24bbd53e604f46a43387dabd2e9",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_sovereign_watchdog.jl",
+        "sha256": "e5a622188f9aa297f605c3bac2f1683643ea7abdca58aa993ac240a7705f236c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_fuzz_tool_inputs.jl",
+        "sha256": "0fd54deb12272843647a54cff64d18bdd1d27e95395e28ec8f8d5364bcc81839",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_libitheris_resolver_shim.jl",
+        "sha256": "388e59ee37ab0054f478969e05d7b445444d75bde361cc4ae502402c22f9f045",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_c1_prompt_injection.jl",
+        "sha256": "03a2a0855641f7f38660560a8b0f655f9884b74045deec693e409cee1d3d8a78",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/test_sovereignty.jl",
+        "sha256": "f21879862eb9bd01e6ef2288078c8ceb9b04dd1a9aa901fdc70948d3b63d71c6",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/security/context_poisoning_results.json",
+        "sha256": "506121a5938149f04b0bc74d8c1869d7e5810fdb49a207c310da4d9e483b146c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/unit/test_MetacognitiveVetoGate.jl",
+        "sha256": "d72c2152d08c44a933606ebb109982f3dc867c28014b82e37a31b46074a250d8",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/unit/test_consciousness.jl",
+        "sha256": "a0ab97b0461878a4a637edeab2620a3c77d23eaa77323d618a38a04bec6e236a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/unit/test_object_detection.jl",
+        "sha256": "2c1daf271b27a95cc47982891b4777f98d005d2eb657c4100ea46fee7c799a50",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/unit/test_cognitive_runtime_acceptance.jl",
+        "sha256": "0d81e471c1522e944b2f926f90e09fd72aa6b258e61d4996a2879428805e4c54",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/unit/unit_capability_test.jl",
+        "sha256": "035e358acaea532ec444d7260d1b209bdf4c0a684a0fb841b6196c411bd095ed",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/unit/toolbox_test.jl",
+        "sha256": "4c1be690490b1045d4f1ba4eb3911b10f47c6a17cfadbec26e022e8a9b9c9a81",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/unit/test_NeuralFirewall.jl",
+        "sha256": "011ecf8e2423c10ab9fc279031c7cdbbde2460c8efbace169a574920e6caf41d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/unit/test_persistence.jl",
+        "sha256": "63bd17d4c3129631f83e9fbb4a986b25ddbc198dbdf40c682d27325759b5ac7c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/unit/test_cognitive_validation.jl",
+        "sha256": "78a26370cbc6257783e08e78f5535145e094e98b94282c7261fb17735f96b2b7",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/unit/test_consciousness_simple.jl",
+        "sha256": "4bf2fa47ae9bccea7c7bb776cbf460200b3904fb9d024c48da50e27df6f720d2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/unit/persistence_test.jl",
+        "sha256": "52f893cd523937988dfda9101fb1832179f5bde6372ef1abed4cdffa4b02d3a3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/unit/unit_kernel_test.jl",
+        "sha256": "e45c852a4e6a8675831bb36a9533082e62bea9fd44ea85bd1bb51ec8bb876743",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/unit/working_test.jl",
+        "sha256": "47bebc06300bc380ca23f55b70b9c87bd2295b759596f65e37ce0654e306b1ef",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/performance/stress_test.jl",
+        "sha256": "3142eabfa5e1c46c1637b8f4d5675bb2745df3c2dc6b735cd3e010b7ef675fe1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/performance/test_circuit_breaker.jl",
+        "sha256": "d4acee2fa41783b8568a1a1b41233e24ed20bdedcfc4b8aed8f57dcbd3318552",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/performance/test_chaos_enhanced.jl",
+        "sha256": "20fbbc35e804c2d74e5ff58ab8bc2546dd4e26102a0d26667ffe281742367d12",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/performance/chaos_test.jl",
+        "sha256": "35efbfabb04a3f63996c062b15441c306607db4516778116d8a0976f4f13db31",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "tests/performance/amnesia_spike_test.jl",
+        "sha256": "012492bc830b4f3beb9ab65234daa33e8aea422b02695435e164773e60cabb07",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/train.jl",
+        "sha256": "0cddc0a1bdbc1718766578a6e2137d30625102f44afe98f4db281aa8e0783b0c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/Project.toml",
+        "sha256": "ee3d168e318f856f54e4da110b17818e7b60b97d21030dab67702b5cfc60ccb0",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/Manifest.toml",
+        "sha256": "455b37dbf08c1106e44a1e771d6bd3fda481bf7c830e714c0d47547c42d0df98",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/train_model.jl",
+        "sha256": "fc47aa80ac18383f32b2ce25fcdb32a172f9da9c3cfb1024b9f69c496dbbf5c8",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/serve.jl",
+        "sha256": "c94de728987b34a68379cadbd23f7bcc75b5e73cba0cb89372b835c97147a6c5",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/test_setup.jl",
+        "sha256": "e50935287f8a9e0462e0587ff63d1c6015f2615b1a918e5fc3f82c0882c8f5ad",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/train_supernano.jl",
+        "sha256": "36bfcbb740d786a9d0dac6eb43105de4ab7dfd82c04a84e4168b233764a24491",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/NanoLLM.jl",
+        "sha256": "35423c2db654a96054f078a87a5bc99c59c848bc0dd97b6a7b2b546cc30c6382",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/check_model.jl",
+        "sha256": "079417d672f1528f2b0b64d7aae88f78afc9f2d61a66a972b90db2833359140e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/vocab.json",
+        "sha256": "56e3a634292db086b55e2d30f3885ebdf5b3135a849fc5e131571e44de33a168",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/train_simple.jl",
+        "sha256": "aa4473b928992df191611af9658a5f9bd7072aad80a0b2c77fb0847b6c7dd897",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/test/runtests.jl",
+        "sha256": "640b87d09a8c5bf380afd0c37e4f50cf6e3b599bc8d4385a1908164b720c6357",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/Project.toml",
+        "sha256": "7359287ad7c10a7dda6077c10d48e6828a07784d1761b55694f8e359de03cb17",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/Manifest.toml",
+        "sha256": "0466aac841827fa885855e3e1f9404305db6723e2dbf4ba27af833dd40baa02d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/test_integration.jl",
+        "sha256": "3bbba08f9f05db1a82106efe415b43582d3b0dec38a61e56a9a99115391b6e40",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/create_corpus_simple.jl",
+        "sha256": "73b42510d6f27b923a2a1756d10a7d60058b0052092ed3d7be2bd3f3aa216f27",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/tokenizer.json",
+        "sha256": "7da9b7c66ac37f7e83e65e4b4bdc77dcc56901bfa974053d09feff47d7bc8828",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/train_demo.jl",
+        "sha256": "8b61966773f4a2a8e9510a406dccba54a62e06baa7a4b1a45a7b8b4237281846",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/create_corpus.jl",
+        "sha256": "e036eb633cae52b54ba419e87393cbc7b1674d18d03604f025db5737a2949b6b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/train_full.jl",
+        "sha256": "6fdfebe99551898b8ad3906dd20ceb79492198af77cf6f12993cdc2abfde14f2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/example_tokenizer.json",
+        "sha256": "79f4c7a854e3a9592c3a72bd24fdb1131f1a7a143372c303e2719d2c5d684829",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/train_simple.jl",
+        "sha256": "2b670fa5113794aeaff87ec87d3e5aa10f1471fd56761e9d704849946ee47300",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/test_simple.jl",
+        "sha256": "8677d89fdc89fbf6583363fc6f0e308630e0eb2a169297adadd3977660346d98",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/tokenizer_simple.json",
+        "sha256": "2ed916c172fece4e94aa477760fa8da18dbd9398dedbd5e0477ef2fe1c41d516",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/example_usage.jl",
+        "sha256": "345957e0cbec7a05c665c7c4999ff527c24928d4d413ec2bbba47f31a14371e5",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/tokenizer_quick.json",
+        "sha256": "f64df6645f0167efc6e71927b61ed6077ebb1f9541a3959d050a76aa7684052f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/train_quick.jl",
+        "sha256": "669e16f74079f0a0660c1c13514fb082338da287b12ce60ae4362b8c4d544926",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/SuperNano.jl",
+        "sha256": "d9520c97ba4fe9379ae136e85224dd03b24937c45290ccb94162d603d5b688a5",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/integration/itheris_bridge.jl",
+        "sha256": "ba6c1f86a3f34c4cbe5f72394949f4905520d9376a4bc802545146f77a51e889",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/ensemble/specialists.jl",
+        "sha256": "ae32d91cdf091a218d7f570c328df318f7d681add21cf6bbd8f59a1c7d1672c3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/moe/mixture_of_experts.jl",
+        "sha256": "bdd384a71159dcbacb4ffb417a825259c6b2ae6e988e4782711f5be87b1874fa",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/tokenizer/bpe.jl",
+        "sha256": "f393b1c533dc86bf9e0d57cf0f7e12cff56cf1138ef904022918575a60073322",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/tokenizer/bpe_fixed.jl",
+        "sha256": "061e4642ed52ac0e07bec366432aa586723d48a084b1f14aedded54910c53988",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/reasoning/chain_of_thought.jl",
+        "sha256": "c2e42a622201f43699bb9dce739066fad8ea9998eface3a8a6a29406ce583e55",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/tools/registry.jl",
+        "sha256": "5492a3aad07d16f2ab6db7bb8dee0ebfec82c51d82e7190d6510e399e65a3d1b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/training/pipeline.jl",
+        "sha256": "c5484b5f0a039b6773df7903e67905050e9848624d6b0e8d08ded6647cac5b2c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/rag/retrieval.jl",
+        "sha256": "c15567635ae0808211e329b2c4d272b59356ec4eceee8e119d34755352d3e28b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "julia llm/SuperNano/cache/kv_cache.jl",
+        "sha256": "bba74b5efb140acd9da824e4fc5dcd88831124150e66720ed3d58e9b53b0cec3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/Cargo.toml",
+        "sha256": "466e5d8675ad8f0171103a0eac13cd60d9b885f842fac2bcfdb0fdf763ae255b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/build.rs",
+        "sha256": "4735ca90a0cb96413ab9ec1db302eecc2cd931d513eeb139d69b1df54af1a152",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/scope.toml",
+        "sha256": "456c87963ff9c8b596412fc0373fe81c50529d6da29746aa1f2512c1eeb632b6",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/warden.rs",
+        "sha256": "7f0833f983182c1aaa9dc05cb6ed1893704e45cfc787f07fede5ba02f9012012",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/lego_discovery.rs",
+        "sha256": "da8c1e4d59c443be944db7cb9516f5193ebd915e1aec8480927cf94cb1e1d00d",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/emergency.rs",
+        "sha256": "c6d565dd7ac85570c41dba5f5eacb712eb049c07a5d5423790d3dfd72b5b02e7",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/shutdown.rs",
+        "sha256": "1e6a5dddf74e34d1d2f228257ac392326ff564bb672d222d707fba59e8188efa",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/types.rs",
+        "sha256": "ef0817b81dc769083fc33e8463b9787165c24543c7ec64e856341a07e2040d3a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/chronos.rs",
+        "sha256": "2d0ecd578173e119f7078752792b8f24d3321f050ff0327229dc6739dc28cc01",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/main.rs",
+        "sha256": "dec3d4e53e19b4d89508c00c60d6e3ac9981c9eb17bc951386d0d646e1cc32bf",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/secure_confirmation.rs",
+        "sha256": "4ab53bc12f131b463ce0eddf2f66b4a6080ca21e49fb9686a03f2865718caa71",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/action_listener.rs",
+        "sha256": "8ab5093fc5266d8169b0731ede08646063bbf705eaf5ea5480a265b099b60778",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/jwt_auth.rs",
+        "sha256": "e0df7b461cdf69dd82683c7d18ff9fbcacf4b928ce9312d5581535e10f724d87",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/file_reader.rs",
+        "sha256": "097d07f5799c4199d12abd4e4716adefad094226e0172c96c3eae3d92feb2978",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/health.rs",
+        "sha256": "8faf18f247aeeb65d310fa403b5f380246f399f789db88a9de25917ee020b395",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/risk_classifier.rs",
+        "sha256": "e6c4685a42b965f69b54f2b04f2813c8a7e10f76ee65d71cbe8366502a684648",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/user_store.rs",
+        "sha256": "dd4771de1115836bacbf91c0b50e9ca73661b9d21f6de67c7a6e5717610671e8",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/scope.rs",
+        "sha256": "acaea57a573f7a0da0531ab2e2a4935bbeedd2dafde05d95868bb1d8e1a31a6f",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/ipc_server.rs",
+        "sha256": "005bf88c0751e8c72799bb6cf8e1398e3d34345217d72e1122d767a3c9d927ec",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/shared_memory.rs",
+        "sha256": "075aa613e6e225b627026ffe3204b27b129b7c9c2e48a5d0588faee66d8d41e2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/safe_shell.rs",
+        "sha256": "23acec28685e472dd4fea6279dc63b84690f049073b8efc2b5f6a841aa20e0a8",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/chat_session.rs",
+        "sha256": "0896344f4435c4a144d7dcd038263c834dca78d4e78099b84f34d6269eae8c43",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/llm_client.rs",
+        "sha256": "bdeec81a0399949d2f36e8cdbce797888b93b4de882b49945720e16eecc21cd1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/flow_integrity.rs",
+        "sha256": "1eab9043e6f8c9b6b10da9a4062dba29b6335a7d34114da46ddb4c2b5fab4ee9",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/ffi.rs",
+        "sha256": "406b880568a2790d094c80c482acf622a06f31d89ef2e8a5c6711a41eadeb179",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/unix_ipc.rs",
+        "sha256": "8254a700be09e5ba85de25a1b349a0a1fa49d2d85d40ffd165e642c8be1579a7",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/secure_boot.rs",
+        "sha256": "6fa48aebb32ed4d67275b316f383b6379dccc494f100f0b33239b98bd05806f6",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/jlrs_integration.rs",
+        "sha256": "631f49b89ec07ff507c411f09cccfdfa83250041a229f65929d2eb51fb8a1a67",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/task_orchestrator.rs",
+        "sha256": "1424ed4c9bc8014dae36ac99304aae5371ff28e30f24adf33d15a248b7319c86",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/voice.rs",
+        "sha256": "f5fecaefc972a97df0bb8ac8d3fdbcb0e376d7849cba9d8fc5dbf5a64e5f4338",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/config.rs",
+        "sha256": "9f903449a6074fc79d7c391cdeffb2398a2e6173d9825b7636b3a568cfea5fd2",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/scheduler.rs",
+        "sha256": "36d3c0d5832afdc9210ae46f866d6ef56d29bd6305c582bb5c739155b4910a97",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/nano_llm_client.rs",
+        "sha256": "f5422b91f28ddc550c2e1d0c7fcbf711644ce94c788b278d8b883b7aecc016d3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/grpc.rs",
+        "sha256": "c858fc5a6ae113b777b7272680ec94f393978f9b0558c0c07817cf4805f5efc3",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/isolation.rs",
+        "sha256": "3705776025f4630bbf3d1852973bd9a09233f4e62e068e9421dfc79bae46f77c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/orchestrator.rs",
+        "sha256": "c3cdc6e446e94290d1c6f7fb1247256e8868071ac11debd6422c15619d29199e",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/lib.rs",
+        "sha256": "47cade5519b16051eb119497b58e061dddd1ef0bb0a2766de9fe46f19fbd606a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/secrets.rs",
+        "sha256": "031e60554aeb2a224e7fb41a7b214473c9b8354324e550f2563465a727bfe304",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/user_session.rs",
+        "sha256": "e71b2184cc6e1027b03b84866f4bc60f4305dadd5d0d508689b7ac6127d8b63a",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/sensor_ingestion.rs",
+        "sha256": "727e684d5f86981083eaa8f468649077b0609e3d9e6d6d354b3e03e7559f3173",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/zmq_server.rs",
+        "sha256": "52cb0c5288c3bd53a330873872392a5fa6c445558188a73fa5bdb0b367b83186",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/bridge_protocol.rs",
+        "sha256": "593c6b93e642a16dda05661793c51cdee286de830b1f53c47bb1394113764e92",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/config_validate.rs",
+        "sha256": "2dbfdda9bc4b601b3a38dd210c712f16b81ac7202b716ed9871518fa1427e638",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/kernel.rs",
+        "sha256": "9beb3c3ee44e6119715210f58d06a2878678c038e35da62f925c700a29cb3c0b",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/voice_service.rs",
+        "sha256": "b9a74552ee554580eeb5beeffe69317bccc7196832d84417fe096c09fa5ee578",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/safe_http.rs",
+        "sha256": "b4f4cc21003829c66fdce7b8c75d74a85cb7355406aec48410cebf284a936dbe",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/hardware/emergency_gpio.rs",
+        "sha256": "4b47a1c448c44c76434b266ab5057c0c6755eae0282a74616f6c835b2435d3fe",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/hardware/watchdog.rs",
+        "sha256": "d0c4f292a20a7234dfe46923e88d220732e8bdce5b5723eb5908b92092caa5f5",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/hardware/memory.rs",
+        "sha256": "76c1e147beac01a65ffff2b4cd4490328314c4aa9b9fbae06fcfe248a6abb239",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/hardware/panic_handler.rs",
+        "sha256": "708660b17ccb4b0ecc94237d8782687643656da9e1360c3078fffccc8149fecf",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/hardware/tpm.rs",
+        "sha256": "982e3123fe21b68c13a52400d15168d418158d2fccc8ec1361978705f29c8be1",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/hardware/memory_protector.rs",
+        "sha256": "49e34e411e3631da2273d8d15df25cd4f97ff8ddbd3253ab6cce6984573977aa",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/hardware/kill_chain.rs",
+        "sha256": "ad87f4e1957da5d650fb0c4a5d70c8158f43d88ba45d80206587e6e71895166c",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/hardware/mod.rs",
+        "sha256": "e04e0b64e97d7a0538ee39459f5a29e01b846f6653d005caa1bec6608c4ec3bc",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/hardware/heartbeat.rs",
+        "sha256": "d29d61ad579995ac69f6e4a8472d981ab395ec67779806f3260e8624691172e5",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/hardware/thermal.rs",
+        "sha256": "18930f92623c32cfbd9a7d872239b76fec749d35b53035e2f4ef34057d637976",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/capabilities/recon.rs",
+        "sha256": "d3533f7a39f034018b6bb25e4ebe28277f1f6f737f9ed96124f5d8e7433a2b02",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/src/capabilities/mod.rs",
+        "sha256": "246b57e2edb27d6ad5b17396427cb19c60d7876af107719bdbeaece132971cf5",
+        "sovereignty": "Verified Local-Only"
+    },
+    {
+        "file": "itheris-daemon/models/en_US-lessac-medium.onnx.json",
+        "sha256": "efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0",
+        "sovereignty": "Verified Local-Only"
+    }
+]

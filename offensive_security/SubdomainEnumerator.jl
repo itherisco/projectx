@@ -188,7 +188,7 @@ function enumerate_subdomains(domain::String;
     
     subdomains = Set{String}()
     
-    println("[*] Enumerating subdomains for: domain")
+    println("[*] Enumerating subdomains for: $domain")
     
     # 1. Certificate Transparency logs
     if use_crtsh
@@ -284,7 +284,7 @@ function brute_subdomains(domain::String, wordlist::Vector{String})::Vector{Stri
             @async begin
                 subdomain = "word.domain"
                 if check_dns(subdomain)
-                    println("    [FOUND] subdomain")
+                    println("    [FOUND] $subdomain")
                     return subdomain
                 end
                 return nothing
