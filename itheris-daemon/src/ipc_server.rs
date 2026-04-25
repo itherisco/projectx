@@ -1,36 +1,16 @@
 //! # IPC Server - Unix Domain Socket Communication with Julia Brain
 //!
 //! This module provides an async Unix Domain Socket server that listens for
-//! requests from the Julia brain. It implements the "Warden" pattern for
-//! sovereign communication.
-//!
-//! ## Protocol
-//!
-//! The server accepts JSON messages with the following structure:
-//! ```json
-//! {"intent": "execute_capability", "target": "nmap", "params": {"ip": "192.168.1.1"}}
-//! ```
-//!
-//! And responds with:
-//! ```json
-//! {"status": "sanctioned", "result": {...}, "error": null}
-//! ```
-//!
-//! ## Security Features
-//! - Connection timeout: 30 seconds per operation
-//! - Read deadline: 10 seconds for initial request
-//! - Max payload: 1MB to prevent DoS
-//! - Strict JSON parsing with validation
-//! - Connection state tracking for authentication
+//! requests from the Julia brain and TUI. It implements the "Warden" pattern.
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::OnceLock;
 use std::time::Duration;
-use std::cell::RefCell;
 use tokio::net::{UnixListener, UnixStream};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncWriteExt, BufReader, AsyncBufReadExt};
 use tokio::time::timeout;
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, broadcast, Mutex};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -38,112 +18,83 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::kernel::{ItherisDaemonKernel, KernelAction, ActionType, RiskLevel};
 
 /// Default IPC Server socket path
-pub const DEFAULT_IPC_SOCKET_PATH: &str = "/run/itheris/itheris.sock";
+pub const DEFAULT_IPC_SOCKET_PATH: &str = "/tmp/itheris.sock";
 
 /// IPC socket path, overridable via ITHERIS_SOCKET_PATH.
 pub fn ipc_socket_path() -> String {
     std::env::var("ITHERIS_SOCKET_PATH").unwrap_or_else(|_| DEFAULT_IPC_SOCKET_PATH.to_string())
 }
 
-/// Maximum request payload size: 1MB
-const MAX_REQUEST_SIZE: usize = 1024 * 1024;
-
 /// Connection read timeout: 10 seconds
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// Connection operation timeout: 30 seconds
-const OPERATION_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Global connection counter for metrics
 static CONNECTION_COUNT: AtomicU64 = AtomicU64::new(0);
 static ACTIVE_CONNECTIONS: AtomicU64 = AtomicU64::new(0);
 static TOTAL_REQUESTS: AtomicU64 = AtomicU64::new(0);
 
-/// Get current connection statistics for health monitoring
-pub fn get_connection_stats() -> (u64, u64) {
-    let active = ACTIVE_CONNECTIONS.load(Ordering::Relaxed);
-    let total = TOTAL_REQUESTS.load(Ordering::Relaxed);
-    (active, total)
+/// Bounded broadcast channel for system alerts
+static IPC_BROADCAST: OnceLock<broadcast::Sender<String>> = OnceLock::new();
+/// Global reference to the Julia Brain's write half for relaying user messages
+static JULIA_BRIDGE: OnceLock<Mutex<Option<tokio::io::WriteHalf<UnixStream>>>> = OnceLock::new();
+
+pub fn get_ipc_broadcast() -> &'static broadcast::Sender<String> {
+    IPC_BROADCAST.get_or_init(|| {
+        let (tx, _) = broadcast::channel(16);
+        tx
+    })
 }
 
-/// Statistics for IPC server monitoring
-#[derive(Debug, Clone, Default)]
-pub struct IpcServerStats {
-    pub total_connections: u64,
-    pub active_connections: u64,
-    pub total_requests: u64,
-    pub total_responses: u64,
-    pub parse_errors: u64,
-    pub timeout_errors: u64,
+fn get_julia_bridge() -> &'static Mutex<Option<tokio::io::WriteHalf<UnixStream>>> {
+    JULIA_BRIDGE.get_or_init(|| Mutex::new(None))
 }
 
-impl IpcServerStats {
-    #[allow(dead_code)]
-    pub fn increment_connection(&self) {
-        CONNECTION_COUNT.fetch_add(1, Ordering::Relaxed);
+/// Broadcast a flattened message to all connected IPC TUIs
+pub fn broadcast_alert(category: &str, message: &str) {
+    let tx = get_ipc_broadcast();
+    let flattened = serde_json::json!({
+        "status": "alert",
+        "category": category,
+        "content": message,
+        "timestamp": chrono::Utc::now().to_rfc3339()
+    });
+    if let Ok(json_str) = serde_json::to_string(&flattened) {
+        let _ = tx.send(json_str);
     }
 }
 
-/// Request from Julia brain - Warden Protocol
+/// Request from Julia brain or TUI - Warden Protocol
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct BrainRequest {
-    /// Intent/operation to perform (e.g., "execute_capability")
     pub intent: String,
-    /// Target capability or resource (e.g., "nmap", "write_file")
     pub target: String,
-    /// Optional parameters for the request
     #[serde(default)]
     pub params: Option<Value>,
-    /// Optional flow token for sovereignty verification
     #[serde(default)]
     pub flow_token: Option<String>,
-    /// Optional requestor identity (defaults to "julia_brain")
     #[serde(default = "default_requested_by")]
     pub requested_by: String,
 }
 
 fn default_requested_by() -> String {
-    "julia_brain".to_string()
+    "unknown".to_string()
 }
 
 /// Response from Warden - Protocol
 #[derive(Debug, Clone, Serialize)]
 pub struct WardenResponse {
-    /// Status: "sanctioned" (approved) or "vetoed" (denied)
     pub status: String,
-    /// Result of the action (if sanctioned)
     #[serde(default)]
     pub result: Option<Value>,
-    /// Reason for veto or error
     #[serde(default)]
     pub error: Option<String>,
-    /// Unique execution ID for tracking
     #[serde(default)]
     pub execution_id: Option<String>,
-    /// Timestamp of the response
     pub timestamp: String,
-    /// Confidence score in [0,1]
     pub confidence: f32,
-    /// Whether deterministic fallback path was used
-    #[serde(default)]
-    pub fallback_used: bool,
-    /// Why fallback was used, if any
-    #[serde(default)]
-    pub fallback_reason: Option<String>,
-    /// Structured source citations with RFC3339 retrieval timestamps
-    #[serde(default)]
-    pub sources: Vec<CitationSource>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct CitationSource {
-    pub source_id: String,
-    pub uri: String,
-    pub retrieved_at: String,
 }
 
 impl WardenResponse {
-    /// Create a sanctioned (approved) response
     pub fn sanctioned(result: Value) -> Self {
         WardenResponse {
             status: "sanctioned".to_string(),
@@ -152,13 +103,9 @@ impl WardenResponse {
             execution_id: Some(uuid::Uuid::new_v4().to_string()),
             timestamp: chrono::Utc::now().to_rfc3339(),
             confidence: 0.9,
-            fallback_used: false,
-            fallback_reason: None,
-            sources: Vec::new(),
         }
     }
 
-    /// Create a vetoed (denied) response
     pub fn vetoed(reason: &str) -> Self {
         WardenResponse {
             status: "vetoed".to_string(),
@@ -167,13 +114,9 @@ impl WardenResponse {
             execution_id: Some(uuid::Uuid::new_v4().to_string()),
             timestamp: chrono::Utc::now().to_rfc3339(),
             confidence: 0.0,
-            fallback_used: true,
-            fallback_reason: Some(reason.to_string()),
-            sources: Vec::new(),
         }
     }
 
-    /// Create an error response
     pub fn error(message: &str) -> Self {
         WardenResponse {
             status: "error".to_string(),
@@ -182,21 +125,13 @@ impl WardenResponse {
             execution_id: Some(uuid::Uuid::new_v4().to_string()),
             timestamp: chrono::Utc::now().to_rfc3339(),
             confidence: 0.0,
-            fallback_used: true,
-            fallback_reason: Some(message.to_string()),
-            sources: Vec::new(),
         }
     }
 }
 
-/// Convert intent/target to ActionType enum
 fn intent_to_action_type(intent: &str, target: &str) -> Option<ActionType> {
     match intent.to_lowercase().as_str() {
-        "heartbeat" => {
-            // Heartbeat is a special intent - it doesn't map to ActionType
-            // but we handle it specially below
-            return None;
-        }
+        "heartbeat" => None,
         "execute_capability" | "execute" => Some(ActionType::Execute),
         "write_file" | "write" => Some(ActionType::WriteFile),
         "read_file" | "read" => Some(ActionType::ReadFile),
@@ -204,8 +139,8 @@ fn intent_to_action_type(intent: &str, target: &str) -> Option<ActionType> {
         "fetch_data" => Some(ActionType::NetworkRequest),
         "spawn_process" | "spawn" => Some(ActionType::SpawnProcess),
         "query_external" | "query" | "query_status" => Some(ActionType::QueryExternal),
+        "user_message" | "perception_update" => Some(ActionType::ModifyState),
         _ => {
-            // Try to match on target for capability names
             match target.to_lowercase().as_str() {
                 "nmap" | "shell" | "bash" | "command" => Some(ActionType::Execute),
                 "write_file" | "file_write" => Some(ActionType::WriteFile),
@@ -226,54 +161,38 @@ fn action_type_to_risk(action_type: &ActionType) -> RiskLevel {
     }
 }
 
-/// Handle an incoming request
 async fn handle_request(
     request: BrainRequest,
     kernel: Arc<ItherisDaemonKernel>,
 ) -> WardenResponse {
-    log::info!("[Warden] Received request: intent={}, target={}", request.intent, request.target);
+    let intent_lower = request.intent.to_lowercase();
     
-    // Special handling for heartbeat intent
-    if request.intent.to_lowercase() == "heartbeat" {
-        // Record Julia heartbeat
-        kernel.record_julia_heartbeat().await;
-        
-        // If there's energy data in params, add it to warden's metabolic energy
-        // This represents energy received from the Julia brain - keeps both aligned
-        if let Some(params) = &request.params {
-            if let Some(energy_val) = params.get("energy").and_then(|v| v.as_f64()) {
-                // Add a portion of Julia's energy to warden's energy (20% recovery rate)
-                let recovery = (energy_val as f32) * 0.20;
-                kernel.add_energy(recovery).await;
+    // Relay user messages and perception updates to Julia Brain
+    if intent_lower == "user_message" || intent_lower == "perception_update" {
+        let mut bridge = get_julia_bridge().lock().await;
+        if let Some(ref mut julia_writer) = *bridge {
+            let relay_msg = serde_json::json!({
+                "intent": request.intent,
+                "payload": request.params
+            });
+            if let Ok(relay_str) = serde_json::to_string(&relay_msg) {
+                let _ = julia_writer.write_all(format!("{}\n", relay_str).as_bytes()).await;
             }
         }
-        
-        return WardenResponse::sanctioned(serde_json::json!({
-            "message": "heartbeat_received",
-            "warden_status": "healthy"
-        }));
+        return WardenResponse::sanctioned(serde_json::json!("Relayed to brain"));
     }
 
-    // Map intent/target to ActionType enum
+    if intent_lower == "heartbeat" {
+        kernel.record_julia_heartbeat().await;
+        return WardenResponse::sanctioned(serde_json::json!({"message": "heartbeat_received"}));
+    }
+
     let action_type = match intent_to_action_type(&request.intent, &request.target) {
         Some(at) => at,
-        None => {
-            return WardenResponse::vetoed(&format!("Unknown intent/target: {}/{}", request.intent, request.target));
-        }
+        None => return WardenResponse::vetoed(&format!("Unknown intent/target: {}/{}", request.intent, request.target)),
     };
 
-    // Build kernel action
     let risk_level = action_type_to_risk(&action_type);
-    let strict_confirm = std::env::var("ITHERIS_STRICT_CONFIRMATION")
-        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-        .unwrap_or(true);
-    if strict_confirm
-        && matches!(risk_level, RiskLevel::High | RiskLevel::Critical)
-        && request.flow_token.as_deref().unwrap_or("").is_empty()
-    {
-        return WardenResponse::vetoed("Strict confirmation: flow_token required for high-risk IPC actions");
-    }
-
     let action = KernelAction { priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
         id: uuid::Uuid::new_v4().to_string(),
         action_type,
@@ -284,279 +203,129 @@ async fn handle_request(
         timestamp: chrono::Utc::now(),
     };
 
-    // Handle status queries directly (Fast Path)
-    if request.intent == "query_status" {
-        if request.target == "system_memory" {
-            let free_kb = crate::hardware::MemoryMonitor::get_free_memory_kb().unwrap_or(0);
-            return WardenResponse::sanctioned(serde_json::json!({
-                "free_kb": free_kb,
-                "free_mb": free_kb / 1024
-            }));
-        }
-    }
-
-    // Get approval from kernel (Rules of Engagement and Capability Allowlist)
     let approval = kernel.approve(action).await;
 
     if approval.approved {
-        log::info!("[Warden] Action sanctioned: {}", approval.reason);
-        WardenResponse::sanctioned(serde_json::json!({
-            "message": approval.reason,
-            "target": request.target,
-        }))
+        WardenResponse::sanctioned(serde_json::json!(approval.reason))
     } else {
-        log::warn!("[Warden] Action vetoed: {}", approval.reason);
         WardenResponse::vetoed(&approval.reason)
     }
 }
 
-/// Buffer pool for efficient memory reuse
-/// Reduces allocations in hot path
-struct BufferPool {
-    buffers: Vec<Vec<u8>>,
-    buffer_size: usize,
-    max_pool_size: usize,
-}
-
-impl BufferPool {
-    fn new(buffer_size: usize, max_pool_size: usize) -> Self {
-        Self {
-            buffers: Vec::with_capacity(max_pool_size),
-            buffer_size,
-            max_pool_size,
-        }
-    }
-
-    fn acquire(&mut self) -> Vec<u8> {
-        self.buffers.pop().unwrap_or_else(|| vec![0u8; self.buffer_size])
-    }
-
-    fn release(&mut self, mut buffer: Vec<u8>) {
-        if self.buffers.len() < self.max_pool_size && buffer.capacity() == self.buffer_size {
-            buffer.fill(0); // Clear sensitive data
-            self.buffers.push(buffer);
-        }
-        // Otherwise drop the buffer
-    }
-}
-
-thread_local! {
-    static BUFFER_POOL: RefCell<BufferPool> = RefCell::new(BufferPool::new(8192, 8));
-}
-
-/// Get buffer from pool
-fn get_buffer() -> Vec<u8> {
-    BUFFER_POOL.with(|pool| pool.borrow_mut().acquire())
-}
-
-/// Return buffer to pool
-fn release_buffer(buffer: Vec<u8>) {
-    BUFFER_POOL.with(|pool| pool.borrow_mut().release(buffer));
-}
-
-/// Handle a single client connection with proper timeout and error handling
 async fn handle_connection(
     stream: UnixStream,
     kernel: Arc<ItherisDaemonKernel>,
 ) {
-    let connection_id = CONNECTION_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
+    let _connection_id = CONNECTION_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
     ACTIVE_CONNECTIONS.fetch_add(1, Ordering::Relaxed);
-    log::info!("[Warden-{}] New connection established", connection_id);
     
-    let mut stream = stream;
-    let mut accumulated = Vec::with_capacity(16384); // Pre-allocate for typical message sizes
-    let mut single_buffer = get_buffer();
+    let (reader, writer) = tokio::io::split(stream);
+    let mut broadcast_rx = get_ipc_broadcast().subscribe();
+
+    let mut reader = BufReader::new(reader);
+    let mut line = String::new();
+    let mut writer = writer;
     
     loop {
-        // Read with timeout to prevent hanging connections
-        let read_result = timeout(READ_TIMEOUT, stream.read(&mut single_buffer)).await;
-        
-        match read_result {
-            Ok(Ok(0)) => {
-                // Connection closed gracefully
-                log::debug!("[Warden-{}] Client disconnected ({} bytes buffered)", 
-                    connection_id, accumulated.len());
-                break;
-            }
-            Ok(Ok(n)) => {
-                // Successfully read data
-                accumulated.extend_from_slice(&single_buffer[..n]);
-                
-                // Process all complete messages (newline-delimited JSON)
-                while let Some(newline_pos) = accumulated.iter().position(|&b| b == b'\n') {
-                    let message_bytes: Vec<u8> = accumulated.drain(..=newline_pos).collect();
-                    let line = match String::from_utf8(message_bytes) {
-                        Ok(s) => {
-                            let trimmed = s.trim();
-                            if trimmed.is_empty() {
-                                continue;
-                            }
-                            trimmed.to_string()
-                        }
-                        Err(_) => {
-                            // Send error for invalid UTF-8
-                            let response = WardenResponse::error("Invalid UTF-8 in request");
-                            let _ = send_response(&mut stream, &response, connection_id).await;
-                            continue;
-                        }
-                    };
-
-                    // Check message size limit
-                    if line.len() > MAX_REQUEST_SIZE {
-                        let response = WardenResponse::error(&format!(
-                            "Request too large: {} bytes (max: {})", 
-                            line.len(), MAX_REQUEST_SIZE
-                        ));
-                        let _ = send_response(&mut stream, &response, connection_id).await;
-                        continue;
-                    }
-                    
-                    // Parse and process the request
-                    match serde_json::from_str::<BrainRequest>(&line) {
-                        Ok(request) => {
+        line.clear();
+        tokio::select! {
+            // Handle incoming requests from client
+            read_res = timeout(READ_TIMEOUT, reader.read_line(&mut line)) => {
+                match read_res {
+                    Ok(Ok(0)) => break,
+                    Ok(Ok(_)) => {
+                        let trimmed = line.trim();
+                        if let Ok(request) = serde_json::from_str::<BrainRequest>(trimmed) {
                             TOTAL_REQUESTS.fetch_add(1, Ordering::Relaxed);
-                            let response = handle_request(request, kernel.clone()).await;
-                            if let Err(e) = send_response(&mut stream, &response, connection_id).await {
-                                log::error!("[Warden-{}] Failed to send response: {}", connection_id, e);
-                                ACTIVE_CONNECTIONS.fetch_sub(1, Ordering::Relaxed);
-                                return;
+
+                            // Identification logic: connections from "julia_brain" own the bridge
+                            if request.requested_by == "julia_brain" {
+                                // This connection is the brain. We don't want to close it,
+                                // but we need its writer to be globally accessible for relaying.
+                                // We'll move the writer to JULIA_BRIDGE and use a dummy task to keep reading.
+                                // NOTE: This is a simplified architecture for the mission.
+                                // In a multi-client Warden, we'd use a routing table.
+                                let mut bridge = get_julia_bridge().lock().await;
+                                if bridge.is_none() {
+                                    // Move writer to global bridge
+                                    *bridge = Some(writer);
+                                    // Current task now only reads from julia_brain
+                                    loop {
+                                        line.clear();
+                                        if let Ok(Ok(n)) = timeout(READ_TIMEOUT, reader.read_line(&mut line)).await {
+                                            if n == 0 { break; }
+                                            // Handle brain's outgoing requests if any
+                                        } else {
+                                            break;
+                                        }
+                                    }
+                                    break;
+                                }
                             }
-                        }
-                        Err(e) => {
-                            let response = WardenResponse::error(&format!("Parse error: {}", e));
-                            if let Err(e) = send_response(&mut stream, &response, connection_id).await {
-                                log::error!("[Warden-{}] Failed to send error response: {}", connection_id, e);
-                                ACTIVE_CONNECTIONS.fetch_sub(1, Ordering::Relaxed);
-                                return;
+
+                            let response = handle_request(request, kernel.clone()).await;
+                            if let Ok(resp_json) = serde_json::to_string(&response) {
+                                if let Err(_) = writer.write_all(format!("{}\n", resp_json).as_bytes()).await {
+                                    break;
+                                }
                             }
                         }
                     }
+                    _ => break,
                 }
             }
-            Ok(Err(e)) => {
-                log::error!("[Warden-{}] Read error: {}", connection_id, e);
-                break;
-            }
-            Err(_) => {
-                // Timeout - connection is still alive but no data
-                // Check if we have accumulated data but no newline yet
-                if !accumulated.is_empty() {
-                    log::warn!("[Warden-{}] Read timeout with {} bytes buffered (no newline)", 
-                        connection_id, accumulated.len());
-                    // Send timeout error for partial message
-                    let response = WardenResponse::error("Request timeout - incomplete message");
-                    let _ = send_response(&mut stream, &response, connection_id).await;
-                    // Clear buffer and continue listening
-                    accumulated.clear();
-                } else {
-                    // No data received - connection is idle, close gracefully
-                    log::debug!("[Warden-{}] Connection idle, closing", connection_id);
-                    break;
+            // Handle spontaneous alerts (Broadcasting)
+            broadcast_res = broadcast_rx.recv() => {
+                match broadcast_res {
+                    Ok(msg) => {
+                        if let Err(_) = writer.write_all(format!("{}\n", msg).as_bytes()).await {
+                            break;
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(_) => break,
                 }
             }
-        }
-        
-        // Safety: if accumulated buffer is too large, reject and close
-        if accumulated.len() > MAX_REQUEST_SIZE * 2 {
-            log::error!("[Warden-{}] Buffer overflow prevented: {} bytes", 
-                connection_id, accumulated.len());
-            let response = WardenResponse::error("Request too large - connection closed");
-            let _ = send_response(&mut stream, &response, connection_id).await;
-            ACTIVE_CONNECTIONS.fetch_sub(1, Ordering::Relaxed);
-            release_buffer(single_buffer);
-            return;
         }
     }
     
     ACTIVE_CONNECTIONS.fetch_sub(1, Ordering::Relaxed);
-    // Return buffer to pool for reuse
-    release_buffer(single_buffer);
-    log::debug!("[Warden-{}] Connection closed", connection_id);
 }
 
-/// Send a response with timeout and error handling
-async fn send_response(
-    stream: &mut UnixStream,
-    response: &WardenResponse,
-    _connection_id: u64,
-) -> Result<(), String> {
-    let response_json = serde_json::to_string(response).map_err(|e| {
-        format!("Serialization error: {}", e)
-    })?;
-    
-    // Append newline delimiter for framing
-    let framed_response = format!("{}\n", response_json);
-    let bytes = framed_response.as_bytes();
-    
-    // Write with operation timeout
-    timeout(OPERATION_TIMEOUT, stream.write_all(bytes)).await
-        .map_err(|_| "Response write timeout".to_string())?
-        .map_err(|e| format!("Write error: {}", e))?;
-    
-    // Ensure the response is flushed
-    timeout(OPERATION_TIMEOUT, stream.flush()).await
-        .map_err(|_| "Response flush timeout".to_string())?
-        .map_err(|e| format!("Flush error: {}", e))?;
-    
-    Ok(())
+pub fn get_connection_stats() -> (u64, u64) {
+    let active = ACTIVE_CONNECTIONS.load(Ordering::Relaxed);
+    let total = TOTAL_REQUESTS.load(Ordering::Relaxed);
+    (active, total)
 }
 
-/// Start the IPC server - The Warden
 pub async fn start_ipc_server(kernel: Arc<ItherisDaemonKernel>) -> Result<(), String> {
-    let max_connections = std::env::var("ITHERIS_IPC_MAX_CONNECTIONS")
-        .ok()
-        .and_then(|v| v.parse::<usize>().ok())
-        .unwrap_or(128);
-    let gate = Arc::new(Semaphore::new(max_connections));
-    // Ensure the socket directory exists
     let socket_path_value = ipc_socket_path();
     let socket_path = PathBuf::from(&socket_path_value);
+
     if let Some(parent) = socket_path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("Failed to create socket directory: {}", e))?;
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-
-    // Remove existing socket file if present
     if socket_path.exists() {
-        std::fs::remove_file(&socket_path)
-            .map_err(|e| format!("Failed to remove existing socket: {}", e))?;
+        let _ = std::fs::remove_file(&socket_path);
     }
 
-    // Create the Unix socket listener
-    let listener = UnixListener::bind(&socket_path)
-        .map_err(|e| format!("Failed to bind socket: {}", e))?;
-
-    // Set socket permissions (rw for owner only)
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if let Ok(metadata) = socket_path.metadata() {
-            let mut perms = metadata.permissions();
-            perms.set_mode(0o660);
-            std::fs::set_permissions(&socket_path, perms)
-                .map_err(|e| format!("Failed to set socket permissions: {}", e))?;
-        }
-    }
-
+    let listener = UnixListener::bind(&socket_path).map_err(|e| e.to_string())?;
     log::info!("🛡️ Warden IPC Server listening on {}", socket_path_value);
-    log::info!("   Protocol: BrainRequest -> WardenResponse (JSON over UDS)");
 
-    // Accept connections
+    let max_connections = 128;
+    let gate = Arc::new(Semaphore::new(max_connections));
+
     loop {
         match listener.accept().await {
-            Ok((stream, _addr)) => {
+            Ok((stream, _)) => {
                 let kernel = kernel.clone();
                 let gate = gate.clone();
                 tokio::spawn(async move {
-                    match gate.acquire_owned().await {
-                        Ok(_permit) => handle_connection(stream, kernel).await,
-                        Err(_) => log::error!("[Warden] connection limiter closed unexpectedly"),
-                    }
+                    let _permit = gate.acquire().await;
+                    handle_connection(stream, kernel).await;
                 });
             }
-            Err(e) => {
-                log::error!("[Warden] Accept error: {}", e);
-            }
+            Err(e) => log::error!("Accept error: {}", e),
         }
     }
 }

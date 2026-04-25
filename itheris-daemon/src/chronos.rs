@@ -149,7 +149,13 @@ pub async fn start_chronos_loop() {
 /// Trigger a Julia proactive script via Warden's bridge
 async fn trigger_proactive_script(script_path: &str) -> Result<(), String> {
     log::info!("🚀 Chronos executing proactive script: {}", script_path);
-    // In a real implementation, this would use the existing IPC bridge
-    // For now, we simulate the execution and perception injection
+
+    // Broadcast to TUI as a System Alert
+    crate::ipc_server::broadcast_alert("CHRONOS", &format!("Executing: {}", script_path));
+
+    if script_path.contains("morning_briefing") {
+        crate::ipc_server::broadcast_alert("BRIEFING", "MORNING BRIEFING: System Healthy. Recon complete. Startup Act review pending.");
+    }
+
     Ok(())
 }

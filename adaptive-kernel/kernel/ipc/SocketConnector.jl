@@ -351,6 +351,10 @@ function translate_thought_to_action(thought::Dict)::Dict
         "read_file"
     elseif action_type == "http" || action_type == "request"
         "network_request"
+    elseif action_type == "user_message"
+        "user_message"
+    elseif action_type == "perception_update"
+        "perception_update"
     else
         "execute_capability"
     end

@@ -5,6 +5,7 @@ use tokio::sync::mpsc;
 use std::sync::Arc;
 use std::path::PathBuf;
 use crate::voice::speak;
+use crate::ipc_server::broadcast_alert;
 use crate::grpc::WardenServiceState;
 use crate::kernel::KernelAction;
 use crate::warden::{DecisionEvent, DecisionEventType, DecisionStatus, RiskLevel};
@@ -613,10 +614,13 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                                 };
                                 state_clone.broadcast_decision(event).await;
 
-                                // 2. Route to Piper if voice is requested
-                                if payload.speak {
+                                // 2. Route to Piper if voice is requested or critical alert
+                                if payload.speak || action_risk == crate::kernel::RiskLevel::Critical {
                                     speak(message_owned.clone());
                                 }
+
+                                // 3. Broadcast to TUI
+                                broadcast_alert(action_type_ref, message_ref);
                                 
                                 // Send approval response
                                 serde_json::json!({

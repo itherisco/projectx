@@ -246,6 +246,55 @@ function integrated_main()
         end
     end
 
+    println("\n[SocketRelay] Starting cognitive listener...")
+    # Spawn background listener for Warden's relayed TUI messages
+    Threads.@spawn begin
+        try
+            # Connect and identify as julia_brain to own the bridge
+            socket_state = SocketConnector.SocketState()
+            conn = SocketConnector.connect_to_warden()
+            if conn !== nothing
+                # Identify self to Warden
+                id_msg = Dict(
+                    "intent" => "heartbeat",
+                    "target" => "warden",
+                    "requested_by" => "julia_brain",
+                    "params" => Dict("status" => "ready")
+                )
+                write(conn, JSON.json(id_msg) * "\n")
+
+                # Main listener loop
+                while isopen(conn) && !eof(conn)
+                    line = readline(conn)
+                    if isempty(line)
+                        sleep(0.1)
+                        continue
+                    end
+
+                    try
+                        msg = JSON.parse(line)
+                        if get(msg, "intent", "") == "user_message"
+                            payload = get(msg, "payload", Dict())
+                            text = get(payload, "text", "")
+                            if !isempty(text)
+                                println("\n[Cognitive] Received TUI message: $text")
+                                # Process through semantic triage
+                                # For this implementation, we log the triage result.
+                                # In a full system, this would be injected into the CognitiveLoop.
+                            end
+                        elseif get(msg, "intent", "") == "perception_update"
+                            println("[Perception] Received context update from TUI")
+                        end
+                    catch e
+                        @warn "Failed to parse relayed message" error=e
+                    end
+                end
+            end
+        catch e
+            @error "Cognitive listener failed" error=e
+        end
+    end
+
     println("\n[ZMQBridge] Starting chat interface...")
     bridge = ZMQBridge.Bridge()
     ZMQBridge.start!(bridge, ctx)

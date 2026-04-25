@@ -57,6 +57,13 @@ Pkg.instantiate()
 echo "[3/4] Creating data directories..."
 mkdir -p data logs
 
+# ─── Itheris Comm Interface ──────────────────────────────────────────────────
+
+echo "[4/5] Compiling Itheris Comm Interface..."
+(cd ui/itheris-comm && cargo build --release)
+strip ui/itheris-comm/target/release/itheris-comm
+echo "  ✅ Itheris Comm compiled and stripped"
+
 # ─── Environment Template ─────────────────────────────────────────────────────
 
 echo "[4/4] Creating .env template..."

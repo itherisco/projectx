@@ -19,6 +19,7 @@ use tonic::{async_trait, Request, Response, Status, Streaming};
 use uuid::Uuid;
 use hmac::{Hmac, Mac};
 use sha2::{Sha256, Digest};
+use crate::ipc_server::broadcast_alert;
 
 use crate::kernel::{ItherisDaemonKernel, KernelAction, ActionType as KernelActionType, RiskLevel as KernelRiskLevel};
 use crate::warden::*;
@@ -517,11 +518,11 @@ impl warden_service_server::WardenService for WardenServiceImpl {
 
         // Create Kernel action
         let action = KernelAction { priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
-            id: req.proposal_id,
+            id: req.proposal_id.clone(),
             action_type: KernelActionType::Execute,
-            target: req.decision,
-            payload: Some(req.reasoning),
-            requested_by: req.agent_id,
+            target: req.decision.clone(),
+            payload: Some(req.reasoning.clone()),
+            requested_by: req.agent_id.clone(),
             risk_level: kernel_risk,
             timestamp: chrono::Utc::now(),
         };
@@ -566,6 +567,12 @@ impl warden_service_server::WardenService for WardenServiceImpl {
             metadata: HashMap::new(),
         };
         self.state.broadcast_decision(event).await;
+
+        // Route to voice if critical
+        if req.risk_level == RiskLevel::Critical as i32 {
+            crate::voice::speak(format!("Critical alert: {}", req.reasoning));
+            broadcast_alert("CRITICAL", &req.reasoning);
+        }
 
         // Enforce silicon isolation if high risk (hard containment logic)
         if req.risk_level == RiskLevel::High as i32 || req.risk_level == RiskLevel::Critical as i32 {
