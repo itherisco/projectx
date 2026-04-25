@@ -284,6 +284,28 @@ function integrated_main()
                             end
                         elseif get(msg, "intent", "") == "perception_update"
                             println("[Perception] Received context update from TUI")
+                        elseif get(msg, "intent", "") == "maintenance"
+                            payload = get(msg, "payload", Dict())
+                            if get(payload, "operation", "") == "julia_gc_compact"
+                                @info "🧹 [BRAIN] Maintenance request received: julia_gc_compact. Executing GC..."
+                                GC.gc()
+                            end
+                        elseif get(msg, "intent", "") == "offline_transition"
+                            @warn "🔌 [BRAIN] Warden signaled air-gap transition. Entering Offline Local Mode."
+                            ENV["ITHERIS_OFFLINE_MODE"] = "true"
+                        end
+                        elseif get(msg, "intent", "") == "maintenance"
+                            payload = get(msg, "payload", Dict())
+                            if get(payload, "operation", "") == "julia_gc_compact"
+                                @info "🧹 [BRAIN] Maintenance request received: julia_gc_compact. Executing GC..."
+                                GC.gc()
+                            end
+                        elseif get(msg, "intent", "") == "offline_transition"
+                            @warn "🔌 [BRAIN] Warden signaled air-gap transition. Entering Offline Local Mode."
+                            # Simulation: disable external API routes
+                            ENV["ITHERIS_OFFLINE_MODE"] = "true"
+                        end
+                            end
                         end
                     catch e
                         @warn "Failed to parse relayed message" error=e

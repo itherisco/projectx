@@ -608,6 +608,19 @@ pub fn strict_fetch(url: &str) -> Result<String, String> {
     // Lightweight blocking client to save async overhead
     let client = Client::builder()
         .timeout(Duration::from_secs(5))
+        let _ = crate::ipc_server::broadcast_alert("NETWORK", &format!("Network instability detected during fetch of {}. Transitioning to Offline Local Mode.", url));
+        if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
+            use std::io::{BufWriter, Write};
+            let mut writer = BufWriter::new(f);
+            let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - Network Instability detected during fetch of {}. Transitioning to Offline Local Mode.", chrono::Utc::now().to_rfc3339(), url);
+            let _ = writer.flush();
+        }
+        if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
+            use std::io::{BufWriter, Write};
+            let mut writer = BufWriter::new(f);
+            let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - Network Instability detected during fetch of {}. Transitioning to Offline Local Mode.", chrono::Utc::now().to_rfc3339(), url);
+            let _ = writer.flush();
+        }
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
 
@@ -616,9 +629,22 @@ pub fn strict_fetch(url: &str) -> Result<String, String> {
             if response.status().is_success() {
                 response.text().map_err(|e| format!("Error decoding response text: {}", e))
             } else {
+            } else {
+                let _ = crate::ipc_server::broadcast_alert("NETWORK", &format!("Network instability detected during fetch of {}. Transitioning to Offline Local Mode.", url));
                 Err(format!("HTTP Error: {}", response.status()))
             }
         }
+        Err(e) => {
+            let _ = crate::ipc_server::broadcast_alert("NETWORK", "Air-gap detected. Transitioning to Offline Local Mode.");
+            if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
+                use std::io::{BufWriter, Write};
+                let mut writer = BufWriter::new(f);
+                let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - Network Instability detected: {}. Transitioning to Offline Local Mode.", chrono::Utc::now().to_rfc3339(), e);
+                let _ = writer.flush();
+            }
+            Err(format!("Network Error: {}", e))
+        }
+    }
         Err(e) => Err(format!("Network Error: {}", e)),
     }
 }
