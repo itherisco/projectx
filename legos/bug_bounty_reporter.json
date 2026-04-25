@@ -1,0 +1,12 @@
+{
+    "name": "bug_bounty_reporter",
+    "description": "Generate bug bounty reports using BugBountyReporter.jl",
+    "category": "cyber",
+    "priority": 1,
+    "allow_network": true,
+    "allow_shell": false,
+    "allow_file_write": true,
+    "allow_file_read": true,
+    "max_duration": 120,
+    "required_trust_level": "standard"
+}

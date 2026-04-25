@@ -75,7 +75,7 @@ Fast TCP port scanner with async I/O.
 ```julia
 results = scan_target("scanme.nmap.org", [22, 80, 443])
 for r in results
-    println("Port $(r.port): $(r.service) - $(r.version)")
+    println("Port (r.port): (r.service) - (r.version)")
 end
 ```
 """
@@ -105,7 +105,7 @@ function scan_target(host::String, ports; timeout::Float64=2.0, max_concurrent::
         for result in chunk_results
             if result !== nothing && result.state == :open
                 push!(results, result)
-                println("  [OPEN] $(result.host):$(result.port) - $(result.service)")
+                println("  [OPEN] $(result.host):(result.port) - $(result.service)")
             end
         end
     end
@@ -142,7 +142,7 @@ function aggressive_scan(targets::Vector{String}; top_ports::Bool=true, timeout:
             if result.port in [22, 80, 443, 21, 25]
                 ver = scan_service_version(target, result.port; timeout=timeout)
                 if !isempty(ver)
-                    println("  [VERSION] $(result.port): $ver")
+                    println("  [VERSION] (result.port): $ver")
                 end
             end
         end
@@ -254,8 +254,9 @@ function fingerprint_service(banner::String, port::Int)::Tuple{String, String}
     version = "unknown"
     
     # SSH detection
-    if occursin(r"^SSH-([0-9.]+)-(.+)", banner)
-        m = match(r"^SSH-([0-9.]+)-(.+)", banner)
+    ssh_regex = r"^SSH-([0-9.]+)-(.+)"
+    if occursin(ssh_regex, banner)
+        m = match(ssh_regex, banner)
         if m !== nothing
             service = "ssh"
             version = string(m.captures[2])
@@ -263,7 +264,8 @@ function fingerprint_service(banner::String, port::Int)::Tuple{String, String}
     end
     
     # HTTP/HTTPS detection
-    if occursin(r"HTTP/([0-9.]+)", banner)
+    http_regex = r"HTTP/([0-9.]+)"
+    if occursin(http_regex, banner)
         service = occursin("443", string(port)) ? "https" : "http"
         m = match(r"Server:\s*(.+?)[\r\n]", banner)
         if m !== nothing
@@ -272,7 +274,8 @@ function fingerprint_service(banner::String, port::Int)::Tuple{String, String}
     end
     
     # FTP detection
-    if occursin(r"^220[- ].*FTP", banner) || occursin(r"^220[- ].*ftp", lowercase(banner))
+    ftp_regex = r"^220[- ].*FTP"
+    if occursin(ftp_regex, banner) || occursin(r"^220[- ].*ftp", lowercase(banner))
         service = "ftp"
         m = match(r"^220[- ](.+)[\r\n]", banner)
         if m !== nothing
@@ -281,7 +284,8 @@ function fingerprint_service(banner::String, port::Int)::Tuple{String, String}
     end
     
     # SMTP detection
-    if occursin(r"^220[- ].*SMTP", banner) || occursin(r"^220[- ].*smtp", lowercase(banner))
+    smtp_regex = r"^220[- ].*SMTP"
+    if occursin(smtp_regex, banner) || occursin(r"^220[- ].*smtp", lowercase(banner))
         service = "smtp"
     end
     

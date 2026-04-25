@@ -1,13 +1,13 @@
 use std::fs;
 
+pub static mut SIMULATION_MEMORY_KB: Option<u64> = None;
+
 pub struct MemoryMonitor;
 
 impl MemoryMonitor {
-    pub static mut SIMULATION_MEMORY_KB: Option<u64> = None;
-
     pub fn get_free_memory_kb() -> Option<u64> {
         unsafe {
-            if let Some(sim_mem) = Self::SIMULATION_MEMORY_KB {
+            if let Some(sim_mem) = SIMULATION_MEMORY_KB {
                 return Some(sim_mem);
             }
         }

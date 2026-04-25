@@ -1,0 +1,12 @@
+{
+    "name": "port_scanner",
+    "description": "Scan target for open ports and services using PortScanner.jl",
+    "category": "cyber",
+    "priority": 2,
+    "allow_network": true,
+    "allow_shell": false,
+    "allow_file_write": true,
+    "allow_file_read": true,
+    "max_duration": 300,
+    "required_trust_level": "standard"
+}

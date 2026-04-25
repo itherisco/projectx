@@ -211,7 +211,7 @@ function _query_table(db, table_name::String, service::String, version::String, 
         # AppThreat database typically has: cve_id, summary, score, severity, product, vendor, etc.
         
         # First, get column names
-        stmt = SQLite.Stmt(db, "SELECT * FROM $table_name LIMIT 1")
+        stmt = SQLite.Stmt(db, "SELECT * FROM table_name LIMIT 1")
         columns = SQLite.columns(stmt)
         col_names = [c[1] for c in columns]
         
@@ -229,13 +229,13 @@ function _query_table(db, table_name::String, service::String, version::String, 
         params = Any[]
         
         if product_col !== nothing
-            push!(conditions, "$product_col LIKE ?")
-            push!(params, "%$service%")
+            push!(conditions, "product_col LIKE ?")
+            push!(params, "%service%")
         end
         
         if !isempty(conditions)
             where_clause = join(conditions, " AND ")
-            query = "SELECT * FROM $table_name WHERE $where_clause ORDER BY $score_col DESC LIMIT $limit"
+            query = "SELECT * FROM table_name WHERE where_clause ORDER BY score_col DESC LIMIT limit"
             
             # Execute query
             result = DBInterface.execute(db, query, params) |> DataFrame
@@ -261,7 +261,7 @@ function _query_table(db, table_name::String, service::String, version::String, 
             end
         end
     catch e
-        @warn "Failed to query table $table_name: $e"
+        @warn "Failed to query table table_name: $e"
     end
     
     return vulnerabilities

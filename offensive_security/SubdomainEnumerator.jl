@@ -188,7 +188,7 @@ function enumerate_subdomains(domain::String;
     
     subdomains = Set{String}()
     
-    println("[*] Enumerating subdomains for: $domain")
+    println("[*] Enumerating subdomains for: domain")
     
     # 1. Certificate Transparency logs
     if use_crtsh
@@ -221,7 +221,7 @@ function enumerate_subdomains(domain::String;
     # 3. Add common subdomains
     common_subs = ["www", "mail", "ftp", "admin", "api", "blog", "shop", "dev", "staging", "test"]
     for sub in common_subs
-        full = "$sub.$domain"
+        full = "sub.domain"
         if check_dns(full)
             push!(subdomains, full)
         end
@@ -243,7 +243,7 @@ function query_crtsh(domain::String)::Vector{String}
     
     try
         # crt.sh JSON API
-        url = "https://crt.sh/?q=%25.$domain&output=json"
+        url = "https://crt.sh/?q=%25.domain&output=json"
         resp = HTTP.get(url, readtimeout=30)
         
         if resp.status == 200
@@ -282,9 +282,9 @@ function brute_subdomains(domain::String, wordlist::Vector{String})::Vector{Stri
     for chunk in Iterators.partition(wordlist, chunk_size)
         tasks = map(chunk) do word
             @async begin
-                subdomain = "$word.$domain"
+                subdomain = "word.domain"
                 if check_dns(subdomain)
-                    println("    [FOUND] $subdomain")
+                    println("    [FOUND] subdomain")
                     return subdomain
                 end
                 return nothing

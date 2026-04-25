@@ -15,7 +15,7 @@
 
 module Evaluation
 
-using Dates, Statistics, JSON
+using Dates, Statistics, JSON, Printf
 
 export EvaluationHarness, TurnRecord, EvalReport
 export record_turn!, generate_report, run_simulated_suite, save_report

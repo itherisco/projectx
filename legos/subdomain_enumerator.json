@@ -1,0 +1,12 @@
+{
+    "name": "subdomain_enumerator",
+    "description": "Discover subdomains for a domain using SubdomainEnumerator.jl",
+    "category": "cyber",
+    "priority": 2,
+    "allow_network": true,
+    "allow_shell": false,
+    "allow_file_write": true,
+    "allow_file_read": true,
+    "max_duration": 600,
+    "required_trust_level": "standard"
+}

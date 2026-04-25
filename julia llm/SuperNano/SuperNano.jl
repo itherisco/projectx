@@ -18,7 +18,7 @@ import Base: show, size
 export SuperNanoConfig, init_params, forward, generate, count_params
 export KVCache, generate_cached, clear_cache
 export HardwareProfile, detect_hardware, adaptive_config
-export BPETokenizer, encode, decode, load_tokenizer, save_tokenizer
+export Tokenizer, encode, decode, load_tokenizer, save_tokenizer
 
 # Include BPE tokenizer
 include("tokenizer/bpe.jl")
@@ -560,7 +560,7 @@ end
 
 function generate(ps, config::SuperNanoConfig, prompt::String;
                   max_tokens::Int=128, temperature::Float32=0.8f0,
-                  tokenizer=nothing)
+                  tokenizer::Union{Nothing, BPETokenizer.Tokenizer}=nothing)
     """
     Generate text from a prompt using BPE tokenization.
     

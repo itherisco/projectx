@@ -1862,7 +1862,7 @@ end
 
 Base.length(buffer::EpisodicRingBuffer)::Int = buffer.size
 Base.isempty(buffer::EpisodicRingBuffer)::Bool = buffer.size == 0
-Base.isfull(buffer::EpisodicRingBuffer)::Bool = buffer.size == buffer.capacity
+isfull(buffer::EpisodicRingBuffer)::Bool = buffer.size == buffer.capacity
 
 """
     push!(buffer::EpisodicRingBuffer, experience::Dict)

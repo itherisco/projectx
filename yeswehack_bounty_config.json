@@ -1,0 +1,27 @@
+{
+    "program": "YesWeHack",
+    "target": "itheris-poc-scope.example.tn",
+    "mission": "Autonomous Reconnaissance & Vulnerability Prioritization",
+    "parameters": {
+        "lego_script": "port_scanner",
+        "priority": 1.0,
+        "reward_expected": 0.9,
+        "risk_limit": 0.2,
+        "lep_target_score": 0.7,
+        "autonomous": true
+    },
+    "scanners": [
+        {
+            "id": "PS-001",
+            "type": "port_scan",
+            "ports": "common",
+            "timeout": 2.0
+        },
+        {
+            "id": "SE-001",
+            "type": "subdomain_enum",
+            "depth": "standard"
+        }
+    ],
+    "verification_token": "SOVEREIGN_TOKEN_V2_PROD_READY"
+}

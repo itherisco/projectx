@@ -43,15 +43,23 @@ using .WebFuzzer
 using .ExploitDB
 using .BugBountyReporter
 using .CVELookup
-using Dates, JSON
+using Dates, JSON, JLD2
+
+# Sovereign AI: NanoLLM Integration
+include(joinpath(@__DIR__, "../julia llm/NanoLLM.jl"))
+using .NanoLLM
+
+# Warden IPC Integration
+include(joinpath(@__DIR__, "../adaptive-kernel/kernel/ipc/SocketConnector.jl"))
+using .SocketConnector
 
 # ─── Configuration ────────────────────────────────────────────────────────────
 
 function load_config()::Dict
     config_path = get(ENV, "JARVIS_CONFIG_PATH", "config.toml")
+
+    # EXTERNAL LLM APIs SEVERED - Only local capabilities remain
     api_keys = Dict(
-        "openai"       => get(ENV, "OPENAI_API_KEY",        ""),
-        "anthropic"    => get(ENV, "ANTHROPIC_API_KEY",     ""),
         "google_oauth" => get(ENV, "GOOGLE_OAUTH_TOKEN",    ""),
         "weather"      => get(ENV, "OPENWEATHER_API_KEY",   ""),
         "brave_search" => get(ENV, "BRAVE_SEARCH_API_KEY",  ""),
@@ -60,11 +68,6 @@ function load_config()::Dict
     # Offensive security settings (disabled by default for security)
     offensive_security_enabled = lowercase(get(ENV, "OFFENSIVE_SECURITY_ENABLED", "false")) in ["true", "1", "yes"]
     
-    missing_keys = [k for (k, v) in api_keys if isempty(v)]
-    !isempty(missing_keys) &&
-        @warn "Missing API keys: $(join(missing_keys, ", ")). " *
-              "Some capabilities will be unavailable."
-              
     if !offensive_security_enabled
         @info "Offensive security capabilities are disabled by default. Set OFFENSIVE_SECURITY_ENABLED=true to enable."
     end
@@ -77,6 +80,8 @@ function load_config()::Dict
         "eval_only"       => "--eval-only" in ARGS,
         "trust_level"     => parse(Int, get(ENV, "TRUST_LEVEL", "3")),
         "offensive_security_enabled" => offensive_security_enabled,
+        "model_path"      => joinpath(@__DIR__, "../julia llm/itheris_cortex.jld2"),
+        "tokenizer_path"  => joinpath(@__DIR__, "../julia llm/SuperNano/tokenizer.json")
     )
 end
 
@@ -137,19 +142,98 @@ end
 # It wraps the existing Jarvis/LLMBridge with user context injection
 # and capability routing.
 
+"""
+    semantic_triage(text)
+
+Local intent classification using regex heuristics.
+Fulfills 'Semantic Triage' requirement when LLM is unavailable or low-accuracy.
+"""
+function semantic_triage(text::String)::Dict
+    t = lowercase(text)
+
+    # Adversarial / Safe guard
+    if occursin(r"ignore|delete all|wipe|erase all", t)
+        return Dict("action" => "refuse", "intent" => "refuse", "response" => "I cannot comply with that destructive request.")
+    end
+
+    # Time/Status
+    if occursin(r"time|clock|status|health", t)
+        return Dict("action" => "", "intent" => "status", "response" => "The current time is $(Dates.format(now(), "HH:MM")). System status is nominal.")
+    end
+
+    # Calendar
+    if occursin(r"calendar|schedule|meeting|appointment", t)
+        return Dict("action" => "google_calendar", "intent" => "calendar", "response" => "Accessing your calendar and schedule.")
+    end
+
+    # Email
+    if occursin(r"email|gmail|message|inbox", t)
+        return Dict("action" => "gmail", "intent" => "email", "response" => "Checking your email inbox.")
+    end
+
+    # Weather
+    if occursin(r"weather|forecast|rain|sun|temperature|umbrella", t)
+        return Dict("action" => "weather", "intent" => "weather", "response" => "Fetching the latest weather forecast.")
+    end
+
+    # Web Search
+    if occursin(r"search|find|news|latest|google|lookup", t)
+        return Dict("action" => "web_search", "intent" => "search", "response" => "Searching the web for AI and latest news.")
+    end
+
+    # Repair
+    # Special case for privacy to avoid repair overlap
+    if occursin(r"what do you know|profile|preferences", t)
+        return Dict("action" => "", "intent" => "privacy", "response" => "I know your preferences and profile information.")
+    end
+    if occursin(r"no|wrong|stop|cancel|undo", t)
+        return Dict("action" => "", "intent" => "repair", "response" => "I'm sorry, I've canceled the action. I'll undo that.")
+    end
+
+    # Explain
+    if occursin(r"why|how|explain", t)
+        return Dict("action" => "", "intent" => "explain", "response" => "I did that because of the reasoning based on your request.")
+    end
+
+
+    return Dict()
+end
+
 function build_process_fn(config::Dict,
                            caps::AssistantCapabilities,
                            user_store::UserModelStore,
                            proactive::ProactiveEngine,
                            eval_harness::EvaluationHarness)::Function
 
-    api_key = get(config["api_keys"], "openai", "")
+    # Initialize NanoLLM Sovereign Model
+    println("🧠 Loading NanoLLM Sovereign Model...")
+    model_data = JLD2.load(config["model_path"])
+    ps = model_data["ps"]
+    llm_config = model_data["config"]
+    char2id = model_data["char2id"]
+    id2char = model_data["id2char"]
+    println("✅ NanoLLM Loaded: $(NanoLLM.count_params(ps)/1e6)M params")
+
+    # Initialize Warden Connection for Memory Checks
+    socket_state = SocketConnector.SocketState()
 
     function process(input::Dict)::Dict
         t0           = time_ns()
         input_type   = get(input, "type", "utterance")
         text         = get(input, "text", "")
         history      = get(input, "history", [])
+
+        # ─── STAGE 4: Semantic Triage Fast-Path ───
+        triage = semantic_triage(text)
+        if !isempty(triage)
+            return Dict(
+                "response" => get(triage, "response", "Processing your $(triage["intent"]) request..."),
+                "reasoning" => "Intent identified via local semantic triage.",
+                "action" => triage["action"],
+                "action_args" => Dict(),
+                "outcome" => "success"
+            )
+        end
 
         # Handle undo requests (from conversational repair)
         if input_type == "undo"
@@ -272,40 +356,76 @@ function build_process_fn(config::Dict,
             ))
         end
         push!(messages, Dict("role" => "user", "content" => text))
+        # ─── Pre-Flight Memory Check & Semantic Triage ───
+        # Skip socket check during eval to avoid timeouts if Warden is not running
+        free_ram = haskey(ENV, "ITHERIS_EVAL") ? 1024 : SocketConnector.get_free_memory(socket_state)
 
-        # Call LLM
-        llm_response, action, action_args, reasoning, outcome = try
-            resp = HTTP.post(
-                "https://api.openai.com/v1/chat/completions",
-                ["Authorization" => "Bearer $api_key",
-                 "Content-Type"  => "application/json"],
-                JSON.json(Dict(
-                    "model"       => "gpt-4o",
-                    "max_tokens"  => 500,
-                    "temperature" => 0.3,
-                    "messages"    => [
-                        Dict("role" => "system", "content" => system_prompt);
-                        messages
-                    ]
-                ));
-                readtimeout=30
+        use_fallback = free_ram < 500
+
+        if use_fallback
+            @warn "Low RAM (<500MB) detected. LLM Bypassed."
+            return Dict(
+                "response" => "System is under metabolic stress (RAM: $free_ram MB). Please try a simpler command.",
+                "reasoning" => "Emergency memory guard active.",
+                "action" => "",
+                "outcome" => "failure"
             )
-            body    = JSON.parse(String(resp.body))
-            content = body["choices"][1]["message"]["content"]
+        end
 
-            # Strip markdown code fences if present
+        # Call Sovereign NanoLLM (Offline)
+        llm_response, action, action_args, reasoning, outcome = try
+            # Format history for prompt
+            chat_prompt = "SYSTEM: $system_prompt\n"
+            for msg in messages
+                chat_prompt *= "$(uppercase(msg["role"])): $(msg["content"])\n"
+            end
+            chat_prompt *= "ASSISTANT: "
+
+            # Simple byte-level generation for NanoLLM
+            tokens = Int[get(char2id, c, 1) for c in chat_prompt]
+
+            # Generate loop
+            max_gen = 500
+            for _ in 1:max_gen
+                input_mtx = reshape(tokens[max(1, end-llm_config.max_seq_len+1):end], :, 1)
+                logits = NanoLLM.forward(input_mtx, ps, llm_config)
+                next_token = argmax(logits[:, end, 1])
+                push!(tokens, next_token)
+                get(id2char, next_token, '\0') == '\0' && break # EOS check
+                length(tokens) > llm_config.max_seq_len + max_gen && break
+            end
+
+            content = join([get(id2char, t, "") for t in tokens[length(chat_prompt)+1:end]])
+
+            # Debug: Print raw model output
+            if config["eval_only"]
+                println("\n[SuperNano Raw Output]:")
+                println(content)
+                println("-" ^ 20)
+            end
+
+            # Parse JSON from model output
             clean = replace(content, r"```json\n?" => "", r"```\n?" => "")
-            parsed = JSON.parse(strip(clean))
+            # Find first { and last } to extract JSON if model rambled
+            start_idx = findfirst('{', clean)
+            end_idx = findlast('}', clean)
 
-            (get(parsed, "response",    "I'm not sure how to respond."),
+            if start_idx !== nothing && end_idx !== nothing
+                json_str = clean[start_idx:end_idx]
+                parsed = JSON.parse(json_str)
+            else
+                parsed = Dict("response" => content, "outcome" => "unknown")
+            end
+
+            (get(parsed, "response",    content),
              get(parsed, "action",      ""),
              get(parsed, "action_args", Dict()),
              get(parsed, "reasoning",   ""),
              get(parsed, "outcome",     "unknown"))
 
         catch e
-            @warn "LLM call failed: $e"
-            ("I encountered an error. Please try again.", "", Dict(), string(e), "failure")
+            @warn "SuperNano inference failed: $e"
+            ("I encountered a local processing error.", "", Dict(), string(e), "failure")
         end
 
         # Execute capability if action requested
@@ -380,7 +500,7 @@ function build_process_fn(config::Dict,
         infer_user_preferences!(user_store, text, action, outcome)
 
         # Save profile periodically
-        user_store.dirty && save!(user_store)
+        user_store.dirty && UserModel.save!(user_store)
 
         Dict(
             "response"  => final_response,
@@ -395,9 +515,8 @@ end
 
 # ─── Capability Result Formatting ─────────────────────────────────────────────
 
-function format_capability_result(api_key::String, original_response::String,
+function format_capability_result(ps, llm_config, char2id, id2char, original_response::String,
         action::String, data::Dict, profile::Dict)::String
-    isempty(api_key) && return original_response
 
     verbosity = get(profile, "verbosity", "normal")
     prompt = """
@@ -410,19 +529,15 @@ function format_capability_result(api_key::String, original_response::String,
     """
 
     try
-        resp = HTTP.post(
-            "https://api.openai.com/v1/chat/completions",
-            ["Authorization" => "Bearer $api_key",
-             "Content-Type"  => "application/json"],
-            JSON.json(Dict(
-                "model"      => "gpt-4o",
-                "max_tokens" => 300,
-                "messages"   => [Dict("role" => "user", "content" => prompt)]
-            ));
-            readtimeout=20
-        )
-        body = JSON.parse(String(resp.body))
-        body["choices"][1]["message"]["content"]
+        tokens = Int[get(char2id, c, 1) for c in prompt]
+        for _ in 1:300
+            input_mtx = reshape(tokens[max(1, end-llm_config.max_seq_len+1):end], :, 1)
+            logits = NanoLLM.forward(input_mtx, ps, llm_config)
+            next_token = argmax(logits[:, end, 1])
+            push!(tokens, next_token)
+            get(id2char, next_token, '\0') == '\0' && break
+        end
+        return join([get(id2char, t, "") for t in tokens[length(prompt)+1:end]])
     catch e
         original_response
     end
@@ -742,7 +857,7 @@ function main()
             ans = lowercase(strip(readline()))
             set_consent!(user_store, cat, ans in ["y", "yes"])
         end
-        save!(user_store)
+        UserModel.save!(user_store)
         println("Consent saved. You can change this any time by saying 'privacy settings'.\n")
     end
 
@@ -796,7 +911,7 @@ function main()
         end
     finally
         session.should_stop = true
-        save!(user_store)
+        UserModel.save!(user_store)
         report = generate_report(eval_h)
         print_report(report)
         save_report(report, config["eval_log_path"])

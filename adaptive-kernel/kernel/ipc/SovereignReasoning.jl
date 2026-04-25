@@ -19,8 +19,16 @@ module SovereignReasoning
 using JSON3
 using Dates
 using Base.Threads
+using JLD2
 include(joinpath(@__DIR__, "SocketConnector.jl"))
 using .SocketConnector
+
+# Sovereign AI: SuperNano Integration
+const SUPERNANO_PATH = joinpath(@__DIR__, "../../../julia llm/SuperNano/SuperNano.jl")
+if isfile(SUPERNANO_PATH)
+    include(SUPERNANO_PATH)
+    using .SuperNano
+end
 
 # ============================================================================
 # Configuration
@@ -68,68 +76,48 @@ end
 # Core API
 # ============================================================================
 
+# Global model state for SovereignReasoning
+const MODEL_CACHE = Dict{Symbol, Any}()
+
+function get_local_model()
+    if !haskey(MODEL_CACHE, :ps)
+        model_path = joinpath(@__DIR__, "../../../julia llm/itheris_cortex.jld2")
+        tokenizer_path = joinpath(@__DIR__, "../../../julia llm/SuperNano/tokenizer.json")
+
+        if isfile(model_path) && isfile(tokenizer_path)
+            println("🧠 SovereignReasoning: Loading Local SuperNano Model...")
+            data = JLD2.load(model_path)
+            MODEL_CACHE[:ps] = data["ps"]
+            MODEL_CACHE[:config] = data["config"]
+            MODEL_CACHE[:tokenizer] = SuperNano.load_tokenizer(tokenizer_path)
+        else
+            error("SovereignReasoning: Model or tokenizer not found at $model_path")
+        end
+    end
+    return MODEL_CACHE[:ps], MODEL_CACHE[:config], MODEL_CACHE[:tokenizer]
+end
+
 """
     ask_warden(prompt::String; socket_path=DEFAULT_SOCKET_PATH, timeout=DEFAULT_TIMEOUT)
 
-Sends a reasoning request to the Rust Warden's Sovereign Cortex via SocketConnector.
-
-# Arguments
-- `prompt::String`: The reasoning prompt to send to the LLM
-- `socket_path::String`: Path to the Unix Domain Socket (maintained for API compatibility but ignored)
-- `timeout::Float64`: Timeout in seconds (default: 30.0)
-
-# Returns
-- `Union{Dict, Nothing}`: The parsed JSON response, or `nothing` on failure
-
-# Example
-```julia
-response = ask_warden("Analyze this log entry for unauthorized access: \$log_line")
-if response !== nothing
-    println("Warden's Analysis: ", response[:text])
-end
-```
+REPLACED: Now performs local inference using SuperNano for 100% sovereignty.
 """
 function ask_warden(prompt::String; socket_path::String=DEFAULT_SOCKET_PATH, timeout::Float64=DEFAULT_TIMEOUT)
-    # 1. Prepare the JSON-RPC-style payload in Warden-compatible format
-    # Following the pattern: {"intent": "string", "target": "string", "params": object}
-    wardenaction = Dict(
-        "intent" => "LLM_REASON",
-        "target" => "sovereign_reasoning",
-        "params" => Dict(
-            "prompt" => prompt,
-            "max_tokens" => 128,
-            "temperature" => 0.7,
-            "timestamp" => string(now()),
-            "caller" => "Julia-Brain-Kernel"
-        )
-    )
-
     try
-        # 2. Create a temporary SocketState for this operation
-        socket_state = SocketConnector.SocketState()
+        ps, config, tokenizer = get_local_model()
         
-        # 3. Send via SocketConnector
-        response = SocketConnector.send_action(wardenaction, socket_state)
+        # Perform local inference
+        thought = SuperNano.generate(ps, config, prompt;
+                                    max_tokens=256, temperature=0.7f0,
+                                    tokenizer=tokenizer)
         
-        # 4. Convert response to expected format (Dict-like)
-        # Since SocketConnector returns a Dict with status/result/error, we need to extract the actual reasoning result
-        if get(response, "status", "error") == "sanctioned"
-            # The actual reasoning result should be in the "result" field
-            result = get(response, "result", nothing)
-            if result !== nothing
-                # Convert to the expected format that matches the old JSON3.read output
-                # The result should already be in the correct format from the Warden
-                return result
-            else
-                @warn "⚠️ Warden returned an empty thought."
-                return nothing
-            end
-        else
-            @error "❌ Bridge Failure: Could not communicate with Sovereign Cortex: $(get(response, "error", "Unknown error"))"
-            return nothing
-        end
+        return Dict(
+            "text" => thought,
+            "tokens_used" => length(thought) ÷ 4, # Heuristic
+            "model" => "SuperNano-Local"
+        )
     catch e
-        @error "❌ Bridge Failure: Could not communicate with Sovereign Cortex" exception=e
+        @error "❌ SovereignReasoning Failure: Local inference failed" exception=e
         return nothing
     end
 end
@@ -137,47 +125,10 @@ end
 """
     ask_warden_blocking(prompt::String; socket_path=DEFAULT_SOCKET_PATH, timeout=DEFAULT_TIMEOUT)
 
-Blocking version of ask_warden with explicit timeout handling via SocketConnector.
+Blocking version of ask_warden (already local, so inherently blocking/synchronous).
 """
 function ask_warden_blocking(prompt::String; socket_path::String=DEFAULT_SOCKET_PATH, timeout::Float64=DEFAULT_TIMEOUT)
-    # 1. Prepare the JSON-RPC-style payload in Warden-compatible format
-    # Following the pattern: {"intent": "string", "target": "string", "params": object}
-    wardenaction = Dict(
-        "intent" => "LLM_REASON",
-        "target" => "sovereign_reasoning",
-        "params" => Dict(
-            "prompt" => prompt,
-            "max_tokens" => 256,
-            "temperature" => 0.7,
-            "timestamp" => string(now()),
-            "caller" => "Julia-Brain-Kernel-Blocking"
-        )
-    )
-
-    try
-        # 2. Create a temporary SocketState for this operation
-        socket_state = SocketConnector.SocketState()
-        
-        # 3. Send via SocketConnector
-        response = SocketConnector.send_action(wardenaction, socket_state)
-        
-        # 4. Convert response to expected format
-        if get(response, "status", "error") == "sanctioned"
-            result = get(response, "result", nothing)
-            if result !== nothing
-                return result
-            else
-                @warn "⚠️ Warden returned an empty thought."
-                return nothing
-            end
-        else
-            @error "❌ Bridge Failure in blocking call: $(get(response, "error", "Unknown error"))"
-            return nothing
-        end
-    catch e
-        @error "❌ Bridge Failure in blocking call" exception=e
-        return nothing
-    end
+    return ask_warden(prompt; socket_path=socket_path, timeout=timeout)
 end
 
 """
