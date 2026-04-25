@@ -27,7 +27,6 @@ ZMQ = "c2297ded-f4af-51ae-bb23-16f91089e4e1"
 
 [compat]
 ArgParse = "1.2.0"
-Base64 = "1.11.0"
 DBInterface = "2.6.1"
 DataFrames = "1.8.1"
 HTTP = "1.11.0"
