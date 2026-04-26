@@ -516,6 +516,12 @@ impl ItherisDaemon {
                     if usage_percent > 85.0 {
                         warn!("⚠️ High memory usage detected: {:.1}% ({} KB available)", 
                                    usage_percent, mem_available);
+                        if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
+                            use std::io::{BufWriter, Write};
+                            let mut writer = BufWriter::new(f);
+                            let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - High Memory Pressure ({:.1}%) detected. Triggering GC.", chrono::Utc::now().to_rfc3339(), usage_percent);
+                            let _ = writer.flush();
+                        }
                     } else if usage_percent > 75.0 {
                         info!("📊 Memory usage: {:.1}% ({} KB available)", 
                                   usage_percent, mem_available);
@@ -525,6 +531,23 @@ impl ItherisDaemon {
             Err(e) => {
                 debug!("Failed to read memory info: {}", e);
             }
+        }
+        if hardware::memory::MemoryMonitor::check_swap_pressure() {
+            warn!("🚨 High swap usage (>10%) detected! Triggering Julia GC compaction.");
+            let kernel = self.kernel.clone();
+            tokio::spawn(async move {
+                let action = KernelAction {
+                    priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
+                    id: uuid::Uuid::new_v4().to_string(),
+                    action_type: itheris::kernel::ActionType::ModifyState,
+                    target: "julia_brain".to_string(),
+                    payload: Some("julia_gc_compact".to_string()),
+                    requested_by: "warden_monitor".to_string(),
+                    risk_level: itheris::kernel::RiskLevel::Medium,
+                    timestamp: chrono::Utc::now(),
+                };
+                let _ = kernel.approve(action).await;
+            });
         }
     }
 
@@ -575,6 +598,12 @@ impl ItherisDaemon {
                                 Ok(Some(status)) => {
                                     // Julia process has exited - reap it
                                     warn!("⚠️ Julia brain exited with status: {:?}", status);
+                                    if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
+                                        use std::io::{BufWriter, Write};
+                                        let mut writer = BufWriter::new(f);
+                                        let _ = writeln!(writer, "[{}] 💀 BRAIN_FAILURE - status: {:?}", chrono::Utc::now().to_rfc3339(), status);
+                                        let _ = writer.flush();
+                                    }
                                     *julia_process = None;
                                     drop(julia_process);
 

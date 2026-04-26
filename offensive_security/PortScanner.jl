@@ -105,7 +105,7 @@ function scan_target(host::String, ports; timeout::Float64=2.0, max_concurrent::
         for result in chunk_results
             if result !== nothing && result.state == :open
                 push!(results, result)
-                println("  [OPEN] $(result.host):(result.port) - $(result.service)")
+                println("  [OPEN] $(result.host):$(result.port) - $(result.service)")
             end
         end
     end
@@ -142,7 +142,7 @@ function aggressive_scan(targets::Vector{String}; top_ports::Bool=true, timeout:
             if result.port in [22, 80, 443, 21, 25]
                 ver = scan_service_version(target, result.port; timeout=timeout)
                 if !isempty(ver)
-                    println("  [VERSION] (result.port): $ver")
+                    println("  [VERSION] $(result.port): $ver")
                 end
             end
         end

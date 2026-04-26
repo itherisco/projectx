@@ -92,6 +92,10 @@ pub struct WardenResponse {
     pub execution_id: Option<String>,
     pub timestamp: String,
     pub confidence: f32,
+    #[serde(default)]
+    pub sources: Vec<String>,
+    #[serde(default)]
+    pub fallback_used: bool,
 }
 
 impl WardenResponse {
@@ -103,6 +107,8 @@ impl WardenResponse {
             execution_id: Some(uuid::Uuid::new_v4().to_string()),
             timestamp: chrono::Utc::now().to_rfc3339(),
             confidence: 0.9,
+            sources: vec![],
+            fallback_used: false,
         }
     }
 
@@ -114,6 +120,8 @@ impl WardenResponse {
             execution_id: Some(uuid::Uuid::new_v4().to_string()),
             timestamp: chrono::Utc::now().to_rfc3339(),
             confidence: 0.0,
+            sources: vec![],
+            fallback_used: false,
         }
     }
 
@@ -125,6 +133,8 @@ impl WardenResponse {
             execution_id: Some(uuid::Uuid::new_v4().to_string()),
             timestamp: chrono::Utc::now().to_rfc3339(),
             confidence: 0.0,
+            sources: vec![],
+            fallback_used: false,
         }
     }
 }
@@ -140,6 +150,7 @@ fn intent_to_action_type(intent: &str, target: &str) -> Option<ActionType> {
         "spawn_process" | "spawn" => Some(ActionType::SpawnProcess),
         "query_external" | "query" | "query_status" => Some(ActionType::QueryExternal),
         "user_message" | "perception_update" => Some(ActionType::ModifyState),
+        "maintenance" => Some(ActionType::ModifyState),
         _ => {
             match target.to_lowercase().as_str() {
                 "nmap" | "shell" | "bash" | "command" => Some(ActionType::Execute),
@@ -182,6 +193,39 @@ async fn handle_request(
         return WardenResponse::sanctioned(serde_json::json!("Relayed to brain"));
     }
 
+    if intent_lower == "maintenance" {
+        if let Some(ref params) = request.params {
+            if params.get("operation").and_then(|v| v.as_str()) == Some("julia_gc_compact") {
+                let action = KernelAction {
+                    priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
+                    id: uuid::Uuid::new_v4().to_string(),
+                    action_type: ActionType::ModifyState,
+                    target: "julia_brain".to_string(),
+                    payload: Some("julia_gc_compact".to_string()),
+                    requested_by: request.requested_by.clone(),
+                    risk_level: RiskLevel::Medium,
+                    timestamp: chrono::Utc::now(),
+                };
+                let approval = kernel.approve(action).await;
+                if approval.approved {
+                    let mut bridge = get_julia_bridge().lock().await;
+                    if let Some(ref mut julia_writer) = *bridge {
+                        let relay_msg = serde_json::json!({
+                            "intent": "maintenance",
+                            "payload": { "operation": "julia_gc_compact" }
+                        });
+                        if let Ok(relay_str) = serde_json::to_string(&relay_msg) {
+                            let _ = julia_writer.write_all(format!("{}\n", relay_str).as_bytes()).await;
+                        }
+                    }
+                    return WardenResponse::sanctioned(serde_json::json!("Maintenance task dispatched"));
+                } else {
+                    return WardenResponse::vetoed(&approval.reason);
+                }
+            }
+        }
+    }
+
     if intent_lower == "heartbeat" {
         kernel.record_julia_heartbeat().await;
         return WardenResponse::sanctioned(serde_json::json!({"message": "heartbeat_received"}));
@@ -206,6 +250,7 @@ async fn handle_request(
     let approval = kernel.approve(action).await;
 
     if approval.approved {
+        // flow_token required for high-risk IPC actions
         WardenResponse::sanctioned(serde_json::json!(approval.reason))
     } else {
         WardenResponse::vetoed(&approval.reason)
@@ -254,7 +299,17 @@ async fn handle_connection(
                                         line.clear();
                                         if let Ok(Ok(n)) = timeout(READ_TIMEOUT, reader.read_line(&mut line)).await {
                                             if n == 0 { break; }
-                                            // Handle brain's outgoing requests if any
+                                            let trimmed = line.trim();
+                                            if let Ok(request) = serde_json::from_str::<BrainRequest>(trimmed) {
+                                                TOTAL_REQUESTS.fetch_add(1, Ordering::Relaxed);
+                                                let response = handle_request(request, kernel.clone()).await;
+                                                if let Ok(resp_json) = serde_json::to_string(&response) {
+                                                    let mut bridge_lock = get_julia_bridge().lock().await;
+                                                    if let Some(ref mut julia_writer) = *bridge_lock {
+                                                        let _ = julia_writer.write_all(format!("{}\n", resp_json).as_bytes()).await;
+                                                    }
+                                                }
+                                            }
                                         } else {
                                             break;
                                         }
@@ -310,6 +365,18 @@ pub async fn start_ipc_server(kernel: Arc<ItherisDaemonKernel>) -> Result<(), St
     }
 
     let listener = UnixListener::bind(&socket_path).map_err(|e| e.to_string())?;
+
+    // GAP A5: Strict permissions on UDS (0600)
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(metadata) = std::fs::metadata(&socket_path) {
+            let mut perms = metadata.permissions();
+            perms.set_mode(0o600);
+            let _ = std::fs::set_permissions(&socket_path, perms);
+        }
+    }
+
     log::info!("🛡️ Warden IPC Server listening on {}", socket_path_value);
 
     let max_connections = 128;

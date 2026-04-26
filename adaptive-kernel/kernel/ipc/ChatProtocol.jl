@@ -49,6 +49,7 @@ function response_frame(content::String, message_id::String;
                          uncertainty::Float32=0.5f0,
                          fallback_used::Bool=false,
                          fallback_reason::String="",
+                         retrieved_at::String=string(now()),
                          sources::Vector{Dict{String, String}}=Dict{String, String}[])
     JSON3.write(Dict(
         :type           => "response",
@@ -62,6 +63,7 @@ function response_frame(content::String, message_id::String;
         :uncertainty    => clamp(uncertainty, 0.0f0, 1.0f0),
         :fallback_used  => fallback_used,
         :fallback_reason => fallback_reason,
+        :retrieved_at   => retrieved_at,
         :sources        => sources,
         :timestamp      => string(now()),
     ))

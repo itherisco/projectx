@@ -225,7 +225,25 @@ async fn handle_sensor_event(
         "cpu_temp" => {
             if let Some(temp) = msg.value.as_f64() {
                 if temp > temp_thr {
+                    if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
+                        use std::io::{BufWriter, Write};
+                        let mut writer = BufWriter::new(f);
+                        let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - Thermal Panic ({:.1}°C) detected. Throttling Scheduler.", chrono::Utc::now().to_rfc3339(), temp);
+                        let _ = writer.flush();
+                    }
                     log::warn!("CPU temperature {}°C exceeds threshold {}°C", temp, temp_thr);
+                    if let Ok(mut scheduler) = crate::chronos::CHRONOS.try_write() {
+                        scheduler.set_throttle(true);
+                    }
+                    if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
+                        use std::io::{BufWriter, Write};
+                        let mut writer = BufWriter::new(f);
+                        let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - Thermal Panic ({:.1}°C) detected. Throttling Scheduler.", chrono::Utc::now().to_rfc3339(), temp);
+                        let _ = writer.flush();
+                    }
+                    if let Ok(mut scheduler) = crate::chronos::CHRONOS.try_write() {
+                        scheduler.set_throttle(true);
+                    }
                 }
             }
         }

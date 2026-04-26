@@ -39,6 +39,7 @@ impl PartialOrd for ProactiveTask {
 /// Chronos Scheduler
 pub struct Chronos {
     tasks: BinaryHeap<ProactiveTask>,
+    throttled: bool,
 }
 
 impl Chronos {
@@ -46,7 +47,17 @@ impl Chronos {
         log::info!("⏳ Initializing Chronos Background Scheduler...");
         Self {
             tasks: BinaryHeap::new(),
+            throttled: false,
         }
+    }
+
+    pub fn set_throttle(&mut self, throttled: bool) {
+        if throttled && !self.throttled {
+            log::warn!("⚠️ Chronos Scheduler throttled due to thermal pressure.");
+        } else if !throttled && self.throttled {
+            log::info!("✅ Chronos Scheduler resumed.");
+        }
+        self.throttled = throttled;
     }
 
     /// Schedule a task
@@ -57,6 +68,10 @@ impl Chronos {
 
     /// Check and execute pending tasks
     pub async fn tick(&mut self) -> Vec<ProactiveTask> {
+        if self.throttled {
+            return vec![];
+        }
+
         let now = Utc::now();
         let mut triggered = Vec::new();
 
@@ -104,9 +119,6 @@ impl Chronos {
             message: "Good morning. Initiating sovereign briefing protocol.".to_string(),
             priority: 1,
         });
-
-        // Immediate schedule of the actual script trigger logic would happen in tick()
-        // but for now we mark the intent in the task.
     }
 }
 
