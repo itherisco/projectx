@@ -190,6 +190,39 @@ async fn handle_request(
                 let _ = julia_writer.write_all(format!("{}\n", relay_str).as_bytes()).await;
             }
         }
+    if intent_lower == "maintenance" {
+        if let Some(ref params) = request.params {
+            if params.get("operation").and_then(|v| v.as_str()) == Some("julia_gc_compact") {
+                let action = KernelAction {
+                    priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
+                    id: uuid::Uuid::new_v4().to_string(),
+                    action_type: ActionType::ModifyState,
+                    target: "julia_brain".to_string(),
+                    payload: Some("julia_gc_compact".to_string()),
+                    requested_by: request.requested_by.clone(),
+                    risk_level: RiskLevel::Medium,
+                    timestamp: chrono::Utc::now(),
+                };
+                let approval = kernel.approve(action).await;
+                if approval.approved {
+                    let mut bridge = get_julia_bridge().lock().await;
+                    if let Some(ref mut julia_writer) = *bridge {
+                        let relay_msg = serde_json::json!({
+                            "intent": "maintenance",
+                            "payload": { "operation": "julia_gc_compact" }
+                        });
+                        if let Ok(relay_str) = serde_json::to_string(&relay_msg) {
+                            let _ = julia_writer.write_all(format!("{}
+", relay_str).as_bytes()).await;
+                        }
+                    }
+                    return WardenResponse::sanctioned(serde_json::json!("Maintenance task dispatched"));
+                } else {
+                    return WardenResponse::vetoed(&approval.reason);
+                }
+            }
+        }
+    }
         return WardenResponse::sanctioned(serde_json::json!("Relayed to brain"));
     }
 

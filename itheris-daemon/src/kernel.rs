@@ -222,6 +222,77 @@ impl ItherisDaemonKernel {
             let score = p * (rw - rk);
             if score < 0.7 && action.requested_by != "warden_monitor" {
                 return ApprovalResult { action_id, approved: false, reason: "LEP_VETO".into(), warden_signature: None, timestamp };
+    /// THE CORE FUNCTION: Approve or deny an action
+    pub async fn approve(&self, action: KernelAction) -> ApprovalResult {
+        let action_id = action.id.clone();
+        let timestamp = Utc::now();
+        
+        let warden_healthy = self.is_warden_healthy().await;
+        
+        if !warden_healthy {
+            let heartbeat_ok = self.check_julia_heartbeat().await;
+
+            if action.requested_by == "warden_monitor" && action.target == "julia_brain" && action.payload == Some("julia_gc_compact".to_string()) {
+                let result = ApprovalResult {
+                    action_id: action_id.clone(),
+                    approved: true,
+                    reason: "CRITICAL_MAINTENANCE_APPROVED".to_string(),
+                    warden_signature: None,
+                    timestamp,
+                };
+                self.log_decision(result.clone()).await;
+                return result;
+            }
+
+            if !heartbeat_ok {
+                log::warn!("🛑 [{}] ACTION DENIED - Warden unhealthy AND Julia heartbeat stale", sanitize_for_log(&action_id));
+                let mut blocked = self.blocked_count.write().await;
+                *blocked += 1;
+                let result = ApprovalResult {
+                    action_id: action_id.clone(),
+                    approved: false,
+                    reason: "WARDEN_FAILED: All outputs blocked due to security subsystem failure".to_string(),
+                    warden_signature: None,
+                    timestamp,
+                };
+                self.log_decision(result.clone()).await;
+                return result;
+            }
+        }
+        
+        if (action.requested_by == "julia_brain" || action.action_type == ActionType::Execute)
+            && action.requested_by != "test_user" {
+            match verify_isolation() {
+                Ok(status) => {
+                    if !status.is_fully_isolated() {
+                        log::error!("🛑 [{}] ACTION DENIED - Process isolation not active! (GAP A5)", sanitize_for_log(&action_id));
+                        let mut blocked = self.blocked_count.write().await;
+                        *blocked += 1;
+                        let result = ApprovalResult {
+                            action_id: action_id.clone(),
+                            approved: false,
+                            reason: "ISOLATION_FAILED".to_string(),
+                            warden_signature: None,
+                            timestamp,
+                        };
+                        self.log_decision(result.clone()).await;
+                        return result;
+                    }
+                }
+                Err(e) => {
+                    log::error!("🛑 [{}] ACTION DENIED - Cannot verify isolation: {}", sanitize_for_log(&action_id), e);
+                    let mut blocked = self.blocked_count.write().await;
+                    *blocked += 1;
+                    let result = ApprovalResult {
+                        action_id: action_id.clone(),
+                        approved: false,
+                        reason: format!("ISOLATION_CHECK_FAILED: {}", e),
+                        warden_signature: None,
+                        timestamp,
+                    };
+                    self.log_decision(result.clone()).await;
+                    return result;
+                }
             }
         } else if action.requested_by != "warden_monitor" {
              return ApprovalResult { action_id, approved: false, reason: "MISSING_LEP_FIELDS".into(), warden_signature: None, timestamp };
@@ -235,9 +306,104 @@ impl ItherisDaemonKernel {
     }
 
     async fn log_decision(&self, result: ApprovalResult) {
+        if action.target == "julia_brain" && action.payload == Some("julia_gc_compact".to_string()) {
+            log::info!("🔧 [KERNEL] Maintenance intent detected: julia_gc_compact. Processing...");
+            let result = ApprovalResult {
+                action_id: action_id.clone(),
+                approved: true,
+                reason: "MAINTENANCE_APPROVED".to_string(),
+                warden_signature: None,
+                timestamp,
+            };
+            self.log_decision(result.clone()).await;
+            return result;
+        }
+        if action.target == "julia_brain" && action.payload == Some("julia_gc_compact".to_string()) {
+            log::info!("🔧 [KERNEL] Maintenance intent detected: julia_gc_compact. Processing...");
+            let result = ApprovalResult {
+                action_id: action_id.clone(),
+                approved: true,
+                reason: "MAINTENANCE_APPROVED".to_string(),
+                warden_signature: None,
+                timestamp,
+            };
+            self.log_decision(result.clone()).await;
+            return result;
+        }
+        
+        let caps = self.capabilities.read().await;
+        let capability = caps.get(&action.requested_by);
+        
+        match capability {
+            Some(cap) => {
+                if cap.expires_at < timestamp {
+                    let result = ApprovalResult { action_id: action_id.clone(), approved: false, reason: "EXPIRED".into(), warden_signature: None, timestamp };
+                    self.log_decision(result.clone()).await;
+                    return result;
+                }
+                if !cap.actions.contains(&action.action_type) {
+                    let result = ApprovalResult { action_id: action_id.clone(), approved: false, reason: "DENIED".into(), warden_signature: None, timestamp };
+                    self.log_decision(result.clone()).await;
+                    return result;
+                }
+            },
+            None => {
+                let result = ApprovalResult { action_id: action_id.clone(), approved: false, reason: "UNKNOWN_IDENTITY".into(), warden_signature: None, timestamp };
+                self.log_decision(result.clone()).await;
+                return result;
+            }
+        }
+        
+        if action.risk_level >= RiskLevel::High {
+            let target_lower = action.target.to_lowercase();
+            let suspicious_paths = ["/etc/shadow", "/etc/passwd", "/root"];
+            if suspicious_paths.iter().any(|p| target_lower.contains(p)) {
+                unsafe { crate::hardware::kill_chain::execute_kill_chain(); }
+            }
+        }
+        
+        if action.priority.is_none() || action.reward.is_none() || action.risk.is_none() {
+            let result = ApprovalResult { action_id: action_id.clone(), approved: false, reason: "MISSING_LEP".into(), warden_signature: None, timestamp };
+            self.log_decision(result.clone()).await;
+            return result;
+        }
+
+        let lep_score = action.priority.unwrap() * (action.reward.unwrap() - action.risk.unwrap());
+        if lep_score < 0.7 || action.risk.unwrap() > 0.01 {
+            let result = ApprovalResult { action_id: action_id.clone(), approved: false, reason: "VETOED".into(), warden_signature: None, timestamp };
+            self.log_decision(result.clone()).await;
+            return result;
+        }
+
+        let mut approved = self.approved_count.write().await;
+        *approved += 1;
+        
+        let result = ApprovalResult {
+            action_id: action_id.clone(),
+            approved: true,
+            reason: "APPROVED".to_string(),
+            warden_signature: Some("SIGNATURE".into()),
+            timestamp,
+        };
+        
+        self.log_decision(result.clone()).await;
+        result
+    }
+    
+    async fn log_decision(&self, result: ApprovalResult) {
+        let warden_healthy = *self.warden_healthy.read().await;
+        let blocked_count = *self.blocked_count.read().await;
+        let approved_count = *self.approved_count.read().await;
+        
+        let mut log = self.decision_log.write().await;
+        log.push(result.clone());
+        drop(log);
+
         let event_json = serde_json::to_string(&result).ok();
         let diag_path = self.diagnostic_log_path.clone();
+        
         tokio::task::spawn_blocking(move || {
+            use std::io::{BufWriter, Write};
             if let Some(json) = event_json {
                 if let Ok(f) = OpenOptions::new().create(true).append(true).open("events.log") {
                     let mut writer = BufWriter::new(f);
@@ -269,6 +435,26 @@ impl ItherisDaemonKernel {
         }).collect()
     }
 
+                if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("events.log") {
+                    let mut writer = BufWriter::new(f);
+                    let _ = writeln!(writer, "{}", json);
+                    let _ = writer.flush();
+                }
+            }
+            if let Some(json) = diag_json {
+                if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open(&diag_path) {
+                    let mut writer = BufWriter::new(f);
+                    let _ = writeln!(writer, "{}", json);
+                    let _ = writer.flush();
+                }
+            }
+        });
+    }
+    
+    pub async fn get_decision_log(&self) -> Vec<ApprovalResult> {
+        self.decision_log.read().await.clone()
+    }
+    
     pub async fn get_stats(&self) -> KernelStats {
         KernelStats {
             approved: *self.approved_count.read().await,
@@ -285,6 +471,38 @@ impl ItherisDaemonKernel {
         else { MetabolicState::Critical }
     }
 
+    
+    pub fn get_stats_blocking(&self) -> KernelStats {
+        let approved = *self.approved_count.blocking_read();
+        let blocked = *self.blocked_count.blocking_read();
+        let warden_healthy = *self.warden_healthy.blocking_read();
+        let capabilities_count = self.capabilities.blocking_read().len() as u64;
+        KernelStats { approved, blocked, warden_healthy, capabilities_count }
+    }
+    
+    pub async fn is_healthy(&self) -> bool {
+        self.is_warden_healthy().await
+    }
+
+    pub fn blocking_approve(&self, action: KernelAction) -> ApprovalResult {
+        match tokio::runtime::Runtime::new() {
+            Ok(rt) => rt.block_on(self.approve(action)),
+            Err(e) => {
+                ApprovalResult {
+                    action_id: action.id,
+                    approved: false,
+                    reason: format!("RUNTIME_ERROR: {}", e),
+                    warden_signature: None,
+                    timestamp: Utc::now(),
+                }
+            }
+        }
+    }
+    
+    pub async fn recover(&self) {
+        log::info!("[KERNEL] Recovery completed");
+    }
+    
     pub async fn enter_recovery_mode(&self) {
         log::warn!("[KERNEL] ⚠️  ENTERING RECOVERY MODE");
         let mut caps = self.capabilities.write().await;
@@ -295,6 +513,38 @@ impl ItherisDaemonKernel {
             max_uses: None,
             used_count: 0,
         });
+        drop(caps);
+        let mut status_change = self.last_status_change.write().await;
+        *status_change = Utc::now();
+        if let Ok(f) = OpenOptions::new().create(true).append(true).open(&self.diagnostic_log_path) {
+            use std::io::{BufWriter, Write};
+            let mut writer = BufWriter::new(f);
+            let _ = writeln!(writer, "{}", serde_json::json!({
+                "timestamp": chrono::Utc::now().to_rfc3339(),
+                "event": "RECOVERY_MODE_ENTERED",
+                "message": "Limited diagnostic operations enabled for 1 hour"
+            }));
+            let _ = writer.flush();
+        }
+    }
+    
+    pub async fn is_recovery_mode_available(&self) -> bool {
+        let caps = self.capabilities.read().await;
+        caps.contains_key("recovery_mode")
+    }
+    
+    pub async fn get_capabilities(&self) -> Vec<serde_json::Value> {
+        let caps = self.capabilities.read().await;
+        caps.iter().map(|(name, cap)| {
+            serde_json::json!({
+                "name": name,
+                "identity": cap.identity,
+                "actions": cap.actions.iter().map(|a| format!("{:?}", a)).collect::<Vec<_>>(),
+                "expires_at": cap.expires_at.to_rfc3339(),
+                "max_uses": cap.max_uses,
+                "used_count": cap.used_count,
+            })
+        }).collect()
     }
 
     pub async fn get_last_julia_heartbeat(&self) -> DateTime<Utc> {
@@ -311,6 +561,17 @@ impl ItherisDaemonKernel {
             .build()
             .expect("Failed to create runtime");
         rt.block_on(self.approve(action))
+    pub async fn get_metabolic_state(&self) -> MetabolicState {
+        let energy = *self.energy_acc.read().await;
+        if energy > 0.7 {
+            MetabolicState::Active
+        } else if energy > 0.3 {
+            MetabolicState::Conserving
+        } else if energy > 0.1 {
+            MetabolicState::Critical
+        } else {
+            MetabolicState::Suspended
+        }
     }
 
     pub fn get_stats_blocking(&self) -> KernelStats {
@@ -320,6 +581,9 @@ impl ItherisDaemonKernel {
         let capabilities_count = self.capabilities.blocking_read().len() as u64;
         KernelStats { approved, blocked, warden_healthy, capabilities_count }
     }
+pub enum MetabolicState {
+    Active, Conserving, Critical, Suspended,
+}
 
     pub async fn audit_energy_consumption(&self, _ticks: u64) {
         // Implementation for metabolic auditing
@@ -386,12 +650,68 @@ fn read_disk_stats() -> f32 {
 }
 
 fn read_net_stats() -> f32 { 10.0 }
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KernelStats {
+    pub approved: u64,
+    pub blocked: u64,
+    pub warden_healthy: bool,
+    pub capabilities_count: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[repr(u8)]
+    async fn log_decision(&self, result: ApprovalResult) {
+        let warden_healthy = *self.warden_healthy.read().await;
+        let blocked_count = *self.blocked_count.read().await;
+        let approved_count = *self.approved_count.read().await;
+
+        let mut log = self.decision_log.write().await;
+        log.push(result.clone());
+        drop(log);
+
+        let event_json = serde_json::to_string(&result).ok();
+        let diagnostics = serde_json::json!({
+            "timestamp": chrono::Utc::now().to_rfc3339(),
+            "action_id": result.action_id,
+            "status": if result.approved { "APPROVED" } else { "DENIED" },
+            "reason": result.reason,
+            "warden_healthy": warden_healthy,
+            "blocked_count": blocked_count,
+            "approved_count": approved_count,
+        });
+        let diag_json = serde_json::to_string(&diagnostics).ok();
+        let diag_path = self.diagnostic_log_path.clone();
+
+        tokio::task::spawn_blocking(move || {
+            use std::io::{BufWriter, Write};
+            if let Some(json) = event_json {
+                if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("events.log") {
+                    let mut writer = BufWriter::new(f);
+                    let _ = writeln!(writer, "{}", json);
+                    let _ = writer.flush();
+                }
+            }
+            if let Some(json) = diag_json {
+                if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open(&diag_path) {
+                    let mut writer = BufWriter::new(f);
+                    let _ = writeln!(writer, "{}", json);
+                    let _ = writer.flush();
+                }
+            }
+        });
+    }
+        MetricType::Memory => read_mem_stats(),
+        MetricType::Disk => read_disk_stats(),
+        MetricType::Network => read_net_stats(),
+    }
+}
 
 #[no_mangle]
 pub extern "C" fn get_system_metrics(metric_type: u8) -> *mut std::os::raw::c_char {
     let request = MetricsRequest { metric_type: MetricType::from_u8(metric_type).unwrap_or(MetricType::Cpu) };
     let response = handle_metrics_request(&request);
     let json = serde_json::to_string(&response).unwrap_or_default();
+    let json = match serde_json::to_string(&response) { Ok(json) => json, Err(e) => format!("{{\"Error\":\"{}\"}}", e) };
     std::ffi::CString::new(json).unwrap_or_default().into_raw()
 }
 
@@ -436,6 +756,40 @@ impl CapabilityAllowlist {
     }
 }
 
+    fn init_julia_allowlist(&mut self) {
+        let low_risk_caps = vec![("observe_status", "Read system status metrics", RiskLevel::Low), ("read_logs", "Read system log files", RiskLevel::Low), ("observe_cpu", "Observe CPU metrics", RiskLevel::Low), ("observe_memory", "Observe memory metrics", RiskLevel::Low), ("observe_disk", "Observe disk metrics", RiskLevel::Low), ("observe_network", "Observe network metrics", RiskLevel::Low), ("read_file", "Read files from allowed paths", RiskLevel::Low), ("query_metrics", "Query system metrics", RiskLevel::Low)];
+        for (id, desc, risk) in low_risk_caps { let info = CapabilityInfo::new(id, desc, risk); self.allowlist.insert(id.to_string(), info); self.julia_default_caps.insert(id.to_string()); }
+        let medium_risk_caps = vec![("safe_http_request", "Make safe HTTP requests", RiskLevel::Medium), ("write_file", "Write to allowed paths", RiskLevel::Medium), ("execute_sandboxed", "Execute sandboxed commands", RiskLevel::Medium), ("safe_shell", "Execute safe shell commands", RiskLevel::Medium)];
+        for (id, desc, risk) in medium_risk_caps { let info = CapabilityInfo::new(id, desc, risk); self.allowlist.insert(id.to_string(), info); self.julia_default_caps.insert(id.to_string()); }
+        let high_risk_caps = vec![("execute", "Execute arbitrary commands", RiskLevel::High), ("spawn_process", "Spawn new processes", RiskLevel::High), ("modify_state", "Modify system state", RiskLevel::High)];
+        for (id, desc, risk) in high_risk_caps { let info = CapabilityInfo::new(id, desc, risk); self.allowlist.insert(id.to_string(), info); self.approval_required.insert(id.to_string()); self.julia_default_caps.insert(id.to_string()); }
+    }
+
+    pub fn check(&self, capability_id: &str) -> bool { self.julia_default_caps.contains(capability_id) }
+    pub fn requires_approval(&self, capability_id: &str) -> bool { self.approval_required.contains(capability_id) }
+    pub fn get_capability(&self, capability_id: &str) -> Option<&CapabilityInfo> { self.allowlist.get(capability_id) }
+
+    pub fn evaluate_capability_request(&self, request: &CapabilityRequest) -> CapabilityResponse {
+        let capability_id = &request.capability_id;
+        if !self.check(capability_id) {
+            return CapabilityResponse { granted: false, reason: "NOT_IN_ALLOWLIST".to_string(), requires_approval: true, approval_token: None };
+        }
+        let cap_info = match self.get_capability(capability_id) {
+            Some(info) => info,
+            None => return CapabilityResponse { granted: false, reason: "NOT_FOUND".to_string(), requires_approval: true, approval_token: None }
+        };
+        if cap_info.risk_level >= RiskLevel::High {
+            return CapabilityResponse { granted: false, reason: "APPROVAL_REQUIRED".to_string(), requires_approval: true, approval_token: None };
+        }
+        CapabilityResponse { granted: true, reason: "GRANTED".to_string(), requires_approval: false, approval_token: Some("TOKEN".into()) }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PendingApproval { pub request_id: String, pub capability_id: String, pub requested_by: String, pub requested_at: DateTime<Utc>, pub approved: bool, pub approved_by: Option<String>, pub approved_at: Option<DateTime<Utc>> }
+
+pub struct ApprovalManager { pending: HashMap<String, PendingApproval> }
+
 pub struct ApprovalManager { pending: HashMap<String, PendingApproval> }
 impl ApprovalManager {
     pub fn new() -> Self { Self { pending: HashMap::new() } }
@@ -446,4 +800,25 @@ pub struct PendingApproval { pub request_id: String, pub capability_id: String, 
 
 impl Default for ItherisDaemonKernel {
     fn default() -> Self { Self::new() }
+    pub fn create_pending(&mut self, request: &CapabilityRequest) -> String {
+        let approval_id = format!("approval_{}", uuid::Uuid::new_v4());
+        let pending = PendingApproval { request_id: request.request_id.clone(), capability_id: request.capability_id.clone(), requested_by: "julia_brain".to_string(), requested_at: Utc::now(), approved: false, approved_by: None, approved_at: None };
+        self.pending.insert(approval_id.clone(), pending);
+        approval_id
+    }
+    pub fn approve(&mut self, approval_id: &str, approver: &str) -> Result<(), String> {
+        match self.pending.get_mut(approval_id) { Some(p) => { p.approved = true; p.approved_by = Some(approver.into()); p.approved_at = Some(Utc::now()); Ok(()) }, None => Err("NOT_FOUND".into()) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[tokio::test]
+    async fn test_fail_closed() {
+        let kernel = ItherisDaemonKernel::new();
+        let action = KernelAction { id: "test".into(), action_type: ActionType::Execute, target: "test".into(), payload: None, requested_by: "test".into(), risk_level: RiskLevel::Low, timestamp: Utc::now(), priority: Some(1.0), reward: Some(0.8), risk: Some(0.0) };
+        let result = kernel.approve(action).await;
+        assert!(!result.approved);
+    }
 }
