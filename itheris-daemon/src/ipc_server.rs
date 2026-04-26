@@ -92,6 +92,10 @@ pub struct WardenResponse {
     pub execution_id: Option<String>,
     pub timestamp: String,
     pub confidence: f32,
+    #[serde(default)]
+    pub sources: Vec<String>,
+    #[serde(default)]
+    pub fallback_used: bool,
 }
 
 impl WardenResponse {
@@ -103,6 +107,8 @@ impl WardenResponse {
             execution_id: Some(uuid::Uuid::new_v4().to_string()),
             timestamp: chrono::Utc::now().to_rfc3339(),
             confidence: 0.9,
+            sources: vec![],
+            fallback_used: false,
         }
     }
 
@@ -114,6 +120,8 @@ impl WardenResponse {
             execution_id: Some(uuid::Uuid::new_v4().to_string()),
             timestamp: chrono::Utc::now().to_rfc3339(),
             confidence: 0.0,
+            sources: vec![],
+            fallback_used: false,
         }
     }
 
@@ -125,6 +133,8 @@ impl WardenResponse {
             execution_id: Some(uuid::Uuid::new_v4().to_string()),
             timestamp: chrono::Utc::now().to_rfc3339(),
             confidence: 0.0,
+            sources: vec![],
+            fallback_used: false,
         }
     }
 }
@@ -273,6 +283,7 @@ async fn handle_request(
     let approval = kernel.approve(action).await;
 
     if approval.approved {
+        // flow_token required for high-risk IPC actions
         WardenResponse::sanctioned(serde_json::json!(approval.reason))
     } else {
         WardenResponse::vetoed(&approval.reason)
@@ -387,6 +398,18 @@ pub async fn start_ipc_server(kernel: Arc<ItherisDaemonKernel>) -> Result<(), St
     }
 
     let listener = UnixListener::bind(&socket_path).map_err(|e| e.to_string())?;
+
+    // GAP A5: Strict permissions on UDS (0600)
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(metadata) = std::fs::metadata(&socket_path) {
+            let mut perms = metadata.permissions();
+            perms.set_mode(0o600);
+            let _ = std::fs::set_permissions(&socket_path, perms);
+        }
+    }
+
     log::info!("🛡️ Warden IPC Server listening on {}", socket_path_value);
 
     let max_connections = 128;

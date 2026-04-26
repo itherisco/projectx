@@ -292,6 +292,8 @@ function integrated_main()
                             end
                         elseif get(msg, "intent", "") == "offline_transition"
                             @warn "🔌 [BRAIN] Warden signaled air-gap transition. Entering Offline Local Mode."
+                            # Simulation: disable external API routes
+                            ENV["ITHERIS_OFFLINE_MODE"] = "true"
                             ENV["ITHERIS_OFFLINE_MODE"] = "true"
                         end
                         elseif get(msg, "intent", "") == "maintenance"

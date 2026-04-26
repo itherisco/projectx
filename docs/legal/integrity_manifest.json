@@ -1,0 +1,4001 @@
+{
+  "version": "1.0.0",
+  "sovereignty_status": "verified",
+  "files": [
+    {
+      "path": "./IMPLEMENTATION_SUMMARY_2024-04-16.md",
+      "hash": "f868d4c68f0fd2c555c2f851cfb331b49b6d65a7038d53495a51a030ce33617f",
+      "status": "local-only"
+    },
+    {
+      "path": "./train.jl",
+      "hash": "19af221341c7c255ac0328f03a39417eb59de218e7a336560c4a59ee8b4187dd",
+      "status": "local-only"
+    },
+    {
+      "path": "./SYSTEMD_DEPLOYMENT.md",
+      "hash": "2a7ae75316fac530de996e192415ef12e11ccebcf98bee0ef6fccb6878def6a9",
+      "status": "local-only"
+    },
+    {
+      "path": "./CI_STATUS.md",
+      "hash": "aad1b6fe3c5b5e72471a0f3129b8083b36bfa433d06ea3c83024cdf18edb3d1b",
+      "status": "local-only"
+    },
+    {
+      "path": "./build_iso.sh",
+      "hash": "a38fcc99b90af475f83d935403cef1c4cacd38a3e2b8d554ac6507582658e38b",
+      "status": "local-only"
+    },
+    {
+      "path": "./Project.toml",
+      "hash": "26dbe312d7b07491f67eaec7a51c1ac0d73717c443030a7898f36998d8fb0369",
+      "status": "local-only"
+    },
+    {
+      "path": "./eval.jl",
+      "hash": "47a1e45bcde49c3fd68fe8b750b9a18704f0b141e0ebf725916b8a9f2a2fd370",
+      "status": "local-only"
+    },
+    {
+      "path": "./install_julia_deps.jl",
+      "hash": "a9513fbc81e18a4aef407aab477d3bc6133581586d7a58773e0ec53917b06ac4",
+      "status": "local-only"
+    },
+    {
+      "path": "./STATUS.md",
+      "hash": "d2b268ec9932b0dca5c1bf6fdea3f30b20b7d5cd730b7f8796174e761a0ad621",
+      "status": "local-only"
+    },
+    {
+      "path": "./BRAIN_FIXES_SUMMARY.md",
+      "hash": "440abb86f5e0974a9683981f06bc17f8ff0b3d57d9d8189f8f14b1bbe4d13bb6",
+      "status": "local-only"
+    },
+    {
+      "path": "./test_results_itheris_eval.json",
+      "hash": "2b59a7041869e97d3b296acd5c42d4a33e2db247e59752fcded632701e12210c",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris_curriculum_5000.json",
+      "hash": "8cbd798f00ac38030b251ace8454f23121b2973557f5886afe102b78ef3f8a4e",
+      "status": "local-only"
+    },
+    {
+      "path": "./integrity_manifest.json",
+      "hash": "ec188b583245d332181868be854d5020ed6b478bdbfc3e887643aaffe63b372e",
+      "status": "local-only"
+    },
+    {
+      "path": "./HARDWARE_SIMULATION_MODE.md",
+      "hash": "f044cb3dcdaaebecc208476158c3cab7feab32253153895541ea00a0af9fb6c8",
+      "status": "local-only"
+    },
+    {
+      "path": "./yeswehack_bounty_config.json",
+      "hash": "d4dbfee64fdb88522aec9830df0043fc911638a1c880c6e246ca4b98056b257e",
+      "status": "local-only"
+    },
+    {
+      "path": "./start_daemon.sh",
+      "hash": "88e9e0dad218158f46d98d255daa55f952e74be5e6c3b16cf487c7ef9544800a",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris_curriculum_30000_mastery.json",
+      "hash": "01557f2b53df0772d80e636b8106250d4b6a7478d9cba70d7b1f4b21f7a164cd",
+      "status": "local-only"
+    },
+    {
+      "path": "./test_syntax.jl",
+      "hash": "44694848cbda2f2e9bcd3ae07735ea059b18234a8a66eb457f4836cbf8047224",
+      "status": "local-only"
+    },
+    {
+      "path": "./setup_services.sh",
+      "hash": "5d3321c1ad98863cb68ae6e1fc70bbcaf455fe444c6ed1826ff8dadf0614666e",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris_integration_evaluation_report.json",
+      "hash": "4e0584ca4d50cf6215cf50b219d3f053b54a32505127fe2baa8c0681295820b9",
+      "status": "local-only"
+    },
+    {
+      "path": "./Cargo.toml",
+      "hash": "86860b0e3af2df98f8f8a928555956db8044eb882f15936de67bddabd374cdb0",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris_curriculum_extreme_100000.json",
+      "hash": "0c6611aa018cbc60156cff754e023d451f314814d25950e50a890e304107cd39",
+      "status": "local-only"
+    },
+    {
+      "path": "./train_direct.jl",
+      "hash": "9806afdae9d64ecd5ce2b6e18ec9ff52f85a891f5233c255551f8173c0d15935",
+      "status": "local-only"
+    },
+    {
+      "path": "./run_optimized.sh",
+      "hash": "bcb2bf1a06a6fcef2d9dd07021228ef2a433f8ef35595433e7c226027b19b92a",
+      "status": "local-only"
+    },
+    {
+      "path": "./run_itheris.sh",
+      "hash": "b2a4050127fc124b9a37f3f51b4180e4d28aa3c63f05567ee0b58060ca2c0bd9",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris_curriculum_mastery_70000.json",
+      "hash": "077f92990522914cc7cc98e9c4ab40fe1f1dc07aaf441573172d4534f3556bcf",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris_curriculum_improved_45000.json",
+      "hash": "30a2692c584428c5ddfd1f29ce5a65d4d177530a29268fcbb606da8053c379e1",
+      "status": "local-only"
+    },
+    {
+      "path": "./setup_environment.sh",
+      "hash": "ea249df0204c77511864df32eee66dcc256474b70012993d2debfebcae7fd530",
+      "status": "local-only"
+    },
+    {
+      "path": "./run_itheris_system.sh",
+      "hash": "5e9f5a6eb0b5be7f7f4fd18d8c28a07dbab6c4629d02dccc31ac44963d25ac86",
+      "status": "local-only"
+    },
+    {
+      "path": "./test_brain_fixes.jl",
+      "hash": "de0774a01d8e322e02d4dca5e159000b600117cb73443e5c82504eadd06cd14d",
+      "status": "local-only"
+    },
+    {
+      "path": "./standalone_demo.jl",
+      "hash": "d28c1709fe3a2e8ce2a4a1f9eb200b27baae0fe4f7c21dd5d735414949ca01f1",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris.sh",
+      "hash": "da7aaade8cf700f7d56dc44872a5faf62a72a445c073b55dca3e0580e4209be7",
+      "status": "local-only"
+    },
+    {
+      "path": "./deploy_itheris.sh",
+      "hash": "20ec00133960a150ff9f6e3d4873033d052d15a868327272ca5bfc8b1b3b9f00",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris_curriculum_10000_level4.json",
+      "hash": "3f694f75d4971ad063d9484c6d33210887ae31cd2e819b78145f163754e9664a",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris_with_learning.jl",
+      "hash": "bd821c97aa9462ff39ee0974e1a4c4e09fc8c1e7ca34f04788c6c30703caa9b9",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris_curriculum_master_120000.json",
+      "hash": "bccbdf28c495026bc7cf568498de2b97dea6c89579f6d853c96a8cc3fbcad4db",
+      "status": "local-only"
+    },
+    {
+      "path": "./run_full_demo.jl",
+      "hash": "03ce07cead8e283a5bbb1d0a00c4c5ee32bea23c1d203e7d41fe35333b04fc7a",
+      "status": "local-only"
+    },
+    {
+      "path": "./demo_system.jl",
+      "hash": "6283ab85bc6a9ea20e83be0157a47aee598952527f18a96a12935eb15b89abec",
+      "status": "local-only"
+    },
+    {
+      "path": "./benchmark.sh",
+      "hash": "e44505817b14c66a15704b3ee95b8894f0899598f1af25b925c79392670f170a",
+      "status": "local-only"
+    },
+    {
+      "path": "./README.md",
+      "hash": "4e32b40965cbe57bf7ac49ea1810db5bd175552b6455c7b9e1b82c56f9cf4fb0",
+      "status": "local-only"
+    },
+    {
+      "path": "./train_nlp.jl",
+      "hash": "b963a3b6b171eec57ca665f83161673a598a9de829eca70192f45234739db6ea",
+      "status": "local-only"
+    },
+    {
+      "path": "./config.toml",
+      "hash": "2851d36511ee84ae63dc0d584fe3f6f40a58842d0c8e8f57804dcb1dfa1a84bb",
+      "status": "local-only"
+    },
+    {
+      "path": "./TORTURE_TEST_RESULTS.md",
+      "hash": "a9d4f7df32d014ad9e1f7a147825b6407dd3a7ceecd2bfdcde08009cd697deea",
+      "status": "local-only"
+    },
+    {
+      "path": "./SECURITY_RECON_VERIFICATION.md",
+      "hash": "c005445106655dea19ff119e2243b18229bd6a099959b39a79047335acab3e90",
+      "status": "local-only"
+    },
+    {
+      "path": "./offensive_security/PortScanner.jl",
+      "hash": "7406688c537d391878d9f11ccff00a168b58816f31e9b5187ab454d30292d286",
+      "status": "local-only"
+    },
+    {
+      "path": "./offensive_security/WebFuzzer.jl",
+      "hash": "e8ecbdbbd6a9a01d106a4f09bc65961030b1a4c9b503d1803dd4e3d7f0dc70b4",
+      "status": "local-only"
+    },
+    {
+      "path": "./offensive_security/SubdomainEnumerator.jl",
+      "hash": "9fc5fc631ddc1ad9fce52b7d5c4edca3af6e322b08096ef7a5f9392dff7c70a7",
+      "status": "local-only"
+    },
+    {
+      "path": "./offensive_security/ExploitDB.jl",
+      "hash": "364167df9e44ab928b1196e1eb77b974920ae6c5fa353c5da9b3fe129c8603ea",
+      "status": "local-only"
+    },
+    {
+      "path": "./offensive_security/CVELookup.jl",
+      "hash": "6e51d5f6a12af1bd33582a4ec7045892ab7b619ffeb628d541f55eb530343a67",
+      "status": "local-only"
+    },
+    {
+      "path": "./offensive_security/BugBountyReporter.jl",
+      "hash": "66c254f91942deedf3278c74d91291c2178f0f360b1db417d635fe810cb117b6",
+      "status": "local-only"
+    },
+    {
+      "path": "./proactive/morning_briefing.jl",
+      "hash": "0b4c825e73e90fb0b9915e70ca853e571e6d83c33e76202fecf1d54163a84573",
+      "status": "local-only"
+    },
+    {
+      "path": "./recovery/README.md",
+      "hash": "f52d7814e5e97c1459756b58992fbd6f57524584a8a7f2a0ec5d062907f6c696",
+      "status": "local-only"
+    },
+    {
+      "path": "./training_reports/COMPLETE_TRAINING_REPORT_FINAL.md",
+      "hash": "e02740e5f73eaaf3a1311d839220d104c5d079a5c8906a3a7a8cd4797282b853",
+      "status": "local-only"
+    },
+    {
+      "path": "./training_reports/FULL_TRAINING_REPORT.md",
+      "hash": "5f4d53356f7c949c8c456201ce9c40899b645ded8789f6bb721353cc0ae71f02",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/COMPREHENSIVE_DIAGNOSTIC_REPORT.md",
+      "hash": "5a708898bda2313614fd92faad4657b28c82570657ab027612fc96304532a3a5",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/DESIGN.md",
+      "hash": "e0f65149c6f15a69203ba6458b689800d081abb0b24fc8429c58224b95e04071",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/test.jl",
+      "hash": "42a92983ef5cef4c82293114be95d972df3076d9b22a7a5dc2143ee47cf01ffa",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/Project.toml",
+      "hash": "d1ebe7e991dafb4ada3986867495dfd8f74ca5a3e87fe1cbfef6937c8663cff3",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/Manifest.toml",
+      "hash": "0f96c1361cf0cc0167f4e0da1b590ae6748bc0edd2338a28c41b1a8c5555916a",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/FAILURE_MODES.md",
+      "hash": "1843a59cd12df85df0adf33d1c119b0d67d847600df0c6db3168c5af3083b1e6",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/PHASE6_SOVEREIGNTY_VALIDATION_REPORT.md",
+      "hash": "73ae92e7e2123ed9d78ccc259ce2b9a4d702436f25f34b7b52f77a6ad6444bd1",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/MILESTONES.md",
+      "hash": "eb59039c9d7883424867c8caf596a9883c71c47cfdeb2ae04a1707374b154525",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/STAGE4_AUTONOMOUS_SELF_IMPROVEMENT_ARCHITECTURE.md",
+      "hash": "75a92dccc0530dd6fb5be6a048242a6ca49ba071bfb7503e253a58ef815cad55",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/run_daemon.sh",
+      "hash": "9e616f8f7f33453a9f03961e023b41b85e91650e3bf343296853fa6fae941579",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/STAGE4_IMPLEMENTATION_SUMMARY.md",
+      "hash": "d53754d4c0bc86bd08e93ad31a9a25bbcc8e57f3c004827053097ae003a0e62c",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/test_mod.jl",
+      "hash": "1aa2228a42bd96672e0003be9880ffe77353fe88e27c5a3b8dd1b29c78063b8f",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/PHASE2_MIGRATION.md",
+      "hash": "d2854bed359619d9230fece821a433bb46ab47ccadee12bebc753c24ceac98dc",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/self_improvement_state.json",
+      "hash": "9ec93efbe1facae5d3207f3e4c98534ef3f901d90364aa1d6498207a07b7c9c2",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/HSM_INTEGRATION.md",
+      "hash": "812ea5fe1ac5659c3371af764d0e6188a5a897b5df9601c43ac6b1dab91299f2",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/precompile.jl",
+      "hash": "4a3043d01bea111f1752123b3153ee160c928b94609e0625e8e4ac4551bbeb44",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/QUICKSTART.md",
+      "hash": "545f1b53875601d6765e8004c669838ec749f736497ce76c73ad26190a0f7ea0",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/test_goal_ledger.jl",
+      "hash": "788e352f04dd951b56d736c22fff001133c841db61d35042b0a12db67c911be6",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/DELIVERY.md",
+      "hash": "0ba5f3df3fc65c7a74a9a6861e8c49e48c7ae1f4d70f6c4cc7825509f698f700",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/test_ipc_results.json",
+      "hash": "26df64f9d0165f1d06b586c649f8da459c5d7e0f6cac40288414b47caad89b1f",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/run.jl",
+      "hash": "d29a50255f827317d7d47fa0a8856bde077561018d7cf846f4094e7836f9c040",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/START_HERE.md",
+      "hash": "fbd51191de53493422f6f49c3c583d5a403e5870a1a770dbdda10159392b6d4c",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/README.md",
+      "hash": "ade7988ab6ec7096750be22698c3dfea07edc3c22f3e087e7a8a59859e02e907",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/COGNITIVE_CYCLE_TRACE.md",
+      "hash": "54dce2f8d4463b783532939846a2258aa3ff21f034701e74f4b534ce5ffeaa33",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/context_poisoning_results.json",
+      "hash": "e4c937c0369e9a1bec0e8533152310396848ab8e0940d968e8a0ee20063d43ed",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/test_brain.jl",
+      "hash": "32ad3ae9817d07b07b28ce4469da34a234bbd10859165a01cb51948212dc2970",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/proactive/ProactiveIntelligence.jl",
+      "hash": "c0bbb5378ba742ec084d09af1207593ed1aabf56f27614f557fcbfcaf7d6c5e7",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/proactive/Proactive.jl",
+      "hash": "9fc9649e544a139ac23418fd743a82ade620118e5407815e585adb2dd805d976",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/proactive/ProactiveNotifier.jl",
+      "hash": "8d6199d83881703f0cee9ab4edf5e5c597eb68bdfc481a9f17f1ae400eb1dada",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/proactive/PredictiveAssistant.jl",
+      "hash": "829cda56d9113740f109de638ffc17b76f4cdf468b9196a3494136c01d6459b6",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/proactive/ProactiveEngine.jl",
+      "hash": "b344a63009c3b1aa90f2528c3f8171bfffa672f865ce4f41e1aa664fdd7651c7",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/proactive/SystemHealthMonitor.jl",
+      "hash": "1845c7a82d1a8bc0d727225f2b4a930e64b6b12682a48363616b2521fcc38af7",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/proactive/test_proactive.jl",
+      "hash": "1eed24b787cd8182c7de89da4cec52ad8bdffed651c77e1d5aaf76496b15ee59",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/proactive/PatternDetector.jl",
+      "hash": "181060af9c3570da618aae952f534b313e9582e4cd670c2182f67b12da41e1d4",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/test/simple_test.jl",
+      "hash": "a84930b2dd9eb9748007785b5349f083ab14b91f1a7852c267a7f5fde9aa0a6d",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/test/runtests.jl",
+      "hash": "ece3d10626dae6df936f627c01af2eef77141741e58cf57002639a0b472b0092",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/test/minimal_test.jl",
+      "hash": "aa6cb322892a0840001a4b3d68165c059ce5d91b3e0c40f7d1886210a7e10d09",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/nlp/NLPipeline.jl",
+      "hash": "d79a5824253d4c6c429d5365e841fbf1a3125c551fce3c8f0ff937411be22050",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/brain/Brain.jl",
+      "hash": "a11943ff53d9ba12c349e3966c0bc67a43304641092487a89cc5a7a30cfa7608",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/brain/BrainReconIntegration.jl",
+      "hash": "f286c3562cc985486a9b1e74f43db30ff04e943a88fd1d49611510755e118547",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/brain/NeuralBrainCore.jl",
+      "hash": "f2cbe19d2d0914870c37d4c040c3d990dd98fb4123973e31fde92de4d9901e3c",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/brain/itheris_core/Core.jl",
+      "hash": "26bcea158397ee61d44dd5a2d2e0f77f9b4a6991e196c5ff4081e9814620bd21",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/integrations/calendar/CalendarClient.jl",
+      "hash": "298e0d1a84c56c6ab5713aeccde5da570021d1f67b3fb30c483344fe796afd7c",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/integrations/email/EmailClient.jl",
+      "hash": "5dbd848033ef96877598d08fb0da825392df3a7c73625436f4036c37ae9482f6",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/integrations/external/ExternalAPIs.jl",
+      "hash": "7fbaab3221b8af6cf9bb3d6fe6434203508d3d3dc521a8d1573b5f67d7059387",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/integrations/messaging/Messaging.jl",
+      "hash": "e028ec8b5553282810b788a1f218ec4a195483e77e15d07b00be666a4f7e5ac5",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/run_daemon.jl",
+      "hash": "c3f3671978bc2e87dc32c2a93a294d54a75e8a6815c18d1da890c3c68294fef9",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/run_llm_bridge.jl",
+      "hash": "23896392bf6c873450e28c3658af6278d09b289aa05b97cabb9aec90f8bcdfd2",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/test_sovereign_reasoning.jl",
+      "hash": "a767594b11968eb58fba4a5fa3ec81632b4e870c2c2c0c4953cd11e2addf16d2",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/standalone_bridge.jl",
+      "hash": "ef0008b1f199a2a9203b843950e5cfcd10c16b590e2b6ed7bb16d27a1694bae0",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/run_heartbeat_test.jl",
+      "hash": "26c13c292c50129c5fc3c67c599ef8cbf382d396a9501edd3f684ee8d9ea144b",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/NLPBridge.jl",
+      "hash": "e80070f8de281afa85a717c12d36d6defe256507a24eff26a8bc6de5849d50e4",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/run_kernel.jl",
+      "hash": "3b8d539e731e7d98e969f942e53e52ffff8f57a10b1359ebc14d4012c90936be",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/setup_environment.jl",
+      "hash": "8313415ebff28512df50fa533de5fbbf0438102710b43853cf8fe67d821a09d2",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/run_simple.jl",
+      "hash": "8bafd43ac33bcf316717f8c2308bfcad4dd3bca3f2d185e41d01831650cbefb3",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/test_results.json",
+      "hash": "eb45d7d0904af13a6c4a5c14bee596c8e780e981993c0f6ee7c766612cb8e942",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/startup_procedures.jl",
+      "hash": "c04f60e006bc2dd417ce1086637d28c3f806f0ae0a6be3f7c0ffd1cbdd9bbbec",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/test_ipc_validation.jl",
+      "hash": "dd7de782a0ad4ffcf1d7b8597fbf3ef37c0fa8ca938b536a53b0754e58df9319",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/CognitiveRuntime.jl",
+      "hash": "2805c4414015ba78a341896002e7d6fe4efb824af1d57e38fe22999f702d7cb8",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/AdaptiveKernel.jl",
+      "hash": "4869f31b0ddd93b074b06156145bb713b39f163ab88b1f352910accd16750bd0",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/brain_sync.jl",
+      "hash": "19e271c18c02018dc90e5f19cc597d1deca64b87579b04417bb8a80faa8c646b",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/test_heartbeat.jl",
+      "hash": "bb30f17e6529ca010ac2e858aaef8c27d70dae9f3333ffd40a42eaa09fa93692",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/run_minimal_bridge.jl",
+      "hash": "2cebbf30aefba8722bcf6c57e22f162d469fcb5b16cecf9e507763e00b14722d",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/zmq_bridge.jl",
+      "hash": "39611f43d04c301b6eadb0762152c416bdfe07ef806a17dd41b39115ba7ac7c2",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/run.jl",
+      "hash": "d29a50255f827317d7d47fa0a8856bde077561018d7cf846f4094e7836f9c040",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/runtests.jl",
+      "hash": "48b9aed95e321dcfe174354aebf9184a0f7ba4383e471ac72334f587505aa418",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/run_cognitive.jl",
+      "hash": "c3e5359528c1261198b1271d2c24d362c75a0f1770597891f98fd6672769cd2a",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/BrainBootstrap.jl",
+      "hash": "9eba4af26ff24c07b4582a68ff448c56272233558be254316ab916de5a207539",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/run_minimal.jl",
+      "hash": "02f0762aa66298f4d4ef35c12e9616542b7c844ce2b56c4bfe9cd32f28ca0344",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/SharedTypes/types.jl",
+      "hash": "c29d606c80b85b0261ef18aaa2df46e537125f512c00edf192f3a2177966b0fd",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/Kernel/Kernel.jl",
+      "hash": "07ee5330c47437982db2a44e4a8d837690e74fbabeb3a397fb1f7db7e8065845",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/src/Persistence/Persistence.jl",
+      "hash": "fd949ec3372c4d87575916c01b1ae8da573200a6f0476cd2c9b9471fa3f39ae5",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/registry/ToolRegistry.jl",
+      "hash": "dde1c73d11e1e46d41bccc787af0ed7d187e8a0e82246e2271c6b4a18015a92a",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/registry/capability_registry.json",
+      "hash": "bca28bbb7a6cb848b4bcb365cae449267670b9ddb254bdca5baca6018bf6a827",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/registry/claws/reasoning_gate.toml",
+      "hash": "f7af74703be757e72a50323002f941ab37195369bd2807ef6911f4b0bc141e43",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/registry/claws/recon_engine.toml",
+      "hash": "b7692a088328788b6c60d7fb4b73f32e7e76e615f0d7e192e750c7d9b84e4bd4",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/registry/claws/action_emitter.toml",
+      "hash": "33d2b457626229980d482c0f3b0cd37951332d340ea49127785cab5ac4d39b13",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/registry/claws/knowledge_base.toml",
+      "hash": "75d3d1fd2402990f0586ac7ec27f08eb7e89d9a0f744311838a08022a935fc66",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/registry/claws/self_correction.toml",
+      "hash": "b820158bb7bf2bf6b52ea8bad6f52b07b8cfc326b85e2e950eba1eb717a6b549",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/registry/claws/heuristic_engine.toml",
+      "hash": "39e4da795e345983ebe713affa23955f862c2a3e5926853f821862bd1b45ebc2",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/registry/claws/consolidator.toml",
+      "hash": "38d64382d3dc8d5b060327c69b86f6532456f09b52288b1e9c333ec72faebcf3",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/registry/claws/cve_lookup.toml",
+      "hash": "1d66c3816f2994cd639c67dcca4e888607f7b19a1a21ab34f42b4a6ed9d08ba6",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/persistence/debug_tags.jl",
+      "hash": "f4b7a62800a52fdd404d0f92acf3dac1f639358b83601f8072e7af17ed9c2df3",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/persistence/Checkpointer.jl",
+      "hash": "bd66a3e4c2be9c98b601be8e0cd13d3cc94753dfbf53d29c055b3f346c4b2811",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/persistence/SqliteJournal.jl",
+      "hash": "1816f6ac30030ce2a9c67db860f066ccd9696ea9918d18b9e2211cd83d6491a0",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/persistence/SQLiteMemory.jl",
+      "hash": "376126b98356a61a949adf64795c7ef175066046e3593ee091342cacbe59cf2f",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/persistence/GoalJournal.jl",
+      "hash": "6b02cbd2b827aeefa7ce1e5c317ff034928b2d3a3b9c1c224ae5614c2f75f101",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/persistence/GoalJournalExtended.jl",
+      "hash": "867398f426419b61bf03236be436785b5fa729d75bcb9f52ef1482b00765529b",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/iot/IoTBridge.jl",
+      "hash": "1774d13f85bb26af032c6d05ddedc2d8b0d85ea14738f7b0e15d664675fd8a51",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/scratchspaces/44cfe95a-1eb2-52ea-b672-e2afdf69b78f/registry_updates.toml",
+      "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/integration/Conversions.jl",
+      "hash": "e834ac8e25c5c49fdfa9160964bcfec1cb939741e9300b37d79556abe4a7d7ec",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/integration/EvolutionFederationBridge.jl",
+      "hash": "9f7eec2b50d08bda7f66b20ad240df5824730450ebfcf4f5e22f339b9ba20689",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/ipc/ItherisBridge.jl",
+      "hash": "1ff70bc8fb87dd6267095aef9dae8eca5bcf777dcfffbab6e926b0feeee51a93",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/ipc/AdaptiveLLMBridge.jl",
+      "hash": "bd4dcec85079b718b92653d9bb39a0ab745752123819dba01c26f2dd84ed58d0",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/ipc/LocalLLMBridge.jl",
+      "hash": "7347366ab4d2116a80ceaca47de96b3d25db08be4d800a2b70e293feadd51cdb",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/ipc/NanoLLMBridge.jl",
+      "hash": "a8c3c1198ba915c5647478726e4c961f8db0a49519d7a594bf48d92aa3ec2891",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/mcp/ModelContextProtocol.jl",
+      "hash": "ea1d3f20af58a7356579617a833a4bc3e16f90de493de609a5262a6a44df5019",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/ActionEmitter.jl",
+      "hash": "e2e876fc5730dac50a4e1ce1ef987548047df018e3ba7306c6f7275d8a80b28e",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/CognitiveLoop.jl",
+      "hash": "05af8fbe5366dfc895ddd0302243e2998d134960d087884a2a8b622c3fe62008",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/EnumerationEmitter.jl",
+      "hash": "e725503201e9e403e5d1c3bfa893e40f11c139827852069a6592fff620855140",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/ReAct.jl",
+      "hash": "35e4ae44cc10f7b12c8ad0e274146803b302a4adb416732b3facc2b952cf1107",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/Toolbox.jl",
+      "hash": "30a185310c05c258c9c457e5d04d1b14654038d6c809597584e90347da1a6242",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/DirectiveExecutor.jl",
+      "hash": "7d1871373c8bfb26098e5fb636ad6f2b461bd04dbb6f6338c1ce79598e1d1051",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/types.jl",
+      "hash": "49ec8d3f3006cc8662bcfeaa27d6f887e32d4c2e6c6e25db87925b1bb75fc287",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/Cognition.jl",
+      "hash": "8cd84db170ad90674dacb2fe5549e5fde1283456e0abecd585877c7a734b1e7a",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/Integrator.jl",
+      "hash": "44ad1068619e8e2a723aa8dd0d1d2112de5d9143cdf7fa28ac73776883e229a8",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/spine/DecisionSpine.jl",
+      "hash": "b3738253e1dfda591f0ff159153aca9eab4222a06b8944521afcb58e6bc941e1",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/spine/ProposalAggregation.jl",
+      "hash": "7cbe6bb4072e9323961f39cb6d81afb748427b8bab7ebf2391028d8992eb8f5a",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/spine/Commitment.jl",
+      "hash": "87bd924ab5a2c869628460587e970b14c02ec0715c4b30847709aa98935407a6",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/spine/ConflictResolution.jl",
+      "hash": "c4d25f09f6d0246a872c7af084211f8ece81ee59e97fd70e81fa4cfe4cea63fa",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/metabolic/MetabolicController.jl",
+      "hash": "6220b092a4702b5f51e8c3b5aecc0ca190ed410011402b27716a09b97a2aaa94",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/agents/CodeAgent.jl",
+      "hash": "41c65766170eda61b60ec86b22f19a8f5da9ae1d0af524c3d2d0782f5053109e",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/agents/ExecutionSandbox.jl",
+      "hash": "53e34fd92c6b503855ae8959623f237adfc2ee6e1449b05679c85519c868ca0c",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/agents/PolicyValidator.jl",
+      "hash": "c6b4d3d1651aadcdc5daff2796c205b5632ca3e4cd35d99053144d8d4d114da1",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/agents/Strategist.jl",
+      "hash": "b8362ccbfb3bff402f29abaff81df3f14666b11e0304f3d937aa71585e8504fc",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/agents/ScriptSynthesizer.jl",
+      "hash": "5ff3f5c5261e42806a27859e52ed60375b0b53a86e96482783a720e8d35acae9",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/agents/MindMapAgent.jl",
+      "hash": "4604c8f649078e25fd61c7245fb6bd43a51d9bdac4b4fb9f2ee465f227597d18",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/agents/Executor.jl",
+      "hash": "f24383692483cee4dc899856d77bd97f0e8aed09c043c89c81ab99539c3ff577",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/agents/EvolutionEngine.jl",
+      "hash": "93102bb9efd449b037589ea9616bc1f29520cc30dc5cc23ae1135fe89ca3617e",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/agents/WebSearchAgent.jl",
+      "hash": "4802cc14570f4e9f4d308be8116f07438009cd0fb6dd5afde090187fa6c03744",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/agents/Auditor.jl",
+      "hash": "d7b3d5ac53dfea6d204deebae45bcf4a917caf9d2e30d64399c5643276c832bf",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/agents/Agents.jl",
+      "hash": "3a803f35f3a693798dd3944b7d781064f9803fc64d4347cac87373910b85baf7",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/worldmodel/WorldModel.jl",
+      "hash": "d00e73fd52b4ba038d47f4029889530821f00e59e251cdd369d16a57ca08fff1",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/attention/Attention.jl",
+      "hash": "5a21220047a78f5c57e0fd547d78a369f030bf5da30c908a0003a76e653086d9",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/consolidation/Sleep.jl",
+      "hash": "028614a5591a04cad0f1340aff986a91e24009e5cdbb8db70eccc186f2b1cfa4",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/orchestrator/CycleMonitor.jl",
+      "hash": "60c948439b06acec95da7f6d005a1564a578653aba2b11a2dd40bd90127f6022",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/orchestrator/FailoverHandler.jl",
+      "hash": "090a524450393da6adb95f86db72848f1a9c6a9fea0c344c9cca1988b6705ea8",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/orchestrator/orchestrator_helpers.jl",
+      "hash": "ef13c1cdf8c8e33a82ba8e82ba6a2554a3b033a154fa125ed8d24b417d026e36",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/orchestrator/OrchestratorState.jl",
+      "hash": "49cd0fa78ddeeae12bc5ec4ccb23f0a52705a79fabfec9811bd2afbed4902b33",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/orchestrator/CognitiveOrchestrator.jl",
+      "hash": "e0ec87f16f9f5e16172ebb0039e1dd9a511de59f7e1f21ceed2ef860776f411f",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/oneiric/test_federated_intelligence.jl",
+      "hash": "a1b2a07dc63cf71652e7a4cca5f728225d529fc2358ef51c26563a1c72bb684b",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/oneiric/HallucinationTrainer.jl",
+      "hash": "eb725cbca2e5016a9ee0d82353039e8f3faa2665af89dc396c578cd168efec61",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/oneiric/OneiricWardenIntegration.jl",
+      "hash": "33522f06e7b7512c0c32e30e90e8484aa8760f29fffa284eb43aba59621b620c",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/oneiric/MemoryReplay.jl",
+      "hash": "6cbf5396b72350e61d78ad5cf2302d0524eb3410cc6b1c8b1a54f7711b80ca7c",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/oneiric/OneiricFederationIntegration.jl",
+      "hash": "e7375eb8e58fe0fa7bbbe28551b361e069e02cbe1cf20286b03e2ac2a96d9e14",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/oneiric/FederatedIntelligence.jl",
+      "hash": "fd0971672ad50e4d10fb4f588b6f22f79578d107a1742a3f353e027ccde7b34f",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/oneiric/SynapticHomeostasis.jl",
+      "hash": "d742549c7bf47950710f0f9b5a92ffb3f57aa77c02ea23d9afe9a79ed490b515",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/oneiric/OneiricController.jl",
+      "hash": "9c7f0ea1950d62923e80e82c0efde0f54ddd85131daa14ddb049c2ab5a10879f",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/metacognition/SelfModel.jl",
+      "hash": "682d5ece939e92c3bb947e2f6686ada359201300c3e13c111231f451160625f8",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/coordination/AgentCoordinator.jl",
+      "hash": "72df592d3f5289eb1e00b989b6000aa3c3f5d391e38882ac43d0e6953422b0cf",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/goals/GoalSystem.jl",
+      "hash": "b491b290cc0ae56adc7ac13593164716e17bdd8963c19b5c27d2133a04c8cb22",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/reality/RealityIngestion.jl",
+      "hash": "fa39a1a2957ed3c107aa1a112fa19b2610b927ba1097c9eeb2612910c389652a",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/security/InputSanitizerIntegration.jl",
+      "hash": "0cb24d12b2e1278bda3cdc779b8d5496875140e099faa6eb63356d4be610a4a8",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/security/InputSanitizerTests.jl",
+      "hash": "fee98d55295043037849d7b70174f35cb9f4055b4fa88aefc8d14eeec84a22ac",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/security/InputSanitizer.jl",
+      "hash": "6a24f0f5786cae1ace6d3be6a5a7013bd7ac00c55cfa25b585ec09446f3314ea",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/learning/PolicyGradient.jl",
+      "hash": "e448ec581c7c9386fbb88dcf66cbe36967153bbad73c18be00d5fe2ff409d7bf",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/learning/AdaptationEngine.jl",
+      "hash": "afaaf22270375055cf4b07004b7decb41c38c38667499d0f4ae40732aeceaf82",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/learning/OnlineLearning.jl",
+      "hash": "9dca3eccc0b854c312ebbff1bb39964dbf2bcdce89cb26623b06f431e7877cce",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/language/LanguageUnderstanding.jl",
+      "hash": "e3b10ae1d573da7d282641ceb6357523fa6dcc24d01e99e2352a95418aadd6d7",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/goal_coherence/GoalCoherence.jl",
+      "hash": "6f626515bb80179b2f7c7683c043a4c6d4e00a7e28d8f443b17cf021cb245e32",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/consciousness/ConsciousnessMetrics.jl",
+      "hash": "fa5bf2717378469ddb5c65cabeaaa37c182ca10b39863095468f1f4b25d5af1d",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/consciousness/ConsciousnessMetricsIntegration.jl",
+      "hash": "16be86e6564c306153ec09367ab50544f99d2b05a35c0b57f1e2a4dc1ab6f00d",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/consciousness/Consciousness.jl",
+      "hash": "62cd804b4483a6bd699fcf2e31867c032d4cbe6ab671f1aec77dd94be0ede3e0",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/consciousness/IMPLEMENTATION_PLAN.md",
+      "hash": "b7d96ba2986aa4410964bdc7d0ea32d36b63d9ed328c482636cf384ffdea737d",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/consciousness/ConsciousnessTelemetry.jl",
+      "hash": "a3199ada91607c81af4ed1261d4cbbb588f894b87eddea39297444ae0bf6a867",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/feedback/Emotions.jl",
+      "hash": "cd010d8d05433826872f9b60da19cec1a7832abba63c3a880cbd66ea71b1c6d5",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/feedback/PainFeedback.jl",
+      "hash": "e31d2c6ec6c14da24ac652185c6323753b70fc61d98d615c3f4f121ad706826e",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/dreaming/DreamEngine.jl",
+      "hash": "37d4d3c9e20e445f7a051b195b4106596a13e01f1e32f2992b92ffa45578060a",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/planning/TaskPlanner.jl",
+      "hash": "0280e99db1ba744b143cc9707b3e509c8f3bcf65a5f130640fcccfb63bf3e0f8",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/context/Context.jl",
+      "hash": "664316d9698cfe3b1a714c2cc0fd5f7658cfb197f42a25a2b98659bd33e6c4a5",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/cognition/context/WorkingMemory.jl",
+      "hash": "ff3fa3205731e46a132b9d9eccda85592bf6c2433ed57b1a8a4baafbc086f4dc",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/sensory/MULTIMODAL_SENSORY_EXPANSION.md",
+      "hash": "02978d1bdec44b639ab1a4e915d1d0bc9b195b4b9c7094bae56430069b845096",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/sensory/GeofenceMonitor.jl",
+      "hash": "ac8f3ce3b447d9a038512708fc7010c790afc0936907d9cd5057f1c2eb9c1a0c",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/sensory/VisionPerception.jl",
+      "hash": "6936d0d363b488edde0a4ac683144cc20311ed7635aad7197054f74e5219d269",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/sensory/SensoryProcessing.jl",
+      "hash": "5bc1fe84929797178a45f19c190bec661151752cbf1cb203f9e448d6d6fb8e5d",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/sensory/OpenClawWorkflow.jl",
+      "hash": "fe297b2b4cddf13fd64a8a5d03171b12d03b7d9155689215695725202f9e194d",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/sensory/MultimodalIntegration.jl",
+      "hash": "2bcc5555ef30e198b9499b20fb5b99283b433182c6a1ec7c8583f27c19717e1c",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/federated/FederatedLearning.jl",
+      "hash": "d69b86fdd7e57bcfedd96030e2f532e92440e99477e53478217afab2967d694e",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/resilience/CrashRecovery.jl",
+      "hash": "5d7f64ce9fbf526ba8f5fcbb3f96e0dfb29fb48f4db13c323cae675e2b30d7b3",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/resilience/CircuitBreaker.jl",
+      "hash": "ce256aef268f8b39237fcf6c8156dc7211a7645d0da757b4378ae909c2b1dbff",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/resilience/CircuitBreakerIntegration.jl",
+      "hash": "6411018c87c96a4909c9457a34b3cae7a16f6725a75fd5988975a1bb2ae9eada",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/resilience/ChaosInjector.jl",
+      "hash": "385929937668aef57bd6ab25cc0f0e520002a2b325d2dbde37f7158c2f9a236f",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/resilience/HealthMonitor.jl",
+      "hash": "20e79589cf6b3273a11180e7bee1ee1b6bd9ed69a1b85465f3a0b3e75b84ba92",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/resilience/ErrorRecovery.jl",
+      "hash": "5323bca7cd73d010210024a3c78061a0d2925b978306f014cdb865bc582605f8",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/resilience/Resilience.jl",
+      "hash": "7b159fb367d7f6d36134b73d6269d688757c25a357cf8522e4abe268e745d10d",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/registries/General.toml",
+      "hash": "3911597dfbbe66fab1b94e0bb48c122d49e0d2848f30b66ca5c23c47197071d1",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/autonomy/HardwareDeploymentVerifier.jl",
+      "hash": "b8c5b44d1796efeca64ee27ffa238ca056eca1c0b7816ce4b5117e0be10e054c",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/autonomy/run_goal_engine.jl",
+      "hash": "83048c0aca10039731bc7f7a3531eaae6015b02a650bc79bd8c5d6efb38f6ef1",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/autonomy/AutonomyTypes.jl",
+      "hash": "2ceeadf2b39d622576b9b829dd30e8f684c07fde9ee2893dfe8077ece3363199",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/autonomy/BayesianHyperparameterTuner.jl",
+      "hash": "a650bfba1c5488261593dbbe8a5841b4c79fb13e3ac491f1570f2a286eb11014",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/autonomy/state_observer.jl",
+      "hash": "aafca41d28a1927ed6ec791c466fc4a83b7f5014216e273444b51e3dcfa61ccf",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/autonomy/test_integration.jl",
+      "hash": "a7a8c74c75336575831339a4b05ecc99dd2aba873727b47cc6b9c0e2e88992de",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/autonomy/goal_engine.jl",
+      "hash": "ac0748cab8e4b87f42bf8124bb49797eba110a4f2fc8257ba2cd5bd44a4743fc",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/autonomy/SovereignWatchdog.jl",
+      "hash": "9191b88ef1093acc9375f8c114d2fcb221deb6324cf4a4c5331029e728de344f",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/autonomy/SelfImprovementEngine.jl",
+      "hash": "4b4027f1e31f7d3ae56dd56a1870e725d6903e7340b939a8f4c4180617023081",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/autonomy/test_modules.jl",
+      "hash": "ab2ac1d6f232f2cf25bb6c5cd507ba932693ac032613fcf930c0f6de9270c041",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/autonomy/validate_goal_engine.jl",
+      "hash": "d3f35053277b3ad9928062eec231a6cc25b7b8646071af61ca65e43dd57f4d22",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/autonomy/goal_memory.jl",
+      "hash": "aef826a1d17d95eb4e2cab5c47d77f3f0b870ef159d48ebad44e81c9a25480ff",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/autonomy/planner.jl",
+      "hash": "800fac25de16a07280b19cfc5541680105b144b9d0716dd9a94625cddf96af9d",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/autonomy/HardwareSelfCorrection.jl",
+      "hash": "2f65413d5f7801f8f329a1b387d9928ef64314aa08f2599d10d463239c70f9db",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/autonomy/goal_generator.jl",
+      "hash": "7b1a220b14ed6356b93a25f7de619e8260ab554c8806d41bdee1f83c2a777fab",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/autonomy/goal_evaluator.jl",
+      "hash": "fc85a404db9eece3c5ba38d475e5d2f07a5e02799d6572d6652ac40063a0c747",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/autonomy/goal_scheduler.jl",
+      "hash": "f828075402404771943dfe9ac2717a32c0bb4024e662094fde52b239fa79e6dc",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/autonomy/goal_executor.jl",
+      "hash": "0153308c234ad3c8ec598944248dd46fe18b26cfc468cc9e9d419e26a8eb547e",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/autonomy/enable_self_improvement.jl",
+      "hash": "0e5823673078e85e1db8ef032edc7b1e152a6c8592d5286ed4d79cd61282d4a3",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/perception/VoiceBridge.jl",
+      "hash": "7323c2721d786eb6b13b1a96056679282bc18fcd230b9e795d9c4b92d153b738",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/perception/PerceptionStream.jl",
+      "hash": "5da530c46f4c1e91938da69a9ad14f6692863e30c516ea4a1c411adf273bf30e",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/perception/Sensors.jl",
+      "hash": "800c89f449baac34eb3fb8d2ccf1aae5689b290861dfad2e8ca2de6d00ea2c47",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/perception/vision/Vision.jl",
+      "hash": "02934b7074e5c7f783b64a3e31dbebcd4ff0213796b573f17e5d2c015b06db0b",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/perception/voice/VoiceIO.jl",
+      "hash": "cc379cad4087132182832e5b79ac64d24bb9d83822208d2c25c3d02e14215be1",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/perception/sensors/SystemSensor.jl",
+      "hash": "34ccbfb28c6ac9f864fbb3e3ce617d0a6309a8f33f3dfaed49daba429008159c",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/perception/sensors/CalendarSensor.jl",
+      "hash": "329e0bfc0707eb1514cdc4c97ec85d3b74186dd31ad62f63e34c726762b6ceac",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/perception/sensors/MQTTSensor.jl",
+      "hash": "8190b8fe78835093e223cbf79db29b8226d9a553621a08eedfec4d054818a9a0",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/perception/sensors/AudioSensor.jl",
+      "hash": "5b55503053ee27d42f3dbc5f55b023e303de84fdea55ac4b06fa8de8dd44ffb3",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/evolution/StaticAnalyzer.jl",
+      "hash": "8e79f75571f0480ff16d7ae9a9250d381e999923e7151b8521ce24c36504a42b",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/evolution/Promoter.jl",
+      "hash": "b49f2fc5f819f2804cf0e710b658442060ea9bf566406d11c099a03bc78a90ba",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/evolution/SandboxRunner.jl",
+      "hash": "90e5a3624d6252c7d88bd7973de6bebb6732f81f1066f807d1a16a3dac7d6330",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/evolution/EvolutionAgent.jl",
+      "hash": "d9b858b305295b4516059c44e41bfc492fb5a893be9de4a562ba6c6445b2764d",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/evolution/ModuleProposal.jl",
+      "hash": "1215441e8eb8b62c09d5a57613fa7e3e664c654f32bd59cba3b645040db34fef",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/evolution/BenchmarkHarness.jl",
+      "hash": "9a02d7ae873c0440a7f9d427b4bce3c723230ecb55f67c9c80d0ce800db3ad9d",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/evolution/Evolution.jl",
+      "hash": "29ad7a1996191d5a3d1baa262a634f775916c6cf4b17b712c4b3978bd2c5101c",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/evolution/SafetyVerifier.jl",
+      "hash": "892428b024a9576a8e61746a17903f5ea7a283c9464685fa27dc4ed8d2193ab2",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/evolution/PromotionGate.jl",
+      "hash": "79091eaa2fa2110136fdb59cca714fea954b7745852484b03611c5da3f4bbdd0",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/telemetry/Telemetry.jl",
+      "hash": "7d75d83625a507ed08714f40ebd4ba87f001a378291139d6529769b383e27849",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/telemetry/MetricsCollector.jl",
+      "hash": "c653b2d3c33b4b721a98810fbe20901784803727d684854847859c58190b6333",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/sandbox/ExecutionSandbox.jl",
+      "hash": "1b3c44dc287fff923985e2613abe3325c8222c146861cf99bb468dbfeb947e37",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/knowledge/KnowledgeGraph.jl",
+      "hash": "150ab7700d921fd77aa70538476cfc5eb578383fcb1bea938ff9e582637fd280",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/reasoning/CausalEngine.jl",
+      "hash": "aeedb1406e8f7e87619da3e7e3e0cb2d2311c1e688ae6d7bd1d22b9355d75d5d",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/reasoning/CausalBridge.jl",
+      "hash": "0217b95d40f72f71b8d1092974b1949b118e76dedd6d69b7a5e5c3b46531319f",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/memory/Memory.jl",
+      "hash": "bb4c137d38e3ff5b674a1c54e7c314b2bcb60db7ad945f2464000f2edcebd58c",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/memory/VAECompression.jl",
+      "hash": "64400e262480a9e987790f54162b02cbfdc03d713de127c50dc63f8720ba3466",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/memory/SemanticMemory.jl",
+      "hash": "2798c50ac43fafc6a8a8a4aafbffb5b3be83300cc381b9850099496a708a223f",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/memory/ContextGraph.jl",
+      "hash": "887f76c305038dfa9f86d9b9a51e9d22881489d070ce368e267b5f57074e175e",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/memory/GoalLedger.jl",
+      "hash": "d493e90896b68cc46dd7fe1a916671f0bdc3cdaf2640f2950ac0dad81a15d812",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/memory/ScriptMemory.jl",
+      "hash": "9919d46f1e80f40e0058a2270bf0c6c6c388d0d115b417ab72a2183780d4b8d2",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/capabilities/observe_network.jl",
+      "hash": "17431e214289166c0d92287b459c8ff06dc2fa72168892342d4d28b6a104c13a",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/capabilities/write_file.jl",
+      "hash": "13c6f0e0665d43c080dd9dcea93cb53b4d13504c5ffa58a47437a23860acb520",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/capabilities/EmailClient.jl",
+      "hash": "5745a89674792d9030b789d47d88bb85fdf4c12612aa40e679eece59dfd1c220",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/capabilities/Calendar.jl",
+      "hash": "26214279db5ddc727ece266ff617fff23add4e9d03567b5052427f69f31af7d5",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/capabilities/DelegationMatrix.jl",
+      "hash": "8bd6401aa5fc5294ba9821b5753869e9f2c7002d04f7629f2acca71b99821b97",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/capabilities/safe_shell.jl",
+      "hash": "62ff32631c5f8838f4e5bffddae4e1d245d22df3314aa2a5b3b2ff719dafea9e",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/capabilities/gps_location.jl",
+      "hash": "f4a9ef2612c5bfa50171127056fe3570b108fe9d8f14790eea5373b7bc221446",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/capabilities/observe_processes.jl",
+      "hash": "736bc184b8f0e39f816324fb976fe4e60a38b08596161fdb6fe029c8cf38d10c",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/capabilities/safe_http_request.jl",
+      "hash": "69df02663eea6d16b41af744ad0d5551f39fb0c9f03deb9c3299d61f992db631",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/capabilities/observe_filesystem.jl",
+      "hash": "212ab598ed822319b1c2ac7d4d9b22123d6fa68112f9cf94e327f5695d410a0a",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/capabilities/DatabaseConnector.jl",
+      "hash": "c0d666f4681998e01c353040ffecb1a6641ef9a0803a244c952ed07d86dbee14",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/capabilities/IoTController.jl",
+      "hash": "5b3c67e36736f93bb59746d4bc17f1099ef3dea48273c978e3ebdffef59766b2",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/capabilities/observe_cpu.jl",
+      "hash": "c11ca61990dd47a585edf40672f51e408d8e6652fed892362ac21a1268b704c5",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/capabilities/nlp/NLPEngine.jl",
+      "hash": "bc5a64f979ebb37717d48075b91f964b2fd2a9f2f6915fc896b6ca0f2998c130",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/capabilities/nlp/DataLoader.jl",
+      "hash": "4ae512efa8381bd348eda6e42686b885708a5e288e855fa4fa112a45458d80c6",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/capabilities/nlp/ModelPersistence.jl",
+      "hash": "04a79ea6185fc828c0185bc118c9622a4ce9ed22b6d0daeefc68f20594630aa8",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/capabilities/vision/VisionProcessor.jl",
+      "hash": "2715fce24aded5546114f82d775b30cfd2224fb89182ee314e7bd741185bac73",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/capabilities/web/ContentExtractor.jl",
+      "hash": "5c1b188bd0c877e9cceb1997a02fb8477eb73136c102558a397e6c81f927eed4",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/capabilities/web/BrowserController.jl",
+      "hash": "a9318ed81af24a5b70eebd53a8bf6ec392907f4fd8505793f47572ccd874e2d3",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/execution/CapabilityExecutor.jl",
+      "hash": "00ad5eeda551aea348e6771890748bee8e02860844f52c6a298315daf34bf102",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/planning/AutonomousPlanner.jl",
+      "hash": "c2b04874822871c6fc19bd7049ab829362d6efb023a8d68fa787606b48d75bba",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/planning/Planner.jl",
+      "hash": "bc6c136da753f9de550be094fa2b54ee104484734596962a1331906f7e4c636b",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/metrics_service.jl",
+      "hash": "fc10c6e358f84e5c36a5117c25b32ed8b0dc62ae4b8f3cdc8013d9e20274350c",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/kernel_interface.jl",
+      "hash": "e3c2183e64ec6fe86dbc57674e7eb586bfa2aeafc394211dc333b25d195c47ba",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/Kernel.jl",
+      "hash": "d9089411f673c786458f9dfe47a83a5f64424dd96283e38a5e6e0477695de7a1",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/ServiceManager.jl",
+      "hash": "49cc911628a852f8ca35ff815128dc3ee4fbcef6770b24673af67d5cbd7aeed2",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/StateValidator.jl",
+      "hash": "33cd9eb0215a9d3c3b16a794a87b78d343edc5049787a19365010f53b9967649",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/trust/SecureConfirmationGate.jl",
+      "hash": "c781d608b7279e5a2c9f679a031fc09166b574ea25f6003bffeed5c5ef4201e1",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/trust/TrustLevels.jl",
+      "hash": "5c691c0cbb31c148968f35d61dfa9a980a53b7e4d314718c1ed72f8dd45384b0",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/trust/Trust.jl",
+      "hash": "a8e3dcfd3c9669029be24287dcf77f331d1bd9fe78ac744988c7eb37b5fa7824",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/trust/RiskClassifier.jl",
+      "hash": "1106503d1bb0f530786245fd37be411c356285ba92272b13fca0fdc25d1b890f",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/trust/Types.jl",
+      "hash": "046584175547c097b86033f04716831929e476354e8607c90e56fe8b362ab4ae",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/trust/FlowIntegrity.jl",
+      "hash": "ba1057efea278bb748ba885807ff0a5c6e5cbcef5e21b7318fa0896db4aee399",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/trust/ConfirmationGate.jl",
+      "hash": "0228f2991e41d993af57b4773ee3e0166758b0dff4710e8677f56f902293f943",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/metacognition/MetacognitiveVetoGate.jl",
+      "hash": "37613866e101a39d083d567e01db944e0f5f95d219466aca55619d6a50b75ea2",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/observability/SystemObserver.jl",
+      "hash": "9f07782f03651e7e2f12ebded9091e07fa6bf3e26a9e576af29c8a6a8840f25a",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/validation/LLMOutputValidator.jl",
+      "hash": "f7f3d8408bb1d80ce3e6e105fd78159975a5796e1bc7c0c502fb7fb318f06c28",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/validation/WorldModelValidator.jl",
+      "hash": "cc25b0af762be2eee0fc23ce8bcbd479a311a07405a5a5023150559c23e2783f",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/ipc/ChatProtocol.jl",
+      "hash": "3d7ab259c5199cc6d51828bde3985423fe09a3ae6aaa3f117c6e02eed834b1a7",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/ipc/SovereignReasoning.jl",
+      "hash": "d86646c8dc0c780b346627e1ba82058558effe39e15f3d1901c4e6d8b7ae1a65",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/ipc/IPCKeyManagement.jl",
+      "hash": "e992bafef0dc095aa4d2768a49b9f80f3857633f4ea1c8d77216f126eaf1a39a",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/ipc/SocketConnector.jl",
+      "hash": "2ea7febba33225f8a76e933580c7984b9f38a56d2e1c5a8583c407039e90c83a",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/ipc/RustIPC.jl",
+      "hash": "2d91afc6a8372cfd522e912c5f787e134f10e1023cd24652c3608200c3fdedef",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/ipc/WardenSocket.jl",
+      "hash": "a9c81efa0ea917e9c16ac4fcffc424ca4783fa5deaa307c6c617c852117dae3f",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/ipc/ZMQBridge.jl",
+      "hash": "896ae1aba4cca8fd83c77c94e500066365afe9a0299cadaf5bcd34a0cec998b5",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/security/RateLimiter.jl",
+      "hash": "f040ba2e58b87e75f28faa63efcc5ff1a99a28b5dd4ddda487cc5746b278a7a3",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/security/EPTSandbox.jl",
+      "hash": "6ebe4e4fa4e31ab5804815a34dcc954da1dd64dc27a264e455fc3fe88d06cd82",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/security/NeuralFirewall.jl",
+      "hash": "b870866e55856d9f63b9ed89ca8224cfe814475c1bccf6145de6e29bbe166b56",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/security/IsolationLayer.jl",
+      "hash": "fbe982b871241a9ec88582763becc79eeac36865dac147f558107f27f68fdf99",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/security/HardwareKillChainTests.jl",
+      "hash": "9a0bf1d974b98410a15ac4d8f4d035366d6332d897a90dd772c13ae156e48b99",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/security/TPM2Validation.jl",
+      "hash": "1dbc7b56b858a6b6528d258198c122aac736abc0c3e1c08da69c96535652781e",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/security/AuditLogger.jl",
+      "hash": "132428d7d41d5caa6e995c4ec19737c4c696760b203b6bf065b768e54e753883",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/security/KeyManagement.jl",
+      "hash": "f9a67ff9f1e968335512dfa6ecfee02346e8439d57b50618b2f18ca86fbee09f",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/security/Crypto.jl",
+      "hash": "42d45059b3824f34fed83394d96640ad18492d534cb3558fc3b70a748d7b7ad4",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/security/SecurityIntegration.jl",
+      "hash": "6f1bb826d7d671d57f5158b6ab1fd4bf00715a573eb33ba600dec11aeab6447e",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/kernel/security/SecureBoot.jl",
+      "hash": "09d38026bf9854bc3a62acfde2adb0764f02d4fbfa15b99652bc289f642a7ed4",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/tools/diagnose_ipc.jl",
+      "hash": "09fec76bc36703a90479e77a7332974d36903c372ad429e244ce0945af39feb1",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/tools/diagnose_vulnerabilities.jl",
+      "hash": "a824f639a1df2aef3cd32274e3df75604a1879a04ff9bed82d45c571fbfc2c09",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/tools/inspect_log.jl",
+      "hash": "6fb3e298b1ab6c70e9799c0bf49035bc75a288fedc99bffa978a5ef621ab3d66",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/tools/interact_itheris.jl",
+      "hash": "453db15300d44b8c88aac325e25842393a0cd53afd87a794573cc72fb4af9e6a",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/training/UnifiedTrainingPipeline.jl",
+      "hash": "4c4ff027bb41b213015ac8851809231975fdb2728d4e14ea5b80d6387a9a07b4",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/tests/test_runtime_isolation_verification.jl",
+      "hash": "3a4ba6fb3339feb57644896ea0d3d0c2a440f51535a767f6e879693de997d0dc",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/harness/ClawRunner.jl",
+      "hash": "d1730714de23a95211b4647ac1ed7714dea47751abdfbe5034d412831cc61828",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/harness/continuous_run.jl",
+      "hash": "5cd5524ba71a7574f1749531d73fa37a1f6c0395dbbc9862f13b9343d903a8d1",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/harness/run.jl",
+      "hash": "0698aab668291fc2d6c7255038efd4558cbcd52d39cbf8749cd62a5798167707",
+      "status": "local-only"
+    },
+    {
+      "path": "./adaptive-kernel/auth/SessionManager.jl",
+      "hash": "59a7b5ace139e315e0a30fd0cdcfb902603fc3a6ead80c182bd59cbb67416af6",
+      "status": "local-only"
+    },
+    {
+      "path": "./config/security_blacklist.toml",
+      "hash": "1f5c6cbb2cadda3cbba25c9e552d742fc3bb2e4786f944b5baf135bd410b6098",
+      "status": "local-only"
+    },
+    {
+      "path": "./src/sovereign_cortex.rs",
+      "hash": "dd2aa44f295a5a1e2cda3956c38e7a457807922dba24635908fbfd70088a4997",
+      "status": "local-only"
+    },
+    {
+      "path": "./src/main.rs",
+      "hash": "bdfdf646ca15be0386c0dc971535364085f2ddff4ba9eb00ccd7d012c7b9d3ad",
+      "status": "local-only"
+    },
+    {
+      "path": "./src/config.rs",
+      "hash": "f6d262da6e6b966120fc19618dbdcd4cf031851b7d2397f16cd4f5f44612f7fa",
+      "status": "local-only"
+    },
+    {
+      "path": "./src/error.rs",
+      "hash": "e43020cfaf4d4c94770def65da53aacf90e5663c3017ff393a985085d8c140a2",
+      "status": "local-only"
+    },
+    {
+      "path": "./src/handlers/network.rs",
+      "hash": "a419dbab2c42bf07693ca0391ec5dd0fd345ff6d2d2a3430dab509d635ac34ab",
+      "status": "local-only"
+    },
+    {
+      "path": "./src/handlers/mod.rs",
+      "hash": "307bedfde6d25ad027ac2412b20d846413624dc4154d1284f98ecf80b0dda6a1",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris_modules/Project.toml",
+      "hash": "454477d6e0c768e8b6e2664e3c008bf88c744332f7d1b3b64214916f51573ef5",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris_modules/SimpleHelp.jl",
+      "hash": "7bea68703886c7088fcceb31c7a188bd6cac50b12bfa1e7f9d1319380a2307e1",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris_modules/Manifest.toml",
+      "hash": "8ec6c38fb20bb7969a9a55804e33acac205e5b2a91b374cec7c2d0db54660289",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris_modules/VoiceLoop.jl",
+      "hash": "fdb49ed33b60959cc8ae318cbfaa2512c60614436222eb18df3dbdd81289ad23",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris_modules/ItherisAssistant.jl",
+      "hash": "d92e9a919fb976e50dc2d8a786832b2445c00f584e3c35e571e9d9c2939c0f72",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris_modules/UserModel.jl",
+      "hash": "5d31ea0e2366acc157d8fb943226cef3490be69e6088007789db2e583e13fab6",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris_modules/Evaluation.jl",
+      "hash": "2bf45f65bc5d472b2a42b75f6f183dd06a694e6215bfb888eb60357bb5e146c0",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris_modules/SensoryInput.jl",
+      "hash": "c671c0d470b99fb3994d4c3bdb4f3bab6883764b8b654352ec16cd8cd114bb6d",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris_modules/CapabilityConnectors.jl",
+      "hash": "b8f31f89577690efd32768fac8cc63f6461e5fd153cdb1e769aa146c96f8c6ef",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris_modules/ProactiveGoalEngine.jl",
+      "hash": "ac845d354f51e49b06e74605242b2d9601d05af8a8375d90838d6d37690cf322",
+      "status": "local-only"
+    },
+    {
+      "path": "./tui/Cargo.toml",
+      "hash": "09f06466255fcab86f0e7fac4ee019841c79e29cfc477ba92e4e21aec7514249",
+      "status": "local-only"
+    },
+    {
+      "path": "./tui/build.rs",
+      "hash": "5b5219523d3e3fe56604f3701002ddb36e9f7d82951f8489b8be066693ab0c86",
+      "status": "local-only"
+    },
+    {
+      "path": "./tui/src/main.rs",
+      "hash": "f79b6b6681d659722021df78c834effd11450df2e9ad2a3f9f4858e5ec901aab",
+      "status": "local-only"
+    },
+    {
+      "path": "./plugins/README.md",
+      "hash": "4033da1c2af1176cc2c5234c5baeb5ea3165e56507a8fce39b34aba6fb61bed2",
+      "status": "local-only"
+    },
+    {
+      "path": "./test_results/evaluation_report.json",
+      "hash": "663cfdc0b3f6976f480118105b22b74cc781319425a257fedc97cf4f1eeab79e",
+      "status": "local-only"
+    },
+    {
+      "path": "./test_results/test_report.json",
+      "hash": "0d08bd22b1b3c23d3380ab194b42c883d44b1cf46a851ecc2b55cd5c96d7bd00",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/STATUS_SUMMARY.md",
+      "hash": "b7119624f83b0fe332b9a02169db869323ffd00b68fe38be8c110ddba2630825",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/IPC_INTENTS.md",
+      "hash": "1c15b424d9d250947ff82a4af6ef641e4b1d2f1b4e550bba83e60114aa5b1dae",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/ITHERIS_TECHNICAL_DOCUMENTATION.md",
+      "hash": "33dd8c04610362dec341383c7d491ed4a781458d4c66fe07dae1ce34111fce53",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/SYSTEM_SUMMARY.md",
+      "hash": "ad719e2fb3113564f47f3567e02c2be78c540287e7b25a00cc865019c22439d7",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/README.md",
+      "hash": "9eaf09a81d40de5a9f122f943c7f9338187724cd1403bf6102466da4769466ff",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/BRAIN_WARDEN_INTEGRATION.md",
+      "hash": "75091b86e51d826179a2ea6b70fe8c4799ef9f6a1a6b15f9963a0ea802e14d8d",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/guides/DEPLOYMENT_REQUIREMENTS.md",
+      "hash": "5d25709da8c55af77139f3a3208deb19754fd49f3cbc411c5463b73448a3a3d0",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/guides/DEPLOYMENT_GUIDE.md",
+      "hash": "27f0228841a536d3274c9e2948fd444c887cd7a7803d1f6a052b00f711ff2a25",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/FINAL_SYSTEM_EVALUATION_REPORT.md",
+      "hash": "5b506db29fb9814a198d564a8126e8266cb1a64e7667c92848efa3b3152b595b",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/FORENSIC_AUDIT_REVISED_2026-03-06.md",
+      "hash": "bac23034edc4dc3d9ba32f59912be10e4eadc256c427fdc2f99cc8b6a70cf7ef",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/COGNITIVE_ORCHESTRATOR_ARCHITECTURE.md",
+      "hash": "fd187fd4974438ae5b59e2f5335d3503a770a07daadbeab8114ccd8d82afa52b",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/PHASE9_TRUTH_CHECK_REPORT.md",
+      "hash": "12849ea2323158768ece1b3e7fa63d5cf5cc2dfe7e24e45e3cd550a5c011c716",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/deep-research-report(1).md",
+      "hash": "dc1cbd8ad01181771deb29212e051a871019092ce6a06a36e2924d26c72dbd93",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/SECURITY_AUDIT_SCHEDULE.md",
+      "hash": "3ff1e9f766eea54217e32c96d2e806501188731a55472764fb13fd95433704eb",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/deep-research-report.md",
+      "hash": "8f2caa040d065c8084644d69865b398b9eb2e85e808544da394285cb32739db9",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/CONSOLE_ARCHITECTURE.md",
+      "hash": "2917726592893e8e68516942ceeb67ac6e969a3be18a0a942c98478ddd4d7917",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/AUTONOMOUS_ARCHITECTURE.md",
+      "hash": "0894d0b0e2e60c53f089592c79ba429f9b32943f25bd8481867c418ccdbdded1",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/PHASE5_SECURITY_REPORT.md",
+      "hash": "d3710200f554a8179bb1c5f7ca7d52624bc483db1072f249ba0112696e742ca6",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/ITHERIS_AUDIT_REPORT.md",
+      "hash": "86a0e22a66f036bc45c09b67f068b0351552df36cbe390aded9d53001fa0be19",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/SYSTEM_ARCHITECTURE.md",
+      "hash": "218c9eacba99cba572e69dbbadf05d9a23561a322a35056c1d0e4bbd1e9960e6",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/FEATURE_MATURITY.md",
+      "hash": "cec0c90d64d9eb5fda4adb2677fbce84de22a9539c0ecaea6dd00e11f8494df0",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/PRODUCTION_DEPLOYMENT_READINESS_REPORT.md",
+      "hash": "9addd28c0519e4cea2be4ec9c07abca1ba3ff78b43614344d2c0e977f292e077",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/AUTONOMY_SYSTEM_AUDIT.md",
+      "hash": "97a1b23f000c00733345e777ac83ddb0db5b2650bafb7cdb920b8a599f68db07",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/PHASE3_CHAOS_ANALYSIS_REPORT.md",
+      "hash": "62b78ee8ee1da4810a8d88d82b16d7cc56d0a4eba836381fb7b06273efcc3153",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/FINAL_PROJECT_ASSESSMENT_REPORT.md",
+      "hash": "087595d1bbb53c28d61b178a7d64d277bf07f73e9a0a775d79dcacffce2c89e7",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/PRODUCTION_HARDENING_SECURITY_AUDIT.md",
+      "hash": "1f42f2fe9f6d67d3ec1b0cc7cc470bebbdb07781fac8fa01a7818bf1532b21cd",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/ARCHITECTURE_ANALYSIS_TEST_REPORT.md",
+      "hash": "e2545a5f38c19df9b77507169811bf45c242ee3f326b5b9be358c5d544ce2be0",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/SYSTEM_TEST_REPORT.md",
+      "hash": "38b852bcdf25e5d7656cd08a4aa717247b9c726cf13592a62ee20f7f98130a87",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/PHASE7_TEST_SYSTEM_HARDENING_REPORT.md",
+      "hash": "90ee674059c26ca5ad80982baade3db459b2d2779aca128d4e72139aa43e344e",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/itheris_coding_prompt.md",
+      "hash": "fa363ef71d88f491ab7d63d936ee5b8b83c6e32600c38e4775577bd5e9f1bf9b",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/JULIA_RUST_INTEROP_REPORT.md",
+      "hash": "16dd09556a216a706b88b6823bbd8027b116444957c243277075b59c543bc9be",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/NANO_LLM_TEST_REPORT.md",
+      "hash": "dc3fb89c70a80ce1e2789f5fa87f4a883bd5b2b6476255fa5cb747549927221b",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/COMPREHENSIVE_TEST_REPORT.md",
+      "hash": "6cd553fb91cf7665bedbae3785b88dcef145b99d0f6c94a42bb224d7808b67dc",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/PHASE11_RUNTIME_OBSERVABILITY_REPORT.md",
+      "hash": "afc3e6971eab15f87819dccfb5d2dc9330bd9c503b9e2b20a7f77202a5de82fd",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/TEST_RESULTS.md",
+      "hash": "c95b30bad3a6346f2df798e46e2a1dd3d64aa61b651068fbbd43c9526ce27faf",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/MASTER_EVALUATION_PROMPT.md",
+      "hash": "241287c8c9fe6fefd5c35cd9e566fdc5c2f805b49222b688c8a84294e8099a01",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/ARCHITECTURE_RUST_WARDEN.md",
+      "hash": "33e4f7991cdc77fd76fd9fd6220d0bbae233b6b819f327f19f4dd3aaa7a3fa77",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/WARDEN_ARCHITECTURE_FINAL_REPORT.md",
+      "hash": "d1857e958da987d1321451983bc88596446a7a3aeac56670d64ff47e1ce83b41",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/TEST_STRATEGY.md",
+      "hash": "089e78562d86abe45ed79fc4eca0cef73eb87a2340b2a8193dfd9a9bbdabaec7",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/PRODUCTION_HARDENING_FAIL_CLOSED_TESTS.md",
+      "hash": "7797d4fb2164576ca3ec2282503d581ca807b81eff52073d1eec868b1f9c025c",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/FORENSIC_DEVELOPMENT_AUDIT_REPORT.md",
+      "hash": "b33ff7bfc1bd36a0ec08efe5c4bfcab1a593a02f7da2adb968d2b4dac93c754e",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/ITHERIS_TEST_REPORT_2026-03-12.md",
+      "hash": "afa553cc8c3147da1220269934daa60bf87202ec79d9723e76c8c8ad3191d261",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/PHASE4_COGNITIVE_VALIDATION_REPORT.md",
+      "hash": "0f2e23a2560cc65521a62bc83fcb8d2d9a262aaebd655f58b818619fd1a34c6d",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/history/CODEBASE_MAP.md",
+      "hash": "27dff891e7e255f24890e4992d7beebbe75e044e0584e290905fb078446591d9",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/api/API_REFERENCE.md",
+      "hash": "19fdb2bf7fdbbbc9877a2f1708521674d59f8d6282ad24887b7cbba3ed012254",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/security/ITHERIS_BUG_REPORT.md",
+      "hash": "ea57984bc026ef2d96f040a95c37645b639d038f1f171f8b1642b19b0862adf5",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/security/SOVEREIGN_MICRO_KERNEL_AUDIT_REPORT.md",
+      "hash": "484efc2b2ea8c3bef8de37a10e96735a5d9d47e4c91a8bb07f7711099cd1f6f7",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/security/PRE_DEPLOYMENT_AUDIT_REPORT.md",
+      "hash": "902d5e292dd4a9942148fe289e4a4f39fa84f76de770b4b098e8305774ca0ee2",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/security/SECURITY_AUDIT.md",
+      "hash": "d16d6c3f4e99286e2c11ee13851ac16ad0d71d6df20a0541704c398aa7225e0c",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/security/sovereignty_violations.md",
+      "hash": "8ab1421e95f27f7cf7e26bfa8d107a7aa1726da6b15658bafd8eba2d7b2a631e",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/security/SECURITY.md",
+      "hash": "ba9643955bfcb04524a6fe5a8c2929b54abc2e67bb3480ce806e742d506e4dc9",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/security/SECURITY_TESTING.md",
+      "hash": "a9d756043e080a67e3998c00b50382e42ffef2436a7a5b8a635c6aee0fe908e4",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/security/SOVEREIGN_WATCHDOG_GUIDE.md",
+      "hash": "d820f8861784fec405dae3ac631f7ddf1f635e9ce6d8674fb3d2516742010c1b",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/security/AUDIT_CHECKLIST.md",
+      "hash": "1ca94e408301eb6a9dbc111401921ae76143941d16e97b63d617ed685cf3c8c4",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/security/FALLBACK_SECURITY_DOCUMENTATION.md",
+      "hash": "bccbd21e5d08bd99894f0e8b18fd227d65fc71cfb92efed3f72e766ee3a30865",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/security/PRE_DEPLOYMENT_READINESS_AUDIT_REPORT.md",
+      "hash": "eb7daec983b376a17224a4e8cd60c356dc888163db4de0fc004a68e2eacbb3f0",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/security/COMPLIANCE_CONTROL_MATRIX.md",
+      "hash": "2dfcc01677db948ae7cc92a08a2bedf6e9bd881b637b721b4e56dd6d2dbf1140",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/SYSTEM_OPERATION_GUIDE.md",
+      "hash": "5561f1995b4823f095afc68aa9a7677f72b3a701ad188de3beb312fece2cdae7",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/ITHERIS_Production_Deployment_Plan.md",
+      "hash": "520359827d092960c2a4008d94118a83bc734352e62c0ed257e637b96e4facf5",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/TEST_DESKTOP_APP_LAUNCH.md",
+      "hash": "ecbe14e2ed670d93d3f0fe78035712e55e342f177fd08b2a0424143b97de4d7f",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/ITHERIS_IMPLEMENTATION_PLANS_AND_COMPLETION.md",
+      "hash": "ba2ea263cd4d689b7ac0f92d9284d72c143260e54171ebe5292c416143755079",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/SLO_AND_ALERTING.md",
+      "hash": "c86cf933ea81e391e35722bf9fba33cdf906d808bdddf4ce6fb7939b48826c79",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/PROJECT_DOCUMENTATION.md",
+      "hash": "602868aaad4240d8f4793498b4563542b49e019d7bacdae157f64b5b0bb79254",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/PROMPT_MODEL_CHANGE_CONTROL.md",
+      "hash": "94b753d3e7d5ffc4be49445d1ebbe02c141c4097412f34e7afa33c7f539decac",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/ITHERIS_EXECUTION_RUNBOOK.md",
+      "hash": "1073df427b22f7b6dc01d25e1a8ee254d8c19a7b1ee17f4d59a403c133bf0ef0",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/RISK_REGISTER.md",
+      "hash": "59ca746c86d3bc0fd3d5071db99093609458b8695424e8fa6dbee9dad9b02045",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/MVP_SCOPE_PACKAGE.md",
+      "hash": "eb25942a2d8d7b379086314fb8e11c6bc6dc3d0724c0ecd0b1b2609883d4fdfd",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/CITATION_RESPONSE_CONTRACT.md",
+      "hash": "3125016fd5642986594cf42336b76590f15fcf43adcb1734bdcdc3485446d438",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/AI_READINESS_SCORECARD.md",
+      "hash": "191ff499d0b30cc92b26c42b728ebb8d56cc8d7437c08dd6ba4383b8aa95011c",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/UX_HITL_SPEC.md",
+      "hash": "b2e5bfbc510375b351393ddd418842b25136d8e340102b244bef3fd36027765a",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/EVALUATION_REPORTING_CONTRACT.md",
+      "hash": "b906a9ab6991e09e4b530a70e298bf012ee6bae9763d941c04f32ec2bb64a067",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/ROLLOUT_GOVERNANCE.md",
+      "hash": "532a6158f2a5c5e9b20f3a28e567b261776ead8768d5fdc824fdf9244bd0a9f1",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/ROLLBACK_CHECKLIST.md",
+      "hash": "4a2efe9d05cb422e1497f069754e44581f5d8a21c2c9d858f1a5ff3906f5b352",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/TOOL_ACTION_SAFETY_CONTRACT.md",
+      "hash": "0b32acb14722bf36b20d6a44f24974c711c9e6c3fc4d14f910abda2992f56fdd",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/ITHERIS_MASTER_COMPLETION_CHECKLIST.md",
+      "hash": "61b911cb1dfa44eec646782f2c7b352c01d21689650fbb50c22f821b6c5596d6",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/DEPLOYMENT_CHECKLIST.md",
+      "hash": "cd42687044ea4cdd5337551f6f6fdddae0f81612afdb689d8e6a2496e698bac8",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/DATA_GOVERNANCE_AND_PROVENANCE.md",
+      "hash": "13679950d387c5705d88032f9a7ab425664311877edbd31b8ac2ed51a37cfb06",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/PRODUCTION_READINESS_ASSESSMENT.md",
+      "hash": "a95bd8654b75d50e3f057d256b2ec1f6ffc50888328acbf10e195c9ca1ad15be",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/ITHERIS_MERGED_EXECUTION_BACKLOG.md",
+      "hash": "ca87f38a30bafba13b83bd6f46f408483ed85bd9ecdc23f4dfb26bd5540df401",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/operations/PILOT_EXECUTION_AND_GO_NO_GO.md",
+      "hash": "32843990f2f1459b033c8b45842b9236a90971c40a80d875c453e714cfee1b1b",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/development/itheris_critical_fixes.md",
+      "hash": "65aecd8814bd67b4757da24b0a0fa6b4f9aa82f2184d5c19497c5d330c1dabb0",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/development/PROACTIVE_SELF_DISCOVERY.md",
+      "hash": "fe88d1b4236e7ba25b8751f987e04c79c0eea762f51e4125ace0b4a2251e3db8",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/development/ITHERIS_SELF_IMPROVEMENT_STATUS.md",
+      "hash": "48e25e423def72e8b8cd4c1962807ae631c4d2d908df13c4b4d2e23e4f40a7cf",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/development/ITHERIS_FILE_INVENTORY_AND_VERIFICATION_PLAN.md",
+      "hash": "67341b542768360c8c513e1f385fcc68692ee5920348f3dc9e0eeccfb0a3213c",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/development/MISSING_COMPONENTS.md",
+      "hash": "1845f41b562ace4acbf30b67906b30cf4bd853fe44af84c06e693273f0089368",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/architecture/Manifest.md",
+      "hash": "bf9c8715327a2d31ad48c0ab3d8b95689dd09b754253c4a8070c8caa8f62bd92",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/architecture/hardware_fail_closed_spec.md",
+      "hash": "6452e4f6367a326f0c7ba357990f14f824bad88308a9565acfa601c36ac1b16c",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/architecture/IPC_SPEC.md",
+      "hash": "32d122264594604c570a6fbbe0f220126a21343ac18deb5b787cd02288f7f2ae",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/architecture/Itheris System Blueprint.md",
+      "hash": "d2bd9366cd2cc5ea971eaa1e0cad159d561507c90f42d0e397906b44aa7df2dd",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/architecture/COGNITIVE_SYSTEMS.md",
+      "hash": "420e890a2e68d01c0bb5b666a4adcba65135247f0dbe2e63c34fd2a35e66b6f1",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/architecture/COGNITIVE_LOOP.md",
+      "hash": "5e3f9a4d2bb21db5aaadf97ab34b961a6cef548d685445de6c43774e55b18462",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/architecture/ITHERIS_DOCUMENTATION.md",
+      "hash": "e378c4f4e818a6ba58357dbde1efc0830e20988a111fab27d590f9bf9cadd119",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/architecture/ARCHITECTURAL_CONSOLIDATION.md",
+      "hash": "7c602ea43e11440f8e50dec564777854c324e20cae7d79c6e4611cad6dac39d4",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/architecture/HARDWARE_FAIL_CLOSED_ARCHITECTURE.md",
+      "hash": "d9ff7f08525784f1951dd1effd54d106994646fca9f254ee5590e294d777230c",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/architecture/ARCHITECTURE.md",
+      "hash": "00ddb55c015944cd4b477142c06f4530d41f2d7760aa4140e2b72bd1f1072297",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/legal/STARTUP_ACT_TECHNICAL_FILE.md",
+      "hash": "82582fc80f50bf147cc0e5f3467af618e76c83334e1612d2ad4ab9a865c654eb",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/legal/STARTUP_ACT_ANNEX_II.md",
+      "hash": "80318b10e57e36c2b2bd14bf5a24a956f66fd462b7b9ae1a061530057a1e2c80",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/legal/integrity_manifest.json",
+      "hash": "5ff0be3d36c0747e8cb36a3611b91a59ba4871ba09ba7c742fa15c8132297d38",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/legal/EXECUTIVE_SUMMARY.md",
+      "hash": "f21aeb9cbd60b2a0a826d0550ed4959145a4ddb56317a2d93ac7f887cb944227",
+      "status": "local-only"
+    },
+    {
+      "path": "./docs/legal/FINAL_FORENSIC_OPTIMIZATION_REPORT.md",
+      "hash": "9d42cee6ad444a4b332b46d73b15e3c7a2ebc4ca0e36975432daf8a5545ad595",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/ActionEmitter.jl",
+      "hash": "838134467c61e95d77038e95f2168cf273f0ab3df1fde0fd8393c5db8d0e443d",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/Project.toml",
+      "hash": "09843efa74df16558717771378024815787ed05e4e5936940194579834be96a8",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/bug_bounty_reporter.json",
+      "hash": "909cd086e13bcfffaf50633f4ae6a435960201d66dd7092747b386ee60806c66",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/test_bridge.jl",
+      "hash": "671f9369d60751527be92c195b120ffa069947b2c40c4dc3d7e3b894956417d7",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/read_file.json",
+      "hash": "2c494a80dfe5d85dcef90ba5451262882ee10d8a07b3cf94873ef8f2d0b9b3a5",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/KnowledgeBase.jl",
+      "hash": "8fe51817781bd0db1785d8484bb105e43e5f213bd6e0bc43f0376c6e54898b21",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/Manifest.toml",
+      "hash": "603f0f03fb90aa56d1ad2a8f3d456d0de26302946f69659be4760364660e61ac",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/web_scraper.json",
+      "hash": "bc3c608b9e12ef98fdafc02a5e6cac30ddfed987937ac34248e53a27cd43d658",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/port_scan.json",
+      "hash": "40b16a4e28bbae0005d459ffc98c3efa0199a9a21a7cdab3f78bdeb8c8b71698",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/SyncProvider.jl",
+      "hash": "e53d0472de60eebd5cfc9b0565a4b6140756554d43033820893272970a22d969",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/exploit_db.json",
+      "hash": "0d78eb46ef18ed77c20596a4234fa5c59c3f104eac631fe74ae5cde7afbb144f",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/port_scanner.json",
+      "hash": "45cbe080576fb724d08325f4223685e615ba061d3b8595a8f249a487a14d840c",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/nmap.json",
+      "hash": "a0156826505cb8df85df9f8c4fcaf3375affca511fe06eaedf209f295dbf318b",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/Consolidator.jl",
+      "hash": "3d1d5a06ede38f490538b5fea6c0b461598a5162a0554d654b18d293d711b908",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/HeuristicEngine.jl",
+      "hash": "4ade1fe862f3c33cd8179db63bef9d2540d02b8d824edb51f34d7f91f40f3e2c",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/subdomain_enumerator.json",
+      "hash": "b37f1afca70abe1107417549d0ec5a9253e2df148632e4045f8b650a7f510f98",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/ReasoningGate.jl",
+      "hash": "c1ef6536f8647b1eeb6086b4c0467e6b3009a5cbf2c2c930ae4fc3b8e1f41596",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/ResponseListener.jl",
+      "hash": "a4ee383dd38babd9ed9cd8039e69b1c058b88b878e9d703dad72c830795617c4",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/ReconEngine.jl",
+      "hash": "c98d23b4aced4b1396d41701d771cadc3a3cd07e075bdd2f7d04d5babcd1803d",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/SocketClient.jl",
+      "hash": "3285509b7917b489b03d859831b371fe9266ca639910dccef2940e1b33280246",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/thermometer.json",
+      "hash": "53a6f278694275b0a8cf499a680cd7ba6bc5bdf84b1adcab9ad411141f7b3626",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/web_fuzzer.json",
+      "hash": "d2061de2b97eddb8a789ca2569ca474895d6702d2d07916bf2a85ec514f41db0",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/SelfCorrection.jl",
+      "hash": "320db14fce4bec58638cab6d8a9bbc7cb8fee7d10c05fb889a5becd1de3de7be",
+      "status": "local-only"
+    },
+    {
+      "path": "./legos/PassiveObserver.jl",
+      "hash": "cbd95ecdbd4b3418b13481f1aaaed7f559f1d2463098578b173a3d79c2533a36",
+      "status": "local-only"
+    },
+    {
+      "path": "./workspace/README.md",
+      "hash": "62d2e6fd731ffed57b48f882de7e53233eea64d6c702942ade3e71a701905703",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/SOVEREIGN_MICRO_KERNEL_IMPLEMENTATION_PLAN.md",
+      "hash": "9c5edee0051490eb1bf54db116b742c275c0818c5ab1e77f3a3076e0584af109",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/ITHERIS System .md",
+      "hash": "14654df20b2a64211c382227f467df71f4cdfc92678e5a0ac4a08f93853978eb",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/phase1_integration_glue_plan.md",
+      "hash": "88c5b83923a26d051c9e54f4e05b1fb57f6967538625d8a41a32a0873c5a2e77",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/JARVIS_EXECUTABLE_ARCHITECTURE.md",
+      "hash": "61ad2603805a1f66573a524ad31a5cd39eb84c03667872c537480803fedc49d6",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/fix.md",
+      "hash": "11610b8d5b332584efb85c69a831cddff87854cbb57e3670d3bb7ce3605349fc",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/FAIL_CLOSED_TEST_SPECIFICATION.md",
+      "hash": "a444f365c0df155fca0c73e50b72b4ed8811d0c9780d7dc84275cc60d1dce6e0",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/BAREMETAL_OS_ARCHITECTURE.md",
+      "hash": "e17b6a7df411f21c097a3783f50d7019482fe7db07836c3da2d5878ef01ef661",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/jarvis_implementation_roadmap.md",
+      "hash": "fd94936bda61e1b528f43ebeb9f72eef064ea1ac20f0cc30f2b10b678435aa2a",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/BAREMETAL_OS_TEST_REPORT.md",
+      "hash": "818fd256645f42ed7417e0c4b1bb28061964e9a8e63d51032b46f529deeca025",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/PRODUCTION_IMPLEMENTATION_PLAN.md",
+      "hash": "99981caec0d79c00f41e142901199ce96614f74eadacd1dcb64edca1fa9f7a5e",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/prompt MiniMax 2 5.md",
+      "hash": "84b02d48598fcee0b93b5b361b6619b14455e3641d567258b919d54162ae4999",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/phase5_theoretical_soundness_analysis.md",
+      "hash": "be8c22758e91f774b61f8b596fc67a23c3bf7401505b4f490914ecb8d9e5ca08",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/Genuine self-modification.md",
+      "hash": "613fe2776bc7c35c186088bd7c0f839699db7cb46a587d09e6055495bd16fca4",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/julia_rust_ipc_integration_plan.md",
+      "hash": "2a3857a7d06dc17348b063fe3e27b5a1801f52343bb14541b0f4074d5325ff7e",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/SOVEREIGNTY_FIX_IMPLEMENTATION_PLAN.md",
+      "hash": "17865740e105b17d1a9e768a8a0a59804f37aa597cc1dafbaa6c8fb3b5ea01d5",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/the gap between 88 and 100.md",
+      "hash": "d84bda7f49fc8ef198b26c23aeb03ad131a532ad5827a897b01ddee5f338cc52",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/personal_assistant_gap_analysis.md",
+      "hash": "a08a06d90b79319c23a5c1de9dbd63a0dbb3107a84887e2a68b806f695e31365",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/itheris_critical_fixes.md",
+      "hash": "65aecd8814bd67b4757da24b0a0fa6b4f9aa82f2184d5c19497c5d330c1dabb0",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/Grounded perception.md",
+      "hash": "a4ab2d697f26891c2a42e10ce88344980e2840a97dd66c35c9c4dedbf0b71e8b",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/phase6_minimal_implementation_plan.md",
+      "hash": "360745cd10e8e909c37a7a45d61179d0a6eede6b991bea66f92a8cb137e08f31",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/FINAL_AUDIT_REPORT.md",
+      "hash": "4abdea584bba89426971579c065f143264c0a8fc8dd7507e82087dfed2b8388a",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/the foundational Jullm.md",
+      "hash": "a608bd9c29b33aec0ec97ce8053b6bd5a969964edb8977b73c4c1b3bf9943b87",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/phase6_red_team_thought_experiments.md",
+      "hash": "7d18d750c0a92307d5b5b21ed64e4f91e1af90c337ea8e85d4daeb7bf10e9e79",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/research backed decisions.md",
+      "hash": "20f6e67115ccedac740ba31d697438f119b6c54172899f9e64313d96b9d1c270",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/HARDWARE_FAIL_CLOSED_SPECIFICATION.md",
+      "hash": "70d69315d4001d0af7efdbb16b7f8b01edcf383560194ecdd319b6a85d311ba3",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/AI_CODING_AGENT_PROMPT.md",
+      "hash": "1de19d5c7525c5bd4a7ff5502434fae961ad9f831555c70c5ce01a092559d28c",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/FEDERATED_INTELLIGENCE_ARCHITECTURE.md",
+      "hash": "28c52688449cfb90b9ae9c63dd5951eac9e7caaaa525ee8afea43813cabedafd",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/BAREMETAL_OS_IMPLEMENTATION_PLAN.md",
+      "hash": "4d116449972870c3813078e14618c3ebd5b2f233037ab9f5cfc975bf595bba2d",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/Good architectural instinct.md",
+      "hash": "80d5667994d6c3652b27f7031d169e362227a9b550bfff2af72616761c3a1d79",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/PRE_DEPLOYMENT_READINESS_AUDIT.md",
+      "hash": "bcbf89ca3c1abc7bc7c38084a23872a732f9dc73ced3982730e230c3cf8e5efc",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/PHASE6_FINAL_REPORT.md",
+      "hash": "68228b13dfea74510f8d786c2161228cb144c67ac6697a8e7636951fa3914328",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/PHASE7_CRITICAL_REMEDIATION_PLAN.md",
+      "hash": "96f777e35d4ff78e2d43846da3d11ae2a9370623d65e8140a3ddc83642f4f137",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/ARCHITECTURAL_UNIFICATION_PLAN.md",
+      "hash": "0bd60224d8610ff75e67bef54fa29796e67c542d41642cdb020118e39f6b0345",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/JARVIS_IMPLEMENTATION_BLUEPRINT.md",
+      "hash": "7b524cced5b09280cefbafd79a1cbdaf2727034c048cf7f075e5bb366490f2bc",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/How can I make it run.md",
+      "hash": "a98c117367b7df25cfafa7c45dc9f7c9a9f5aa2181f89357555313c503ede88a",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/Llm julia fundetion.md",
+      "hash": "f9309c971886073314a5650cbdca2e5988db7eda7ff9139dd8c400eb67739b8f",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/JARVIS_NEUROSYMBOLIC_ARCHITECTURE.md",
+      "hash": "f72e76c861795e904d773297ca9aae5c591bb77d2dbc4fd09d3662613a16699d",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/file_consolidation_plan.md",
+      "hash": "8b8cdae8442f1ec12da637635bd60d94057dfe41051a27e57445e524a124b8cf",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/TPM2_MEMORY_SEALING_SPECIFICATION.md",
+      "hash": "c7f4db98334c852559ab7ca2a488d9ad87f8c695e81bc8c0759be39938724b93",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/Berth.md",
+      "hash": "b4d12ff28ed6ca1876b2453d72f357633b52902287d1e6bfd0e8b76d533eda25",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/SOVEREIGN_AUDIT_FIXES_IMPLEMENTATION_PLAN.md",
+      "hash": "7daf5854d42b937baae054015d87d3eec656f45fe90e0cd3b8a0aa8bc22c2dab",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/CONSCIOUSNESS_METRICS_DESIGN.md",
+      "hash": "607179f2cb6d8f182ef1f400355d60cc4a78558112f695f1b79df5031b58fc57",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/OS_INTERFACE_ARCHITECTURE.md",
+      "hash": "c23fe378312ecf59896cc025f1dce4ff8e42f71d2ccffe1bc0088a7cabff72ad",
+      "status": "local-only"
+    },
+    {
+      "path": "./plans/Causal reasoning.md",
+      "hash": "184d8d39d4db09920f03b4a761b71026edc94881f67fbef76e2ea56996b925cc",
+      "status": "local-only"
+    },
+    {
+      "path": "./gpio-bridge/setup.sh",
+      "hash": "f1cd795e85d54b80c430ade5f5ced5d9d5cef5ab446473933329a3bd1182f1d5",
+      "status": "local-only"
+    },
+    {
+      "path": "./cognition/user/UserModel.jl",
+      "hash": "5d31ea0e2366acc157d8fb943226cef3490be69e6088007789db2e583e13fab6",
+      "status": "local-only"
+    },
+    {
+      "path": "./cognition/goals/ProactiveGoalEngine.jl",
+      "hash": "ac845d354f51e49b06e74605242b2d9601d05af8a8375d90838d6d37690cf322",
+      "status": "local-only"
+    },
+    {
+      "path": "./cognition/evaluation/Evaluation.jl",
+      "hash": "5b5700c4df48d06fd0268e982343db123f718c60c60931cd04cdf3b46f9039e9",
+      "status": "local-only"
+    },
+    {
+      "path": "./cognition/sensory/SensoryInput.jl",
+      "hash": "c671c0d470b99fb3994d4c3bdb4f3bab6883764b8b654352ec16cd8cd114bb6d",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/test_integration.sh",
+      "hash": "4766a645e80be9173c3e4a6dc877720925f6a93d53033ca6e2f7ec3e81552be4",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/setup.sh",
+      "hash": "bd2a07de733258bd85b67be32da1e039439c6e7c3fbd70cf99fde0a52493ff79",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/validate_ai_readiness.sh",
+      "hash": "1c93432f9b437f79af07266cb07697ed24bf9d67499bf7de5e9197761b481e0e",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/setup_api_keys.sh",
+      "hash": "a468cf024b3408d5b144fa05fd66d6242339a3ead10f3c04f9b4c72d1739a69b",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/check_audit_chain.jl",
+      "hash": "d46e95b2cc21d9597c295a4e7849a93cd5d8138ccfb1af3bc1f56319f6648055",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/rollback.sh",
+      "hash": "0da64c5fa56b0557767b464605bc8aef01858758d2fc2933dadb7dff521eaf88",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/verify_isolation.sh",
+      "hash": "def793932d40e3e10afcca124b138f81ff21a2fa1ff226416142b89e8ccf803a",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/test_ipc_health.sh",
+      "hash": "95c9ddd26c3085e0b47367a4943e55a987424b145ecbd8ce50309b956d54490b",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/check_consecutive_green.sh",
+      "hash": "8a5f522164e815db7200c606b0bc57b920e538dd328fd1b64987e9e8eebc8739",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/start_brain.sh",
+      "hash": "45b89a39910fb702ed6c420de9e3ae7c820885d1a8602cc43cf32140fc164fb1",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/test_startup_validation.sh",
+      "hash": "06f3ac5910cdf37a2c04c1ecda8d536e35a1562f834df14a414787fff71a91a2",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/provider_health_check.sh",
+      "hash": "5df949c1030213520f497352b105557dd5919de4c1c28983e96bb935843e0c03",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/generate_release_readiness_report.jl",
+      "hash": "1178c9cccfaf4b4d4c250c893c57070e09d5de84e27b860f951eb77c3fcf7c9e",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/boot_itheris.sh",
+      "hash": "bb7cfa54a45caae689358601043d09080ec1f70ecfb43f501a106b001be7a6ce",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/setup_cve_db.sh",
+      "hash": "b31d6f002e776b5fe9866a4c86624a5e548168c169992ecb76ea336b27bc8961",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/test_env_setup.sh",
+      "hash": "fe9f014e534ca7f0bf8df76845b255233a17aeca4d9adfe80df77d5419261566",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/release_hardening_validation.sh",
+      "hash": "c659f49175adfd95d7bb520bf5de8db9ac221e5cb97fc83fdff4715f93eca135",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/test_itheris_integration.sh",
+      "hash": "d45f0af93ebe63bee6fff530464d8fef38b9fd5d0ba1f9287b07e3944f6c55fa",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/migrate_knowledge_base.jl",
+      "hash": "024988a92b3c931f22e25bd319de06f9f173649b8c7dacd259e5d3484069420d",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/start_isolated_daemon.sh",
+      "hash": "ea66c7ca2107d49a587e8a612d4b2f94d08273ba744f79557a9417d22ae47fcf",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/setup_sovereign_cortex.sh",
+      "hash": "dfe38e0e31db9b92dc98d772b784ba82dc7d8e09f189528f9004861664dc9bbd",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/apply_isolation.sh",
+      "hash": "5e8f4ccb3fefbb48af812ccc6795ae0ff466fa48b07505012a0bd6ac5ed9401b",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/start_itheris.sh",
+      "hash": "68438227c491476644344b8e57b5910c9db0e1b4c2c4f6a749019e49b93c639a",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/itheris_env_defaults.sh",
+      "hash": "80e6c0ac8b87377752935cda85baee52c0fb91a1e1b90d2b4a56d6f49c2f8e01",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/generate_sovereign_report.jl",
+      "hash": "de6f08575c8b2ffa254ffc44240fbbde0a0aecd5d1fe2db7b1246f3a75a5814d",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/test_brain_integration.sh",
+      "hash": "829b7ba1a4e57b931b7f6cc76d8ed0b66e739ce24de7faeea8fd26ba13b3b9c7",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/run_dual_kernel.sh",
+      "hash": "3df2f22e31d0994d63ca2793e807ff084ad3710af3302601bb861e8107f0bb2c",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/setup_reasoning_gate.sh",
+      "hash": "74cf2faf6921b337c9d8c652227a8375de11559cf18d6ead8223d0e7c336c2a6",
+      "status": "local-only"
+    },
+    {
+      "path": "./scripts/install_services.sh",
+      "hash": "ba63dc6f2f06f6829410b9dd9da869f4adb079ae481e111a09920f4d370f6e91",
+      "status": "local-only"
+    },
+    {
+      "path": "./data/user_profile.json",
+      "hash": "24546141251297a0fb560c8afdb90712ea343145de830015536cd0f07264e354",
+      "status": "local-only"
+    },
+    {
+      "path": "./ui/VoiceLoop.jl",
+      "hash": "6de5e19908956080e5359f989349557bc7045e4bb8ee06def425724075c54b10",
+      "status": "local-only"
+    },
+    {
+      "path": "./ui/itheris-comm/Cargo.toml",
+      "hash": "60db6fc899416738c5770c890e4c63eaf713b03e97b3e252dae9fa97395ff484",
+      "status": "local-only"
+    },
+    {
+      "path": "./ui/itheris-comm/src/ipc.rs",
+      "hash": "13f735910e5c701369f47739bbfc1dc148c3a608a739b1d43717b0aa96fc7b79",
+      "status": "local-only"
+    },
+    {
+      "path": "./ui/itheris-comm/src/perception.rs",
+      "hash": "894ed3b85bd32f58aa98130273a4784dd4bf30bd178f225522434798e4b16227",
+      "status": "local-only"
+    },
+    {
+      "path": "./ui/itheris-comm/src/main.rs",
+      "hash": "bc9cfc98fb17a7066f0810122da72b784a98b745d62264ee7eed9bf13b1b6bf2",
+      "status": "local-only"
+    },
+    {
+      "path": "./capabilities/connectors/CapabilityConnectors.jl",
+      "hash": "b8f31f89577690efd32768fac8cc63f6461e5fd153cdb1e769aa146c96f8c6ef",
+      "status": "local-only"
+    },
+    {
+      "path": "./gui/launch_control_center.sh",
+      "hash": "16847e9bcf346f0f77ba022b32abd7dbbc3916422bab598c4c0ef43ed5c36ce9",
+      "status": "local-only"
+    },
+    {
+      "path": "./gui/install_itheris_shell.sh",
+      "hash": "bd3e5ec4b80f0965735bdbb07a64596d1bd298e1c75971585c4cd89823d9e57e",
+      "status": "local-only"
+    },
+    {
+      "path": "./gui/README_CONTROL_CENTER.md",
+      "hash": "646e39b6f0477b1a30efc9b4e6299d08349c38155272800479cb2303231e8567",
+      "status": "local-only"
+    },
+    {
+      "path": "./gui/README.md",
+      "hash": "e5f821ccc77b604b228c27f5cf11bb9f257bba90516b3b30bddb6a0afa2cae47",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/models/ItherisCore.jl",
+      "hash": "dcae31ed0c34ff68dba942f971b1c4f1564d46d5285d54edb7d3c10260e6bb72",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/models/itheris_advanced_arch.jl",
+      "hash": "7bb003e56cc7321562d32b55af5dd038097c867da4a138b6adb9c5acbf22aeb4",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/models/itheris_advanced_arch.json",
+      "hash": "59640d8ad3322be691bc0e32c6bd279c277574b49d4c80416407e6d7db3e0332",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/models/itheris_system_tasks_improved.jl",
+      "hash": "44aedcfc1025e45bbdc524d1fe9bac38e18357e4b009215c4f4b27037bbfb20b",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/models/itheris_nlp_trained.json",
+      "hash": "8454adcaa07dbc04e6ac0868689c08757400c06c8b238be608aaee042be1de9f",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/models/itheris_brain_integration.jl",
+      "hash": "5e44eca1e0039e7a4f99d7b38b779891a39bbb07ed3dfe6b4386746917c50632",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/models/itheris_continuous_learning.jl",
+      "hash": "3dc94eaebe755b99c72d0bc3db7c82dfde521b4b60aab5ce4a9085505069e043",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/models/itheris_enhanced_learning.jl",
+      "hash": "cd6b87767241cfc152b4b6757df6bf5587c97539b6c7e0adae16369aaf664caf",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/best_brain.json",
+      "hash": "45e94ced7f7da938f4bd0f37906ad83cd2e2fd4888e78612af2a9c8a1116e65e",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/checkpoint_700.json",
+      "hash": "1783b5bef1ec5087f5f83cf1f30a3b2db766972257561bf7c65a4138b0cdb6d1",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/enhanced_100.json",
+      "hash": "8a6b43fdb3324d90c7e327f0d6ad7edd9f5b5569710a4aef1dbce613efb07c2c",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/checkpoint_100.json",
+      "hash": "02252aa29e72bb702e45b252d60eddb47e60681aa1523fb80b3c9e1c8e2e7b8d",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/checkpoint_800.json",
+      "hash": "e5cb0d15f50e9f73d2c21f0fdeceeebe4b577ab2a64ec9b34ffcf3a43fd1e72b",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/checkpoint_200.json",
+      "hash": "9bca45063212988c23ef26c74f366bd42cbdbaa4717a2b7dd7fb24f06dad6c1b",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/checkpoint_900.json",
+      "hash": "4351465120736d84729eff6fc94a0b1c5e384026636d79da9faedab714328cce",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/checkpoint_400.json",
+      "hash": "0075b5d4b0f5846bb0baa2b3a895bd98096fc81cc4213181cdeef3feebf3b123",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/enhanced_300.json",
+      "hash": "40cefd691cfc6d1a6edb9f8854f6b8af9034873de98998ccedeb224b3c70392b",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/enhanced_400.json",
+      "hash": "9d1a6d1772e9b51392be80ea8a9833ec3342d95820a36535254e563676c72073",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/enhanced_600.json",
+      "hash": "155e2f7a031bc77160e170d2fb0ce72f27253d695d80d295bed5af19764d7cd2",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/enhanced_1000.json",
+      "hash": "37f37dd17b25e867d5d40cfc32598597f8e43caca93ea8c15f9c200f6f2506fb",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/checkpoint_500.json",
+      "hash": "f3965d86c60d9678ebac8d14be097714996e9184ab31160dba12b55fe12df72b",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/enhanced_800.json",
+      "hash": "8e8e7d714c58934b3b832fa7c52a5677a01891399d7e4829064b162ad491e973",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/enhanced_700.json",
+      "hash": "97b0bee88cae39cd77823804a7cdbbbc5e4d4086f08bb52e47e4647a4b6fcaa8",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/checkpoint_300.json",
+      "hash": "8a3be5a8d425bee3e411ce25a3c78decf8f021a1520dc348ef5e5c833bb06121",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/enhanced_200.json",
+      "hash": "9e3f8bacaf4e5ee055402364fa44dba0d2d5a0388cd7ae95368fd49375a0adf7",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/checkpoint_1000.json",
+      "hash": "04a4582202b456d1a91ba3683872cc19eb1f5730c20d5e2b7418334e2effd94d",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/enhanced_500.json",
+      "hash": "9f28a4f0ade91a6b41154669025e1430cdb3c109728e846bfed5995dfc830800",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/checkpoint_600.json",
+      "hash": "955595af10257c09b172d7e9bc759fa107494d783bdeccb848baa18f289fab9b",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/teaching_checkpoints/enhanced_900.json",
+      "hash": "4f7aea7b377d129b2d7061cc05d0df4782e750370839ca5da065e5470464d5e5",
+      "status": "local-only"
+    },
+    {
+      "path": "./assets/data/vocab.json",
+      "hash": "56e3a634292db086b55e2d30f3885ebdf5b3135a849fc5e131571e44de33a168",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_evolution_federation_integration.jl",
+      "hash": "99a6e645cdb836b8ade23d6d984ce88c5eaad8627b66d7ccf2b2b8d24aae8b9e",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_DreamEngine.jl",
+      "hash": "48ddab6a47f844b748a18d7a61c113590d1bec2a8d75fedcc71ffaabd25a2010",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_offline_recovery.jl",
+      "hash": "21f684c92bba894dfd2432497e4800c99b6334a0226ab4f07b1e7614da16fc81",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_stage4_self_improvement.jl",
+      "hash": "6ef2beea634d9af198fa6de3468b76f45fcb2ede32be1217a38fe2da11e0f92d",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/integration_3_1_1.jl",
+      "hash": "0164dc29778e064c17720511afb9f4f391a8a086c5b105e2da00f057e9891005",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_integration.jl",
+      "hash": "4e0d81f96531431015bc575ca29f5a06e938fceda7266a0ca4020d2d41916296",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/extended_training.jl",
+      "hash": "3d753be6dd965a1f25d460dc253f68c882bf83703a979428a43f7f9839b5d694",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_sharedtypes_phase2_integration.jl",
+      "hash": "77ea51ab3fc72da19dd258595b845eb0d31078f54eda4088419c0726f45adf57",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_unified_training.jl",
+      "hash": "155944d432f989358cab592d90ff6ed941420847a1bbb340dc8e21194f811a22",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/debug_integration.jl",
+      "hash": "6fc4d34e07eb9ff049d3671567c36fe05dbf69d3932e327cdad4b225dc3d28b3",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_provider_preflight.jl",
+      "hash": "8e63e391faf7f6fae01a7ef4b8ce867937ca8041760571b6ed9a36d614571e75",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_autonomous_planning.jl",
+      "hash": "23526ecbfcb4417da927861ec07828c6de01963f2b51eeb66b3ff642337a5839",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_evolution_federation_simple.jl",
+      "hash": "da2f0361c8219c36ab0ca7837d53d095e0fe425ce8b39605bdb11f9e5d212d1b",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_phase3.jl",
+      "hash": "5ab8038d44a4796a765f3967a8e727961f7c32a59b1419c0c9406fb6fdc72c88",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_trust_audit_integration.jl",
+      "hash": "85cb7fe784327fe2dba1b7a30ad38c72b055673127b03b6dbaf99072e2817c10",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/comprehensive_capability_test.jl",
+      "hash": "e3d0af2114feb9bca37b280f163677891d23e457ad00d7811b4437a76ea1b730",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_policy_gradient.jl",
+      "hash": "4f72ebb3ddbc7a5fcaa4eb39a90a0f03ee5f619fe7bf60b095cda5c192683de8",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_knowledge_base_sqlite.jl",
+      "hash": "c16ac87f351528230f96e8a16d6424d5f4ddc41fec77f254b59cba7ae25bfe41",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_autonomy.jl",
+      "hash": "aa5efe49e2a19d8df14e9adcc8b529eca33bf51ad1fce712f06c7e15941f8dd1",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/realistic_simulation_test.jl",
+      "hash": "81d30c3e479e06c3cb8720feec2ad78476d1794801380f3bd57acceb1ef8db14",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_agentic_reasoning.jl",
+      "hash": "75cf3628a4a0aafef244086741acd876aa6c047bf95a9e778fee87e6e03f0028",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_emotional_causal_integration.jl",
+      "hash": "f22ba3d54380a3d7a06de53dc54e3125bae6a996555ad0779300d1204029c81f",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_itheris_integration.jl",
+      "hash": "23fabfedb474c0f4fffd5389e72845d079f04086e3f934b9300ee7dcc9f7e1c9",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/integration_simulation_test.jl",
+      "hash": "baaf675b06a3d80d111e49a025e1466d1a8bed27c2c15e6adc18d679bb16ee38",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_ipc_comprehensive_integration.jl",
+      "hash": "2f603c900df38533d850c64eb410060b87703adf2780d626c39922fb3a7b0784",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/integration_test.jl",
+      "hash": "f49c7c6c6cb1d9f429cb3fd505a3b73f2f0db2603eb312fcd8c0f8bcd37309e0",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_multimodal_sensory.jl",
+      "hash": "3e3fbbbb8dc467f734632f28c95369cfcaa33c8d6e9af0e69341635626f0c60f",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_telemetry_monitoring.jl",
+      "hash": "2b8fe257d687095df1a09e0acedc43e722b2a30bed2ed079221ffd942c11b171",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_ipc_integration.jl",
+      "hash": "09012f4605007d920a8954e282daf02757610010587373ea2ca5cd9a6fbd82e0",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_cognitive_orchestrator.jl",
+      "hash": "353f2e80f6b095a324f120513f388dde690a4b9f8a97746bd96912645de20a7e",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/personal_assistant_scenarios_test.jl",
+      "hash": "723984ab430acd4487667f19d8095e862f06b26e11d27efef88107332b105055",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/integration/test_phases_2_5_integration.jl",
+      "hash": "357fcffa58d1c66ff5e0b330ec6546680745e03a15f7f3e93b2689f6f4859698",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_ipc_signing.jl",
+      "hash": "833f56caab535eed1bdcfc8aee599cebca9f0017e903781a593319fd6f8577df",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_fuzz_llm_prompts.jl",
+      "hash": "e93dfec60356c3da571469a2e063eb502a7e65d20b55c2e9f2cd490e4d559420",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_fail_closed_verification.jl",
+      "hash": "471d28f1b282694b1236ec6a8968c2e756cd13c75bd23502394dcb3392218690",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_rust_ipc_ffi.jl",
+      "hash": "e5ce4b9316aa68078d4869918babeb25ed2112ddf94bb256a4237e51e0477792",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_llmbridge_sanitizer_integration.jl",
+      "hash": "9e0274d35f53694320bbe58d8dae98d7b47f5c3866252ad1723a89c9332056de",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_flow_integrity.jl",
+      "hash": "bbdd3ecdfeb7a20d2da57fe58d6104657500ae5dea48c731a1d2239fa4c04c2e",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_isolation_stress.jl",
+      "hash": "9f145b8e1d88f0b8ca44ff978399ba749c1151e0089c3245ad2f14668dafd000",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_security_enhanced.jl",
+      "hash": "e17ecaaf3cbdb4977b008e0fdf9c4db5c53dba77f6bb445024c0e6453d27eb48",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_p0_p2_hardening.jl",
+      "hash": "04e024d91662ec83825e5d571fca970633bf5898f8e67534b7e108c8be77316c",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/pentest_results.json",
+      "hash": "a86e60bfd6b66e2abc7caee3f16b7778eda0b1b47d4398eddbe19712c8a99c61",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_security_pentest.jl",
+      "hash": "d5d435524267723db12055763f743536c522c32f6b84a8707d18f824df3e3a41",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_sovereign_micro_kernel.jl",
+      "hash": "9250a19de8f162f196754dd6a7b9b92afcb18ee015bd34f17029c8a8679f3e95",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_sovereign_cognition.jl",
+      "hash": "937c6ab22ae07808b08ce31674780cb6825a77eeb7ce70eef9d097970eb8e837",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_ffi_boundary.jl",
+      "hash": "dff37d2d30a19be54ec65909daf4427967d9c6ea34da55cf3cc6218df6133b22",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/security_regression_suite.jl",
+      "hash": "5c4dbeefe3eafdf7fe6557cf6a8917bdb83e1043209aea9f0c06889ff717fbca",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/structural_integrity_attack_test.jl",
+      "hash": "43f6b07cb19ec0787e798a33ceae60cbb5298f8064325bb2c16ffe3435dce9b9",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_c4_confirmation_bypass.jl",
+      "hash": "8436b8a0fb9059dd1ec00421667c657d2af7425aeaac18b319fa5b02b3d6c0ab",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_warden_bypass_attempt.jl",
+      "hash": "37b877517289756dbb2640cc01ad58973888ab8ee5d303e2e88688886b956734",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_runtime_isolation_verification.jl",
+      "hash": "a58c3929ce9045dcf09a7679a90e8e142ebd2a44cb7944cd86b2524bd736a374",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_key_management.jl",
+      "hash": "68949cd8a55e5c2c3a2adfebdb0923cdc049c3de091bb14df41b1f2afd158060",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_context_poisoning.jl",
+      "hash": "c5175b12ea088d589ae86ddac01c7389f48c082294c64e349c3c95481fd55607",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_execution_sandbox_shell_routing.jl",
+      "hash": "720ea5c81c0e1a0ac590b1dedcb89d885edc93aae2ca2b7197b80db226542e36",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_ui_security_integration.jl",
+      "hash": "77652857a25e6776a0eb18a38537f1eaa21df24bbd53e604f46a43387dabd2e9",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_sovereign_watchdog.jl",
+      "hash": "e5a622188f9aa297f605c3bac2f1683643ea7abdca58aa993ac240a7705f236c",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_fuzz_tool_inputs.jl",
+      "hash": "0fd54deb12272843647a54cff64d18bdd1d27e95395e28ec8f8d5364bcc81839",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_libitheris_resolver_shim.jl",
+      "hash": "388e59ee37ab0054f478969e05d7b445444d75bde361cc4ae502402c22f9f045",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_c1_prompt_injection.jl",
+      "hash": "03a2a0855641f7f38660560a8b0f655f9884b74045deec693e409cee1d3d8a78",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/test_sovereignty.jl",
+      "hash": "f21879862eb9bd01e6ef2288078c8ceb9b04dd1a9aa901fdc70948d3b63d71c6",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/security/context_poisoning_results.json",
+      "hash": "506121a5938149f04b0bc74d8c1869d7e5810fdb49a207c310da4d9e483b146c",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/unit/test_MetacognitiveVetoGate.jl",
+      "hash": "d72c2152d08c44a933606ebb109982f3dc867c28014b82e37a31b46074a250d8",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/unit/test_consciousness.jl",
+      "hash": "a0ab97b0461878a4a637edeab2620a3c77d23eaa77323d618a38a04bec6e236a",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/unit/test_object_detection.jl",
+      "hash": "2c1daf271b27a95cc47982891b4777f98d005d2eb657c4100ea46fee7c799a50",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/unit/test_cognitive_runtime_acceptance.jl",
+      "hash": "0d81e471c1522e944b2f926f90e09fd72aa6b258e61d4996a2879428805e4c54",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/unit/unit_capability_test.jl",
+      "hash": "035e358acaea532ec444d7260d1b209bdf4c0a684a0fb841b6196c411bd095ed",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/unit/toolbox_test.jl",
+      "hash": "4c1be690490b1045d4f1ba4eb3911b10f47c6a17cfadbec26e022e8a9b9c9a81",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/unit/test_NeuralFirewall.jl",
+      "hash": "011ecf8e2423c10ab9fc279031c7cdbbde2460c8efbace169a574920e6caf41d",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/unit/test_persistence.jl",
+      "hash": "63bd17d4c3129631f83e9fbb4a986b25ddbc198dbdf40c682d27325759b5ac7c",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/unit/test_cognitive_validation.jl",
+      "hash": "78a26370cbc6257783e08e78f5535145e094e98b94282c7261fb17735f96b2b7",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/unit/test_consciousness_simple.jl",
+      "hash": "4bf2fa47ae9bccea7c7bb776cbf460200b3904fb9d024c48da50e27df6f720d2",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/unit/persistence_test.jl",
+      "hash": "52f893cd523937988dfda9101fb1832179f5bde6372ef1abed4cdffa4b02d3a3",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/unit/unit_kernel_test.jl",
+      "hash": "e45c852a4e6a8675831bb36a9533082e62bea9fd44ea85bd1bb51ec8bb876743",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/unit/working_test.jl",
+      "hash": "47bebc06300bc380ca23f55b70b9c87bd2295b759596f65e37ce0654e306b1ef",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/performance/stress_test.jl",
+      "hash": "3142eabfa5e1c46c1637b8f4d5675bb2745df3c2dc6b735cd3e010b7ef675fe1",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/performance/test_circuit_breaker.jl",
+      "hash": "d4acee2fa41783b8568a1a1b41233e24ed20bdedcfc4b8aed8f57dcbd3318552",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/performance/test_chaos_enhanced.jl",
+      "hash": "20fbbc35e804c2d74e5ff58ab8bc2546dd4e26102a0d26667ffe281742367d12",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/performance/chaos_test.jl",
+      "hash": "35efbfabb04a3f63996c062b15441c306607db4516778116d8a0976f4f13db31",
+      "status": "local-only"
+    },
+    {
+      "path": "./tests/performance/amnesia_spike_test.jl",
+      "hash": "012492bc830b4f3beb9ab65234daa33e8aea422b02695435e164773e60cabb07",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/train.jl",
+      "hash": "0cddc0a1bdbc1718766578a6e2137d30625102f44afe98f4db281aa8e0783b0c",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/start_training.sh",
+      "hash": "79672a07adeeaf1b6580a3abf67e9f216c740c83724b1199a720d0cc02c9bb39",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/Project.toml",
+      "hash": "ee3d168e318f856f54e4da110b17818e7b60b97d21030dab67702b5cfc60ccb0",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/Manifest.toml",
+      "hash": "455b37dbf08c1106e44a1e771d6bd3fda481bf7c830e714c0d47547c42d0df98",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/train_model.jl",
+      "hash": "fc47aa80ac18383f32b2ce25fcdb32a172f9da9c3cfb1024b9f69c496dbbf5c8",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/serve.jl",
+      "hash": "c94de728987b34a68379cadbd23f7bcc75b5e73cba0cb89372b835c97147a6c5",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/test_setup.jl",
+      "hash": "e50935287f8a9e0462e0587ff63d1c6015f2615b1a918e5fc3f82c0882c8f5ad",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/train_supernano.jl",
+      "hash": "36bfcbb740d786a9d0dac6eb43105de4ab7dfd82c04a84e4168b233764a24491",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/NanoLLM.jl",
+      "hash": "35423c2db654a96054f078a87a5bc99c59c848bc0dd97b6a7b2b546cc30c6382",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/check_model.jl",
+      "hash": "079417d672f1528f2b0b64d7aae88f78afc9f2d61a66a972b90db2833359140e",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/vocab.json",
+      "hash": "56e3a634292db086b55e2d30f3885ebdf5b3135a849fc5e131571e44de33a168",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/TRAINING_QUICKSTART.md",
+      "hash": "1ecab8de164a58fa8202666c300d87c94be6e5ef91dd70d365559f6f766c18ce",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/train_simple.jl",
+      "hash": "aa4473b928992df191611af9658a5f9bd7072aad80a0b2c77fb0847b6c7dd897",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/README.md",
+      "hash": "fed76ab63b9ea5ce80add16900bb8c0e1d883395914258a8a21728eb5cba98ef",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/train_stage2.sh",
+      "hash": "a273e5e2b2495177f86fc4cfe7099acfa1fd9e001dcc4343612c6f25529a82b3",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/train_stage3.sh",
+      "hash": "0934999917619f92dee4448daba5e04afa3287930ae88c9464bddaa4482e7e3b",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/test/runtests.jl",
+      "hash": "640b87d09a8c5bf380afd0c37e4f50cf6e3b599bc8d4385a1908164b720c6357",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/Project.toml",
+      "hash": "7359287ad7c10a7dda6077c10d48e6828a07784d1761b55694f8e359de03cb17",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/Manifest.toml",
+      "hash": "0466aac841827fa885855e3e1f9404305db6723e2dbf4ba27af833dd40baa02d",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/test_integration.jl",
+      "hash": "3bbba08f9f05db1a82106efe415b43582d3b0dec38a61e56a9a99115391b6e40",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/IMPLEMENTATION_STATUS.md",
+      "hash": "6d5786352fa6dbfbc64d62d8f76da657cce7f1829bca88412544cca3958228f2",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/create_corpus_simple.jl",
+      "hash": "73b42510d6f27b923a2a1756d10a7d60058b0052092ed3d7be2bd3f3aa216f27",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/tokenizer.json",
+      "hash": "7da9b7c66ac37f7e83e65e4b4bdc77dcc56901bfa974053d09feff47d7bc8828",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/train_demo.jl",
+      "hash": "8b61966773f4a2a8e9510a406dccba54a62e06baa7a4b1a45a7b8b4237281846",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/create_corpus.jl",
+      "hash": "e036eb633cae52b54ba419e87393cbc7b1674d18d03604f025db5737a2949b6b",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/TRAINING_READY.md",
+      "hash": "b352bd110b39f61a410aa6505054695aa86fd9d877db48b9b24061391d4b8c19",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/train_full.jl",
+      "hash": "6fdfebe99551898b8ad3906dd20ceb79492198af77cf6f12993cdc2abfde14f2",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/example_tokenizer.json",
+      "hash": "79f4c7a854e3a9592c3a72bd24fdb1131f1a7a143372c303e2719d2c5d684829",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/train_simple.jl",
+      "hash": "2b670fa5113794aeaff87ec87d3e5aa10f1471fd56761e9d704849946ee47300",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/test_simple.jl",
+      "hash": "8677d89fdc89fbf6583363fc6f0e308630e0eb2a169297adadd3977660346d98",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/tokenizer_simple.json",
+      "hash": "2ed916c172fece4e94aa477760fa8da18dbd9398dedbd5e0477ef2fe1c41d516",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/example_usage.jl",
+      "hash": "345957e0cbec7a05c665c7c4999ff527c24928d4d413ec2bbba47f31a14371e5",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/tokenizer_quick.json",
+      "hash": "f64df6645f0167efc6e71927b61ed6077ebb1f9541a3959d050a76aa7684052f",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/README.md",
+      "hash": "c4aeb05cf749528f63483556caf6b6a4a199fbf6fd6905d4af23a74e1784f7b3",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/train_quick.jl",
+      "hash": "669e16f74079f0a0660c1c13514fb082338da287b12ce60ae4362b8c4d544926",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/SuperNano.jl",
+      "hash": "d9520c97ba4fe9379ae136e85224dd03b24937c45290ccb94162d603d5b688a5",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/integration/itheris_bridge.jl",
+      "hash": "ba6c1f86a3f34c4cbe5f72394949f4905520d9376a4bc802545146f77a51e889",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/ensemble/specialists.jl",
+      "hash": "ae32d91cdf091a218d7f570c328df318f7d681add21cf6bbd8f59a1c7d1672c3",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/moe/mixture_of_experts.jl",
+      "hash": "bdd384a71159dcbacb4ffb417a825259c6b2ae6e988e4782711f5be87b1874fa",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/tokenizer/bpe.jl",
+      "hash": "f393b1c533dc86bf9e0d57cf0f7e12cff56cf1138ef904022918575a60073322",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/tokenizer/bpe_fixed.jl",
+      "hash": "061e4642ed52ac0e07bec366432aa586723d48a084b1f14aedded54910c53988",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/reasoning/chain_of_thought.jl",
+      "hash": "c2e42a622201f43699bb9dce739066fad8ea9998eface3a8a6a29406ce583e55",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/tools/registry.jl",
+      "hash": "5492a3aad07d16f2ab6db7bb8dee0ebfec82c51d82e7190d6510e399e65a3d1b",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/training/pipeline.jl",
+      "hash": "c5484b5f0a039b6773df7903e67905050e9848624d6b0e8d08ded6647cac5b2c",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/rag/retrieval.jl",
+      "hash": "c15567635ae0808211e329b2c4d272b59356ec4eceee8e119d34755352d3e28b",
+      "status": "local-only"
+    },
+    {
+      "path": "./julia llm/SuperNano/cache/kv_cache.jl",
+      "hash": "bba74b5efb140acd9da824e4fc5dcd88831124150e66720ed3d58e9b53b0cec3",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/Cargo.toml",
+      "hash": "466e5d8675ad8f0171103a0eac13cd60d9b885f842fac2bcfdb0fdf763ae255b",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/build.rs",
+      "hash": "4735ca90a0cb96413ab9ec1db302eecc2cd931d513eeb139d69b1df54af1a152",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/scope.toml",
+      "hash": "456c87963ff9c8b596412fc0373fe81c50529d6da29746aa1f2512c1eeb632b6",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/README.md",
+      "hash": "9b7eec1bb099ac8358cad74f4842cc53f442dfddb7b7cc07894dcb7c40cca082",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/warden.rs",
+      "hash": "7f0833f983182c1aaa9dc05cb6ed1893704e45cfc787f07fede5ba02f9012012",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/lego_discovery.rs",
+      "hash": "da8c1e4d59c443be944db7cb9516f5193ebd915e1aec8480927cf94cb1e1d00d",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/emergency.rs",
+      "hash": "c6d565dd7ac85570c41dba5f5eacb712eb049c07a5d5423790d3dfd72b5b02e7",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/shutdown.rs",
+      "hash": "1e6a5dddf74e34d1d2f228257ac392326ff564bb672d222d707fba59e8188efa",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/types.rs",
+      "hash": "ef0817b81dc769083fc33e8463b9787165c24543c7ec64e856341a07e2040d3a",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/chronos.rs",
+      "hash": "2d0ecd578173e119f7078752792b8f24d3321f050ff0327229dc6739dc28cc01",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/main.rs",
+      "hash": "5bb73d031371c6080ebe2d79e6e63d05a51a440533de3e7e8dfea2d1767807dc",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/secure_confirmation.rs",
+      "hash": "4ab53bc12f131b463ce0eddf2f66b4a6080ca21e49fb9686a03f2865718caa71",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/action_listener.rs",
+      "hash": "8ab5093fc5266d8169b0731ede08646063bbf705eaf5ea5480a265b099b60778",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/jwt_auth.rs",
+      "hash": "e0df7b461cdf69dd82683c7d18ff9fbcacf4b928ce9312d5581535e10f724d87",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/file_reader.rs",
+      "hash": "097d07f5799c4199d12abd4e4716adefad094226e0172c96c3eae3d92feb2978",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/health.rs",
+      "hash": "8faf18f247aeeb65d310fa403b5f380246f399f789db88a9de25917ee020b395",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/risk_classifier.rs",
+      "hash": "e6c4685a42b965f69b54f2b04f2813c8a7e10f76ee65d71cbe8366502a684648",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/user_store.rs",
+      "hash": "dd4771de1115836bacbf91c0b50e9ca73661b9d21f6de67c7a6e5717610671e8",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/scope.rs",
+      "hash": "fed776747b6901d6634ca62651e6d888336e0e1251f5a6a5942034418a7cb976",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/ipc_server.rs",
+      "hash": "9fef6fd006519eb4c5c446bda2dfe1872447d9d2f0200d271abcd8a2a8442b8a",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/shared_memory.rs",
+      "hash": "075aa613e6e225b627026ffe3204b27b129b7c9c2e48a5d0588faee66d8d41e2",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/safe_shell.rs",
+      "hash": "23acec28685e472dd4fea6279dc63b84690f049073b8efc2b5f6a841aa20e0a8",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/chat_session.rs",
+      "hash": "0896344f4435c4a144d7dcd038263c834dca78d4e78099b84f34d6269eae8c43",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/llm_client.rs",
+      "hash": "bdeec81a0399949d2f36e8cdbce797888b93b4de882b49945720e16eecc21cd1",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/flow_integrity.rs",
+      "hash": "1eab9043e6f8c9b6b10da9a4062dba29b6335a7d34114da46ddb4c2b5fab4ee9",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/ffi.rs",
+      "hash": "406b880568a2790d094c80c482acf622a06f31d89ef2e8a5c6711a41eadeb179",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/unix_ipc.rs",
+      "hash": "8254a700be09e5ba85de25a1b349a0a1fa49d2d85d40ffd165e642c8be1579a7",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/secure_boot.rs",
+      "hash": "6fa48aebb32ed4d67275b316f383b6379dccc494f100f0b33239b98bd05806f6",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/jlrs_integration.rs",
+      "hash": "631f49b89ec07ff507c411f09cccfdfa83250041a229f65929d2eb51fb8a1a67",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/task_orchestrator.rs",
+      "hash": "1424ed4c9bc8014dae36ac99304aae5371ff28e30f24adf33d15a248b7319c86",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/voice.rs",
+      "hash": "f5fecaefc972a97df0bb8ac8d3fdbcb0e376d7849cba9d8fc5dbf5a64e5f4338",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/config.rs",
+      "hash": "9f903449a6074fc79d7c391cdeffb2398a2e6173d9825b7636b3a568cfea5fd2",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/scheduler.rs",
+      "hash": "36d3c0d5832afdc9210ae46f866d6ef56d29bd6305c582bb5c739155b4910a97",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/nano_llm_client.rs",
+      "hash": "f5422b91f28ddc550c2e1d0c7fcbf711644ce94c788b278d8b883b7aecc016d3",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/grpc.rs",
+      "hash": "c858fc5a6ae113b777b7272680ec94f393978f9b0558c0c07817cf4805f5efc3",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/isolation.rs",
+      "hash": "3705776025f4630bbf3d1852973bd9a09233f4e62e068e9421dfc79bae46f77c",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/orchestrator.rs",
+      "hash": "c3cdc6e446e94290d1c6f7fb1247256e8868071ac11debd6422c15619d29199e",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/lib.rs",
+      "hash": "47cade5519b16051eb119497b58e061dddd1ef0bb0a2766de9fe46f19fbd606a",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/secrets.rs",
+      "hash": "031e60554aeb2a224e7fb41a7b214473c9b8354324e550f2563465a727bfe304",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/user_session.rs",
+      "hash": "e71b2184cc6e1027b03b84866f4bc60f4305dadd5d0d508689b7ac6127d8b63a",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/sensor_ingestion.rs",
+      "hash": "727e684d5f86981083eaa8f468649077b0609e3d9e6d6d354b3e03e7559f3173",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/zmq_server.rs",
+      "hash": "52cb0c5288c3bd53a330873872392a5fa6c445558188a73fa5bdb0b367b83186",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/bridge_protocol.rs",
+      "hash": "593c6b93e642a16dda05661793c51cdee286de830b1f53c47bb1394113764e92",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/config_validate.rs",
+      "hash": "2dbfdda9bc4b601b3a38dd210c712f16b81ac7202b716ed9871518fa1427e638",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/kernel.rs",
+      "hash": "10335aceef444d4be19595c030557569589d94e1c73138cf4f1264b0b62192d6",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/voice_service.rs",
+      "hash": "b9a74552ee554580eeb5beeffe69317bccc7196832d84417fe096c09fa5ee578",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/safe_http.rs",
+      "hash": "b4f4cc21003829c66fdce7b8c75d74a85cb7355406aec48410cebf284a936dbe",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/hardware/emergency_gpio.rs",
+      "hash": "4b47a1c448c44c76434b266ab5057c0c6755eae0282a74616f6c835b2435d3fe",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/hardware/watchdog.rs",
+      "hash": "d0c4f292a20a7234dfe46923e88d220732e8bdce5b5723eb5908b92092caa5f5",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/hardware/memory.rs",
+      "hash": "76c1e147beac01a65ffff2b4cd4490328314c4aa9b9fbae06fcfe248a6abb239",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/hardware/panic_handler.rs",
+      "hash": "708660b17ccb4b0ecc94237d8782687643656da9e1360c3078fffccc8149fecf",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/hardware/tpm.rs",
+      "hash": "982e3123fe21b68c13a52400d15168d418158d2fccc8ec1361978705f29c8be1",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/hardware/memory_protector.rs",
+      "hash": "49e34e411e3631da2273d8d15df25cd4f97ff8ddbd3253ab6cce6984573977aa",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/hardware/kill_chain.rs",
+      "hash": "ad87f4e1957da5d650fb0c4a5d70c8158f43d88ba45d80206587e6e71895166c",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/hardware/mod.rs",
+      "hash": "e04e0b64e97d7a0538ee39459f5a29e01b846f6653d005caa1bec6608c4ec3bc",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/hardware/heartbeat.rs",
+      "hash": "d29d61ad579995ac69f6e4a8472d981ab395ec67779806f3260e8624691172e5",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/hardware/thermal.rs",
+      "hash": "18930f92623c32cfbd9a7d872239b76fec749d35b53035e2f4ef34057d637976",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/capabilities/recon.rs",
+      "hash": "d3533f7a39f034018b6bb25e4ebe28277f1f6f737f9ed96124f5d8e7433a2b02",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/src/capabilities/mod.rs",
+      "hash": "246b57e2edb27d6ad5b17396427cb19c60d7876af107719bdbeaece132971cf5",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/registry/README.md",
+      "hash": "3bd2f1f3a89773f40bdcbc67dc1d0b579c86ebfc75f50e0da9ddd38f154c5969",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/legos/README.md",
+      "hash": "52364f8bd58b8a69488068d53db17d23bc0a8f0c8ac3bf8a10b0aa5ce5517286",
+      "status": "local-only"
+    },
+    {
+      "path": "./itheris-daemon/models/en_US-lessac-medium.onnx.json",
+      "hash": "efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0",
+      "status": "local-only"
+    }
+  ]
+}
