@@ -682,9 +682,9 @@ impl ItherisDaemonKernel {
         }
 
         let (lep_score, lep_passes) = compute_lep_score(
-            action.priority.unwrap(),
-            action.reward.unwrap(),
-            action.risk.unwrap(),
+            action.priority.unwrap_or(0.0),
+            action.reward.unwrap_or(0.0),
+            action.risk.unwrap_or(1.0),
         );
 
         if !lep_passes {
