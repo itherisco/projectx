@@ -241,7 +241,8 @@ impl JWTAuth {
         }
 
         let key = DecodingKey::from_secret(self.config.jwt_secret.as_bytes());
-        let validation = Validation::new(self.config.algorithm);
+        let mut validation = Validation::new(self.config.algorithm);
+        validation.leeway = 0;
 
         match decode::<Claims>(token, &key, &validation) {
             Ok(token_data) => {
@@ -362,7 +363,9 @@ mod tests {
         let auth = JWTAuth::new(config);
 
         let roles = vec![Role::User, Role::Admin];
-        let token = auth.create_token("test_user", roles.clone(), HashMap::new()).unwrap();
+        let token = auth
+            .create_token("test_user", roles.clone(), HashMap::new())
+            .unwrap();
 
         let claims = auth.validate_token(&token).unwrap();
         assert_eq!(claims.sub, "test_user");
@@ -378,7 +381,9 @@ mod tests {
         };
         let auth = JWTAuth::new(config);
 
-        let token = auth.create_token("test_user", vec![Role::User], HashMap::new()).unwrap();
+        let token = auth
+            .create_token("test_user", vec![Role::User], HashMap::new())
+            .unwrap();
 
         // Wait a tiny bit to ensure expiration
         std::thread::sleep(std::time::Duration::from_millis(1100));

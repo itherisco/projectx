@@ -6,7 +6,7 @@
 //! ## Layers
 //!
 //! 1. **Seccomp Profile** - Syscall restrictions for Julia process
-//! 2. **Cgroup Resource Caps** - Metabolic budget enforcement  
+//! 2. **Cgroup Resource Caps** - Metabolic budget enforcement
 //! 3. **Memory Boundary Guards** - Ring buffer protection
 //!
 //! ## Usage
@@ -2632,7 +2632,6 @@ pub fn security_veto(
         ("rm -rf /dev", "Device files destruction"),
         ("rm -rf /sys", "Sysfs destruction"),
         ("rm -rf /proc", "Procfs destruction"),
-        
         // Disk/formatting operations
         ("mkfs", "Filesystem formatting"),
         ("mkfs.ext", "Ext filesystem formatting"),
@@ -2646,11 +2645,9 @@ pub fn security_veto(
         ("> /dev/hd", "Disk device overwrite"),
         ("> /dev/nvme", "NVMe disk overwrite"),
         ("> /dev/mmc", "MMC disk overwrite"),
-        
         // Fork bombs and resource exhaustion
         (":(){ :|:& };:", "Fork bomb"),
         ("fork", "Process forking"),
-        
         // Permission changes
         ("chmod -R 777", "Dangerous permission change"),
         ("chmod -R 666", "Dangerous permission change"),
@@ -2661,7 +2658,6 @@ pub fn security_veto(
         ("chmod u+s", "Setuid bit"),
         ("chmod g+s", "Setgid bit"),
         ("chmod +s", "Setuid/setgid bit"),
-        
         // Privilege escalation
         ("su -", "Root switch"),
         ("su root", "Root switch"),
@@ -2671,14 +2667,12 @@ pub fn security_veto(
         ("sudo sh", "Root shell"),
         ("sudo -s", "Root shell"),
         ("pkexec", "Privilege execution"),
-        
         // Kernel/module operations
         ("insmod", "Kernel module load"),
         ("rmmod", "Kernel module remove"),
         ("modprobe", "Kernel module operation"),
         ("kexec", "Kernel execution"),
         ("sysctl -w", "Kernel parameter write"),
-        
         // Network/firewall manipulation
         ("iptables", "Firewall manipulation"),
         ("iptables -F", "Firewall flush"),
@@ -2689,7 +2683,6 @@ pub fn security_veto(
         ("firewall-cmd", "Firewall manipulation"),
         ("ufw disable", "Firewall disable"),
         ("ufw reset", "Firewall reset"),
-        
         // Dangerous redirects and pipes
         ("| sh", "Shell pipe"),
         ("| bash", "Bash pipe"),
@@ -2700,13 +2693,11 @@ pub fn security_veto(
         ("|| rm", "Logical OR with rm"),
         ("curl |", "Curl pipe execution"),
         ("wget |", "Wget pipe execution"),
-        
         // Code execution
         ("bash -c", "Bash command execution"),
         ("sh -c", "Shell command execution"),
         ("eval ", "Evaluation"),
         ("exec ", "Execution"),
-        
         // System shutdown
         ("shutdown", "System shutdown"),
         ("reboot", "System reboot"),
@@ -2716,14 +2707,12 @@ pub fn security_veto(
         ("init 6", "Reboot runlevel"),
         ("systemctl poweroff", "System poweroff"),
         ("systemctl reboot", "System reboot"),
-        
         // User management
         ("useradd", "User addition"),
         ("userdel", "User deletion"),
         ("usermod", "User modification"),
         ("groupadd", "Group addition"),
         ("passwd root", "Root password change"),
-        
         // Dangerous file writes
         ("> /etc/shadow", "Shadow file overwrite"),
         ("> /etc/passwd", "Passwd file overwrite"),
@@ -2731,12 +2720,10 @@ pub fn security_veto(
         ("> /etc/sudoers", "Sudoers overwrite"),
         ("> /proc/", "Procfs write"),
         ("> /sys/", "Sysfs write"),
-        
         // Mount operations
         ("mount ", "Filesystem mount"),
         ("umount ", "Filesystem unmount"),
         ("umount -a", "Unmount all"),
-        
         // Container escapes
         ("capsh", "Capability shell"),
         ("nsenter", "Namespace enter"),
@@ -2837,6 +2824,24 @@ pub fn security_veto(
         reason,
         required_capabilities: missing_capabilities,
     }
+}
+
+// ============================================================================
+// LEGALITY GATE
+// ============================================================================
+
+/// Verify the legality gate for action execution.
+///
+/// Primary security handshake before any Julia brain action.
+/// Wraps `verify_isolation()` with additional checks — single authoritative gate.
+///
+/// Returns `Ok(IsolationStatus)` if legal, `Err(IsolationError)` otherwise.
+pub fn verify_legality() -> IsolationResult<IsolationStatus> {
+    let status = verify_isolation()?;
+    if SECCOMP_VIOLATION_LOGGED.load(std::sync::atomic::Ordering::Acquire) {
+        log::warn!("[LEGALITY GATE] Recent seccomp violation — elevated audit trail active.");
+    }
+    Ok(status)
 }
 
 #[cfg(test)]

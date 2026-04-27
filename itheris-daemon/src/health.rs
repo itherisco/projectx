@@ -20,16 +20,17 @@
 //! curl http://localhost:8080/health/ready
 //! ```
 
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
-use serde::{Deserialize, Serialize};
 
 use crate::kernel::ItherisDaemonKernel;
 
 /// Health status levels
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum HealthStatus {
     Healthy,
     Degraded,
@@ -51,7 +52,7 @@ impl HealthStatus {
     pub fn http_code(&self) -> u16 {
         match self {
             HealthStatus::Healthy => 200,
-            HealthStatus::Degraded => 200, // Still operational
+            HealthStatus::Degraded => 200,  // Still operational
             HealthStatus::Unhealthy => 503, // Service unavailable
             HealthStatus::Unknown => 503,
         }
@@ -132,18 +133,17 @@ impl HealthChecker {
         components.push(self.check_disk_space().await);
 
         // Aggregate status - worst wins
-        let overall_status = components
-            .iter()
-            .map(|c| c.status)
-            .fold(HealthStatus::Healthy, |acc, status| {
-                match (acc, status) {
+        let overall_status =
+            components
+                .iter()
+                .map(|c| c.status)
+                .fold(HealthStatus::Healthy, |acc, status| match (acc, status) {
                     (HealthStatus::Unhealthy, _) => HealthStatus::Unhealthy,
                     (_, HealthStatus::Unhealthy) => HealthStatus::Unhealthy,
                     (HealthStatus::Degraded, _) => HealthStatus::Degraded,
                     (_, HealthStatus::Degraded) => HealthStatus::Degraded,
                     _ => HealthStatus::Healthy,
-                }
-            });
+                });
 
         let uptime = self.start_time.elapsed().as_secs();
 
@@ -198,7 +198,10 @@ impl HealthChecker {
             .any(|c| c.name == "ipc_socket" && c.status != HealthStatus::Unhealthy);
 
         match (kernel_ok, ipc_ok) {
-            (true, true) => (HealthStatus::Healthy, "Ready to accept requests".to_string()),
+            (true, true) => (
+                HealthStatus::Healthy,
+                "Ready to accept requests".to_string(),
+            ),
             (false, _) => (HealthStatus::Unhealthy, "Kernel not ready".to_string()),
             (_, false) => (HealthStatus::Degraded, "IPC socket unavailable".to_string()),
         }
@@ -210,14 +213,26 @@ impl HealthChecker {
 
         // Check last heartbeat time
         let last_heartbeat = self.kernel.get_last_julia_heartbeat().await;
-        let elapsed = chrono::Utc::now().signed_duration_since(last_heartbeat).to_std().unwrap_or(Duration::from_secs(0));
+        let elapsed = chrono::Utc::now()
+            .signed_duration_since(last_heartbeat)
+            .to_std()
+            .unwrap_or(Duration::from_secs(0));
 
         let (status, message) = if elapsed < Duration::from_secs(30) {
-            (HealthStatus::Healthy, format!("Last heartbeat {}s ago", elapsed.as_secs()))
+            (
+                HealthStatus::Healthy,
+                format!("Last heartbeat {}s ago", elapsed.as_secs()),
+            )
         } else if elapsed < Duration::from_secs(60) {
-            (HealthStatus::Degraded, format!("Last heartbeat {}s ago", elapsed.as_secs()))
+            (
+                HealthStatus::Degraded,
+                format!("Last heartbeat {}s ago", elapsed.as_secs()),
+            )
         } else {
-            (HealthStatus::Unhealthy, format!("No heartbeat for {}s", elapsed.as_secs()))
+            (
+                HealthStatus::Unhealthy,
+                format!("No heartbeat for {}s", elapsed.as_secs()),
+            )
         };
 
         ComponentHealth {
@@ -247,7 +262,10 @@ impl HealthChecker {
                         (HealthStatus::Healthy, "Socket available".to_string())
                     }
                 }
-                Err(e) => (HealthStatus::Degraded, format!("Cannot read socket metadata: {}", e)),
+                Err(e) => (
+                    HealthStatus::Degraded,
+                    format!("Cannot read socket metadata: {}", e),
+                ),
             }
         } else {
             (HealthStatus::Unhealthy, "Socket not found".to_string())
@@ -274,11 +292,24 @@ impl HealthChecker {
         let metabolic_state = self.kernel.get_metabolic_state().await;
 
         let (status, message) = if energy > 0.5 {
-            (HealthStatus::Healthy, format!("Energy: {:.1}%, State: {:?}", energy * 100.0, metabolic_state))
+            (
+                HealthStatus::Healthy,
+                format!(
+                    "Energy: {:.1}%, State: {:?}",
+                    energy * 100.0,
+                    metabolic_state
+                ),
+            )
         } else if energy > 0.2 {
-            (HealthStatus::Degraded, format!("Low energy: {:.1}%", energy * 100.0))
+            (
+                HealthStatus::Degraded,
+                format!("Low energy: {:.1}%", energy * 100.0),
+            )
         } else {
-            (HealthStatus::Unhealthy, format!("Critical energy: {:.1}%", energy * 100.0))
+            (
+                HealthStatus::Unhealthy,
+                format!("Critical energy: {:.1}%", energy * 100.0),
+            )
         };
 
         ComponentHealth {
@@ -303,10 +334,16 @@ impl HealthChecker {
             .unwrap_or_else(|_| "/models/llama-3.2-1b-instruct-q4_k_m.gguf".to_string());
 
         let (status, message) = if std::path::Path::new(&model_path).exists() {
-            (HealthStatus::Healthy, format!("Model available: {}", model_path))
+            (
+                HealthStatus::Healthy,
+                format!("Model available: {}", model_path),
+            )
         } else {
             // Model not required for basic operation
-            (HealthStatus::Healthy, "No local model (using external LLM)".to_string())
+            (
+                HealthStatus::Healthy,
+                "No local model (using external LLM)".to_string(),
+            )
         };
 
         ComponentHealth {
@@ -326,29 +363,37 @@ impl HealthChecker {
         let start = Instant::now();
 
         // Check available disk space for logs and data
-        let data_dir = std::env::var("ITHERIS_DATA_DIR")
-            .unwrap_or_else(|_| "~/.itheris".to_string());
+        let data_dir =
+            std::env::var("ITHERIS_DATA_DIR").unwrap_or_else(|_| "~/.itheris".to_string());
 
         let (status, message, details) = match Self::check_disk_usage(&data_dir).await {
             Ok((available_gb, total_gb)) => {
                 let percent_used = ((total_gb - available_gb) / total_gb) * 100.0;
                 if percent_used < 80.0 {
-                    (HealthStatus::Healthy,
-                     format!("{:.1}GB free of {:.1}GB", available_gb, total_gb),
-                     serde_json::json!({ "available_gb": available_gb, "total_gb": total_gb }))
+                    (
+                        HealthStatus::Healthy,
+                        format!("{:.1}GB free of {:.1}GB", available_gb, total_gb),
+                        serde_json::json!({ "available_gb": available_gb, "total_gb": total_gb }),
+                    )
                 } else if percent_used < 95.0 {
-                    (HealthStatus::Degraded,
-                     format!("Low disk: {:.1}GB free", available_gb),
-                     serde_json::json!({ "available_gb": available_gb, "total_gb": total_gb }))
+                    (
+                        HealthStatus::Degraded,
+                        format!("Low disk: {:.1}GB free", available_gb),
+                        serde_json::json!({ "available_gb": available_gb, "total_gb": total_gb }),
+                    )
                 } else {
-                    (HealthStatus::Unhealthy,
-                     format!("Critical disk space: {:.1}GB free", available_gb),
-                     serde_json::json!({ "available_gb": available_gb, "total_gb": total_gb }))
+                    (
+                        HealthStatus::Unhealthy,
+                        format!("Critical disk space: {:.1}GB free", available_gb),
+                        serde_json::json!({ "available_gb": available_gb, "total_gb": total_gb }),
+                    )
                 }
             }
-            Err(e) => (HealthStatus::Unknown,
-                       format!("Cannot check disk: {}", e),
-                       serde_json::json!({ "error": e.to_string() })),
+            Err(e) => (
+                HealthStatus::Unknown,
+                format!("Cannot check disk: {}", e),
+                serde_json::json!({ "error": e.to_string() }),
+            ),
         };
 
         ComponentHealth {
@@ -384,8 +429,8 @@ impl HealthChecker {
         // Use statvfs on Unix systems
         #[cfg(unix)]
         {
-            use std::ffi::CString;
             use libc::statvfs;
+            use std::ffi::CString;
 
             let path_c = CString::new(path).map_err(|e| e.to_string())?;
             let mut stat: statvfs = unsafe { std::mem::zeroed() };
@@ -432,7 +477,11 @@ impl HealthChecker {
     }
 
     /// Get health check history
-    pub async fn get_history(&self, component: Option<&str>, limit: usize) -> Vec<(String, HealthStatus, Instant)> {
+    pub async fn get_history(
+        &self,
+        component: Option<&str>,
+        limit: usize,
+    ) -> Vec<(String, HealthStatus, Instant)> {
         let history = self.check_history.read().await;
         history
             .iter()
@@ -444,18 +493,18 @@ impl HealthChecker {
 }
 
 /// Start HTTP health server
-pub async fn start_health_server(
-    checker: Arc<HealthChecker>,
-    port: u16,
-) -> Result<(), String> {
-    use tokio::net::TcpListener;
+pub async fn start_health_server(checker: Arc<HealthChecker>, port: u16) -> Result<(), String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
 
     let listener = TcpListener::bind(format!("127.0.0.1:{}", port))
         .await
         .map_err(|e| format!("Failed to bind health server: {}", e))?;
 
-    log::info!("🏥 Health server listening on http://127.0.0.1:{}/health", port);
+    log::info!(
+        "🏥 Health server listening on http://127.0.0.1:{}/health",
+        port
+    );
 
     loop {
         match listener.accept().await {
@@ -479,7 +528,8 @@ pub async fn start_health_server(
 
 /// Handle HTTP health request
 async fn handle_health_request(request: &str, checker: &HealthChecker) -> String {
-    let path = request.lines()
+    let path = request
+        .lines()
         .next()
         .and_then(|line| line.split_whitespace().nth(1))
         .unwrap_or("/health");
@@ -533,7 +583,9 @@ fn generate_prometheus_metrics(report: &HealthReport) -> String {
     let mut output = String::new();
 
     // Health status gauge
-    output.push_str("# HELP itheris_health_status Overall health status (0=healthy, 1=degraded, 2=unhealthy)\n");
+    output.push_str(
+        "# HELP itheris_health_status Overall health status (0=healthy, 1=degraded, 2=unhealthy)\n",
+    );
     output.push_str("# TYPE itheris_health_status gauge\n");
     let status_value = match report.status {
         HealthStatus::Healthy => 0,
@@ -546,7 +598,10 @@ fn generate_prometheus_metrics(report: &HealthReport) -> String {
     // Uptime
     output.push_str("# HELP itheris_uptime_seconds System uptime in seconds\n");
     output.push_str("# TYPE itheris_uptime_seconds counter\n");
-    output.push_str(&format!("itheris_uptime_seconds {}\n", report.uptime_seconds));
+    output.push_str(&format!(
+        "itheris_uptime_seconds {}\n",
+        report.uptime_seconds
+    ));
 
     // Component health
     output.push_str("# HELP itheris_component_health Component health status (0=healthy, 1=degraded, 2=unhealthy)\n");
@@ -568,15 +623,24 @@ fn generate_prometheus_metrics(report: &HealthReport) -> String {
     if let Some(metrics) = &report.metrics {
         output.push_str("# HELP itheris_memory_usage_mb Memory usage in MB\n");
         output.push_str("# TYPE itheris_memory_usage_mb gauge\n");
-        output.push_str(&format!("itheris_memory_usage_mb {}\n", metrics.memory_usage_mb));
+        output.push_str(&format!(
+            "itheris_memory_usage_mb {}\n",
+            metrics.memory_usage_mb
+        ));
 
         output.push_str("# HELP itheris_active_connections Number of active connections\n");
         output.push_str("# TYPE itheris_active_connections gauge\n");
-        output.push_str(&format!("itheris_active_connections {}\n", metrics.active_connections));
+        output.push_str(&format!(
+            "itheris_active_connections {}\n",
+            metrics.active_connections
+        ));
 
         output.push_str("# HELP itheris_total_requests Total number of requests processed\n");
         output.push_str("# TYPE itheris_total_requests counter\n");
-        output.push_str(&format!("itheris_total_requests {}\n", metrics.total_requests));
+        output.push_str(&format!(
+            "itheris_total_requests {}\n",
+            metrics.total_requests
+        ));
     }
 
     output

@@ -81,6 +81,10 @@ using .IPC
 include(joinpath(@__DIR__, "..", "types.jl"))
 using ..SharedTypes
 
+# ── Memory guardrails (COGNITIVE COMPACTION phase 2) ──────────────────────
+include(joinpath(@__DIR__, "..", "memory", "MemoryGuardrails.jl"))
+using .MemoryGuardrails
+
 # ============================================================================
 # CONSTANTS
 # ============================================================================
@@ -126,55 +130,55 @@ mutable struct CognitiveState
     last_cycle_time::UInt64
     mode::Symbol
     cycle_count::UInt64
-    
+
     # Perception and processing
     perception::Perception
     sensory_buffer::SensoryBuffer
-    
+
     # Cognitive modules
     affective_state::AffectiveState
     learning_state::LearningState
     metabolic_state::MetabolicState  # Integrated metabolic controller
     attention_focus::Vector{String}
-    
+
     # Goals and planning
     active_goals::Vector{Goal}
     goal_context::Vector{Float32}
-    
+
     # World model
     world_model::WorldModelState
-    
+
     # Timing
     avg_cycle_time_ms::Float32
     max_cycle_time_ms::Float32
-    
+
     # IPC connection
     ipc_channel::Union{IPCChannel, Nothing}
-    
+
     # Brain
     brain_input::Union{BrainInput, Nothing}
     brain_output::Union{BrainOutput, Nothing}
-    
+
     # === STAGE 2: Multi-turn Context ===
     conversation_context::ConversationContext  # Conversation history
     working_memory::WorkingMemoryBuffer       # Short-term working memory
     context_window::ContextWindow              # Context window optimization
-    
+
     # === STAGE 3: Self-Evolution ===
     stuck_detection_count::Int               # Consecutive low-confidence cycles
     last_synthesis_cycle::UInt64              # Last cycle where synthesis occurred
     stuck_threshold::Int                       # Threshold for triggering synthesis
-    
+
     # === CONSCIOUSNESS TELEMETRY ===
     consciousness_history::Vector{Any}         # Consciousness metric snapshots
     decision_history::Vector{Dict}             # Decision outcome history for MCAI
-    
+
     # === EVOLUTION AGENT ===
     evolution_cycle_count::Int               # Track evolution check cycles
     evolution_history::Vector{Dict}            # History of evolution events
     reflection_events::Vector{Dict}          # Events for failure analysis
     last_failed_module::Symbol               # Track last module with failures
-    
+
     function CognitiveState()
         new(
             1.0f0,                          # energy
@@ -227,18 +231,18 @@ Pipeline: perception → world_model → memory → decision → action_proposal
 """
 function cognition_cycle(state::CognitiveState, raw_input::Dict)::ActionProposal
     start_time = time_ns()
-    
+
     # Update cycle count
     state.cycle_count += 1
-    
+
     # === STEP 0: METABOLIC TICK (136.1 Hz) ===
     # Update metabolic state at the start of each cognitive cycle
     # This applies energy constraints to all subsequent operations
     operations = apply_metabolic_constraints(state.metabolic_state)
-    
+
     # Sync cognitive state energy with metabolic state
     state.energy = state.metabolic_state.energy
-    
+
     # Update cognitive mode based on metabolic mode
     if state.metabolic_state.mode == MODE_DREAMING
         state.mode = :dreaming
@@ -254,7 +258,7 @@ function cognition_cycle(state::CognitiveState, raw_input::Dict)::ActionProposal
     else
         state.mode = :idle
     end
-    
+
     # === STEP 0.5: STAGE 2 - MULTI-TURN CONTEXT PROCESSING ===
     # Extract user message from raw_input and add to conversation context
     if haskey(raw_input, "user_message") || haskey(raw_input, "message")
@@ -270,18 +274,18 @@ function cognition_cycle(state::CognitiveState, raw_input::Dict)::ActionProposal
             add_user_message!(state.conversation_context, user_input)
         end
     end
-    
+
     # Optimize context window periodically
     if state.cycle_count % 10 == 0
         update_summary!(state.conversation_context, state.context_window)
     end
-    
+
     # === STEP 1: Sensory Processing ===
     processed_sensory = process_sensory_input(state.sensory_buffer, raw_input)
-    
+
     # === STEP 2: Perception Formation ===
     update_perception!(state.perception, processed_sensory)
-    
+
     # === STEP 3: Emotional Modulation (Connect Emotions to main loop) ===
     # Update affective state based on current perception and metabolic state
     # Trigger emotional responses based on system state
@@ -298,33 +302,33 @@ function cognition_cycle(state::CognitiveState, raw_input::Dict)::ActionProposal
         # Normal state - curiosity
         update_emotion!(state.affective_state, :novelty, Float32(0.3))
     end
-    
+
     # Apply emotional modulation to perception confidence (bounded to max 30%)
     emotional_modulation = apply_emotional_modulation(state.perception.confidence, state.affective_state)
-    
+
     # Decay emotions over time
     decay_emotions!(state.affective_state)
-    
+
     # === STEP 4: Attention Selection ===
     attention_weights = compute_attention(state.perception, state.affective_state)
     state.attention_focus = select_attended_items(attention_weights, 5)
-    
+
     # === STEP 5: World Model Update ===
     perception_vector = build_perception_vector(state.perception)
     state.world_model = update_world_model(state.world_model, perception_vector)
-    
+
     # === STEP 6: Goal Evaluation ===
     state.active_goals = evaluate_active_goals(state.active_goals, state.perception, state.energy)
     state.goal_context = build_goal_context(state.active_goals)
-    
+
     # === STEP 7: Brain Inference ===
     # Prepare brain input with emotional modulation AND multi-turn context
     # STAGE 2: Include context vector from conversation history
     context_vector = build_context_vector(state.conversation_context, state.working_memory)
-    
+
     # Combine perception vector with context vector
     full_perception = vcat(perception_vector, context_vector)
-    
+
     brain_input = BrainInput(
         full_perception;
         goal_context=state.goal_context,
@@ -332,20 +336,20 @@ function cognition_cycle(state::CognitiveState, raw_input::Dict)::ActionProposal
         time_budget_ms=Float32(CYCLE_DURATION_MS * 0.5)  # Use half the cycle for thinking
     )
     state.brain_input = brain_input
-    
+
     # Run brain inference (this would normally call the neural brain)
     # For now, we create a fallback proposal
     brain_output = infer_brain_fallback(brain_input, state.affective_state)
     state.brain_output = brain_output
-    
+
     # === STEP 8: Decision Generation with Emotional Weighting ===
     # Emotional state now causally modulates proposal confidence in Step 10
-    
+
     # === STEP 9: Online Learning Integration (Connect OnlineLearning to main loop) ===
     # Update learning state based on outcomes and metabolic state
     # Learning is gated by metabolic state (apply_metabolic_gating! is called internally)
     experience = build_learning_experience(state.perception, brain_output, state.affective_state)
-    
+
     # Persist experience to SQLite database for long-term memory
     try
         db = SqliteJournal.init_database()
@@ -360,11 +364,11 @@ function cognition_cycle(state::CognitiveState, raw_input::Dict)::ActionProposal
     catch e
         @warn "Failed to persist experience to SQLite journal: $e"
     end
-    
+
     # Only attempt learning if energy is sufficient and we have valid experience
     if state.energy > ENERGY_LOW && haskey(experience, :input) && haskey(experience, :target)
         learning_success = incremental_update!(nothing, experience, state.learning_state)
-        
+
         # Process metabolic feedback based on learning outcome
         if learning_success
             process_metabolic_feedback!(state.metabolic_state, true, state.learning_state.confidence)
@@ -372,7 +376,7 @@ function cognition_cycle(state::CognitiveState, raw_input::Dict)::ActionProposal
             process_metabolic_feedback!(state.metabolic_state, false, 0.0f0)
         end
     end
-    
+
     # === STEP 10: Action Proposal Generation ===
     proposal = generate_action_proposal(
         brain_output,
@@ -380,17 +384,17 @@ function cognition_cycle(state::CognitiveState, raw_input::Dict)::ActionProposal
         state.affective_state,
         state.cycle_count
     )
-    
+
     # === STAGE 3: Stuck Detection & Self-Evolution Trigger ===
     stuck_triggered = update_stuck_detection!(state, proposal.confidence)
-    
+
     if stuck_triggered
-        @info "STUCK DETECTED: Triggering self-evolution synthesis" 
-              cycle=state.cycle_count 
+        @info "STUCK DETECTED: Triggering self-evolution synthesis"
+              cycle=state.cycle_count
               stuck_count=state.stuck_detection_count
         proposal = handle_stuck_state(state, raw_input, proposal)
     end
-    
+
     # === STAGE 2: Store proposal in working memory for context across cycles ===
     store_working!(
         state.working_memory,
@@ -403,16 +407,16 @@ function cognition_cycle(state::CognitiveState, raw_input::Dict)::ActionProposal
         );
         priority=0.7f0  # Higher priority for recent proposals
     )
-    
+
     # Add system response to conversation context
     response_content = "[Action: $(proposal.capability_id)] $(proposal.reasoning)"
     add_system_message!(state.conversation_context, response_content; metadata=Dict(:confidence => proposal.confidence))
-    
+
     # === STEP 11: METABOLIC UPDATE (136.1 Hz tick) ===
     # Update metabolic state based on operations performed this cycle
     # This tracks energy consumption and recovery
     update_metabolism!(state.metabolic_state, operations)
-    
+
     # === STEP 11: SECURITY VALIDATION via ReasoningGate ===
     # Validate action proposal before sending to kernel
     if isdefined(ReasoningGate, :validate_action_proposal)
@@ -435,18 +439,18 @@ function cognition_cycle(state::CognitiveState, raw_input::Dict)::ActionProposal
     if state.ipc_channel !== nothing
         send_to_kernel(state.ipc_channel, proposal)
     end
-    
+
     # === STEP 13: Update Timing Metrics ===
     cycle_time_ns = time_ns() - start_time
     cycle_time_ms = Float32(cycle_time_ns / 1_000_000.0)
-    
+
     # Running average of cycle time
     state.avg_cycle_time_ms = 0.9f0 * state.avg_cycle_time_ms + 0.1f0 * cycle_time_ms
     state.max_cycle_time_ms = max(state.max_cycle_time_ms, cycle_time_ms)
-    
+
     # Update last cycle time
     state.last_cycle_time = start_time
-    
+
     # === STEP 14: CONSCIOUSNESS TELEMETRY ===
     # Record consciousness metrics snapshot
     try
@@ -479,7 +483,7 @@ function cognition_cycle(state::CognitiveState, raw_input::Dict)::ActionProposal
     catch e
         @debug "Consciousness telemetry recording failed" error=e
     end
-    
+
     # === STEP 15: EVOLUTION AGENT (every 100 cycles) ===
     try
         ctx_dict = Dict(
@@ -489,9 +493,9 @@ function cognition_cycle(state::CognitiveState, raw_input::Dict)::ActionProposal
             :decision_history => state.decision_history,
             :evolution_history => get(state, :evolution_history, [])
         )
-        
+
         result = EvolutionAgent.maybe_propose_modification!(ctx_dict)
-        
+
         # Update state with any changes
         state.evolution_cycle_count = ctx_dict[:evolution_cycle_count]
         if result !== nothing
@@ -500,7 +504,14 @@ function cognition_cycle(state::CognitiveState, raw_input::Dict)::ActionProposal
     catch e
         @debug "EvolutionAgent failed" error=e
     end
-    
+
+    # === GUARDRAIL: compact unbounded history buffers (every 10 cycles) ===
+    # Runs at 1/10th of the 136.1 Hz loop rate → ~13.6 Hz trim overhead.
+    # Keeps consciousness_history/decision_history/evolution_history bounded.
+    if state.cycle_count % 10 == 0
+        MemoryGuardrails.compact_history!(state)
+    end
+
     return proposal
 end
 
@@ -510,12 +521,12 @@ end
 function infer_brain_fallback(brain_input::BrainInput, affective_state::AffectiveState)::BrainOutput
     # Simple heuristic-based inference as fallback
     # In production, this would call the actual neural brain
-    
+
     actions = ["observe", "plan", "execute", "learn", "reflect"]
     confidence = 0.5f0 + 0.3f0 * affective_state.confidence
     value_estimate = 0.5f0
     uncertainty = 0.3f0 + 0.2f0 * (1.0f0 - affective_state.confidence)
-    
+
     return BrainOutput(
         actions;
         confidence=confidence,
@@ -537,10 +548,10 @@ function process_sensory_input(buffer::SensoryBuffer, raw_input::Dict)::Processe
     visual = get(raw_input, "visual", zeros(Float32, 4))
     auditory = get(raw_input, "auditory", zeros(Float32, 4))
     telemetry = get(raw_input, "telemetry", zeros(Float32, 4))
-    
+
     # Normalize and combine
     unified = vcat(visual, auditory, telemetry)
-    
+
     return ProcessedSensory(unified, 1.0f0, Symbol("default"))
 end
 
@@ -551,7 +562,7 @@ function update_perception!(perception::Perception, processed::ProcessedSensory)
     # Map processed sensory to perception fields
     # This is a simplified mapping
     perception.confidence = processed.confidence
-    
+
     # Add telemetry to system state
     for (i, val) in enumerate(processed.unified_perception)
         perception.system_state["sensor_$i"] = val
@@ -565,10 +576,10 @@ function compute_emotional_weight(affective::AffectiveState)::Float32
     # Emotional influence is bounded to max 30%
     # Positive emotions increase exploration, negative increase caution
     base_weight = 0.1f0
-    
+
     valence_effect = affective.valence * 0.1f0
     arousal_effect = affective.arousal * 0.05f0
-    
+
     return clamp(base_weight + valence_effect + arousal_effect, 0.0f0, 0.3f0)
 end
 
@@ -577,23 +588,23 @@ end
     for incremental_update! function
 """
 function build_learning_experience(
-    perception::Perception, 
+    perception::Perception,
     brain_output::BrainOutput,
     affective_state::AffectiveState
 )::Dict
     # Build perception vector as input
     input = build_perception_vector(perception)
-    
+
     # Use brain output action as target (one-hot encoded would be ideal)
     action_idx = 1
     if length(brain_output.proposed_actions) > 0
         action_idx = parse(Int, split(string(brain_output.proposed_actions[1]), "")[1]) + 1
     end
     target = Float32[action_idx]
-    
+
     # Calculate reward from brain output
     reward = brain_output.value_estimate
-    
+
     return Dict(
         :input => input,
         :target => target,
@@ -626,24 +637,24 @@ function generate_action_proposal(
     cycle_count::UInt64
 )::ActionProposal
     # Select top action from brain output
-    action = length(brain_output.proposed_actions) > 0 ? 
+    action = length(brain_output.proposed_actions) > 0 ?
               brain_output.proposed_actions[1] : "observe"
-    
+
     # Adjust confidence with emotional modulation (CONNECTED CAUSALLY)
     modulated_confidence = apply_emotional_modulation(brain_output.confidence, affective_state)
-    
+
     # Simple cost/reward estimation
     predicted_cost = 0.1f0
     predicted_reward = brain_output.value_estimate
-    
+
     # Risk based on uncertainty and emotional state
     # High arousal/low dominance increases perceived risk
     arousal_risk = affective_state.arousal * 0.2f0
     dominance_safety = (1.0f0 - affective_state.dominance) * 0.1f0
     risk = clamp(brain_output.uncertainty + arousal_risk + dominance_safety, 0.0f0, 1.0f0)
-    
+
     reasoning = "Cycle $cycle_count: $(brain_output.reasoning) [affective_valence=$(round(affective_state.valence, digits=2))]"
-    
+
     return ActionProposal(
         action,
         clamp(modulated_confidence, 0.0f0, 1.0f0),
@@ -667,7 +678,7 @@ function send_to_kernel(ipc::IPCChannel, proposal::ActionProposal)
             "risk" => proposal.risk,
             "reasoning" => proposal.reasoning
         )
-        
+
         send_proposal(ipc, proposal_dict)
     catch e
         # Log error but don't crash - IPC failure shouldn't stop cognition
@@ -696,10 +707,10 @@ function run_cognitive_loop(
 )
     start_time = time_ns()
     target_cycle_ns = UInt64(CYCLE_DURATION_SEC * 1e9)
-    
+
     while true
         cycle_start = time_ns()
-        
+
         # Check duration limit
         if duration_sec > 0.0
             elapsed = (time_ns() - start_time) / 1e9
@@ -707,24 +718,24 @@ function run_cognitive_loop(
                 break
             end
         end
-        
+
         # Try to get input (non-blocking)
         raw_input = try
             isready(input_channel) ? take!(input_channel) : Dict()
         catch
             Dict()
         end
-        
+
         # Run cognitive cycle
         proposal = cognition_cycle(state, raw_input)
-        
+
         # Send output
         try
             put!(output_channel, proposal)
         catch
             # Channel full - skip this output
         end
-        
+
         # Sleep to maintain 136.1 Hz frequency
         elapsed_ns = time_ns() - cycle_start
         if elapsed_ns < target_cycle_ns
@@ -778,7 +789,7 @@ function reset_cognitive_state!(state::CognitiveState)
     state.max_cycle_time_ms = 0.0f0
     state.attention_focus = String[]
     state.active_goals = Goal[]
-    
+
     # Reset metabolic state
     state.metabolic_state = initialize_metabolism()
 end
@@ -822,7 +833,7 @@ function update_stuck_detection!(state::CognitiveState, confidence::Float32)::Bo
         end
         state.stuck_detection_count = 0
     end
-    
+
     return state.stuck_detection_count >= state.stuck_threshold
 end
 
@@ -833,35 +844,35 @@ This function is called when the system detects it cannot handle a task.
 It triggers the ScriptSynthesizer to generate and execute new code.
 """
 function handle_stuck_state(
-    state::CognitiveState, 
-    raw_input::Dict, 
+    state::CognitiveState,
+    raw_input::Dict,
     current_proposal::ActionProposal
 )::ActionProposal
-    @info "Handling stuck state - initiating self-evolution" 
+    @info "Handling stuck state - initiating self-evolution"
           cycle=state.cycle_count
           stuck_count=state.stuck_detection_count
-    
+
     # Update last synthesis cycle
     state.last_synthesis_cycle = state.cycle_count
-    
+
     # Extract task information from raw_input
-    task_description = get(raw_input, "user_message", 
-                 get(raw_input, "message", 
+    task_description = get(raw_input, "user_message",
+                 get(raw_input, "message",
                  get(raw_input, "input", "unknown task")))
-    
+
     # Try to synthesize and execute new code
     result = try_synthesize_and_execute(state, task_description)
-    
+
     if result["success"]
-        @info "Self-evolution synthesis successful" 
+        @info "Self-evolution synthesis successful"
               script_id=get(result, "script_id", "unknown")
-        
+
         # Reset stuck counter after successful synthesis
         state.stuck_detection_count = 0
-        
+
         # Send autonomous notification to user
         notify_autonomous_action(task_description, result)
-        
+
         # Return the synthesized action
         return ActionProposal(
             result["action_id"],
@@ -873,7 +884,7 @@ function handle_stuck_state(
         )
     else
         @warn "Self-evolution synthesis failed" error=get(result, "error", "unknown")
-        
+
         # Keep the original proposal but mark it as fallback
         return ActionProposal(
             current_proposal.capability_id,
@@ -931,17 +942,17 @@ function try_synthesize_and_execute(state::CognitiveState, task_description::Str
         "success" => false,
         "error" => "ScriptSynthesizer not available"
     )
-    
+
     if !_SYNTHESIZER_AVAILABLE
         return result
     end
-    
+
     try
         # First, check if we have a similar script in memory
         if _SCRIPTMEMORY_AVAILABLE
             memory = _get_script_memory()
             similar_scripts = ScriptMemory.recall_similar_scripts(memory, task_description; max_results=3)
-            
+
             if !isempty(similar_scripts)
                 @info "Found similar scripts in memory" count=length(similar_scripts)
                 # Use the most relevant existing script instead of synthesizing new one
@@ -955,16 +966,16 @@ function try_synthesize_and_execute(state::CognitiveState, task_description::Str
                 )
             end
         end
-        
+
         # Create synthesizer agent and synthesize new code
         synthesizer = ScriptSynthesizer.create_synthesizer()
         synthesis_result = ScriptSynthesizer.synthesize_and_execute(synthesizer, task_description)
-        
+
         if synthesis_result["success"] && _SCRIPTMEMORY_AVAILABLE
             # Store successful synthesis in memory
             memory = _get_script_memory()
             script_content = get(synthesis_result, "script", "")
-            
+
             task_type = _infer_task_type(task_description)
             script_id = ScriptMemory.store_successful_script!(
                 memory,
@@ -974,14 +985,14 @@ function try_synthesize_and_execute(state::CognitiveState, task_description::Str
                 get(synthesis_result, "language", "julia")
             )
         end
-        
+
         return synthesis_result
-        
+
     catch e
         result["error"] = string(e)
         @warn "Synthesis failed" error=e
     end
-    
+
     return result
 end
 
@@ -990,7 +1001,7 @@ end
 """
 function _infer_task_type(task_description::String)::String
     desc_lower = lowercase(task_description)
-    
+
     if occursin("http") || occursin("request") || occursin("url")
         return "http_request"
     elseif occursin("parse") || occursin("json") || occursin("xml")

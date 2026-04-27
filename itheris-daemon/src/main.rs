@@ -62,7 +62,7 @@ fn setup_signal_handlers() {
     tokio::spawn(async move {
         let mut sigterm = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
             .expect("Failed to create SIGTERM handler");
-        
+
         tokio::select! {
             _ = tokio::signal::ctrl_c() => {
                  info!("Received Ctrl+C, initiating graceful shutdown");
@@ -71,7 +71,7 @@ fn setup_signal_handlers() {
                  info!("Received SIGTERM, initiating graceful shutdown");
             }
         }
-        
+
         SHUTDOWN_FLAG.store(true, Ordering::SeqCst);
         cleanup_socket();
     });
@@ -123,7 +123,7 @@ use clap::{Parser, Subcommand};
 struct Cli {
     #[command(subcommand)]
     command: Option<Commands>,
-    
+
     #[arg(long, help = "Enable verbose logging")]
     verbose: bool,
 }
@@ -172,7 +172,7 @@ impl Default for DaemonConfig {
                     "./adaptive-kernel".to_string() // Default assumption
                 }
             });
-        
+
         // Read ports from environment variables with defaults
         let http_port = std::env::var("ITHERIS_HTTP_PORT")
             .ok()
@@ -254,17 +254,17 @@ impl ItherisDaemon {
             julia_last_spawn_attempt: Arc::new(RwLock::new(std::time::Instant::now())),
         }
     }
-    
+
     /// Initialize and start the daemon
     pub async fn start(&self) -> Result<(), String> {
         info!("🚀 Starting ITHERIS Daemon v1.0.0...");
-        
+
         // Set start time
         *self.start_time.write().await = Some(Utc::now());
-        
+
         // Execute secure boot sequence
         self.set_state(DaemonState::SecureBoot).await;
-        
+
         let mut boot_manager = self.secure_boot.write().await;
         match boot_manager.execute_boot_sequence().await {
             Ok(stages) => {
@@ -277,10 +277,10 @@ impl ItherisDaemon {
             }
         }
         drop(boot_manager);
-        
+
         // Initialize panic handlers for crash recovery
         itheris::init_panic_handlers();
-        
+
         // Initialize crash directory with fallback to user-writable path.
         let preferred_crash_dir = PathBuf::from("/var/log/itheris/crashes");
         let fallback_crash_dir = std::env::var("ITHERIS_CRASH_DIR")
@@ -309,7 +309,7 @@ impl ItherisDaemon {
         } else {
             info!("✅ Crash directory initialized: {:?}", crash_dir);
         }
-        
+
         // Initialize hardware watchdog and heartbeat (after secure boot)
         match init_hardware_guard() {
             Ok(guard) => {
@@ -320,17 +320,17 @@ impl ItherisDaemon {
                 warn!("⚠️ Hardware layer initialization warning: {}", e);
             }
         }
-        
+
         // Initialize kernel
         self.kernel.initialize().await
             .map_err(|e| format!("Kernel init failed: {}", e))?;
-        
+
         // Set warden as healthy after successful boot
         self.kernel.set_warden_status(true).await;
-        
+
         // Start IPC server to communicate with Julia brain subprocess
         self.set_state(DaemonState::Running).await;
-        
+
         // Start the IPC server for Julia brain communication
         let kernel_clone = self.kernel.clone();
         tokio::spawn(async move {
@@ -338,7 +338,7 @@ impl ItherisDaemon {
                 error!("IPC server error: {}", e);
             }
         });
-        
+
     // Start legacy Unix Socket IPC Server only when explicitly enabled.
     let enable_legacy_ipc = std::env::var("ITHERIS_ENABLE_LEGACY_IPC")
         .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
@@ -353,12 +353,12 @@ impl ItherisDaemon {
     } else {
         info!("Legacy IPC socket mode disabled (canonical mode)");
     }
-        
+
         info!("✅ ITHERIS Daemon started - listening for Julia brain via UDS");
-        
+
         Ok(())
     }
-    
+
 
     /// Maximum number of retry attempts before giving up
     const MAX_SPAWN_RETRIES: u32 = 5;
@@ -426,7 +426,15 @@ impl ItherisDaemon {
 
         // Spawn Julia with proper working directory
         let mut cmd = Command::new(&self.config.julia_path);
-        cmd.arg("--project=".to_string() + kernel_path)
+        // ── Memory guardrail: cap the Julia GC heap at 2.5 GB ──────────────
+        // Keeps the Warden binary's total RSS under 400 MB and the Julia
+        // brain under 2.5 GB on 4 GB / i3 hardware. Adjust via env var
+        // ITHERIS_JULIA_HEAP if model inference requires more headroom.
+        let heap_hint = std::env::var("ITHERIS_JULIA_HEAP")
+            .unwrap_or_else(|_| "2.5G".to_string());
+        cmd.arg(format!("--heap-size-hint={}", heap_hint))
+            .arg("--threads=2")          // 2 GC/worker threads on i3 dual-core
+            .arg("--project=".to_string() + kernel_path)
             .arg(&run_path)
             .current_dir(kernel_path);
 
@@ -468,34 +476,34 @@ impl ItherisDaemon {
             *self.julia_spawn_retries.write().await = 0;
         }
     }
-    
+
     /// Stop the daemon gracefully
     pub async fn stop(&self) {
         info!("🛑 Stopping ITHERIS Daemon...");
-        
+
         self.set_state(DaemonState::Stopped).await;
-        
+
         // Release hardware guard (stops heartbeat gracefully)
         *self.hardware_guard.write().await = None;
         info!("   ✓ Hardware resources released");
-        
+
         // Julia brain now runs as a separate process via IPC
         // No embedded runtime to stop - it's handled by the subprocess
         info!("   ✓ Julia brain process management via IPC");
-        
+
         // Set warden unhealthy
         self.kernel.set_warden_status(false).await;
-        
+
         // CRITICAL: Clean up IPC socket on shutdown
         cleanup_socket();
-        
+
         info!("✅ Daemon stopped");
     }
-    
+
     /// Monitor system memory usage and log warnings when pressure is high
     fn check_memory_usage(&self) {
         use std::fs;
-        
+
         match fs::read_to_string("/proc/meminfo") {
             Ok(meminfo) => {
                 let mem_total = meminfo.lines()
@@ -503,18 +511,18 @@ impl ItherisDaemon {
                     .and_then(|line| line.split_whitespace().nth(1))
                     .and_then(|s| s.parse::<u64>().ok())
                     .unwrap_or(0);
-                
+
                 let mem_available = meminfo.lines()
                     .find(|line| line.starts_with("MemAvailable:"))
                     .and_then(|line| line.split_whitespace().nth(1))
                     .and_then(|s| s.parse::<u64>().ok())
                     .unwrap_or(0);
-                
+
                 if mem_total > 0 {
                     let usage_percent = 100.0 - (mem_available as f64 / mem_total as f64 * 100.0);
-                    
+
                     if usage_percent > 85.0 {
-                        warn!("⚠️ High memory usage detected: {:.1}% ({} KB available)", 
+                        warn!("⚠️ High memory usage detected: {:.1}% ({} KB available)",
                                    usage_percent, mem_available);
                         if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
                             use std::io::{BufWriter, Write};
@@ -541,7 +549,7 @@ impl ItherisDaemon {
         }
                         }
                     } else if usage_percent > 75.0 {
-                        info!("📊 Memory usage: {:.1}% ({} KB available)", 
+                        info!("📊 Memory usage: {:.1}% ({} KB available)",
                                   usage_percent, mem_available);
                     }
                 }
@@ -572,15 +580,15 @@ impl ItherisDaemon {
     /// Watchdog - monitor Julia brain subprocess health
     pub async fn watchdog(&self) {
         info!("🐕 Starting watchdog for Julia brain subprocess...");
-        
+
         let mut ticker = interval(Duration::from_secs(self.config.health_check_interval_secs));
-        
+
         // Hardware watchdog kick ticker (every 500ms)
         let mut hw_kick_ticker = interval(Duration::from_millis(500));
-        
+
         // Memory monitoring ticker (every 30 seconds)
         let mut mem_ticker = interval(Duration::from_secs(30));
-        
+
         loop {
             // Handle hardware watchdog kick, metabolic auditing, and memory monitoring
             tokio::select! {
@@ -613,7 +621,7 @@ impl ItherisDaemon {
                     if state != DaemonState::Running {
                         continue;
                     }
-                    
+
                     // Check Julia brain subprocess health and reap if needed
                     {
                         let mut julia_process = self.julia_process.write().await;
@@ -684,22 +692,22 @@ impl ItherisDaemon {
                             }
                         }
                     }
-                    
+
                     // IPC server health is implicit - if we're running, it's running
                     // Kernel health is checked via get_stats
                     let healthy = self.kernel.is_healthy().await;
-                    
+
                     if !healthy {
                         let mut failures = self.health_check_failures.write().await;
                         *failures += 1;
-                        
+
                         warn!("⚠️ Kernel health check failed (count: {})", *failures);
-                        
+
                         if *failures >= 3 {
                             error!("🛑 Kernel unresponsive - initiating recovery");
                             self.set_state(DaemonState::Recovering).await;
                             self.kernel.set_warden_status(false).await;
-                            
+
                             // Try to recover kernel state
                             self.kernel.recover().await;
                             self.kernel.set_warden_status(true).await;
@@ -713,41 +721,41 @@ impl ItherisDaemon {
             }
         }
     }
-    
+
     /// Set daemon state
     async fn set_state(&self, state: DaemonState) {
         let old_state = *self.state.read().await;
         *self.state.write().await = state;
         info!("State: {:?} -> {:?}", old_state, state);
     }
-    
+
     /// Get health status
     pub async fn health_check(&self) -> HealthResponse {
         let state = *self.state.read().await;
-        
+
         // IPC server and kernel are healthy if daemon is running
         let healthy = state == DaemonState::Running;
-        
+
         // Get kernel stats
         let kernel_stats = self.kernel.get_stats().await;
-        
+
         // Get boot stages
         let boot_stages = self.secure_boot.read().await.boot_log.clone();
-        
+
         // Calculate uptime
         let uptime = if let Some(start) = *self.start_time.read().await {
             (Utc::now() - start).num_seconds() as u64
         } else {
             0
         };
-        
+
         // Get hardware status
         let hardware_status = if self.hardware_guard.read().await.is_some() {
             Some(get_hardware_status())
         } else {
             None
         };
-        
+
         // Get Julia brain PID and check if actually running
         let (brain_pid, brain_healthy) = {
             let mut julia_process = self.julia_process.write().await;
@@ -762,7 +770,7 @@ impl ItherisDaemon {
                 (None, false) // No process
             }
         };
-        
+
         HealthResponse {
             status: if state == DaemonState::Running && healthy && brain_healthy { "healthy".to_string() } else { "degraded".to_string() },
             state,
@@ -774,17 +782,17 @@ impl ItherisDaemon {
             hardware_status,
         }
     }
-    
+
     /// Approve an action through the kernel
     pub async fn approve_action(&self, action: KernelAction) -> ApprovalResult {
         self.kernel.approve(action).await
     }
-    
+
     /// Get kernel decision log
     pub async fn get_decision_log(&self) -> Vec<ApprovalResult> {
         self.kernel.get_decision_log().await
     }
-    
+
     /// Get list of all capabilities
     pub async fn get_capabilities(&self) -> Vec<serde_json::Value> {
         self.kernel.get_capabilities().await
@@ -830,7 +838,7 @@ struct PortBindingResult {
 async fn bind_to_available_port(preferred_port: u16, max_fallback_attempts: u16) -> Result<(tokio::net::TcpListener, PortBindingResult), String> {
     // First try the preferred port
     let addr = SocketAddr::from(([0, 0, 0, 0], preferred_port));
-    
+
     match tokio::net::TcpListener::bind(addr).await {
         Ok(listener) => {
             info!("✅ Successfully bound to preferred port {}", preferred_port);
@@ -843,7 +851,7 @@ async fn bind_to_available_port(preferred_port: u16, max_fallback_attempts: u16)
             // Port is in use, try to find an alternative
             warn!("⚠️ Port {} is already in use: {}", preferred_port, e);
             info!("🔍 Attempting to find an available port...", );
-            
+
             match find_available_port(preferred_port + 1, max_fallback_attempts).await {
                 Some(available_port) => {
                     let addr = SocketAddr::from(([0, 0, 0, 0], available_port));
@@ -878,8 +886,8 @@ async fn bind_to_available_port(preferred_port: u16, max_fallback_attempts: u16)
 
 /// HTTP server for health monitoring and control
 async fn start_http_server(
-    daemon: Arc<ItherisDaemon>, 
-    scope_enforcer: Arc<ScopeEnforcer>, 
+    daemon: Arc<ItherisDaemon>,
+    scope_enforcer: Arc<ScopeEnforcer>,
     port: u16
 ) {
     use axum::{Router, routing::{get, post}, Json, extract::Query, extract::State, response::IntoResponse};
@@ -888,22 +896,22 @@ async fn start_http_server(
     use tower_http::compression::CompressionLayer;
     use tower_http::timeout::TimeoutLayer;
     use std::time::Duration;
-    
+
     info!("Starting HTTP server on port {}", port);
-    
-    
+
+
     #[derive(Clone)]
     struct DaemonState {
         daemon: Arc<ItherisDaemon>,
         scope_enforcer: Arc<ScopeEnforcer>,
         // session_manager removed - rusqlite not thread-safe, needs sqlx migration
     }
-    
+
     /// Health check endpoint
     async fn health(State(state): State<DaemonState>) -> Json<HealthResponse> {
         Json(state.daemon.health_check().await)
     }
-    
+
     /// Basic stats endpoint
     async fn stats(State(state): State<DaemonState>) -> Json<serde_json::Value> {
         let kernel_stats = state.daemon.kernel.get_stats().await;
@@ -914,24 +922,24 @@ async fn start_http_server(
             "capabilities": kernel_stats.capabilities_count,
         }))
     }
-    
+
     /// Detailed system status endpoint
     #[derive(Deserialize)]
     struct StatusQuery {
         extended: Option<bool>,
     }
-    
+
     async fn api_status(Query(query): Query<StatusQuery>, State(state): State<DaemonState>) -> Json<serde_json::Value> {
         let health = state.daemon.health_check().await;
         let kernel_stats = state.daemon.kernel.get_stats().await;
-        
+
         let base_status = serde_json::json!({
             "status": health.status,
             "state": format!("{:?}", health.state),
             "uptime_secs": health.uptime_secs,
             "warden_healthy": kernel_stats.warden_healthy,
         });
-        
+
         if query.extended.unwrap_or(false) {
             Json(serde_json::json!({
                 "status": health.status,
@@ -955,7 +963,7 @@ async fn start_http_server(
             Json(base_status)
         }
     }
-    
+
     /// List available capabilities
     async fn api_capabilities(State(state): State<DaemonState>) -> Json<serde_json::Value> {
         let caps = state.daemon.kernel.get_capabilities().await;
@@ -964,29 +972,29 @@ async fn start_http_server(
             "count": caps.len(),
         }))
     }
-    
+
     /// Query recent actions with optional filtering
     #[derive(Deserialize)]
     struct ActionsQuery {
         limit: Option<usize>,
         approved: Option<bool>,
     }
-    
+
     async fn api_actions(Query(query): Query<ActionsQuery>, State(state): State<DaemonState>) -> Json<serde_json::Value> {
         let log = state.daemon.get_decision_log().await;
         let limit = query.limit.unwrap_or(50);
-        
+
         let filtered: Vec<_> = log.into_iter()
             .filter(|r| query.approved.map(|a| r.approved == a).unwrap_or(true))
             .take(limit)
             .collect();
-        
+
         Json(serde_json::json!({
             "actions": filtered,
             "count": filtered.len(),
         }))
     }
-    
+
     /// System info endpoint
     async fn api_info(State(_state): State<DaemonState>) -> Json<serde_json::Value> {
         Json(serde_json::json!({
@@ -1005,45 +1013,45 @@ async fn start_http_server(
             ],
         }))
     }
-    
+
     /// Approve action endpoint (POST)
     async fn api_approve(State(state): State<DaemonState>, Json(action): Json<KernelAction>) -> Json<ApprovalResult> {
         Json(state.daemon.approve_action(action).await)
     }
-    
+
     /// Decision log endpoint
     #[derive(Deserialize)]
     struct LogQuery {
         limit: Option<usize>,
     }
-    
+
     async fn api_log(Query(query): Query<LogQuery>, State(state): State<DaemonState>) -> Json<serde_json::Value> {
         let log = state.daemon.get_decision_log().await;
         let limit = query.limit.unwrap_or(100);
-        
+
         Json(serde_json::json!({
             "log": log.iter().take(limit).collect::<Vec<_>>(),
             "total": log.len(),
         }))
     }
-    
+
     async fn trigger_recovery(State(state): State<DaemonState>, Json(payload): Json<serde_json::Value>) -> Json<serde_json::Value> {
         let reason = payload.get("reason").and_then(|v| v.as_str()).unwrap_or("Manual trigger");
-        
+
         warn!("🔧 Recovery mode triggered via HTTP API: {}", reason);
-        
+
         state.daemon.kernel.enter_recovery_mode().await;
-        
+
         let recovery_log_path = "/var/log/itheris/recovery.log";
         if let Ok(mut f) = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open(recovery_log_path) 
+            .open(recovery_log_path)
         {
-            let _ = writeln!(f, "[{}] RECOVERY_MODE_ENTERED - reason: {}, source: HTTP_API", 
+            let _ = writeln!(f, "[{}] RECOVERY_MODE_ENTERED - reason: {}, source: HTTP_API",
                 chrono::Utc::now().to_rfc3339(), reason);
         }
-        
+
         Json(serde_json::json!({
             "success": true,
             "message": "Recovery mode activated - limited diagnostic operations enabled for 1 hour",
@@ -1051,17 +1059,17 @@ async fn start_http_server(
             "expires_at": (chrono::Utc::now() + chrono::Duration::hours(1)).to_rfc3339(),
         }))
     }
-    
+
     // ============================================================================
     // Recon Task Handler (Warden Duty - Gap F1 Implementation)
     // ============================================================================
-    
+
     /// Request body for /api/task/recon
     #[derive(Debug, Deserialize)]
     struct ReconRequest {
         target: String,
     }
-    
+
     /// Response from recon task
     #[derive(Debug, Serialize, Deserialize)]
     struct ReconResponse {
@@ -1070,20 +1078,20 @@ async fn start_http_server(
         target: Option<String>,
         findings: Option<serde_json::Value>,
     }
-    
+
     /// Trigger reconnaissance task - bridges Rust API to Julia BrainReconIntegration
     async fn trigger_recon(
         State(state): State<DaemonState>,
         Json(payload): Json<ReconRequest>,
     ) -> impl IntoResponse {
         let target = payload.target;
-        
+
         info!("🎯 Recon request received for target: {}", target);
-        
+
         // STEP 1: Warden Security Check - Validate target via Scope Enforcer (RoE)
         // This replaces the hardcoded checks with configurable scope.toml rules
         let validation = state.scope_enforcer.validate(&target);
-        
+
         if !validation.allowed {
             let reason = validation.reason.clone().unwrap_or_else(|| "Target not allowed".to_string());
             warn!("🚫 Recon blocked by Warden's RoE: {}", reason);
@@ -1094,9 +1102,9 @@ async fn start_http_server(
                 findings: None,
             })).into_response();
         }
-        
+
         info!("✅ Target {} passed Warden's RoE validation (type: {})", target, validation.target_type);
-        
+
         // STEP 2: Dispatch to Warden IPC and return real sanction/response.
         info!("🔄 Dispatching recon to Julia brain via IPC...");
 
@@ -1179,11 +1187,11 @@ async fn start_http_server(
             }
         }
     }
-    
+
     // ============================================================================
     // Authentication Endpoints
     // ============================================================================
-    
+
     /// Login request
     #[allow(dead_code)]
     #[derive(Deserialize)]
@@ -1191,7 +1199,7 @@ async fn start_http_server(
         username: String,
         password: String,
     }
-    
+
     /// Login response
     #[allow(dead_code)]
     #[derive(Serialize)]
@@ -1203,7 +1211,7 @@ async fn start_http_server(
         message: String,
         expires_in: Option<i64>,
     }
-    
+
     /// User profile response
     #[allow(dead_code)]
     #[derive(Serialize)]
@@ -1214,7 +1222,7 @@ async fn start_http_server(
         email: Option<String>,
         preferences: itheris::UserPreferences,
     }
-    
+
     // AUTH HANDLERS DISABLED - pending thread-safe SQLite fix
     /*
     /// Login endpoint
@@ -1246,7 +1254,7 @@ async fn start_http_server(
             }
         }
     }
-    
+
     /// Logout endpoint
     async fn api_logout(
         State(state): State<DaemonState>,
@@ -1256,7 +1264,7 @@ async fn start_http_server(
         let session_id = headers
             .get("X-Session-ID")
             .and_then(|v| v.to_str().ok());
-        
+
         if let Some(sid) = session_id {
             match state.session_manager.logout(sid) {
                 Ok(_) => (StatusCode::OK, Json(serde_json::json!({
@@ -1275,7 +1283,7 @@ async fn start_http_server(
             })))
         }
     }
-    
+
     /// Get current user profile
     async fn api_me(
         State(state): State<DaemonState>,
@@ -1285,7 +1293,7 @@ async fn start_http_server(
         let session_id = headers
             .get("X-Session-ID")
             .and_then(|v| v.to_str().ok());
-        
+
         if let Some(sid) = session_id {
             match state.session_manager.get_session(sid) {
                 Ok(session) => {
@@ -1312,7 +1320,7 @@ async fn start_http_server(
             })))
         }
     }
-    
+
     /// Update user preferences
     async fn api_update_preferences(
         State(state): State<DaemonState>,
@@ -1322,7 +1330,7 @@ async fn start_http_server(
         let session_id = headers
             .get("X-Session-ID")
             .and_then(|v| v.to_str().ok());
-        
+
         if let Some(sid) = session_id {
             match state.session_manager.update_preferences(sid, prefs) {
                 Ok(_) => (StatusCode::OK, Json(serde_json::json!({
@@ -1342,7 +1350,7 @@ async fn start_http_server(
         }
     }
     */
-    
+
     // Build the router with all endpoints
     let app = Router::new()
         // Basic endpoints (no prefix for backward compatibility)
@@ -1366,14 +1374,14 @@ async fn start_http_server(
         // Legacy endpoints
         .route("/approve", post(api_approve))
         .route("/log", get(api_log))
-        .with_state(DaemonState { 
-            daemon: daemon.clone(), 
+        .with_state(DaemonState {
+            daemon: daemon.clone(),
             scope_enforcer: scope_enforcer.clone(),
         })
         // Performance optimizations
         .layer(CompressionLayer::new())
         .layer(TimeoutLayer::new(Duration::from_secs(30)));
-    
+
     let strict_http_port = std::env::var("ITHERIS_STRICT_HTTP_PORT")
         .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
         .unwrap_or(true);
@@ -1401,14 +1409,14 @@ async fn start_http_server(
         Ok((listener, binding_result)) => {
             let actual_port = binding_result.port;
             let addr = SocketAddr::from(([0, 0, 0, 0], actual_port));
-            
+
             if binding_result.required_fallback {
                 warn!("⚠️ HTTP server started on fallback port {} (port {} was in use)", actual_port, port);
                 info!("🌐 HTTP API server listening on http://{} (FALLBACK MODE)", addr);
             } else {
                 info!("🌐 HTTP API server listening on http://{}", addr);
             }
-            
+
             info!("   Available endpoints:");
             info!("   - GET  /health        - Basic health check");
             info!("   - GET  /stats         - Basic stats");
@@ -1420,7 +1428,7 @@ async fn start_http_server(
             info!("   - GET  /api/log       - Decision log");
             info!("   - POST /api/recovery  - Trigger recovery mode");
             info!("   - POST /api/task/recon - Trigger reconnaissance scan (Warden duty)");
-            
+
             // Run the server - this will run forever unless there's an error
             if let Err(e) = axum::serve(listener, app).await {
                 error!("❌ HTTP server error: {}", e);
@@ -1440,7 +1448,7 @@ fn main() -> Result<(), String> {
     let num_cores = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(4);
-    
+
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(num_cores)
         .max_blocking_threads(num_cores * 2)
@@ -1448,13 +1456,13 @@ fn main() -> Result<(), String> {
         .enable_all()
         .build()
         .map_err(|e| format!("Failed to build tokio runtime: {}", e))?;
-    
+
     runtime.block_on(async_main())
 }
 
 async fn async_main() -> Result<(), String> {
     let cli = Cli::parse();
-    
+
     if let Some(Commands::Recovery { reason }) = cli.command {
         #[cfg(feature = "observability")]
         {
@@ -1464,21 +1472,21 @@ async fn async_main() -> Result<(), String> {
         {
             info!("🔧 Recovery mode triggered via CLI: {}", reason);
         }
-        
+
         let kernel = Arc::new(ItherisDaemonKernel::new());
         kernel.initialize().await.map_err(|e| format!("Kernel init failed: {}", e))?;
         kernel.enter_recovery_mode().await;
-        
+
         let recovery_log_path = "/var/log/itheris/recovery.log";
         if let Ok(mut f) = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open(recovery_log_path) 
+            .open(recovery_log_path)
         {
-            let _ = writeln!(f, "[{}] RECOVERY_MODE_ENTERED - reason: {}, source: CLI", 
+            let _ = writeln!(f, "[{}] RECOVERY_MODE_ENTERED - reason: {}, source: CLI",
                 chrono::Utc::now().to_rfc3339(), reason);
         }
-        
+
         #[cfg(feature = "observability")]
         {
             info!("Recovery mode activated - limited diagnostic operations enabled for 1 hour");
@@ -1489,7 +1497,7 @@ async fn async_main() -> Result<(), String> {
         }
         return Ok(());
     }
-    
+
     // Initialize observability if feature is enabled
     #[cfg(feature = "observability")]
     {
@@ -1498,7 +1506,7 @@ async fn async_main() -> Result<(), String> {
             .json()
             .with_current_span(true)
             .with_span_list(true);
-        
+
         // Set up OpenTelemetry tracer
         let tracer = opentelemetry_otlp::new_pipeline()
             .tracing()
@@ -1509,10 +1517,10 @@ async fn async_main() -> Result<(), String> {
             )
             .install_batch(trace_sdk::runtime::Tokio)
             .unwrap();
-        
+
         // Set global tracer
         opentelemetry::global::set_tracer(tracer);
-        
+
         // Set up tracing subscriber with EnvFilter
         let subscriber = tracing_subscriber::registry()
             .with(fmt_layer)
@@ -1520,42 +1528,42 @@ async fn async_main() -> Result<(), String> {
                 EnvFilter::try_from_default_env()
                     .unwrap_or_else(|_| "itheris_daemon=info,tower_http=debug,axum::rejection=trace".into())
             );
-        
+
         tracing::subscriber::set_global_default(subscriber)
             .expect("setting tracing subscriber failed");
-        
+
         info!("===========================================");
         info!("  ITHERIS Sovereign Runtime Daemon v1.0");
         info!("===========================================");
-        info!("Performance: {} worker threads, {} blocking threads", 
+        info!("Performance: {} worker threads, {} blocking threads",
             std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4),
             std::thread::available_parallelism().map(|n| n.get() * 2).unwrap_or(8));
     }
-    
+
     #[cfg(not(feature = "observability"))]
     {
         // Initialize logging
         env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"))
             .format_timestamp_millis()
             .init();
-        
+
         info!("===========================================");
         info!("  ITHERIS Sovereign Runtime Daemon v1.0");
         info!("===========================================");
-        info!("Performance: {} worker threads, {} blocking threads", 
+        info!("Performance: {} worker threads, {} blocking threads",
             std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4),
             std::thread::available_parallelism().map(|n| n.get() * 2).unwrap_or(8));
     }
-    
+
     // Initialize signal handlers for graceful shutdown and socket cleanup
     init_signal_handlers();
-    
+
     // Load configuration (or use defaults)
     let config = DaemonConfig::default();
-    
+
     // Create daemon
     let daemon = Arc::new(ItherisDaemon::new(config.clone()));
-    
+
     // Initialize Scope Enforcer (Rules of Engagement) from scope.toml
     // Try multiple possible paths to support running from project root or from daemon directory
     let scope_config_path = std::env::var("ITHERIS_SCOPE_PATH")
@@ -1571,7 +1579,7 @@ async fn async_main() -> Result<(), String> {
                 "./itheris-daemon/scope.toml".to_string() // Default for error message
             }
         });
-    
+
     let strict_scope = std::env::var("ITHERIS_STRICT_SCOPE")
         .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
         .unwrap_or(true);
@@ -1607,23 +1615,23 @@ async fn async_main() -> Result<(), String> {
         warn!("   Falling back to permissive mode (strict scope disabled)");
         Arc::new(ScopeEnforcer::permissive())
     };
-    
+
     // Start the daemon
     daemon.start().await?;
-    
+
     // Initialize Orchestrator for scheduler
     let token_secret = std::env::var("ITHERIS_TOKEN_SECRET")
         .unwrap_or_else(|_| "dev-secret-key-change-in-production".to_string());
-    
+
     let registry_dir = std::env::var("ITHERIS_CLAW_REGISTRY")
         .unwrap_or_else(|_| "adaptive-kernel/registry/claws".to_string());
     let project_path = std::env::var("ITHERIS_PROJECT_PATH")
         .unwrap_or_else(|_| ".".to_string());
-    
+
     let orchestrator = Arc::new(tokio::sync::Mutex::new(
         itheris::Orchestrator::new(&registry_dir, scope_enforcer.clone(), token_secret, &project_path)
     ));
-    
+
     // Start Proactive Scheduler
     let scheduler_config = scheduler::SchedulerConfig::default();
     let scheduler_orch = Arc::clone(&orchestrator);
@@ -1631,7 +1639,7 @@ async fn async_main() -> Result<(), String> {
         scheduler::start(scheduler_config, scheduler_orch).await;
     });
     info!("Scheduler tasks spawned");
-    
+
     // Start gRPC server for frontend communication
     let grpc_state = Arc::new(WardenServiceState::new());
 
@@ -1696,18 +1704,18 @@ async fn async_main() -> Result<(), String> {
     tokio::spawn(async move {
         start_chronos_loop().await;
     });
-    
+
     // Spawn Julia brain subprocess (if not already running)
     if let Err(e) = daemon.spawn_julia_brain().await {
         error!("❌ Failed to spawn Julia brain: {}", e);
     }
-    
+
     // Start watchdog (spawns in background - does NOT block)
     let daemon_for_watchdog = daemon.clone();
     tokio::spawn(async move {
         daemon_for_watchdog.watchdog().await;
     });
-    
+
     // Initialize LLM client (optional - chat works without it with fallback responses)
     let llm_client = itheris::llm_client::create_llm_client();
     if let Some(ref _client) = llm_client {
@@ -1715,20 +1723,20 @@ async fn async_main() -> Result<(), String> {
     } else {
         warn!("⚠️  LLM client not available - set ITHERIS_GROQ_API_KEY for intelligent responses");
     }
-    
+
     // Initialize chat session manager
     let chat_session_manager = Arc::new(itheris::chat_session::SessionManager::new());
     info!("✅ Chat session manager initialized");
-    
+
     // Initialize User Store and Session Manager for authentication
     let data_dir = dirs::home_dir()
         .map(|h| h.join(".itheris"))
         .unwrap_or_else(|| std::path::PathBuf::from("./.itheris"));
-    
+
     let user_store = Arc::new(itheris::UserStore::new(&data_dir)
         .map_err(|e| format!("Failed to initialize user store: {}", e))?);
     info!("✅ User store initialized at {:?}", data_dir);
-    
+
     // Initialize JWT Auth
     let jwt_secret = std::env::var("ITHERIS_JWT_SECRET")
         .unwrap_or_else(|_| {
@@ -1738,13 +1746,13 @@ async fn async_main() -> Result<(), String> {
             hex::encode(random_bytes)
         });
     let jwt_auth = Arc::new(itheris::JWTAuth::from_secret(&jwt_secret));
-    
+
     let _user_session_manager = Arc::new(itheris::UserSessionManager::new(
         user_store.clone(),
         jwt_auth.clone(),
     ));
     info!("✅ User session manager initialized");
-    
+
     // Start HTTP server for health monitoring
     info!("Start HTTP server for health monitoring");
     let daemon_for_http = daemon.clone();
@@ -1754,10 +1762,10 @@ async fn async_main() -> Result<(), String> {
         info!("HTTP server task started for port {}", http_port);
         let _ = start_http_server(daemon_for_http, scope_for_http, http_port).await;
     });
-    
+
     // Create default admin user if none exists (handled by UserStore)
     info!("👤 Default user available: admin / changeme (change after first login)");
-    
+
     // Initialize voice service (STT/TTS)
     let voice_service = itheris::start_voice_service();
     if let Some(ref voice) = voice_service {
@@ -1767,7 +1775,7 @@ async fn async_main() -> Result<(), String> {
             warn!("⚠️  Voice service created but API key not set - set ITHERIS_GROQ_API_KEY for voice");
         }
     }
-    
+
     // Start ZMQ server for GUI communication
     // Note: ZMQ uses blocking threads, so we call it from a new thread
     let kernel_for_zmq = daemon.kernel.clone();
@@ -1776,15 +1784,15 @@ async fn async_main() -> Result<(), String> {
     std::thread::spawn(move || {
         zmq_server::start_zmq_server(kernel_for_zmq, llm_for_zmq, chat_sessions_for_zmq);
     });
-    
+
     // Wait for shutdown signal - keep runtime alive
     info!("🛡️ ITHERIS fully operational - waiting for shutdown signal (Ctrl+C)");
     let _ = tokio::signal::ctrl_c().await;
     info!("🛑 Received shutdown signal");
-    
+
     // Graceful shutdown
     daemon.stop().await;
-    
+
     info!("✅ ITHERIS shutdown complete");
     Ok(())
 }

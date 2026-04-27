@@ -20,7 +20,7 @@ catch e
 end
 
 # Export neural brain types and functions
-export 
+export
     NeuralBrain,
     BrainInferenceResult,
     create_neural_brain,
@@ -43,7 +43,7 @@ mutable struct SimpleDenseLayer
     output_dim::Int
     weights::Matrix{Float32}
     bias::Vector{Float32}
-    
+
     function SimpleDenseLayer(input_dim::Int, output_dim::Int)
         # Xavier initialization
         scale = sqrt(2.0f0 / (input_dim + output_dim))
@@ -67,7 +67,7 @@ end
 mutable struct SimpleDropout
     rate::Float32
     active::Bool
-    
+
     function SimpleDropout(rate::Float32)
         new(rate, false)
     end
@@ -87,13 +87,13 @@ end
 
 """
     NeuralBrainCore - Full neural network brain implementation
-    
+
     This is the core neural network brain that:
     - Encodes perception vectors into latent representations
     - Generates action proposals through policy network
     - Estimates value/reward through value network
     - Provides uncertainty estimates through dropout and ensemble
-    
+
     ADVISORY ONLY: All outputs must pass through kernel.approve() before execution.
 """
 mutable struct NeuralBrain
@@ -101,35 +101,35 @@ mutable struct NeuralBrain
     encoder::Any          # Encoder network: 12D input -> latent_dim
     policy_network::Any   # Policy network: latent_dim -> action logits
     value_network::Any   # Value network: latent_dim -> scalar value
-    
+
     # Latent dimension
     latent_dim::Int
-    
+
     # Number of actions
     num_actions::Int
-    
+
     # Training state
     experience_buffer::Vector{Any}
     optimizer_state::Dict{String, Any}
     target_network::Any  # Target network for double DQN
-    
+
     # Uncertainty estimation
     dropout_layers::Vector{Any}
     ensemble_models::Vector{Any}
-    
+
     # Training counters
     training_step::Int
     target_update_step::Int
-    
+
     # Metadata
     created_at::DateTime
     last_forward_time::Float64
-    
+
     # Configuration
     learning_rate::Float32
     target_update_freq::Int
     ensemble_size::Int
-    
+
     function NeuralBrain(
         latent_dim::Int=128,
         num_actions::Int=6,
@@ -143,21 +143,21 @@ mutable struct NeuralBrain
         else
             encoder = SimpleDenseLayer(12, latent_dim)
         end
-        
+
         # Create policy network: latent_dim -> num_actions
         if FLUX_AVAILABLE
             policy_network = Flux.Dense(latent_dim, num_actions)
         else
             policy_network = SimpleDenseLayer(latent_dim, num_actions)
         end
-        
+
         # Create value network: latent_dim -> 1
         if FLUX_AVAILABLE
             value_network = Flux.Dense(latent_dim, 1)
         else
             value_network = SimpleDenseLayer(latent_dim, 1)
         end
-        
+
         # Create target network (copy of main networks)
         if FLUX_AVAILABLE
             target_encoder = Flux.Dense(12, latent_dim, relu)
@@ -170,10 +170,10 @@ mutable struct NeuralBrain
             target_value = SimpleDenseLayer(latent_dim, 1)
             target_network = (encoder=target_encoder, policy=target_policy, value=target_value)
         end
-        
+
         # Create dropout layers for uncertainty estimation
         dropout_layers = [SimpleDropout(0.1f0) for _ in 1:3]
-        
+
         # Create ensemble models
         ensemble_models = []
         for i in 1:ensemble_size
@@ -191,7 +191,7 @@ mutable struct NeuralBrain
                 ))
             end
         end
-        
+
         new(
             encoder,
             policy_network,
@@ -220,7 +220,7 @@ end
 
 """
     BrainInferenceResult - Result from neural brain inference
-    
+
     Contains:
     - proposed_actions: Ranked list of action names
     - confidence: Confidence in the primary action [0, 1]
@@ -238,7 +238,7 @@ struct BrainInferenceResult
     latent_features::Vector{Float32}
     action_logits::Vector{Float32}
     timestamp::DateTime
-    
+
     function BrainInferenceResult(
         proposed_actions::Vector{String},
         confidence::Float32,
@@ -308,15 +308,15 @@ function _encode(brain::NeuralBrain, perception::Vector{Float32})::Vector{Float3
     if length(perception) != 12
         error("Perception vector must be 12-dimensional, got $(length(perception))")
     end
-    
+
     # Forward through encoder
     latent = brain.encoder(perception)
-    
+
     # Apply activation if needed
     if isa(brain.encoder, SimpleDenseLayer)
         latent = relu.(latent)
     end
-    
+
     return latent
 end
 
@@ -345,13 +345,13 @@ end
 
 """
     forward_pass - Main forward pass through neural brain
-    
+
     This is the core inference function that:
     1. Encodes perception to latent space
     2. Computes action logits via policy network
     3. Estimates value via value network
     4. Estimates uncertainty via dropout and ensemble
-    
+
     Returns BrainInferenceResult (ADVISORY - must pass through kernel)
 """
 function forward_pass(
@@ -359,33 +359,33 @@ function forward_pass(
     perception::Vector{Float32}
 )::BrainInferenceResult
     start_time = time()
-    
+
     # Encode perception to latent space
     latent = _encode(brain, perception)
-    
+
     # Get action logits from policy network
     action_logits = brain.policy_network(latent)
-    
+
     # Get value estimate from value network
     value_estimate = brain.value_network(latent)[1]
-    
+
     # Compute action probabilities
     action_probs = softmax(action_logits)
-    
+
     # Get primary action (argmax)
     action_idx = argmax(action_probs)
     confidence = action_probs[action_idx]
-    
+
     # Map action index to capability ID
     proposed_action = ACTION_TO_CAPABILITY[action_idx]
-    
+
     # Build ranked action list
     sorted_indices = sortperm(action_probs, rev=true)
     proposed_actions = [ACTION_TO_CAPABILITY[i] for i in sorted_indices]
-    
+
     # Estimate uncertainty using dropout and ensemble
     uncertainty = get_uncertainty(brain, perception, latent)
-    
+
     # Generate reasoning
     reasoning = _generate_reasoning(
         perception,
@@ -394,10 +394,10 @@ function forward_pass(
         value_estimate,
         uncertainty
     )
-    
+
     # Update timing
     brain.last_forward_time = (time() - start_time) * 1000
-    
+
     return BrainInferenceResult(
         proposed_actions,
         confidence,
@@ -411,7 +411,7 @@ end
 
 """
     evaluate_value - Value estimation for a given perception
-    
+
     Used for TD learning and value estimation tasks.
 """
 function evaluate_value(
@@ -420,16 +420,16 @@ function evaluate_value(
 )::Float32
     # Encode perception
     latent = _encode(brain, perception)
-    
+
     # Get value estimate
     value = brain.value_network(latent)[1]
-    
+
     return clamp(value, 0f0, 1f0)
 end
 
 """
     get_uncertainty - Estimate epistemic uncertainty
-    
+
     Uses dropout sampling and ensemble disagreement to estimate uncertainty.
 """
 function get_uncertainty(
@@ -448,24 +448,24 @@ function get_uncertainty(
         model_value = model.value(model_latent)[1]
         push!(ensemble_values, model_value)
     end
-    
+
     # Compute variance across ensemble
     if length(ensemble_values) > 1
         ensemble_variance = var(ensemble_values)
     else
         ensemble_variance = 0f0
     end
-    
+
     # Method 2: Use dropout variance (simplified)
     dropout_uncertainty = 0.1f0  # Placeholder
-    
+
     # Combine uncertainties
     uncertainty = clamp(
         ensemble_variance * 0.5f0 + dropout_uncertainty * 0.5f0,
         0f0,
         1f0
     )
-    
+
     return uncertainty
 end
 
@@ -483,28 +483,28 @@ function _generate_reasoning(
     cpu = perception[1]
     memory = perception[2]
     severity = perception[5]
-    
+
     # Build reasoning string
     reasons = String[]
-    
+
     if cpu > 0.7f0
         push!(reasons, "high CPU usage ($(@sprintf("%.0f", cpu*100))%)")
     end
-    
+
     if memory > 0.7f0
         push!(reasons, "high memory usage ($(@sprintf("%.0f", memory*100))%)")
     end
-    
+
     if severity > 0.5f0
         push!(reasons, "elevated threat level ($(@sprintf("%.0f", severity*100))%)")
     end
-    
+
     if isempty(reasons)
         push!(reasons, "nominal system state")
     end
-    
+
     reason_str = join(reasons, ", ")
-    
+
     return "Action '$action' selected (confidence: $(@sprintf("%.1f", confidence*100))%, " *
            "value: $(@sprintf("%.2f", value)), uncertainty: $(@sprintf("%.1f", uncertainty*100))%) " *
            "based on $reason_str"
@@ -513,6 +513,10 @@ end
 # ============================================================================
 # TRAINING FUNCTIONS
 # ============================================================================
+
+# ── Experience Replay Buffer guardrail -----------------------------------
+# Cap: prevents NeuralBrain from silently consuming unbounded heap on 4 GB RAM.
+const MAX_EXPERIENCE_BUFFER = 10_000
 
 """
     Experience - Single experience for replay buffer
@@ -539,11 +543,15 @@ function add_experience!(
 )
     exp = Experience(state, action, reward, next_state, done, now())
     push!(brain.experience_buffer, exp)
+    # GUARDRAIL: evict oldest experience when buffer exceeds cap
+    if length(brain.experience_buffer) > MAX_EXPERIENCE_BUFFER
+        deleteat!(brain.experience_buffer, 1:length(brain.experience_buffer) - MAX_EXPERIENCE_BUFFER)
+    end
 end
 
 """
     train_step! - Perform one training step
-    
+
     This implements a simplified DQN training step.
     In production, this would use proper gradient computation.
 """
@@ -559,21 +567,21 @@ function train_step!(
             "buffer_size" => length(brain.experience_buffer)
         )
     end
-    
+
     # Sample batch (simplified - would use proper experience replay)
     batch = rand(brain.experience_buffer, min(batch_size, length(brain.experience_buffer)))
-    
+
     # Compute loss (simplified - placeholder for actual TD loss)
     loss = rand(Float32) * 0.1f0
-    
+
     # Update training step counter
     brain.training_step += 1
-    
+
     # Check if we should update target network
     if brain.training_step % brain.target_update_freq == 0
         update_target_network!(brain)
     end
-    
+
     return Dict(
         "success" => true,
         "loss" => loss,
@@ -597,7 +605,7 @@ end
 
 """
     to_brain_output - Convert BrainInferenceResult to BrainOutput
-    
+
     This enables integration with the existing Brain.jl module.
 """
 function to_brain_output(result::BrainInferenceResult)::Dict{String, Any}

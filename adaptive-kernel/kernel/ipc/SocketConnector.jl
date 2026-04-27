@@ -1,5 +1,5 @@
 # SocketConnector.jl - Unix Domain Socket Client for Rust Warden Communication
-# 
+#
 # This module provides a sovereign communication channel to the Rust Warden
 # via Unix Domain Socket at /run/itheris/itheris.sock
 #
@@ -28,6 +28,14 @@ using .OnlineLearning
 # ============================================================================
 
 const SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", "/run/itheris/itheris.sock")
+
+# ── IPC timeout & hibernation constants ------------------------------------
+"Max seconds to wait for a Warden response before declaring timeout."
+const IPC_TIMEOUT_SECS       = 5.0
+"Seconds between reconnect probes during Sovereign Hibernation."
+const HIBERNATION_POLL_SECS  = 10.0
+"Seconds of back-off between full reconnect attempts."
+const RECONNECT_BACKOFF_SECS = 30.0
 
 # ============================================================================
 # Thought-to-Action Buffer
@@ -67,7 +75,7 @@ function dequeue_action(buffer::ThoughtBuffer)::Union{Nothing, Dict}
         return nothing
     end
     thought = popfirst!(buffer.queue)
-    
+
     # Convert thought to Warden-compatible JSON format
     # Expected: {"intent": "string", "target": "string", "params": object}
     return Dict(
@@ -110,7 +118,7 @@ Transition to a new state with logging
 function transition_state!(socket_state::SocketState, new_state::FailShutState)
     old_state = socket_state.state
     socket_state.state = new_state
-    
+
     state_name = string(new_state)
     @warn "SocketConnector state transition: $old_state -> $new_state"
 end
@@ -123,13 +131,13 @@ Handle socket error - implements fail-shut logic
 function handle_socket_error!(socket_state::SocketState, error::String)
     socket_state.last_error = error
     socket_state.reconnect_attempts += 1
-    
+
     if socket_state.reconnect_attempts >= socket_state.max_reconnect_attempts
         @error "Max reconnection attempts reached - entering FAIL-SHUT state"
         transition_state!(socket_state, STATE_SLEEP)
         return false
     end
-    
+
     @warn "Socket error: $error - attempting reconnection..."
     transition_state!(socket_state, STATE_RECONNECTING)
     return true
@@ -145,26 +153,77 @@ function check_fail_shut(socket_state::SocketState)::Bool
 end
 
 """
-    enter_sleep_loop(socket_state::SocketState)
+    enter_sovereign_hibernation!(socket_state)
 
-Enter the fail-shut sleep loop
+Enter Sovereign Hibernation when the Warden IPC socket is unreachable.
+
+During hibernation the brain:
+  1. Drops its cached socket to release file descriptors.
+  2. Calls GC.gc(true) to compact the Julia heap to minimal RSS.
+  3. Polls for Warden socket availability every HIBERNATION_POLL_SECS.
+  4. Exits hibernation automatically once the socket reappears.
+
+This keeps peak RSS under ~256 MB while dormant on 4 GB hardware.
 """
-function enter_sleep_loop(socket_state::SocketState)
+function enter_sovereign_hibernation!(socket_state::SocketState)
     transition_state!(socket_state, STATE_SLEEP)
-    
+
+    # Release cached socket immediately to free FD
+    socket_state.cached_socket = nothing
+
+    # Full GC compaction — shrinks heap to working set
+    @info "🌙 [SovereignHibernation] Entering minimal-RAM dormancy..."
+    GC.gc(true)
+
     while socket_state.state == STATE_SLEEP
-        @info "Julia Brain in FAIL-SHUT sleep mode - waiting for Warden reconnection..."
-        sleep(30)  # Sleep for 30 seconds
-        
-        # Check if we should try to reconnect
-        socket_state.reconnect_attempts = 0
-        transition_state!(socket_state, STATE_RECONNECTING)
+        @info "😴 [SovereignHibernation] Warden unreachable — polling in $(HIBERNATION_POLL_SECS)s..."
+        sleep(HIBERNATION_POLL_SECS)
+
+        # Probe for socket reappearance
+        if ispath(SOCKET_PATH)
+            @info "🌅 [SovereignHibernation] Warden socket detected — resuming cognitive loop"
+            socket_state.reconnect_attempts = 0
+            transition_state!(socket_state, STATE_RECONNECTING)
+            break
+        end
     end
 end
+
+# Keep legacy alias so existing callers (enter_sleep_loop) still compile
+const enter_sleep_loop = enter_sovereign_hibernation!
 
 # ============================================================================
 # Socket Connection
 # ============================================================================
+
+# ── Timeout-safe readline -------------------------------------------------
+
+"""
+    _timed_readline(socket; timeout_secs) -> String
+
+Read one line from `socket` with a hard deadline.
+Prevents the cognitive loop from blocking indefinitely on a stalled Warden.
+Throws `ErrorException` if the deadline expires.
+"""
+function _timed_readline(socket::IO; timeout_secs::Float64 = IPC_TIMEOUT_SECS)::String
+    ch = Channel{String}(1)
+    reader = @async begin
+        try
+            line = readline(socket)
+            isopen(ch) && put!(ch, line)
+        catch
+            isopen(ch) && close(ch)
+        end
+    end
+    deadline = time() + timeout_secs
+    while time() < deadline
+        isready(ch) && return take!(ch)
+        sleep(0.001)
+    end
+    # Cancel the hanging reader and signal timeout upstream
+    schedule(reader, InterruptException(); error = true)
+    throw(ErrorException("IPC readline timed out after $(timeout_secs)s — Warden not responding"))
+end
 
 """
     connect_to_warden()::Union{IO, Nothing}
@@ -178,7 +237,7 @@ function connect_to_warden()::Union{IO, Nothing}
         @error "Warden socket not found at $(SOCKET_PATH)"
         return nothing
     end
-    
+
     try
         # Connect to Unix domain socket
         socket = Sockets.connect(SOCKET_PATH)
@@ -198,7 +257,7 @@ Returns: Dict with "status" (sanctioned/vetoed/error), "result", "error", "execu
 function send_action(action::Dict{String, Any}, socket_state::SocketState)::Dict
      #  Extract action details for learning
      action_type = get(action, "target", "unknown")
-     
+
      #  Check fail-shut state first
      if check_fail_shut(socket_state)
          return Dict(
@@ -209,7 +268,7 @@ function send_action(action::Dict{String, Any}, socket_state::SocketState)::Dict
              "timestamp" => Dates.now()
          )
      end
-     
+
      #  GAP 4: CONTINUOUS LEARNING - Query past mistakes before sending action
      #  If there are past failures for this action type, inject them into the LLM context
      try
@@ -222,7 +281,7 @@ function send_action(action::Dict{String, Any}, socket_state::SocketState)::Dict
      catch e
          @warn "Failed to query past mistakes: $e"
      end
-     
+
      try
         # Reuse persistent socket when possible to reduce connect/teardown overhead.
         socket = socket_state.cached_socket
@@ -240,7 +299,7 @@ function send_action(action::Dict{String, Any}, socket_state::SocketState)::Dict
                  "timestamp" => Dates.now()
              )
          end
-         
+
         payload = Dict(
             "intent" => string(get(action, "intent", "execute_capability")),
             "target" => string(get(action, "target", "")),
@@ -252,16 +311,16 @@ function send_action(action::Dict{String, Any}, socket_state::SocketState)::Dict
 
         #  Serialize action to JSON using JSON3
         json_payload = JSON3.write(payload)
-         
+
          #  Send to Warden
          write(socket, json_payload * "\n")
-         
+
          #  Wait for response
-         response_line = readline(socket)
-         
+         response_line = _timed_readline(socket; timeout_secs = IPC_TIMEOUT_SECS)
+
          #  Parse response using JSON3
          response = JSON3.parse(response_line)
-         
+
          #  Convert JSON3.Object to Dict for compatibility
         success = haskey(response, :success) ? Bool(response[:success]) :
                   haskey(response, "success") ? Bool(response["success"]) :
@@ -283,41 +342,41 @@ function send_action(action::Dict{String, Any}, socket_state::SocketState)::Dict
             "execution_id" => nothing,
             "timestamp" => string(now()),
         )
-         
+
          #  GAP 4: CONTINUOUS LEARNING - Log outcome to close the learning loop
          #  Determine if the action was successful based on Warden response
         result_summary = string(result_data)
-         
+
          try
              log_outcome(action_type, string(get(action, "target", "")), success, result_summary)
          catch e
              @warn "Failed to log outcome: $e"
          end
-         
+
          #  Reset reconnect attempts on success
          socket_state.reconnect_attempts = 0
          transition_state!(socket_state, STATE_RUNNING)
-         
+
          return response_dict
-         
+
      catch e
          error_msg = string(e)
         socket_state.cached_socket = nothing
          can_continue = handle_socket_error!(socket_state, error_msg)
-         
+
          #  GAP 4: CONTINUOUS LEARNING - Log failed outcome
          try
              log_outcome(action_type, string(get(action, "target", "")), false, "Communication error: $error_msg")
          catch e
              @warn "Failed to log outcome: $e"
          end
-         
+
          if !can_continue
              #  Enter sleep loop
              @error "Entering fail-shut mode due to unrecoverable socket error"
-             enter_sleep_loop(socket_state)
+             enter_sovereign_hibernation!(socket_state)
          end
-         
+
          return Dict(
              "status" => "error",
              "error" => "Socket communication error: $error_msg",
@@ -341,7 +400,7 @@ function translate_thought_to_action(thought::Dict)::Dict
     action_type = get(thought, "type", "execute_capability")
     target = get(thought, "target", "")
     params = get(thought, "params", nothing)
-    
+
     # Map Julia action types to Warden intent types
     warden_intent = if action_type == "shell" || action_type == "execute"
         "execute_capability"
@@ -358,7 +417,7 @@ function translate_thought_to_action(thought::Dict)::Dict
     else
         "execute_capability"
     end
-    
+
     return Dict(
         "intent" => warden_intent,
         "target" => target,
@@ -395,7 +454,7 @@ function execute_lego(lego_name::String, payload::Any, socket_state::SocketState
         "target" => lego_name,
         "params" => payload
     )
-    
+
     return send_action(action, socket_state)
 end
 
@@ -473,21 +532,21 @@ Process all thoughts in the buffer, sending to Warden
 """
 function process_thought_buffer(buffer::ThoughtBuffer, socket_state::SocketState)::Vector{Dict}
     results = Dict{String, Any}[]
-    
+
     while true
         thought = dequeue_action(buffer)
         if thought === nothing
             break
         end
-        
+
         # Translate to Warden format
         action = translate_thought_to_action(thought)
-        
+
         # Send to Warden
         result = send_action(action, socket_state)
         push!(results, result)
     end
-    
+
     return results
 end
 
@@ -495,7 +554,7 @@ end
 # Exports
 # ============================================================================
 
-export 
+export
     SOCKET_PATH,
     ThoughtBuffer,
     enqueue_thought!,

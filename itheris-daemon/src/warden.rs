@@ -488,6 +488,7 @@ pub enum DecisionEventType {
     ConfirmationRequested = 3,
     ContainmentTriggered = 4,
     KernelStateChange = 5,
+    SystemAlert = 6,
 }
 impl DecisionEventType {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -502,6 +503,7 @@ impl DecisionEventType {
             Self::ConfirmationRequested => "DECISION_EVENT_TYPE_CONFIRMATION_REQUESTED",
             Self::ContainmentTriggered => "DECISION_EVENT_TYPE_CONTAINMENT_TRIGGERED",
             Self::KernelStateChange => "DECISION_EVENT_TYPE_KERNEL_STATE_CHANGE",
+            Self::SystemAlert => "DECISION_EVENT_TYPE_SYSTEM_ALERT",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -517,6 +519,7 @@ impl DecisionEventType {
                 Some(Self::ContainmentTriggered)
             }
             "DECISION_EVENT_TYPE_KERNEL_STATE_CHANGE" => Some(Self::KernelStateChange),
+            "DECISION_EVENT_TYPE_SYSTEM_ALERT" => Some(Self::SystemAlert),
             _ => None,
         }
     }

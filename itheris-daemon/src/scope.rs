@@ -21,8 +21,8 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::Path;
-use thiserror::Error;
 use std::sync::Arc;
+use thiserror::Error;
 
 /// Errors that can occur during scope validation
 #[derive(Error, Debug, Clone, Serialize)]
@@ -163,10 +163,10 @@ impl CidrNetwork {
         match (self.is_ipv6, ip) {
             (false, IpAddr::V4(ipv4)) => {
                 let ip_val = u128::from(u32::from(ipv4));
-                let mask = if self.prefix_len == 0 {
+                let mask: u128 = if self.prefix_len == 0 {
                     0
                 } else {
-                    !0u128 << (128 - self.prefix_len as u32)
+                    ((!0u32) << (32u32.saturating_sub(self.prefix_len as u32))) as u128
                 };
                 (ip_val & mask) == (self.ip & mask)
             }
@@ -370,30 +370,35 @@ impl ScopeEnforcer {
             .danger_accept_invalid_certs(false) // Always verify TLS
             .build()
             .expect("Failed to create HTTP client");
-        
+
         self.http_client = Some(Arc::new(client));
     }
 
     /// Check if a URL is allowed based on scope rules
     /// Returns Ok(Url) if allowed, Err(ScopeError) if not
     pub fn check_url_allowed(&self, url_str: &str) -> Result<url::Url, ScopeError> {
-        let url = url::Url::parse(url_str)
-            .map_err(|e| ScopeError::ConfigParseError(e.to_string()))?;
+        let url =
+            url::Url::parse(url_str).map_err(|e| ScopeError::ConfigParseError(e.to_string()))?;
 
         // Only allow HTTPS
         if url.scheme() != "https" {
-            return Err(ScopeError::ConfigParseError("Only HTTPS URLs are allowed".to_string()));
+            return Err(ScopeError::ConfigParseError(
+                "Only HTTPS URLs are allowed".to_string(),
+            ));
         }
 
         // Get domain
-        let host = url.host_str()
+        let host = url
+            .host_str()
             .ok_or_else(|| ScopeError::ConfigParseError("No host in URL".to_string()))?;
 
         // Check if domain is allowed (using existing domain validation logic)
         let domain_result = self.validate_domain(host);
         if !domain_result.allowed {
             return Err(ScopeError::ConfigParseError(
-                domain_result.reason.unwrap_or_else(|| "Domain not allowed".to_string())
+                domain_result
+                    .reason
+                    .unwrap_or_else(|| "Domain not allowed".to_string()),
             ));
         }
 
@@ -404,14 +409,16 @@ impl ScopeEnforcer {
     /// Only allows requests to domains in the allowed list
     pub async fn safe_get(&self, url: &str) -> Result<String, ScopeError> {
         // Check if HTTP client is initialized
-        let client = self.http_client.as_ref()
-            .ok_or_else(|| ScopeError::ConfigParseError("HTTP client not initialized".to_string()))?;
+        let client = self.http_client.as_ref().ok_or_else(|| {
+            ScopeError::ConfigParseError("HTTP client not initialized".to_string())
+        })?;
 
         // Validate URL
         let _ = self.check_url_allowed(url)?;
 
         // Execute request
-        let response = client.get(url)
+        let response = client
+            .get(url)
             .send()
             .await
             .map_err(|e| ScopeError::ConfigParseError(e.to_string()))?;
@@ -425,12 +432,15 @@ impl ScopeEnforcer {
         }
 
         // Get response text with size limit (1MB max)
-        let text = response.text()
+        let text = response
+            .text()
             .await
             .map_err(|e| ScopeError::ConfigParseError(e.to_string()))?;
 
         if text.len() > 1024 * 1024 {
-            return Err(ScopeError::ConfigParseError("Response too large (max 1MB)".to_string()));
+            return Err(ScopeError::ConfigParseError(
+                "Response too large (max 1MB)".to_string(),
+            ));
         }
 
         Ok(text)
@@ -588,70 +598,87 @@ mod tests {
 /// Execute a safe HTTP GET request with strict domain whitelisting
 /// This function provides secure external data fetching for the Julia Cortex
 pub fn strict_fetch(url: &str) -> Result<String, String> {
-    // Import required crates locally to avoid circular dependencies
     use reqwest::blocking::Client;
     use std::time::Duration;
-    
-    // Zero-Trust Whitelist - Same as defined in the original specification
+
+    // Zero-Trust Whitelist
     let allowed_domains = [
         "api.weather.com",
         "zarzis-park.com", // Example Tunisian economic zone domain
-        "github.com"
+        "github.com",
     ];
 
     let is_allowed = allowed_domains.iter().any(|&domain| url.contains(domain));
-    
+
     if !is_allowed {
-        return Err(format!("❌ SECURITY VETO: Domain {} is not in the Warden whitelist.", url));
+        return Err(format!(
+            "❌ SECURITY VETO: Domain {} is not in the Warden whitelist.",
+            url
+        ));
     }
 
-    // Lightweight blocking client to save async overhead
+    // Lightweight blocking client
     let client = Client::builder()
         .timeout(Duration::from_secs(5))
-        let _ = crate::ipc_server::broadcast_alert("NETWORK", &format!("Network instability detected during fetch of {}. Transitioning to Offline Local Mode.", url));
-        if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
-            use std::io::{BufWriter, Write};
-            let mut writer = BufWriter::new(f);
-            let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - Network Instability detected during fetch of {}. Transitioning to Offline Local Mode.", chrono::Utc::now().to_rfc3339(), url);
-            let _ = writer.flush();
-        }
-        if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
-            use std::io::{BufWriter, Write};
-            let mut writer = BufWriter::new(f);
-            let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - Network Instability detected during fetch of {}. Transitioning to Offline Local Mode.", chrono::Utc::now().to_rfc3339(), url);
-            let _ = writer.flush();
-        }
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
 
     match client.get(url).send() {
         Ok(response) => {
             if response.status().is_success() {
-                response.text().map_err(|e| format!("Error decoding response text: {}", e))
+                response
+                    .text()
+                    .map_err(|e| format!("Error decoding response text: {}", e))
             } else {
-                let _ = crate::ipc_server::broadcast_alert("NETWORK", &format!("Network instability detected during fetch of {}. Transitioning to Offline Local Mode.", url));
-                if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
+                let _ = crate::ipc_server::broadcast_alert(
+                    "NETWORK",
+                    &format!(
+                        "Network instability detected during fetch of {}. \
+                         Transitioning to Offline Local Mode.",
+                        url
+                    ),
+                );
+                if let Ok(f) = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open("/var/log/itheris/blackbox.log")
+                {
                     use std::io::{BufWriter, Write};
                     let mut writer = BufWriter::new(f);
-                    let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - Network Instability detected during fetch of {}. Transitioning to Offline Local Mode.", chrono::Utc::now().to_rfc3339(), url);
+                    let _ = writeln!(
+                        writer,
+                        "[{}] 🛡️ WARDEN_INTERVENTION - Network Instability during fetch of {}. \
+                         Transitioning to Offline Local Mode.",
+                        chrono::Utc::now().to_rfc3339(),
+                        url
+                    );
                     let _ = writer.flush();
                 }
-            } else {
-                let _ = crate::ipc_server::broadcast_alert("NETWORK", &format!("Network instability detected during fetch of {}. Transitioning to Offline Local Mode.", url));
                 Err(format!("HTTP Error: {}", response.status()))
             }
         }
         Err(e) => {
-            let _ = crate::ipc_server::broadcast_alert("NETWORK", "Air-gap detected. Transitioning to Offline Local Mode.");
-            if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
+            let _ = crate::ipc_server::broadcast_alert(
+                "NETWORK",
+                "Air-gap detected. Transitioning to Offline Local Mode.",
+            );
+            if let Ok(f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open("/var/log/itheris/blackbox.log")
+            {
                 use std::io::{BufWriter, Write};
                 let mut writer = BufWriter::new(f);
-                let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - Network Instability detected: {}. Transitioning to Offline Local Mode.", chrono::Utc::now().to_rfc3339(), e);
+                let _ = writeln!(
+                    writer,
+                    "[{}] 🛡️ WARDEN_INTERVENTION - Network Instability: {}. \
+                     Transitioning to Offline Local Mode.",
+                    chrono::Utc::now().to_rfc3339(),
+                    e
+                );
                 let _ = writer.flush();
             }
             Err(format!("Network Error: {}", e))
         }
-    }
-        Err(e) => Err(format!("Network Error: {}", e)),
     }
 }

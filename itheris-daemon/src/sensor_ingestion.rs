@@ -275,7 +275,7 @@ impl RateLimiter {
     fn new(max_per_second: u32) -> Self {
         RateLimiter {
             capacity: max_per_second * 2, // Allow bursts up to 2x the rate
-            tokens: max_per_second * 2,   // Start with full bucket
+            tokens: max_per_second,       // Start at stated rate limit
             last_refilled: Instant::now(),
             refill_rate: max_per_second,
         }
