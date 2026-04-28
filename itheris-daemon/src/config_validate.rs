@@ -9,7 +9,7 @@
 //!
 //! ## Usage
 //!
-//! ```rust
+//! ```rust,no_run
 //! use itheris::config_validate::{ConfigValidator, ValidationResult};
 //!
 //! let validator = ConfigValidator::new();

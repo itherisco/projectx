@@ -3,9 +3,9 @@ using SHA
 
 ENV["JARVIS_EVENT_LOG_KEY"] = "test-trust-audit-key"
 
-include("../kernel/trust/Trust.jl")
+include("../../adaptive-kernel/kernel/trust/Trust.jl")
 using .Trust
-include("../src/Persistence/Persistence.jl")
+include("../../adaptive-kernel/src/Persistence/Persistence.jl")
 
 @testset "Trust to confirmation to audit integration" begin
     tmp_file = tempname() * ".events.log"

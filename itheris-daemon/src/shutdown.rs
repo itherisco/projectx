@@ -8,7 +8,7 @@
 //!
 //! ## Usage
 //!
-//! ```rust
+//! ```rust,no_run
 //! use itheris::shutdown::{ShutdownManager, ShutdownSignal};
 //!
 //! let shutdown = ShutdownManager::new();

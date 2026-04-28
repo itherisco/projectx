@@ -470,7 +470,7 @@ jobs:
         # Test 1: unit_kernel_test.jl
         println("\n>>> EXECUTING: unit_kernel_test.jl")
         try
-            include("tests/unit_kernel_test.jl")
+            include("../tests/unit/unit_kernel_test.jl")
             println("✓ unit_kernel_test.jl executed")
             total_tests += 1
             passed_tests += 1
@@ -483,7 +483,7 @@ jobs:
         # Test 2: unit_capability_test.jl
         println("\n>>> EXECUTING: unit_capability_test.jl")
         try
-            include("tests/unit_capability_test.jl")
+            include("../tests/unit/unit_capability_test.jl")
             println("✓ unit_capability_test.jl executed")
             total_tests += 1
             passed_tests += 1
@@ -496,7 +496,7 @@ jobs:
         # Test 3: test_offline_recovery.jl
         println("\n>>> EXECUTING: test_offline_recovery.jl")
         try
-            include("tests/test_offline_recovery.jl")
+            include("../tests/integration/test_offline_recovery.jl")
             println("✓ test_offline_recovery.jl executed")
             total_tests += 1
             passed_tests += 1
@@ -583,7 +583,7 @@ jobs:
         # Test: integration_simulation_test.jl
         println("\n>>> EXECUTING: integration_simulation_test.jl")
         try
-            include("tests/integration_simulation_test.jl")
+            include("../tests/integration/integration_simulation_test.jl")
             println("✓ integration_simulation_test.jl executed")
             total_tests += 1
             passed_tests += 1
@@ -596,7 +596,7 @@ jobs:
         # Test: test_runtime_isolation_verification.jl
         println("\n>>> EXECUTING: test_runtime_isolation_verification.jl")
         try
-            include("tests/test_runtime_isolation_verification.jl")
+            include("../tests/security/test_runtime_isolation_verification.jl")
             println("✓ test_runtime_isolation_verification.jl executed")
             total_tests += 1
             passed_tests += 1
@@ -609,7 +609,7 @@ jobs:
         # Test: test_emotional_causal_integration.jl
         println("\n>>> EXECUTING: test_emotional_causal_integration.jl")
         try
-            include("tests/test_emotional_causal_integration.jl")
+            include("../tests/integration/test_emotional_causal_integration.jl")
             println("✓ test_emotional_causal_integration.jl executed")
             total_tests += 1
             passed_tests += 1
@@ -686,7 +686,7 @@ jobs:
         failed_tests = 0
 
         try
-            include("tests/test_cognitive_runtime_acceptance.jl")
+            include("../tests/unit/test_cognitive_runtime_acceptance.jl")
             println("✓ test_cognitive_runtime_acceptance.jl executed")
             passed_tests += 1
         catch e
@@ -695,7 +695,7 @@ jobs:
         end
 
         try
-            include("tests/test_provider_preflight.jl")
+            include("../tests/integration/test_provider_preflight.jl")
             println("✓ test_provider_preflight.jl executed")
             passed_tests += 1
         catch e
@@ -771,7 +771,7 @@ jobs:
         
         println("\n>>> EXECUTING: stress_test.jl")
         try
-            include("tests/stress_test.jl")
+            include("../tests/performance/stress_test.jl")
             println("✓ stress_test.jl executed")
             total_tests += 1
             passed_tests += 1
@@ -848,7 +848,7 @@ jobs:
         # Test: test_c1_prompt_injection.jl
         println("\n>>> EXECUTING: test_c1_prompt_injection.jl")
         try
-            include("tests/test_c1_prompt_injection.jl")
+            include("../tests/security/test_c1_prompt_injection.jl")
             println("✓ test_c1_prompt_injection.jl executed")
             total_tests += 1
             passed_tests += 1
@@ -861,7 +861,7 @@ jobs:
         # Test: test_flow_integrity.jl
         println("\n>>> EXECUTING: test_flow_integrity.jl")
         try
-            include("tests/test_flow_integrity.jl")
+            include("../tests/security/test_flow_integrity.jl")
             println("✓ test_flow_integrity.jl executed")
             total_tests += 1
             passed_tests += 1
@@ -874,7 +874,7 @@ jobs:
         # Test: test_p0_p2_hardening.jl
         println("\n>>> EXECUTING: test_p0_p2_hardening.jl")
         try
-            include("tests/test_p0_p2_hardening.jl")
+            include("../tests/security/test_p0_p2_hardening.jl")
             println("✓ test_p0_p2_hardening.jl executed")
             total_tests += 1
             passed_tests += 1
