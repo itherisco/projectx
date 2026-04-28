@@ -41,8 +41,8 @@ using Base.Threads
 # Multiple library paths for different platforms and build configurations
 const RUST_LIB_PATHS = [
     # itheris-daemon paths (new FFI location)
-    joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "debug", "libitheris.so"),      # Linux debug
     joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so"),  # Linux release
+    "/app/itheris-daemon/target/release/libitheris.so",      # Linux debug
     joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "debug", "libitheris.dylib"),   # macOS debug
     joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.dylib"), # macOS release
     # Itheris/Brain legacy paths
