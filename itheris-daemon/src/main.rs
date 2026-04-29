@@ -426,13 +426,14 @@ impl ItherisDaemon {
 
         // Spawn Julia with proper working directory
         let mut cmd = Command::new(&self.config.julia_path);
-        // ── Memory guardrail: cap the Julia GC heap at 2.5 GB ──────────────
+        // ── Memory guardrail: cap the Julia GC heap at 3 GB ──────────────
         // Keeps the Warden binary's total RSS under 400 MB and the Julia
-        // brain under 2.5 GB on 4 GB / i3 hardware. Adjust via env var
+        // brain under 3 GB on 4 GB / i3 hardware. Adjust via env var
         // ITHERIS_JULIA_HEAP if model inference requires more headroom.
         let heap_hint = std::env::var("ITHERIS_JULIA_HEAP")
-            .unwrap_or_else(|_| "2.5G".to_string());
+            .unwrap_or_else(|_| "3G".to_string());
         cmd.arg(format!("--heap-size-hint={}", heap_hint))
+<<<<<<< HEAD
             .arg("--threads=2");          // 2 GC/worker threads on i3 dual-core
 
         // Operation Cognitive Fortress: Load static binary image if present
@@ -443,6 +444,12 @@ impl ItherisDaemon {
         }
 
         cmd.arg("--project=".to_string() + kernel_path)
+=======
+            .arg("--threads=2")          // 2 GC/worker threads on i3 dual-core
+            .env("JULIA_NUM_THREADS", "2") // Prevent context-switching overhead
+            .env("JULIA_GC_HEAP_SIZE_HINT", "3G") // Aggressive GC triggers
+            .arg("--project=".to_string() + kernel_path)
+>>>>>>> 52557f0 (new commit)
             .arg(&run_path)
             .current_dir(kernel_path);
 
@@ -528,6 +535,26 @@ impl ItherisDaemon {
                             let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - High Memory Pressure ({:.1}%) detected. Triggering GC.", chrono::Utc::now().to_rfc3339(), usage_percent);
                             let _ = writer.flush();
                         }
+<<<<<<< HEAD
+=======
+                        if hardware::memory::MemoryMonitor::check_swap_pressure() {
+                            warn!("🚨 High swap usage (>10%) detected! Triggering Julia GC compaction.");
+                            let kernel = self.kernel.clone();
+                            tokio::spawn(async move {
+                                let action = KernelAction {
+                                    priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
+                                    id: uuid::Uuid::new_v4().to_string(),
+                                    action_type: itheris::kernel::ActionType::ModifyState,
+                                    target: "julia_brain".to_string(),
+                                    payload: Some("julia_gc_compact".to_string()),
+                                    requested_by: "warden_monitor".to_string(),
+                                    risk_level: itheris::kernel::RiskLevel::Medium,
+                                    timestamp: chrono::Utc::now(),
+                                };
+                                let _ = kernel.approve(action).await;
+                            });
+                        }
+>>>>>>> 52557f0 (new commit)
                     } else if usage_percent > 75.0 {
                         info!("📊 Memory usage: {:.1}% ({} KB available)",
                                   usage_percent, mem_available);
@@ -556,6 +583,7 @@ impl ItherisDaemon {
                 debug!("Failed to read memory info: {}", e);
             }
         }
+<<<<<<< HEAD
         if tokio::task::spawn_blocking(|| hardware::memory::MemoryMonitor::check_swap_pressure()).await.unwrap_or(false) {
             warn!("🚨 High swap usage (>10%) detected! Triggering Julia GC compaction.");
             let kernel = self.kernel.clone();
@@ -573,11 +601,29 @@ impl ItherisDaemon {
                 let _ = kernel.approve(action).await;
             });
         }
+=======
+>>>>>>> 52557f0 (new commit)
     }
 
     /// Watchdog - monitor Julia brain subprocess health
     pub async fn watchdog(&self) {
         info!("🐕 Starting watchdog for Julia brain subprocess...");
+
+        // Pin watchdog thread to Core 0 for i3 dual-core optimization
+        if let Ok(cores) = std::thread::available_parallelism() {
+            let core_count = cores.get();
+            if core_count >= 2 {
+                let core_id = core_affinity::CoreId { id: 0 };
+                if core_affinity::set_for_current(core_id) {
+                    info!("   ✓ Watchdog pinned to Core 0 (i3 optimization)");
+                } else {
+                    warn!("   ⚠️ Failed to pin watchdog to Core 0");
+                }
+            }
+        }
+
+        // Start network watchdog task (monitors for non-local connections)
+        self.start_network_watchdog().await;
 
         let mut ticker = interval(Duration::from_secs(self.config.health_check_interval_secs));
 
@@ -787,6 +833,76 @@ impl ItherisDaemon {
     /// Get list of all capabilities
     pub async fn get_capabilities(&self) -> Vec<serde_json::Value> {
         self.kernel.get_capabilities().await
+    }
+
+    /// Network Watchdog - Monitor Cortex PID for non-local connections
+    /// Issues SIGKILL if any connection outside 127.0.0.1 or ::1 is detected
+    async fn start_network_watchdog(&self) {
+        info!("🔒 Starting network watchdog (consistency check)...");
+
+        // Clone Arc for spawned task (fixes lifetime issue)
+        let julia_process_arc = self.julia_process.clone();
+
+        tokio::spawn(async move {
+            let mut check_interval = interval(Duration::from_secs(5));
+
+            loop {
+                check_interval.tick().await;
+
+                // Get Julia brain PID
+                let pid = {
+                    let julia_process = julia_process_arc.read().await;
+                    julia_process.as_ref().map(|p| p.id())
+                };
+
+                if let Some(pid) = pid {
+                    // Check /proc/[pid]/net/tcp for non-local connections
+                    let tcp_file = format!("/proc/{}/net/tcp", pid);
+                    match std::fs::read_to_string(&tcp_file) {
+                        Ok(content) => {
+                            let lines: Vec<&str> = content.lines().collect();
+                            for line in lines.iter().skip(1) { // Skip header
+                                let parts: Vec<&str> = line.split_whitespace().collect();
+                                if parts.len() >= 4 {
+                                    // Parse remote_address (parts[2])
+                                    let remote_addr = parts[2];
+                                    // Check if non-local (not 0100007F = 127.0.0.1 in little-endian hex)
+                                    if !remote_addr.starts_with("0100007F") &&
+                                       !remote_addr.starts_with("00000000000000000000000000000001") &&
+                                       remote_addr != "00000000:0000" { // Not 0.0.0.0
+                                        // Convert hex IP to readable format for logging
+                                        let remote_port = u32::from_str_radix(&remote_addr.split(':').next().unwrap_or("0"), 16).unwrap_or(0);
+                                        let ip_bytes = remote_port.to_le_bytes();
+                                        let ip_str = format!("{}.{}.{}.{}" , ip_bytes[0], ip_bytes[1], ip_bytes[2], ip_bytes[3]);
+
+                                        error!("🚨 SECURITY VIOLATION: Julia Cortex attempting non-local connection to {}" , ip_str);
+                                        error!("   Issuing SIGKILL to enforce local-only policy");
+
+                                        // Issue SIGKILL
+                                        unsafe {
+                                            libc::kill(pid as i32, libc::SIGKILL);
+                                        }
+
+                                        // Log to blackbox
+                                        if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
+                                            use std::io::{BufWriter, Write};
+                                            let mut writer = BufWriter::new(f);
+                                            let _ = writeln!(writer, "[{}] 🛑 NETWORK_KILL - Non-local connection detected to {}, PID {} killed", chrono::Utc::now().to_rfc3339(), ip_str, pid);
+                                            let _ = writer.flush();
+                                        }
+
+                                        break; // Stop checking after first violation
+                                    }
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            debug!("Failed to read Julia network stats: {}", e);
+                        }
+                    }
+                }
+            }
+        });
     }
 }
 
