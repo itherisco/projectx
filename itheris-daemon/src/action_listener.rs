@@ -442,7 +442,7 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                                 if jsonrpc_req.jsonrpc == "2.0" && jsonrpc_req.method == "tools/call" {
                                     // Handle JSON-RPC tools/call
                                     let response = handle_jsonrpc_tools_call(&jsonrpc_req);
-                                    let response_json = serde_json::to_string(&response).unwrap();
+                                    let response_json = match serde_json::to_string(&response) { Ok(json) => json, Err(e) => format!("{{\"error\":\"{}\"}}", e) };
                                     if let Err(e) = writer.write_all(response_json.as_bytes()).await {
                                         log::error!("[JSON-RPC] Failed to write response: {}", e);
                                     }

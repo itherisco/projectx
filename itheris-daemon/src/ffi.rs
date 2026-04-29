@@ -756,7 +756,8 @@ pub extern "C" fn sign_message(
     // Load the 32-byte private key
     let private_key_bytes = unsafe { std::slice::from_raw_parts(private_key_ptr, SECRET_KEY_LENGTH) };
     
-    let signing_key = SigningKey::from_bytes(private_key_bytes.try_into().unwrap());
+    let private_key_array: &[u8; SECRET_KEY_LENGTH] = match private_key_bytes.try_into() { Ok(arr) => arr, Err(_) => return CryptoError::InvalidKeySize as i32, };
+    let signing_key = SigningKey::from_bytes(private_key_array);
 
     // Read the message
     let message = unsafe { std::slice::from_raw_parts(message_ptr, message_len) };
@@ -804,7 +805,8 @@ pub extern "C" fn verify_message(
     // Load the 32-byte public key
     let public_key_bytes = unsafe { std::slice::from_raw_parts(public_key_ptr, 32) };
     
-    let verifying_key = match VerifyingKey::from_bytes(public_key_bytes.try_into().unwrap()) {
+    let public_key_array: &[u8; 32] = match public_key_bytes.try_into() { Ok(arr) => arr, Err(_) => return CryptoError::InvalidKeySize as i32, };
+    let verifying_key = match VerifyingKey::from_bytes(public_key_array) {
         Ok(key) => key,
         Err(e) => {
             log::error!("[FFI] verify_message: invalid public key: {:?}", e);
@@ -817,7 +819,8 @@ pub extern "C" fn verify_message(
 
     // Read the signature
     let signature_bytes = unsafe { std::slice::from_raw_parts(signature_ptr, SIGNATURE_LENGTH) };
-    let signature = Signature::from_bytes(signature_bytes.try_into().unwrap());
+    let signature_array: &[u8; SIGNATURE_LENGTH] = match signature_bytes.try_into() { Ok(arr) => arr, Err(_) => return CryptoError::InvalidSignatureSize as i32, };
+    let signature = Signature::from_bytes(signature_array);
 
     // Verify the signature
     match verifying_key.verify(message, &signature) {
@@ -973,7 +976,7 @@ impl RegisteredBrick {
     pub fn new(brick_id: String, device_type: String) -> Self {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
+            .unwrap_or_default()
             .as_millis() as i64;
         
         Self {
@@ -990,7 +993,7 @@ impl RegisteredBrick {
     pub fn update_last_seen(&mut self) {
         self.last_seen = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
+            .unwrap_or_default()
             .as_millis() as i64;
         self.is_active = true;
     }
@@ -1041,7 +1044,7 @@ pub extern "C" fn register_lego_brick(
             return -2;
         }
         
-        let mut registry = BRICK_REGISTRY.lock().unwrap();
+        let mut registry = BRICK_REGISTRY.lock().expect("CRITICAL: Brick registry Mutex poisoned");
         
         if registry.contains_key(bid) {
             log::warn!("[FFI] register_lego_brick: brick {} already registered", bid);
@@ -1076,7 +1079,7 @@ pub extern "C" fn lookup_lego_brick(brick_id: *const std::ffi::c_char) -> i32 {
     let brick_id_str = unsafe { CStr::from_ptr(brick_id) };
     
     if let Ok(bid) = brick_id_str.to_str() {
-        let registry = BRICK_REGISTRY.lock().unwrap();
+        let registry = BRICK_REGISTRY.lock().expect("CRITICAL: Brick registry Mutex poisoned");
         if registry.contains_key(bid) {
             log::debug!("[FFI] lookup_lego_brick: found brick {}", bid);
             return 1;
@@ -1111,7 +1114,7 @@ pub extern "C" fn get_brick_device_type(
     let brick_id_str = unsafe { CStr::from_ptr(brick_id) };
     
     if let Ok(bid) = brick_id_str.to_str() {
-        let registry = BRICK_REGISTRY.lock().unwrap();
+        let registry = BRICK_REGISTRY.lock().expect("CRITICAL: Brick registry Mutex poisoned");
         if let Some(brick) = registry.get(bid) {
             let dtype_bytes = brick.device_type.as_bytes();
             unsafe {
@@ -1152,7 +1155,7 @@ pub extern "C" fn add_brick_capability(
     let capability_str = unsafe { CStr::from_ptr(capability) };
     
     if let (Ok(bid), Ok(cap)) = (brick_id_str.to_str(), capability_str.to_str()) {
-        let mut registry = BRICK_REGISTRY.lock().unwrap();
+        let mut registry = BRICK_REGISTRY.lock().expect("CRITICAL: Brick registry Mutex poisoned");
         if let Some(brick) = registry.get_mut(bid) {
             brick.add_capability(cap.to_string());
             log::info!("[FFI] add_brick_capability: added {} to brick {}", cap, bid);
@@ -1184,7 +1187,7 @@ pub extern "C" fn update_brick_last_seen(brick_id: *const std::ffi::c_char) -> i
     let brick_id_str = unsafe { CStr::from_ptr(brick_id) };
     
     if let Ok(bid) = brick_id_str.to_str() {
-        let mut registry = BRICK_REGISTRY.lock().unwrap();
+        let mut registry = BRICK_REGISTRY.lock().expect("CRITICAL: Brick registry Mutex poisoned");
         if let Some(brick) = registry.get_mut(bid) {
             brick.update_last_seen();
             return 0;
@@ -1215,7 +1218,7 @@ pub extern "C" fn unregister_lego_brick(brick_id: *const std::ffi::c_char) -> i3
     let brick_id_str = unsafe { CStr::from_ptr(brick_id) };
     
     if let Ok(bid) = brick_id_str.to_str() {
-        let mut registry = BRICK_REGISTRY.lock().unwrap();
+        let mut registry = BRICK_REGISTRY.lock().expect("CRITICAL: Brick registry Mutex poisoned");
         if registry.remove(bid).is_some() {
             log::info!("[FFI] unregister_lego_brick: unregistered brick {}", bid);
             return 0;
@@ -1232,14 +1235,14 @@ pub extern "C" fn unregister_lego_brick(brick_id: *const std::ffi::c_char) -> i3
 /// * Number of registered bricks
 #[no_mangle]
 pub extern "C" fn get_registered_brick_count() -> usize {
-    let registry = BRICK_REGISTRY.lock().unwrap();
+    let registry = BRICK_REGISTRY.lock().expect("CRITICAL: Brick registry Mutex poisoned");
     registry.len()
 }
 
 /// Clear all registered bricks
 #[no_mangle]
 pub extern "C" fn clear_brick_registry() {
-    let mut registry = BRICK_REGISTRY.lock().unwrap();
+    let mut registry = BRICK_REGISTRY.lock().expect("CRITICAL: Brick registry Mutex poisoned");
     registry.clear();
     log::info!("[FFI] clear_brick_registry: cleared all bricks");
 }
