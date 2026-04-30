@@ -12,7 +12,7 @@ pyserial==3.5
 pyyaml==6.0.1
 
 # Optional: For extended logging
-python-logstash==0.4.0
+python-logstash>=0.4.1
 
 # Optional: For systemd integration
 #python-systemd==235
@@ -25,4 +25,4 @@ pytest-mock==3.12.0
 # Type checking
 mypy==1.8.0
 types-pyyaml==6.0.12.12
-types-pyserial==3.4.6.2
+types-pyserial>=3.5.0.0

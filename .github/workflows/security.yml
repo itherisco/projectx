@@ -184,7 +184,7 @@ jobs:
       if: github.event.inputs.test_category == 'all' || !github.event.inputs.test_category
       run: |
         cd adaptive-kernel
-        julia --project=. -e 'include("tests/test_security_pentest.jl")'
+        julia --project=. -e 'include("tests/security/test_security_pentest.jl")'
     
     - name: Run Injection Tests
       if: github.event.inputs.test_category == 'injection'
@@ -192,7 +192,7 @@ jobs:
         cd adaptive-kernel
         julia --project=. -e '
         using Pkg; Pkg.activate(".");
-        include("tests/test_security_pentest.jl");
+        include("tests/security/test_security_pentest.jl");
         TestSecurityPentest.test_injection_attacks();
         TestSecurityPentest.generate_pentest_report("pentest_injection.json");
         '
@@ -203,7 +203,7 @@ jobs:
         cd adaptive-kernel
         julia --project=. -e '
         using Pkg; Pkg.activate(".");
-        include("tests/test_security_pentest.jl");
+        include("tests/security/test_security_pentest.jl");
         TestSecurityPentest.test_authentication_attacks();
         TestSecurityPentest.generate_pentest_report("pentest_auth.json");
         '
@@ -214,7 +214,7 @@ jobs:
         cd adaptive-kernel
         julia --project=. -e '
         using Pkg; Pkg.activate(".");
-        include("tests/test_security_pentest.jl");
+        include("tests/security/test_security_pentest.jl");
         TestSecurityPentest.test_cryptography_attacks();
         TestSecurityPentest.generate_pentest_report("pentest_crypto.json");
         '
@@ -225,7 +225,7 @@ jobs:
         cd adaptive-kernel
         julia --project=. -e '
         using Pkg; Pkg.activate(".");
-        include("tests/test_security_pentest.jl");
+        include("tests/security/test_security_pentest.jl");
         TestSecurityPentest.test_cognitive_attacks();
         TestSecurityPentest.generate_pentest_report("pentest_cognitive.json");
         '
@@ -236,7 +236,7 @@ jobs:
         cd adaptive-kernel
         julia --project=. -e '
         using Pkg; Pkg.activate(".");
-        include("tests/test_security_pentest.jl");
+        include("tests/security/test_security_pentest.jl");
         TestSecurityPentest.test_integrity_attacks();
         TestSecurityPentest.generate_pentest_report("pentest_integrity.json");
         '
@@ -304,6 +304,8 @@ jobs:
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
     
     - name: Run GitLeaks
       uses: gitleaks/gitleaks-action@v2
