@@ -44,7 +44,7 @@ using SHA
 
 # Import for attention tracking
 using ..ConsciousnessTelemetry
-using ..LocalLLMBridge
+using Main.LocalLLMBridge
 
 # Constants for proactive TTS
 const ATTENTION_SPEAK_THRESHOLD = 0.3  # Speak when attention below this

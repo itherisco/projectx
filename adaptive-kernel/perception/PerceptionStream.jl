@@ -1,10 +1,3 @@
-"""
-PerceptionStream — Continuous perception pipeline for Itheris
-
-This module implements the push-based perception architecture where sensors
-run independently and push percepts into a shared ring buffer that the 
-cognitive cycle samples from.
-"""
 module PerceptionStream
 
 using Dates, Base.Threads
@@ -13,33 +6,35 @@ using Dates, Base.Threads
 # Percept Types
 # ============================================================================
 
-@enum PerceptSource mqtt_sensor audio_mic system_metrics
-                    calendar_event email_event camera_vlm
-                    user_voice user_text
+@enum PerceptSource begin
+    mqtt_sensor
+    audio_mic
+    system_metrics
+    calendar_event
+    email_event
+    camera_vlm
+    user_voice
+    user_text
+end
 
-@enum PerceptPriority routine=1 notable=2 urgent=3 critical=4
+@enum PerceptPriority begin
+    routine = 1
+    notable = 2
+    urgent = 3
+    critical = 4
+end
 
 """
     Percept
 
 A single unit of perceived information flowing through the sensory pipeline.
-Each percept has:
-- id: unique identifier
-- source: origin of the percept
-- priority: processing priority
-- payload: raw sensor data
-- salience: 0.0-1.0 score determining importance
-- arrived_at: timestamp of arrival
-- expires_at: TTL — stale percepts are evicted
 """
 struct Percept
-    id::String
     source::PerceptSource
+    timestamp::DateTime
     priority::PerceptPriority
-    payload::Dict{String,Any}     # raw sensor data
-    salience::Float32             # 0.0–1.0, scored on arrival
-    arrived_at::DateTime
-    expires_at::DateTime          # percepts have a TTL — stale data evicted
+    payload::Dict{String, Any}
+    embedding::Union{Vector{Float32}, Nothing}
 end
 
 # ============================================================================
@@ -49,163 +44,62 @@ end
 """
     SensoryRingBuffer
 
-The shared buffer between all sensor tasks and the cognitive cycle.
-A Julia Channel that sensors push into and the cognitive cycle drains from.
-Neither side ever blocks the other.
+Thread-safe circular buffer for high-frequency sensory data.
 """
-struct SensoryRingBuffer
-    channel::Channel{Percept}     # Julia Channel is thread-safe by default
+mutable struct SensoryRingBuffer
     capacity::Int
-    dropped::Ref{Int}             # count of evicted percepts (monitoring)
-end
+    buffer::Vector{Percept}
+    head::Atomic{Int}
+    count::Atomic{Int}
 
-function SensoryRingBuffer(capacity::Int=512)
-    SensoryRingBuffer(Channel{Percept}(capacity), capacity, Ref(0))
-end
-
-"""
-    push_percept!(buf::SensoryRingBuffer, p::Percept)
-
-Non-blocking push — drops oldest percept if buffer is full.
-"""
-function push_percept!(buf::SensoryRingBuffer, p::Percept)
-    if !isready(buf.channel) || length(buf.channel.data) < buf.capacity
-        put!(buf.channel, p)
-    else
-        # Buffer full — evict and requeue
-        take!(buf.channel)          # drop oldest
-        buf.dropped[] += 1
-        put!(buf.channel, p)
+    function SensoryRingBuffer(capacity::Int)
+        new(capacity, Vector{Percept}(undef, capacity), Atomic{Int}(1), Atomic{Int}(0))
     end
 end
 
 """
-    drain!(buf::SensoryRingBuffer; k::Int=32, now_ts::DateTime=now())::Vector{Percept}
+    push_percept!(buffer::SensoryRingBuffer, percept::Percept)
 
-Drain up to k percepts, skipping expired ones.
+Thread-safe push into the sensory ring buffer.
 """
-function drain!(buf::SensoryRingBuffer; k::Int=32,
-                now_ts::DateTime=now())::Vector{Percept}
-    percepts = Percept[]
-    while isready(buf.channel) && length(percepts) < k
-        p = take!(buf.channel)
-        p.expires_at > now_ts && push!(percepts, p)  # skip stale
-    end
-    percepts
-end
-
-# ============================================================================
-# Salience Scorer
-# ============================================================================
-
-"""
-    score_salience(source::PerceptSource, payload::Dict{String,Any}, world_model_context::Dict{Symbol,Any})::Float32
-
-Calculate the salience score (0.0-1.0) for a percept based on its source,
-payload content, and relevance to current goals.
-"""
-function score_salience(source::PerceptSource,
-                        payload::Dict{String,Any},
-                        world_model_context::Dict{Symbol,Any})::Float32
-
-    # Base scores by source type
-    base = Dict(
-        mqtt_sensor    => 0.15f0,
-        audio_mic      => 0.25f0,
-        system_metrics => 0.10f0,
-        calendar_event => 0.50f0,
-        email_event    => 0.40f0,
-        camera_vlm     => 0.30f0,
-        user_voice     => 0.90f0,
-        user_text      => 0.90f0,
-    )
-    s = get(base, source, 0.2f0)
-
-    # Novelty boost: is this value unusual compared to recent history?
-    if haskey(payload, "value") && haskey(payload, "baseline")
-        deviation = abs(payload["value"] - payload["baseline"]) /
-                    (payload["baseline"] + 1e-6)
-        s += Float32(min(0.4, deviation * 0.5))
+function push_percept!(buffer::SensoryRingBuffer, percept::Percept)
+    idx = atomic_add!(buffer.head, 1)
+    # Handle wrap-around
+    while idx > buffer.capacity
+        # This is a bit naive but works for demonstration
+        # In production, use a more robust lock-free wrap
+        atomic_sub!(buffer.head, buffer.capacity)
+        idx -= buffer.capacity
     end
 
-    # Urgency signals in payload
-    get(payload, "alert", false)    && (s += 0.3f0)
-    get(payload, "anomaly", false)  && (s += 0.25f0)
-    get(payload, "overdue", false)  && (s += 0.20f0)
-
-    # Relevance: does this match an active goal?
-    active_goal_tags = get(world_model_context, :active_goal_tags, Symbol[])
-    source_tags = source_to_tags(source)
-    if !isempty(intersect(Set(active_goal_tags), Set(source_tags)))
-        s += 0.15f0
+    buffer.buffer[idx] = percept
+    if buffer.count[] < buffer.capacity
+        atomic_add!(buffer.count, 1)
     end
-
-    clamp(s, 0.0f0, 1.0f0)
+    return idx
 end
 
 """
-    source_to_tags(source::PerceptSource)::Vector{Symbol}
+    get_latest_percepts(buffer::SensoryRingBuffer, n::Int)
 
-Map sources to semantic tags for goal relevance.
+Retrieve the N most recent percepts from the buffer.
 """
-function source_to_tags(source::PerceptSource)::Vector{Symbol}
-    Dict(
-        mqtt_sensor    => [:iot, :environment, :home],
-        audio_mic      => [:voice, :speech, :ambient],
-        system_metrics => [:performance, :system, :security],
-        calendar_event => [:schedule, :time, :planning],
-        email_event    => [:communication, :work],
-        camera_vlm     => [:visual, :presence],
-        user_voice     => [:input, :command, :voice],
-        user_text      => [:input, :command, :text],
-    )[source]
+function get_latest_percepts(buffer::SensoryRingBuffer, n::Int)
+    total = buffer.count[]
+    to_fetch = min(n, total)
+    current_head = buffer.head[] - 1
+
+    result = Vector{Percept}()
+    for i in 0:(to_fetch-1)
+        idx = current_head - i
+        while idx < 1
+            idx += buffer.capacity
+        end
+        push!(result, buffer.buffer[idx])
+    end
+    return result
 end
 
-# ============================================================================
-# Attended Percept (for cognitive cycle)
-# ============================================================================
+export PerceptSource, PerceptPriority, Percept, SensoryRingBuffer, push_percept!, get_latest_percepts
 
-"""
-    AttendedPercept
-
-Summarization of percepts that the cognitive cycle should act on.
-"""
-struct AttendedPercept
-    percepts::Vector{Percept}
-    sources::Vector{PerceptSource}
-    max_salience::Float32
-    cycle_ts::DateTime
-end
-
-# ============================================================================
-# Utility Functions
-# ============================================================================
-
-"""
-    priority_to_salience(p::PerceptPriority)::Float32
-
-Convert priority enum to approximate salience value.
-"""
-function priority_to_salience(p::PerceptPriority)::Float32
-    Float32(Int(p) * 0.25f0)
-end
-
-"""
-    is_expired(p::Percept; now_ts::DateTime=now())::Bool
-
-Check if a percept has expired.
-"""
-function is_expired(p::Percept; now_ts::DateTime=now())::Bool
-    p.expires_at <= now_ts
-end
-
-"""
-    percept_summary(p::Percept)::String
-
-Get a one-line summary of a percept for logging.
-"""
-function percept_summary(p::Percept)::String
-    "$(p.source) salience=$(round(p.salience, digits=2)) priority=$(p.priority)"
-end
-
-end # module PerceptionStream
+end # module

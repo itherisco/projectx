@@ -27,7 +27,7 @@ using .OnlineLearning
 # Configuration
 # ============================================================================
 
-const SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", "/run/itheris/itheris.sock")
+const SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", "/tmp/itheris.sock")
 
 # ── IPC timeout & hibernation constants ------------------------------------
 "Max seconds to wait for a Warden response before declaring timeout."

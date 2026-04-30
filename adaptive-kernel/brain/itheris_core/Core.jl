@@ -702,7 +702,7 @@ function register_brick(brick_id::String, device_type::String)::Bool
     # SOVEREIGNTY FIX: Remove silent fallback - require Rust FFI for all operations
     # Try Rust FFI first
     try
-        result = ccall((:register_lego_brick, "/home/badra/projectx/target/release/libitheris.so"))(
+        result = ccall((:register_lego_brick, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")), Int32, (Ptr{Cchar}, Ptr{Cchar}),
             brick_id::Ptr{Cchar},
             device_type::Ptr{Cchar}
         )::Int32
@@ -740,7 +740,7 @@ Look up if a brick is registered with the system.
 """
 function lookup_brick(brick_id::String)::Bool
     try
-        result = ccall((:lookup_lego_brick, "/home/badra/projectx/target/release/libitheris.so"))(
+        result = ccall((:lookup_lego_brick, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")), Int32, (Ptr{Cchar},),
             brick_id::Ptr{Cchar}
         )::Int32
         return result == 1
@@ -763,7 +763,7 @@ Unregister a Lego brick device.
 """
 function unregister_brick(brick_id::String)::Bool
     try
-        result = ccall((:unregister_lego_brick, "/home/badra/projectx/target/release/libitheris.so"))(
+        result = ccall((:unregister_lego_brick, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")), Int32, (Ptr{Cchar},),
             brick_id::Ptr{Cchar}
         )::Int32
         if result == 0
@@ -791,7 +791,7 @@ Add a capability to a registered brick.
 """
 function add_brick_capability(brick_id::String, capability::String)::Bool
     try
-        result = ccall((:add_brick_capability, "/home/badra/projectx/target/release/libitheris.so"))(
+        result = ccall((:add_brick_capability, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")), Int32, (Ptr{Cchar}, Ptr{Cchar}),
             brick_id::Ptr{Cchar},
             capability::Ptr{Cchar}
         )::Int32
@@ -821,7 +821,7 @@ Get the count of registered bricks.
 """
 function get_brick_count()::Int
     try
-        result = ccall((:get_registered_brick_count, "/home/badra/projectx/target/release/libitheris.so"))()::UInt
+        result = ccall((:get_registered_brick_count, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")), UInt, ())::UInt
         return Int(result)
     catch
         # Fallback: return local count
@@ -842,7 +842,7 @@ Update the last seen timestamp for a brick.
 """
 function update_brick_last_seen(brick_id::String)::Bool
     try
-        result = ccall((:update_brick_last_seen, "/home/badra/projectx/target/release/libitheris.so"))(
+        result = ccall((:update_brick_last_seen, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")), Int32, (Ptr{Cchar},),
             brick_id::Ptr{Cchar}
         )::Int32
         if result == 0 && haskey(_local_bricks, brick_id)

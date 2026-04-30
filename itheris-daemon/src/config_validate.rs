@@ -12,12 +12,15 @@
 //! ```rust,no_run
 //! use itheris::config_validate::{ConfigValidator, ValidationResult};
 //!
-//! let validator = ConfigValidator::new();
-//! let result = validator.validate_all().await;
+//! #[tokio::main]
+//! async fn main() {
+//!     let validator = ConfigValidator::new();
+//!     let result = validator.validate_all().await;
 //!
-//! if !result.is_valid() {
-//!     eprintln!("Configuration errors: {:?}", result.errors);
-//!     std::process::exit(1);
+//!     if !result.is_valid() {
+//!         eprintln!("Configuration errors: {:?}", result.errors);
+//!         std::process::exit(1);
+//!     }
 //! }
 //! ```
 

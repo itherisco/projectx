@@ -433,22 +433,22 @@ impl ItherisDaemon {
         let heap_hint = std::env::var("ITHERIS_JULIA_HEAP")
             .unwrap_or_else(|_| "2.5G".to_string());
         cmd.arg(format!("--heap-size-hint={}", heap_hint))
-            .arg("--threads=2")          // 2 GC/worker threads on i3 dual-core
-            .arg("--project=".to_string() + kernel_path)
+            .arg("--threads=2");          // 2 GC/worker threads on i3 dual-core
+
+        // Operation Cognitive Fortress: Load static binary image if present
+        let sysimage_path = format!("{}/itheris_ultra.so", self.config.adaptive_kernel_path);
+        if Path::new(&sysimage_path).exists() {
+            info!("🚀 Loading ITHERIS Ultra system image: {}", sysimage_path);
+            cmd.arg("-J").arg(sysimage_path);
+        }
+
+        cmd.arg("--project=".to_string() + kernel_path)
             .arg(&run_path)
             .current_dir(kernel_path);
 
         // Redirect stdout/stderr to files if available, otherwise pipe them
-        if stdout_file.is_some() {
-            cmd.stdout(stdout_file.unwrap());
-        } else {
-            cmd.stdout(Stdio::piped());
-        }
-        if stderr_file.is_some() {
-            cmd.stderr(stderr_file.unwrap());
-        } else {
-            cmd.stderr(Stdio::piped());
-        }
+        if let Some(f) = stdout_file { cmd.stdout(f); } else { cmd.stdout(Stdio::piped()); }
+        if let Some(f) = stderr_file { cmd.stderr(f); } else { cmd.stderr(Stdio::piped()); }
 
         let child = cmd.spawn()
             .map_err(|e| format!("Failed to spawn Julia: {}", e))?;
@@ -501,10 +501,8 @@ impl ItherisDaemon {
     }
 
     /// Monitor system memory usage and log warnings when pressure is high
-    fn check_memory_usage(&self) {
-        use std::fs;
-
-        match fs::read_to_string("/proc/meminfo") {
+    async fn check_memory_usage(&self) {
+        match tokio::fs::read_to_string("/proc/meminfo").await {
             Ok(meminfo) => {
                 let mem_total = meminfo.lines()
                     .find(|line| line.starts_with("MemTotal:"))
@@ -534,13 +532,31 @@ impl ItherisDaemon {
                         info!("📊 Memory usage: {:.1}% ({} KB available)",
                                   usage_percent, mem_available);
                     }
+
+                    if hardware::memory::MemoryMonitor::check_swap_pressure() {
+                        warn!("🚨 High swap usage (>10%) detected! Triggering Julia GC compaction.");
+                        let kernel = self.kernel.clone();
+                        tokio::spawn(async move {
+                            let action = KernelAction {
+                                priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
+                                id: uuid::Uuid::new_v4().to_string(),
+                                action_type: itheris::kernel::ActionType::ModifyState,
+                                target: "julia_brain".to_string(),
+                                payload: Some("julia_gc_compact".to_string()),
+                                requested_by: "warden_monitor".to_string(),
+                                risk_level: itheris::kernel::RiskLevel::Medium,
+                                timestamp: chrono::Utc::now(),
+                            };
+                            let _ = kernel.approve(action).await;
+                        });
+                    }
                 }
             }
             Err(e) => {
                 debug!("Failed to read memory info: {}", e);
             }
         }
-        if hardware::memory::MemoryMonitor::check_swap_pressure() {
+        if tokio::task::spawn_blocking(|| hardware::memory::MemoryMonitor::check_swap_pressure()).await.unwrap_or(false) {
             warn!("🚨 High swap usage (>10%) detected! Triggering Julia GC compaction.");
             let kernel = self.kernel.clone();
             tokio::spawn(async move {
@@ -589,7 +605,7 @@ impl ItherisDaemon {
                 }
                 _ = mem_ticker.tick() => {
                     // Check system memory usage
-                    self.check_memory_usage();
+                    self.check_memory_usage().await;
                 }
                 _ = ticker.tick() => {
                     // Health check for IPC server and kernel
@@ -609,7 +625,6 @@ impl ItherisDaemon {
                                     if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
                                         use std::io::{BufWriter, Write};
                                         let mut writer = BufWriter::new(f);
-                                        let _ = writeln!(writer, "[{}] 💀 BRAIN_FAILURE - status: {:?}", chrono::Utc::now().to_rfc3339(), status);
                                         let _ = writer.flush();
                                     }
                                     *julia_process = None;
@@ -1492,7 +1507,7 @@ async fn async_main() -> Result<(), String> {
                     .with_endpoint("http://localhost:4317") // Default OTLP endpoint
             )
             .install_batch(trace_sdk::runtime::Tokio)
-            .unwrap();
+            .install_batch(trace_sdk::runtime::Tokio).expect("Failed to install OpenTelemetry tracer");
 
         // Set global tracer
         opentelemetry::global::set_tracer(tracer);
@@ -1718,7 +1733,7 @@ async fn async_main() -> Result<(), String> {
         .unwrap_or_else(|_| {
             // Generate random secret if not set
             use rand::Rng;
-            let random_bytes: [u8; 32] = rand::thread_rng().gen();
+            let random_bytes: [u8; 32] = rand::thread_rng().random();
             hex::encode(random_bytes)
         });
     let jwt_auth = Arc::new(itheris::JWTAuth::from_secret(&jwt_secret));

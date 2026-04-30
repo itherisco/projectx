@@ -7,22 +7,22 @@ using ..SovereignReasoning
 # ConsciousnessTelemetry is included at top level in run.jl
 # Try to import it, but make it optional to prevent crashes
 const _has_consciousness_telemetry = try
-    using ..ConsciousnessTelemetry
+    using Main.ConsciousnessTelemetry
     true
 catch
     false
 end
 
 # Include required modules before using them
-include(joinpath(@__DIR__, "..", "..", "iot", "IoTBridge.jl"))
-using ..IoTBridge
 
-include(joinpath(@__DIR__, "..", "..", "ipc", "LocalLLMBridge.jl"))
-using .LocalLLMBridge
+using Main.IoTBridge
+
+
+using Main.LocalLLMBridge
 
 # Import Kernel for sovereignty decisions
-include(joinpath(@__DIR__, "..", "Kernel.jl"))
-using .Kernel
+
+using Main.Kernel
 
 const CHAT_PORT    = 5555
 const METRICS_PORT = 5556

@@ -1,7 +1,7 @@
 module ItherisBridge
 
 using JSON3
-using ..kernel.ipc.SocketConnector
+using ..SocketConnector
 
 # NOTE: ItherisBridge now communicates exclusively through SocketConnector
 # Socket configuration is handled internally by SocketConnector

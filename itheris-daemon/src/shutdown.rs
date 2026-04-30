@@ -11,12 +11,18 @@
 //! ```rust,no_run
 //! use itheris::shutdown::{ShutdownManager, ShutdownSignal};
 //!
-//! let shutdown = ShutdownManager::new();
-//! tokio::spawn(shutdown.handle_signals());
+//! #[tokio::main]
+//! async fn main() {
+//!     let shutdown = ShutdownManager::new();
+//!     let shutdown_clone = shutdown.clone();
+//!     tokio::spawn(async move {
+//!         shutdown_clone.handle_signals().await;
+//!     });
 //!
-//! // Wait for shutdown signal
-//! shutdown.wait_for_signal().await;
-//! // Perform cleanup...
+//!     // Wait for shutdown signal
+//!     shutdown.wait_for_signal().await;
+//!     // Perform cleanup...
+//! }
 //! ```
 
 use std::future::Future;
@@ -87,6 +93,9 @@ impl ShutdownSignal {
         }
     }
 }
+
+// Safety: All members are wrapped in Arc and either use atomic operations or RwLock for synchronization.
+// The callbacks in pre_hooks, post_hooks, and socket_cleanup are also required to be Send.
 
 /// Shutdown state
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
