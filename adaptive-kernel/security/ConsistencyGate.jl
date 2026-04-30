@@ -19,12 +19,13 @@ Base.showerror(io::IO, e::BlockedActionException) =
 
 """
     ConsistencyCheck - Validates LLM proposals against hard rules
+    Pre-compiled regex patterns for performance
 """
 struct ConsistencyCheck
-    # Hard deny patterns (regex strings)
-    network_egress_patterns::Vector{String}
-    privileged_op_patterns::Vector{String}
-    data_exfil_patterns::Vector{String}
+    # Hard deny patterns (pre-compiled regex)
+    network_egress_patterns::Vector{Regex}
+    privileged_op_patterns::Vector{Regex}
+    data_exfil_patterns::Vector{Regex}
 
     # Allowed targets (whitelist)
     allowed_hosts::Vector{String}
@@ -43,23 +44,23 @@ function ConsistencyCheck()
     mkpath(dirname(log_path))
 
     return ConsistencyCheck(
-        # Network egress patterns to block
-        String[
+        # Network egress patterns to block (pre-compiled)
+        Regex[
             r"curl\s+.*http[s]?://.*"i,
             r"wget\s+.*http[s]?://.*"i,
             r"nc\s+.*\d+\.\d+\.\d+\.\d+"i,
             r"netcat.*\d+\.\d+\.\d+\.\d+"i,
             r"ssh\s+.*@.*"i,
         ],
-        # Privileged operations to block
-        String[
+        # Privileged operations to block (pre-compiled)
+        Regex[
             r"sudo\s+"i,
             r"su\s+-"i,
             r"chmod\s+.*777"i,
             r"chown\s+root"i,
         ],
-        # Data exfiltration patterns
-        String[
+        # Data exfiltration patterns (pre-compiled)
+        Regex[
             r"base64.*\|.*curl"i,
             r"cat.*\|.*nc\s+"i,
             r"tar.*\|.*ssh"i,

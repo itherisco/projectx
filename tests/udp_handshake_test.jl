@@ -34,26 +34,41 @@ function test_udp_handshake(;timeout::Float64=30.0)
         println("[WARDEN] Waiting for handshake (timeout: $(timeout)s)...")
         start_time = time()
 
+        # Use Channel to capture result from async task
+        result_channel = Channel{Union{Float64,Nothing}}(1)
+
         received = false
+        elapsed_time = nothing
         while (time() - start_time) < timeout
             # Non-blocking receive
             @async begin
-                msg = recv(warden_socket)
-                if !isempty(msg)
-                    received_msg = String(msg)
-                    elapsed = time() - start_time
-                    println("[WARDEN] Received: '$received_msg' (after $(round(elapsed, digits=3))s)")
+                try
+                    msg = recv(warden_socket)
+                    if !isempty(msg)
+                        received_msg = String(msg)
+                        elapsed = time() - start_time
+                        println("[WARDEN] Received: '$received_msg' (after $(round(elapsed, digits=3))s)")
 
-                    if received_msg == handshake_msg
-                        println("\n✅ HANDSHAKE SUCCESSFUL")
-                        println("   Time to ready: $(round(elapsed*1000, digits=1))ms")
-                        received = true
-                        return elapsed
-                    else
-                        println("⚠️ Unexpected message: '$received_msg'")
+                        if received_msg == handshake_msg
+                            println("\n✅ HANDSHAKE SUCCESSFUL")
+                            println("   Time to ready: $(round(elapsed*1000, digits=1))ms")
+                            put!(result_channel, elapsed)
+                        else
+                            println("⚠️ Unexpected message: '$received_msg'")
+                        end
                     end
+                catch e
+                    println("[WARDEN] Receive error: $e")
                 end
             end
+
+            # Check if we got a result
+            if isready(result_channel)
+                elapsed_time = take!(result_channel)
+                received = true
+                break
+            end
+
             sleep(0.1)
         end
 
@@ -61,6 +76,8 @@ function test_udp_handshake(;timeout::Float64=30.0)
             println("\n❌ HANDSHAKE FAILED - Timeout after $(timeout)s")
             return nothing
         end
+
+        return elapsed_time
 
     catch e
         println("\n❌ HANDSHAKE ERROR: $e")

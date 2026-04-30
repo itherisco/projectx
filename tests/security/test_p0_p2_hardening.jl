@@ -1,9 +1,9 @@
 using Test
 
-include("../cognition/language/LanguageUnderstanding.jl")
-include("../persistence/GoalJournal.jl")
+include("../../adaptive-kernel/cognition/language/LanguageUnderstanding.jl")
+include("../../adaptive-kernel/persistence/GoalJournal.jl")
 ENV["JARVIS_EVENT_LOG_KEY"] = "test-hardening-key"
-include("../src/Persistence/Persistence.jl")
+include("../../adaptive-kernel/src/Persistence/Persistence.jl")
 
 @testset "P0/P2 hardening regressions" begin
     @testset "LanguageUnderstanding contextualize_response updates context" begin

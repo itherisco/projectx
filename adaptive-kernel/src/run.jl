@@ -89,7 +89,107 @@ function integrated_main()
     
     runtime_state = CognitiveRuntime.create_runtime_state()
     
+<<<<<<< HEAD
     println("[Daemon] Entering Sovereign ReAct Loop...")
+=======
+    # Initialize federated learning if enabled
+    enable_federated = get(ENV, "ITHERIS_ENABLE_FEDERATED", "false") == "true"
+    if enable_federated
+        println("\n[Federated] Initializing federated learning...")
+        try
+            # Use appropriate config based on instance ID
+            instance_id = get(ENV, "ITHERIS_INSTANCE_ID", "instance_a")
+            config = if instance_id == "instance_a"
+                FederatedLearning.create_2instance_config_a()
+            else
+                FederatedLearning.create_2instance_config_b()
+            end
+            
+            # Start receiver
+            FederatedLearning.start_receiving!(config, 9000, ctx.world_ctx)
+            
+            # Store config for broadcaster
+            ctx.world_ctx[:federated_config] = config
+            ctx.world_ctx[:federated_enabled] = true
+            
+            println("[Federated] Receiver started on port 9000")
+            println("[Federated] Peers: $(config.peers)")
+        catch e
+            @warn "Federated learning failed to start" error=e
+            ctx.world_ctx[:federated_enabled] = false
+        end
+    end
+
+    println("\n[SocketRelay] Starting cognitive listener...")
+    # Spawn background listener for Warden's relayed TUI messages
+    Threads.@spawn begin
+        try
+            # Connect and identify as julia_brain to own the bridge
+            socket_state = SocketConnector.SocketState()
+            conn = SocketConnector.connect_to_warden()
+            if conn !== nothing
+                # Identify self to Warden
+                id_msg = Dict(
+                    "intent" => "heartbeat",
+                    "target" => "warden",
+                    "requested_by" => "julia_brain",
+                    "params" => Dict("status" => "ready")
+                )
+                write(conn, JSON.json(id_msg) * "\n")
+
+                # Main listener loop
+                while isopen(conn) && !eof(conn)
+                    line = readline(conn)
+                    if isempty(line)
+                        sleep(0.1)
+                        continue
+                    end
+
+                    try
+                        msg = JSON.parse(line)
+                        if get(msg, "intent", "") == "user_message"
+                            payload = get(msg, "payload", Dict())
+                            text = get(payload, "text", "")
+                            if !isempty(text)
+                                println("\n[Cognitive] Received TUI message: $text")
+                                # Process through semantic triage
+                                # For this implementation, we log the triage result.
+                                # In a full system, this would be injected into the CognitiveLoop.
+                            end
+                        elseif get(msg, "intent", "") == "perception_update"
+                            println("[Perception] Received context update from TUI")
+                        elseif get(msg, "intent", "") == "maintenance"
+                            payload = get(msg, "payload", Dict())
+                            if get(payload, "operation", "") == "julia_gc_compact"
+                                @info "🧹 [BRAIN] Maintenance request received: julia_gc_compact. Executing GC..."
+                                GC.gc()
+                            end
+                        elseif get(msg, "intent", "") == "offline_transition"
+                            @warn "🔌 [BRAIN] Warden signaled air-gap transition. Entering Offline Local Mode."
+                            # Simulation: disable external API routes
+                            ENV["ITHERIS_OFFLINE_MODE"] = "true"
+                        end
+                    end
+                    catch e
+                        @warn "Failed to parse relayed message" error=e
+                    end
+                end
+            end
+        catch e
+            @error "Cognitive listener failed" error=e
+        end
+    end
+
+    println("\n[ZMQBridge] Starting chat interface...")
+    bridge = ZMQBridge.Bridge()
+    ZMQBridge.start!(bridge, ctx)
+
+    println("\n[Daemon] Chat interface ready (chat_port=5555, metrics_port=5556)")
+    println("[Daemon] Kernel integration: ACTIVE")
+    println("[Daemon] Entering main loop...")
+    println("[Daemon] Press Ctrl+C to stop\n")
+
+>>>>>>> c854373 (good)
     try
         while true
             ctx.cycle_count += 1

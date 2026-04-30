@@ -120,28 +120,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("🧠 Brain Config: {} entry cache, {} decimal precision",
                   config.brain.cache_size, config.brain.quantization_precision);
     }
-    
-    #[cfg(not(feature = "observability"))]
-    {
-        println!("🚀 Starting ITHERIS Warden (Nervous System)...");
-    }
-    
-    // Load centralized configuration (env vars + config file)
-    let config = ItherisConfig::load();
-    #[cfg(feature = "observability")]
-    {
-        info!("📊 IPC Config: {} byte buffer, {}-{}ms adaptive polling", 
-              config.ipc.buffer_size, config.ipc.poll_min_ms, config.ipc.poll_max_ms);
-        info!("🧠 Brain Config: {} entry cache, {} decimal precision",
-              config.brain.cache_size, config.brain.quantization_precision);
-    }
-    #[cfg(not(feature = "observability"))]
-    {
-        println!("📊 IPC Config: {} byte buffer, {}-{}ms adaptive polling", 
-                  config.ipc.buffer_size, config.ipc.poll_min_ms, config.ipc.poll_max_ms);
-        println!("🧠 Brain Config: {} entry cache, {} decimal precision",
-                  config.brain.cache_size, config.brain.quantization_precision);
-    }
 
     // Initialize Sovereign Cortex for quantized GGUF inference (if available)
     #[cfg(feature = "llama-cpp")]
@@ -237,7 +215,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("🧠 Spawning Julia Cortex...");
         let mut child = Command::new("julia")
             .arg("--project=./adaptive-kernel")
-            .arg("ItherisCore.jl")
+            .arg("assets/models/ItherisCore.jl")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;

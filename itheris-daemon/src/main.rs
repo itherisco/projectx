@@ -22,7 +22,7 @@ use {
 };
 
 #[cfg(not(feature = "observability"))]
-use log::{info, warn, error, debug, trace};
+use log::{info, warn, error, debug};
 
 fn get_default_socket_path() -> String {
     let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
@@ -236,6 +236,10 @@ pub struct ItherisDaemon {
     julia_spawn_retries: Arc<RwLock<u32>>,
     /// Last spawn attempt timestamp for backoff calculation
     julia_last_spawn_attempt: Arc<RwLock<std::time::Instant>>,
+    /// When Julia was spawned (used for network bootstrap grace period)
+    julia_spawn_time: Arc<RwLock<Option<std::time::Instant>>>,
+    /// Bootstrap grace period duration (seconds) - allow network during startup
+    network_bootstrap_secs: u64,
 }
 
 impl ItherisDaemon {
@@ -252,6 +256,8 @@ impl ItherisDaemon {
             julia_process: Arc::new(RwLock::new(None)),
             julia_spawn_retries: Arc::new(RwLock::new(0)),
             julia_last_spawn_attempt: Arc::new(RwLock::new(std::time::Instant::now())),
+            julia_spawn_time: Arc::new(RwLock::new(None)),
+            network_bootstrap_secs: 300, // 5-minute bootstrap grace period for Pkg.instantiate() and precompilation
         }
     }
 
@@ -468,6 +474,10 @@ impl ItherisDaemon {
         // Update retry tracking
         *self.julia_spawn_retries.write().await = retries + 1;
         *self.julia_last_spawn_attempt.write().await = std::time::Instant::now();
+
+        // Record spawn time for network bootstrap grace period
+        *self.julia_spawn_time.write().await = Some(std::time::Instant::now());
+        info!("   ⏱️  Network bootstrap grace period: {}s (Pkg.instantiate() allowed)", self.network_bootstrap_secs);
 
         // Store the process
         *self.julia_process.write().await = Some(child);
@@ -837,11 +847,15 @@ impl ItherisDaemon {
 
     /// Network Watchdog - Monitor Cortex PID for non-local connections
     /// Issues SIGKILL if any connection outside 127.0.0.1 or ::1 is detected
+    /// Allows network during bootstrap grace period (120s after spawn) for Pkg.instantiate()
     async fn start_network_watchdog(&self) {
         info!("🔒 Starting network watchdog (consistency check)...");
+        info!("   Bootstrap grace period: {}s (Julia can download packages during startup)", self.network_bootstrap_secs);
 
-        // Clone Arc for spawned task (fixes lifetime issue)
+        // Clone Arcs for spawned task (fixes lifetime issue)
         let julia_process_arc = self.julia_process.clone();
+        let julia_spawn_time_arc = self.julia_spawn_time.clone();
+        let bootstrap_secs = self.network_bootstrap_secs;
 
         tokio::spawn(async move {
             let mut check_interval = interval(Duration::from_secs(5));
@@ -849,13 +863,32 @@ impl ItherisDaemon {
             loop {
                 check_interval.tick().await;
 
-                // Get Julia brain PID
-                let pid = {
+                // Get Julia brain PID and spawn time
+                let (pid, spawn_time) = {
                     let julia_process = julia_process_arc.read().await;
-                    julia_process.as_ref().map(|p| p.id())
+                    let spawn_time = julia_spawn_time_arc.read().await;
+                    (julia_process.as_ref().map(|p| p.id()), *spawn_time)
                 };
 
                 if let Some(pid) = pid {
+                    // Check if we're still in bootstrap grace period
+                    let in_bootstrap = if let Some(spawn_time) = spawn_time {
+                        let elapsed = spawn_time.elapsed().as_secs();
+                        if elapsed < bootstrap_secs {
+                            debug!("Network watchdog: in bootstrap grace period ({}s / {}s)", elapsed, bootstrap_secs);
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false // No spawn time recorded, enforce policy strictly
+                    };
+
+                    // Skip enforcement during bootstrap grace period
+                    if in_bootstrap {
+                        continue;
+                    }
+
                     // Check /proc/[pid]/net/tcp for non-local connections
                     let tcp_file = format!("/proc/{}/net/tcp", pid);
                     match std::fs::read_to_string(&tcp_file) {
@@ -864,34 +897,43 @@ impl ItherisDaemon {
                             for line in lines.iter().skip(1) { // Skip header
                                 let parts: Vec<&str> = line.split_whitespace().collect();
                                 if parts.len() >= 4 {
-                                    // Parse remote_address (parts[2])
+                                    // Parse remote_address (parts[2]) - format: "0100007F:1234" (hex_ip:hex_port)
                                     let remote_addr = parts[2];
-                                    // Check if non-local (not 0100007F = 127.0.0.1 in little-endian hex)
-                                    if !remote_addr.starts_with("0100007F") &&
-                                       !remote_addr.starts_with("00000000000000000000000000000001") &&
-                                       remote_addr != "00000000:0000" { // Not 0.0.0.0
-                                        // Convert hex IP to readable format for logging
-                                        let remote_port = u32::from_str_radix(&remote_addr.split(':').next().unwrap_or("0"), 16).unwrap_or(0);
-                                        let ip_bytes = remote_port.to_le_bytes();
-                                        let ip_str = format!("{}.{}.{}.{}" , ip_bytes[0], ip_bytes[1], ip_bytes[2], ip_bytes[3]);
+                                    let addr_parts: Vec<&str> = remote_addr.split(':').collect();
+                                    if addr_parts.len() >= 2 {
+                                        let hex_ip = addr_parts[0];
+                                        let hex_port = addr_parts[1];
 
-                                        error!("🚨 SECURITY VIOLATION: Julia Cortex attempting non-local connection to {}" , ip_str);
-                                        error!("   Issuing SIGKILL to enforce local-only policy");
+                                        // Check if non-local (not 0100007F = 127.0.0.1 in little-endian hex)
+                                        if !hex_ip.starts_with("0100007F") &&
+                                           !hex_ip.starts_with("00000000000000000000000000000001") &&
+                                           hex_ip != "00000000" { // Not 0.0.0.0
+                                            // Convert hex IP to readable format for logging
+                                            let ip_u32 = u32::from_str_radix(hex_ip, 16).unwrap_or(0);
+                                            let ip_bytes = ip_u32.to_le_bytes();
+                                            let ip_str = format!("{}.{}.{}.{}", ip_bytes[0], ip_bytes[1], ip_bytes[2], ip_bytes[3]);
 
-                                        // Issue SIGKILL
-                                        unsafe {
-                                            libc::kill(pid as i32, libc::SIGKILL);
+                                            // Convert hex port to decimal
+                                            let port = u16::from_str_radix(hex_port, 16).unwrap_or(0);
+
+                                            error!("🚨 SECURITY VIOLATION: Julia Cortex attempting non-local connection to {}:{}", ip_str, port);
+                                            error!("   Issuing SIGKILL to enforce local-only policy");
+
+                                            // Issue SIGKILL
+                                            unsafe {
+                                                libc::kill(pid as i32, libc::SIGKILL);
+                                            }
+
+                                            // Log to blackbox
+                                            if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
+                                                use std::io::{BufWriter, Write};
+                                                let mut writer = BufWriter::new(f);
+                                                let _ = writeln!(writer, "[{}] 🛑 NETWORK_KILL - Non-local connection detected to {}:{}, PID {} killed", chrono::Utc::now().to_rfc3339(), ip_str, port, pid);
+                                                let _ = writer.flush();
+                                            }
+
+                                            break; // Stop checking after first violation
                                         }
-
-                                        // Log to blackbox
-                                        if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
-                                            use std::io::{BufWriter, Write};
-                                            let mut writer = BufWriter::new(f);
-                                            let _ = writeln!(writer, "[{}] 🛑 NETWORK_KILL - Non-local connection detected to {}, PID {} killed", chrono::Utc::now().to_rfc3339(), ip_str, pid);
-                                            let _ = writer.flush();
-                                        }
-
-                                        break; // Stop checking after first violation
                                     }
                                 }
                             }
@@ -1848,8 +1890,12 @@ async fn async_main() -> Result<(), String> {
     let jwt_secret = std::env::var("ITHERIS_JWT_SECRET")
         .unwrap_or_else(|_| {
             // Generate random secret if not set
+<<<<<<< HEAD
             use rand::Rng;
             let random_bytes: [u8; 32] = rand::thread_rng().random();
+=======
+            let random_bytes: [u8; 32] = rand::random();
+>>>>>>> c854373 (good)
             hex::encode(random_bytes)
         });
     let jwt_auth = Arc::new(itheris::JWTAuth::from_secret(&jwt_secret));

@@ -316,6 +316,19 @@ common_phrases = [
 ]
 
 # ============================================================================
+# ZMQ CONFIG (ZeroMQ Bridge Ports)
+# ============================================================================
+
+[zmq]
+# ZMQ Bridge ports - change if 5555/5556 are in use by other applications
+chat_port = 5555
+metrics_port = 5556
+
+# Override via environment variables:
+# ITHERIS_ZMQ_CHAT_PORT=5555
+# ITHERIS_ZMQ_METRICS_PORT=5556
+
+# ============================================================================
 # PERFORMANCE OPTIMIZATION CONFIG (v1.3.0)
 # ============================================================================
 

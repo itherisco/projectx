@@ -24,8 +24,9 @@ using Main.LocalLLMBridge
 
 using Main.Kernel
 
-const CHAT_PORT    = 5555
-const METRICS_PORT = 5556
+# Configurable ZMQ ports via environment variables (defaults: 5555, 5556)
+const CHAT_PORT    = parse(Int, get(ENV, "ITHERIS_ZMQ_CHAT_PORT", "5555"))
+const METRICS_PORT = parse(Int, get(ENV, "ITHERIS_ZMQ_METRICS_PORT", "5556"))
 
 mutable struct Bridge
     ctx::ZMQ.Context

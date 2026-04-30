@@ -3,7 +3,7 @@
 using Test
 using Dates
 
-include("../kernel/Kernel.jl")
+include("../../adaptive-kernel/kernel/Kernel.jl")
 using .Kernel
 
 # Import shared types from Kernel module

@@ -118,7 +118,7 @@ setup_environment() {
     mkdir -p "${PROJECT_ROOT}/legos"
     mkdir -p "${ITHERIS_LOG_DIR}"
     mkdir -p "${ITHERIS_DATA_DIR}"
-    mkdir -p "${ITHERIS_RUN_DIR}"
+    mkdir -p "${ITHERIS_RUN_DIR}" 2>/dev/null || true
     
     # Generate or use provided environment variables
     if [ -z "${JARVIS_FLOW_INTEGRITY_SECRET:-}" ]; then

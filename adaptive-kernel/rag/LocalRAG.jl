@@ -82,13 +82,18 @@ function embed_query(text::String, dimension::Int=384)::Vector{Float32}
     vector = zeros(Float32, dimension)
     text = lowercase(text)
 
+    # Skip if text is too short for trigrams
+    if length(text) < 3
+        # Return normalized zero vector for short text
+        return vector
+    end
+
     # Generate trigrams
     for i in 1:(length(text)-2)
         trigram = text[i:min(i+2, length(text))]
-        # Hash to dimension index
-        hash_val = hash(trigram) % dimension
-        idx = hash_val == 0 ? dimension : abs(hash_val)
-        idx = clamp(idx, 1, dimension)
+        # Hash to dimension index - use modulo to ensure bounds
+        hash_val = hash(trigram)
+        idx = (abs(hash_val) % dimension) + 1  # +1 to convert 0-based to 1-based indexing
         vector[idx] += 1.0f0
     end
 
