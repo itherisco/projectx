@@ -14,6 +14,7 @@ weakdeps = ["ChainRulesCore", "ConstructionBase", "EnzymeCore"]
     ADTypesChainRulesCoreExt = "ChainRulesCore"
     ADTypesConstructionBaseExt = "ConstructionBase"
     ADTypesEnzymeCoreExt = "EnzymeCore"
+project_hash = "d08ce52413b162ab87a0c05388f81ca4f404d94a"
 
 [[deps.AbstractFFTs]]
 deps = ["LinearAlgebra"]

@@ -447,16 +447,8 @@ impl ItherisDaemon {
             .current_dir(kernel_path);
 
         // Redirect stdout/stderr to files if available, otherwise pipe them
-        if stdout_file.is_some() {
-            cmd.stdout(stdout_file.unwrap());
-        } else {
-            cmd.stdout(Stdio::piped());
-        }
-        if stderr_file.is_some() {
-            cmd.stderr(stderr_file.unwrap());
-        } else {
-            cmd.stderr(Stdio::piped());
-        }
+        if let Some(f) = stdout_file { cmd.stdout(f); } else { cmd.stdout(Stdio::piped()); }
+        if let Some(f) = stderr_file { cmd.stderr(f); } else { cmd.stderr(Stdio::piped()); }
 
         let child = cmd.spawn()
             .map_err(|e| format!("Failed to spawn Julia: {}", e))?;
@@ -509,10 +501,8 @@ impl ItherisDaemon {
     }
 
     /// Monitor system memory usage and log warnings when pressure is high
-    fn check_memory_usage(&self) {
-        use std::fs;
-
-        match fs::read_to_string("/proc/meminfo") {
+    async fn check_memory_usage(&self) {
+        match tokio::fs::read_to_string("/proc/meminfo").await {
             Ok(meminfo) => {
                 let mem_total = meminfo.lines()
                     .find(|line| line.starts_with("MemTotal:"))
@@ -566,6 +556,23 @@ impl ItherisDaemon {
                 debug!("Failed to read memory info: {}", e);
             }
         }
+        if tokio::task::spawn_blocking(|| hardware::memory::MemoryMonitor::check_swap_pressure()).await.unwrap_or(false) {
+            warn!("🚨 High swap usage (>10%) detected! Triggering Julia GC compaction.");
+            let kernel = self.kernel.clone();
+            tokio::spawn(async move {
+                let action = KernelAction {
+                    priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
+                    id: uuid::Uuid::new_v4().to_string(),
+                    action_type: itheris::kernel::ActionType::ModifyState,
+                    target: "julia_brain".to_string(),
+                    payload: Some("julia_gc_compact".to_string()),
+                    requested_by: "warden_monitor".to_string(),
+                    risk_level: itheris::kernel::RiskLevel::Medium,
+                    timestamp: chrono::Utc::now(),
+                };
+                let _ = kernel.approve(action).await;
+            });
+        }
     }
 
     /// Watchdog - monitor Julia brain subprocess health
@@ -598,7 +605,7 @@ impl ItherisDaemon {
                 }
                 _ = mem_ticker.tick() => {
                     // Check system memory usage
-                    self.check_memory_usage();
+                    self.check_memory_usage().await;
                 }
                 _ = ticker.tick() => {
                     // Health check for IPC server and kernel
@@ -1500,7 +1507,7 @@ async fn async_main() -> Result<(), String> {
                     .with_endpoint("http://localhost:4317") // Default OTLP endpoint
             )
             .install_batch(trace_sdk::runtime::Tokio)
-            .unwrap();
+            .install_batch(trace_sdk::runtime::Tokio).expect("Failed to install OpenTelemetry tracer");
 
         // Set global tracer
         opentelemetry::global::set_tracer(tracer);

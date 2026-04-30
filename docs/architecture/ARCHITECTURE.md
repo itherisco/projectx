@@ -205,7 +205,7 @@ The Rust security kernel is the sovereign authority of the system. It is impleme
 │  ┌─────────────────────────────────────────────────────────────────────┐   │
 │  │                      KERNEL APPROVAL GATE                            │   │
 │  │   -require_kernel_approval (configurable threshold)                │   │
-│  │   -score_threshold (0-100)                                         │   │
+│  │   -score_threshold (0.70 hard-coded security constant)             │   │
 │  │   -sovereignty_gate_enabled                                         │   │
 │  └─────────────────────────────────────────────────────────────────────┘   │
 │                                    │                                         │
@@ -345,7 +345,7 @@ The Inter-Process Communication layer connects the Julia brain with the Rust ker
 │     │  │  Kernel Approval Process:                                 │   │   │
 │     │  │  1. Validate capability registry                          │   │   │
 │     │  │  2. Compute trust score (0-100)                          │   │   │
-│     │  │  3. Check score_threshold                                 │   │   │
+│     │  │  3. Check score_threshold (>= 0.70)                       │   │   │
 │     │  │  4. Verify approval tokens                                │   │   │
 │     │  │  5. Generate verdict (APPROVE/DENY)                      │   │   │
 │     │  └──────────────────────────────────────────────────────────┘   │   │
@@ -985,7 +985,7 @@ The system provides multiple interfaces for user interaction:
 [security]
 fail_closed = true
 require_kernel_approval = true
-score_threshold = 70
+score_threshold = 0.70
 warden_enabled = true
 sovereignty_gate_enabled = true
 
