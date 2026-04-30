@@ -6,7 +6,7 @@ using ..SharedTypes
 using ..Persistence.SqliteJournal
 using JSON3
 using Dates
-using ..kernel.ipc.SocketConnector
+using ..SocketConnector
 
 # const ACTION_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"  # No longer used - communication via SocketConnector
 

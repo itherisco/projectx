@@ -1,6 +1,6 @@
 module NanoLLMBridge
 
-using ..kernel.ipc.SocketConnector
+using ..SocketConnector
 
 const DEFAULT_SOCKET_PATH = "/tmp/nanoLLM.sock"
 const VOCAB_SIZE = 256

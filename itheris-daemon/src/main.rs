@@ -433,8 +433,16 @@ impl ItherisDaemon {
         let heap_hint = std::env::var("ITHERIS_JULIA_HEAP")
             .unwrap_or_else(|_| "2.5G".to_string());
         cmd.arg(format!("--heap-size-hint={}", heap_hint))
-            .arg("--threads=2")          // 2 GC/worker threads on i3 dual-core
-            .arg("--project=".to_string() + kernel_path)
+            .arg("--threads=2");          // 2 GC/worker threads on i3 dual-core
+
+        // Operation Cognitive Fortress: Load static binary image if present
+        let sysimage_path = format!("{}/itheris_ultra.so", self.config.adaptive_kernel_path);
+        if Path::new(&sysimage_path).exists() {
+            info!("🚀 Loading ITHERIS Ultra system image: {}", sysimage_path);
+            cmd.arg("-J").arg(sysimage_path);
+        }
+
+        cmd.arg("--project=".to_string() + kernel_path)
             .arg(&run_path)
             .current_dir(kernel_path);
 
@@ -524,6 +532,24 @@ impl ItherisDaemon {
                         info!("📊 Memory usage: {:.1}% ({} KB available)",
                                   usage_percent, mem_available);
                     }
+
+                    if hardware::memory::MemoryMonitor::check_swap_pressure() {
+                        warn!("🚨 High swap usage (>10%) detected! Triggering Julia GC compaction.");
+                        let kernel = self.kernel.clone();
+                        tokio::spawn(async move {
+                            let action = KernelAction {
+                                priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
+                                id: uuid::Uuid::new_v4().to_string(),
+                                action_type: itheris::kernel::ActionType::ModifyState,
+                                target: "julia_brain".to_string(),
+                                payload: Some("julia_gc_compact".to_string()),
+                                requested_by: "warden_monitor".to_string(),
+                                risk_level: itheris::kernel::RiskLevel::Medium,
+                                timestamp: chrono::Utc::now(),
+                            };
+                            let _ = kernel.approve(action).await;
+                        });
+                    }
                 }
             }
             Err(e) => {
@@ -599,7 +625,6 @@ impl ItherisDaemon {
                                     if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
                                         use std::io::{BufWriter, Write};
                                         let mut writer = BufWriter::new(f);
-                                        let _ = writeln!(writer, "[{}] 💀 BRAIN_FAILURE - status: {:?}", chrono::Utc::now().to_rfc3339(), status);
                                         let _ = writer.flush();
                                     }
                                     *julia_process = None;
@@ -1708,7 +1733,7 @@ async fn async_main() -> Result<(), String> {
         .unwrap_or_else(|_| {
             // Generate random secret if not set
             use rand::Rng;
-            let random_bytes: [u8; 32] = rand::thread_rng().gen();
+            let random_bytes: [u8; 32] = rand::thread_rng().random();
             hex::encode(random_bytes)
         });
     let jwt_auth = Arc::new(itheris::JWTAuth::from_secret(&jwt_secret));

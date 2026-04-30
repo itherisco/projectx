@@ -28,7 +28,7 @@ module EnumerationEmitter
 using HTTP
 using JSON3
 using Dates
-using ..kernel.ipc.SocketConnector
+using ..SocketConnector
 
 # Try to include GoalJournal for ENUMERATION memory persistence
 const GOAL_JOURNAL_PATH = joinpath(dirname(@__FILE__), "..", "persistence", "GoalJournal.jl")

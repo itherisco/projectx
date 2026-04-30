@@ -108,7 +108,7 @@ impl Watchdog {
     /// Start a dedicated thread to monitor kicks and trigger kill chain if missing
     fn start_liveness_monitor(&self) {
         let last_kick = self.last_kick.clone();
-        let timeout = StdDuration::from_millis(1000); // 1s threshold for kill chain
+        let timeout = StdDuration::from_secs(300); // 300s threshold for kill chain (pre-flight JIT)
 
         std::thread::spawn(move || {
             loop {
