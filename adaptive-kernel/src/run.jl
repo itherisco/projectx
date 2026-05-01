@@ -2,10 +2,6 @@
 # ITHERIS Adaptive Kernel - Main Entry Point (Cognitive Fortress Edition)
 """
 
-<<<<<<< HEAD
-using Pkg
-Pkg.activate(dirname(@__DIR__))
-=======
 # SOVEREIGN OFFLINE MODE: Prevent any external network calls
 ENV["JULIA_OFFLINE"] = get(ENV, "JULIA_OFFLINE", "true")
 ENV["JULIA_PKG_OFFLINE"] = get(ENV, "JULIA_PKG_OFFLINE", "true")
@@ -20,7 +16,6 @@ if get(ENV, "JULIA_OFFLINE", "false") != "true"
 else
     @info "[Offline Mode] Skipping Pkg.instantiate() - network disabled"
 end
->>>>>>> b986162 (fix(brain): enforce offline mode to prevent Warden SIGKILL on startup)
 
 using Dates
 GC.gc()  # Free memory after module load

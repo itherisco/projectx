@@ -702,18 +702,11 @@ function register_brick(brick_id::String, device_type::String)::Bool
     # SOVEREIGNTY FIX: Remove silent fallback - require Rust FFI for all operations
     # Try Rust FFI first
     try
-<<<<<<< HEAD
-        result = ccall((:register_lego_brick, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")), Int32, (Ptr{Cchar}, Ptr{Cchar}),
-            brick_id::Ptr{Cchar},
-            device_type::Ptr{Cchar}
-        )::Int32
-=======
         brick_id_c = Base.unsafe_convert(Cstring, brick_id)
         device_type_c = Base.unsafe_convert(Cstring, device_type)
         result = ccall((:register_lego_brick, "/home/badra/projectx/target/release/libitheris.so"),
             Int32, (Cstring, Cstring),
             brick_id_c, device_type_c)
->>>>>>> b986162 (fix(brain): enforce offline mode to prevent Warden SIGKILL on startup)
         if result == 0
             return true
         else
@@ -748,16 +741,10 @@ Look up if a brick is registered with the system.
 """
 function lookup_brick(brick_id::String)::Bool
     try
-<<<<<<< HEAD
-        result = ccall((:lookup_lego_brick, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")), Int32, (Ptr{Cchar},),
-            brick_id::Ptr{Cchar}
-        )::Int32
-=======
         brick_id_c = Base.unsafe_convert(Cstring, brick_id)
         result = ccall((:lookup_lego_brick, "/home/badra/projectx/target/release/libitheris.so"),
             Int32, (Cstring,),
             brick_id_c)
->>>>>>> b986162 (fix(brain): enforce offline mode to prevent Warden SIGKILL on startup)
         return result == 1
     catch
         # Fallback: check local tracking
@@ -778,16 +765,10 @@ Unregister a Lego brick device.
 """
 function unregister_brick(brick_id::String)::Bool
     try
-<<<<<<< HEAD
-        result = ccall((:unregister_lego_brick, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")), Int32, (Ptr{Cchar},),
-            brick_id::Ptr{Cchar}
-        )::Int32
-=======
         brick_id_c = Base.unsafe_convert(Cstring, brick_id)
         result = ccall((:unregister_lego_brick, "/home/badra/projectx/target/release/libitheris.so"),
             Int32, (Cstring,),
             brick_id_c)
->>>>>>> b986162 (fix(brain): enforce offline mode to prevent Warden SIGKILL on startup)
         if result == 0
             delete!(_local_bricks, brick_id)
         end
@@ -813,18 +794,11 @@ Add a capability to a registered brick.
 """
 function add_brick_capability(brick_id::String, capability::String)::Bool
     try
-<<<<<<< HEAD
-        result = ccall((:add_brick_capability, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")), Int32, (Ptr{Cchar}, Ptr{Cchar}),
-            brick_id::Ptr{Cchar},
-            capability::Ptr{Cchar}
-        )::Int32
-=======
         brick_id_c = Base.unsafe_convert(Cstring, brick_id)
         capability_c = Base.unsafe_convert(Cstring, capability)
         result = ccall((:add_brick_capability, "/home/badra/projectx/target/release/libitheris.so"),
             Int32, (Cstring, Cstring),
             brick_id_c, capability_c)
->>>>>>> b986162 (fix(brain): enforce offline mode to prevent Warden SIGKILL on startup)
         if result == 0
             # Update local state
             if haskey(_local_bricks, brick_id)
@@ -851,12 +825,8 @@ Get the count of registered bricks.
 """
 function get_brick_count()::Int
     try
-<<<<<<< HEAD
-        result = ccall((:get_registered_brick_count, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")), UInt, ())::UInt
-=======
         result = ccall((:get_registered_brick_count, "/home/badra/projectx/target/release/libitheris.so"),
             UInt, ())
->>>>>>> b986162 (fix(brain): enforce offline mode to prevent Warden SIGKILL on startup)
         return Int(result)
     catch
         # Fallback: return local count
@@ -877,16 +847,10 @@ Update the last seen timestamp for a brick.
 """
 function update_brick_last_seen(brick_id::String)::Bool
     try
-<<<<<<< HEAD
-        result = ccall((:update_brick_last_seen, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")), Int32, (Ptr{Cchar},),
-            brick_id::Ptr{Cchar}
-        )::Int32
-=======
         brick_id_c = Base.unsafe_convert(Cstring, brick_id)
         result = ccall((:update_brick_last_seen, "/home/badra/projectx/target/release/libitheris.so"),
             Int32, (Cstring,),
             brick_id_c)
->>>>>>> b986162 (fix(brain): enforce offline mode to prevent Warden SIGKILL on startup)
         if result == 0 && haskey(_local_bricks, brick_id)
             _local_bricks[brick_id].last_seen = now()
         end
