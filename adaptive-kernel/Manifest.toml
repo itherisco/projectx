@@ -3,6 +3,7 @@
 julia_version = "1.10.2"
 manifest_format = "2.0"
 <<<<<<< HEAD
+<<<<<<< HEAD
 project_hash = "c38ae0ced5dc0726a4531dece339a23632bf60e9"
 julia_version = "1.12.6"
 manifest_format = "2.0"
@@ -10,6 +11,9 @@ project_hash = "d212ccc075d04242cf0b544558b657a378f8e095"
 =======
 project_hash = "d13c6af6d29eae575d4506be8fe16a86b7ec9096"
 >>>>>>> c854373 (good)
+=======
+project_hash = "bdd532d36edbacc629a6c264f9faaea741432f68"
+>>>>>>> b986162 (fix(brain): enforce offline mode to prevent Warden SIGKILL on startup)
 
 [[deps.ADTypes]]
 git-tree-sha1 = "bbc22a9a08a0ef6460041086d8a7b27940ed4ffd"
@@ -74,10 +78,14 @@ weakdeps = ["SparseArrays", "StaticArrays"]
 
 [[deps.AdaptiveKernel]]
 <<<<<<< HEAD
+<<<<<<< HEAD
 deps = ["ArgParse", "Base64", "DBInterface", "DataFrames", "Dates", "Distributions", "Flux", "Functors", "HTTP", "JLD2", "JSON", "JSON3", "Logging", "Markdown", "NNlib", "Nettle", "Parameters", "PortAudio", "Printf", "Random", "SHA", "SQLite", "Serialization", "Sockets", "StatsBase", "StyledStrings", "URIs", "UUIDs", "Unicode", "WAV", "WebSockets", "ZMQ"]
 =======
 deps = ["ArgParse", "Base64", "DBInterface", "DataFrames", "Dates", "Flux", "HTTP", "JLD2", "JSON", "JSON3", "Logging", "Nettle", "Parameters", "PortAudio", "Random", "SHA", "SQLite", "Sockets", "StatsBase", "URIs", "UUIDs", "WAV", "WebSockets", "ZMQ"]
 >>>>>>> c854373 (good)
+=======
+deps = ["ArgParse", "Base64", "DBInterface", "DataFrames", "Dates", "Distributions", "Flux", "Functors", "HTTP", "JLD2", "JSON", "JSON3", "Logging", "Nettle", "Parameters", "PortAudio", "Random", "SHA", "SQLite", "Sockets", "StatsBase", "URIs", "UUIDs", "WAV", "WebSockets", "ZMQ"]
+>>>>>>> b986162 (fix(brain): enforce offline mode to prevent Warden SIGKILL on startup)
 path = "."
 uuid = "6d06a1eb-6775-49f9-9419-04a277385e46"
 version = "0.0.0"
@@ -411,6 +419,9 @@ uuid = "8ba89e20-285c-5b6f-9357-94700520ee1b"
 version = "1.11.0"
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> b986162 (fix(brain): enforce offline mode to prevent Warden SIGKILL on startup)
 [[deps.Distributions]]
 deps = ["AliasTables", "FillArrays", "LinearAlgebra", "PDMats", "Printf", "QuadGK", "Random", "SpecialFunctions", "Statistics", "StatsAPI", "StatsBase", "StatsFuns"]
 git-tree-sha1 = "e421c1938fafab0165b04dc1a9dbe2a26272952c"
@@ -427,8 +438,11 @@ version = "0.25.125"
     DensityInterface = "b429d917-457f-4dbc-8f4c-0cc954292b1d"
     Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
+<<<<<<< HEAD
 =======
 >>>>>>> c854373 (good)
+=======
+>>>>>>> b986162 (fix(brain): enforce offline mode to prevent Warden SIGKILL on startup)
 [[deps.DocStringExtensions]]
 git-tree-sha1 = "7442a5dfe1ebb773c29cc2962a8980f47221d76c"
 uuid = "ffbed154-4ef7-542d-bbb7-c09d3a79fcae"
@@ -505,9 +519,9 @@ version = "0.1.1"
 
 [[deps.FileIO]]
 deps = ["Pkg", "Requires", "UUIDs"]
-git-tree-sha1 = "6522cfb3b8fe97bec632252263057996cbd3de20"
+git-tree-sha1 = "8e9c059d6857607253e837730dbf780b6b151acd"
 uuid = "5789e2e9-d7fb-5bc7-8068-2c6fae9b9549"
-version = "1.18.0"
+version = "1.19.0"
 weakdeps = ["HTTP"]
 
     [deps.FileIO.extensions]
@@ -534,18 +548,13 @@ deps = ["LinearAlgebra"]
 git-tree-sha1 = "2f979084d1e13948a3352cf64a25df6bd3b4dca3"
 uuid = "1a297f60-69ca-5386-bcde-b61e274b549b"
 version = "1.16.0"
+weakdeps = ["PDMats", "SparseArrays", "StaticArrays", "Statistics"]
 
     [deps.FillArrays.extensions]
     FillArraysPDMatsExt = "PDMats"
     FillArraysSparseArraysExt = "SparseArrays"
     FillArraysStaticArraysExt = "StaticArrays"
     FillArraysStatisticsExt = "Statistics"
-
-    [deps.FillArrays.weakdeps]
-    PDMats = "90014a1f-27ba-587c-ab20-58faa44d9150"
-    SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
-    StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
-    Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
 
 [[deps.FixedPointNumbers]]
 deps = ["Statistics"]
@@ -708,14 +717,20 @@ uuid = "076d061b-32b6-4027-95e0-9a2c6f6d7e74"
 version = "0.2.0"
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> b986162 (fix(brain): enforce offline mode to prevent Warden SIGKILL on startup)
 [[deps.HypergeometricFunctions]]
 deps = ["LinearAlgebra", "OpenLibm_jll", "SpecialFunctions"]
 git-tree-sha1 = "68c173f4f449de5b438ee67ed0c9c748dc31a2ec"
 uuid = "34004b35-14d8-5ef3-9330-4cdb6864b03a"
 version = "0.3.28"
 
+<<<<<<< HEAD
 =======
 >>>>>>> c854373 (good)
+=======
+>>>>>>> b986162 (fix(brain): enforce offline mode to prevent Warden SIGKILL on startup)
 [[deps.ICU_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl", "Pkg"]
 git-tree-sha1 = "6b1e49820922eca7bfc862442da6e54173a075b4"
@@ -872,9 +887,9 @@ version = "3.100.3+0"
 
 [[deps.LLVM]]
 deps = ["CEnum", "LLVMExtra_jll", "Libdl", "PrecompileTools", "Preferences", "Printf", "Unicode"]
-git-tree-sha1 = "f1b04cbf4be550fabad4bbc38c3b18ba5bdf53a6"
+git-tree-sha1 = "85592339c4363f40863f0b61f9cba80b885070c3"
 uuid = "929cbde3-209d-540e-8aea-75f648917ca0"
-version = "9.7.0"
+version = "9.7.1"
 
     [deps.LLVM.extensions]
     BFloat16sExt = "BFloat16s"
@@ -1285,6 +1300,16 @@ version = "1.8.1"
 deps = ["Artifacts", "Libdl"]
 uuid = "efcefdf7-47ab-520b-bdef-62a2eaa19f15"
 version = "10.42.0+1"
+
+[[deps.PDMats]]
+deps = ["LinearAlgebra", "SparseArrays", "SuiteSparse"]
+git-tree-sha1 = "e4cff168707d441cd6bf3ff7e4832bdf34278e4a"
+uuid = "90014a1f-27ba-587c-ab20-58faa44d9150"
+version = "0.11.37"
+weakdeps = ["StatsBase"]
+
+    [deps.PDMats.extensions]
+    StatsBaseExt = "StatsBase"
 
 [[deps.PDMats]]
 deps = ["LinearAlgebra", "SparseArrays", "SuiteSparse"]

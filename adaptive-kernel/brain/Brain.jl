@@ -14,10 +14,79 @@ using Dates
 # Security Gate: Strictly block non-local traffic
 const ALLOWED_HOSTS = r"^(localhost|127\.0\.0\.1|::1|0\.0\.0\.0)$"
 
+<<<<<<< HEAD
 function is_sanctioned_target(target::String)
     # Simple regex block for any non-local domains
     if occursin(r"^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$", target)
         return target == "127.0.0.1"
+=======
+# Secure Confirmation Gate
+include(joinpath(@__DIR__, "..", "kernel", "trust", "SecureConfirmationGate.jl"))
+using .SecureConfirmationGate
+
+# Input Sanitization - SECURITY BOUNDARY for LLM interaction paths
+# This module implements fail-closed sanitization before Brain access
+include(joinpath(@__DIR__, "..", "cognition", "security", "InputSanitizer.jl"))
+using .InputSanitizer
+
+# Trust and Confirmation (P0 Security - require explicit approval for fallback)
+# Note: ConfirmationGate integration happens at higher levels (Kernel)
+# Brain uses fallback_approval_token field in BrainConfig for security checks
+
+# RiskLevel enum for security classification
+@enum RiskLevel READ_ONLY LOW MEDIUM HIGH CRITICAL
+
+# Export brain types and functions
+export 
+    # Types
+    BrainOutput,
+    BrainInput,
+    BrainHealth,
+    BrainConfig,
+    
+    # Core functions
+    create_brain,
+    infer_brain,
+    learn_from_experience,
+    get_brain_health,
+    
+    # Boundary enforcement
+    validate_brain_output,
+    enforce_brain_advisory_only,
+    BoundaryInvariant,
+    
+    # SECURITY: Fallback approval functions (P0 - Vulnerability #5 & Weakness #6)
+    check_fallback_approval,
+    
+    # Input Sanitization - SECURITY BOUNDARY
+    sanitize_brain_output,
+    sanitize_reasoning
+
+# ============================================================================
+# BRAIN-KERNEL BOUNDARY CONTRACTS
+# ============================================================================
+
+"""
+    BrainInput - Immutable input snapshot to brain (copy of relevant state)
+    
+INVARIANT: Brain receives a COPY, never direct state reference
+This ensures kernel maintains full control over state
+"""
+struct BrainInput
+    perception_vector::Vector{Float32}        # 12D normalized perception
+    goal_context::Vector{Float32}             # Goal embedding
+    recent_rewards::Vector{Float32}           # Last N reward signals
+    time_budget_ms::Float32                  # Available thinking time
+    
+    function BrainInput(
+        perception::Vector{Float32};
+        goal_context::Vector{Float32}=zeros(Float32, 8),
+        recent_rewards::Vector{Float32}=zeros(Float32, 10),
+        time_budget_ms::Float32=100.0f0
+    )
+        @assert length(perception) == 12 "Perception must be 12D"
+        new(copy(perception), copy(goal_context), copy(recent_rewards), time_budget_ms)
+>>>>>>> b986162 (fix(brain): enforce offline mode to prevent Warden SIGKILL on startup)
     end
     return target == "localhost"
 end

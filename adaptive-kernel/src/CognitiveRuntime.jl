@@ -293,6 +293,12 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
     while true
         run_cognitive_cycles!(rt, 1; sleep_seconds=0.0)
 
+        # Aggressive GC every 10 cycles for low-spec hardware (4GB RAM)
+        if rt.cycle_count % 10 == 0
+            GC.gc()
+            @debug "Memory optimization: GC triggered" cycle=rt.cycle_count free_mb=round(Int, Sys.free_memory() / 1024^2)
+        end
+
         if rt.cycle_count % 20 == 0
             ratio = rt.brain_driven_cycles / max(rt.cycle_count, 1)
             @info "Cognitive integration stats" cycle=rt.cycle_count brain_ratio=round(ratio, digits=3) fallback_cycles=rt.fallback_cycles

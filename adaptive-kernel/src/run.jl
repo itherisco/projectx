@@ -2,12 +2,32 @@
 # ITHERIS Adaptive Kernel - Main Entry Point (Cognitive Fortress Edition)
 """
 
+<<<<<<< HEAD
+using Pkg
+Pkg.activate(dirname(@__DIR__))
+=======
+# SOVEREIGN OFFLINE MODE: Prevent any external network calls
+ENV["JULIA_OFFLINE"] = get(ENV, "JULIA_OFFLINE", "true")
+ENV["JULIA_PKG_OFFLINE"] = get(ENV, "JULIA_PKG_OFFLINE", "true")
+
+# Activate project environment FIRST before loading any packages
 using Pkg
 Pkg.activate(dirname(@__DIR__))
 
+# Skip Pkg.instantiate() in offline mode to prevent network calls
+if get(ENV, "JULIA_OFFLINE", "false") != "true"
+    Pkg.instantiate()
+else
+    @info "[Offline Mode] Skipping Pkg.instantiate() - network disabled"
+end
+>>>>>>> b986162 (fix(brain): enforce offline mode to prevent Warden SIGKILL on startup)
+
 using Dates
+GC.gc()  # Free memory after module load
 using JSON
+GC.gc()
 using ZMQ
+GC.gc()
 
 # 1. CORE INFRASTRUCTURE (Shared/IPC)
 include("../kernel/ipc/RustIPC.jl")
@@ -28,9 +48,44 @@ include("../perception/sensors/AudioSensor.jl")
 include("../perception/sensors/CalendarSensor.jl")
 include("../perception/VoiceBridge.jl")
 
+<<<<<<< HEAD
 # 4. MEMORY & BRAIN (Cognitive Fortress Core)
 include("../ipc/VectorMemory.jl")
 include("CognitiveRuntime.jl")
+=======
+# Proactive and user modeling systems
+include("../../cognition/goals/ProactiveGoalEngine.jl")
+using .ProactiveGoalEngine
+include("../proactive/ProactiveNotifier.jl")
+using .ProactiveNotifier
+include("../../cognition/user/UserModel.jl")
+using .UserModel
+GC.gc()  # Final cleanup after all module loads
+
+# WARDEN KICK: Signal successful initialization to prevent watchdog timeout
+println("[Init] Sending Warden kick signal...")
+try
+    socket_state = SocketConnector.SocketState()
+    kick_action = Dict{String, Any}(
+        "intent" => "kick",
+        "target" => "warden",
+        "params" => Dict(
+            "status" => "initialized",
+            "memory_mb" => round(Int, Sys.total_memory() / 1024^2),
+            "free_memory_mb" => round(Int, Sys.free_memory() / 1024^2)
+        ),
+    )
+    response = SocketConnector.send_action(kick_action, socket_state)
+    if get(response, "status", "error") == "sanctioned"
+        println("[Init] ✅ Warden kick successful - watchdog satisfied")
+    else
+        @warn "[Init] Warden kick failed" error=get(response, "error", "unknown")
+    end
+    GC.gc()
+catch e
+    @warn "[Init] Failed to send Warden kick" error=e
+end
+>>>>>>> b986162 (fix(brain): enforce offline mode to prevent Warden SIGKILL on startup)
 
 # 5. INTEGRATION & SERVICES
 include("../iot/IoTBridge.jl")
