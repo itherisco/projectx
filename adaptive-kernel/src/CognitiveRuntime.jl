@@ -271,7 +271,14 @@ function run_cognitive_cycles!(rt::RuntimeState, n::Int; sleep_seconds::Float64=
             verify_fn=(cap, token) -> Dict{String, Any}("success" => token !== nothing),
         )
 
-        _, action, result = kernel_result
+        # Handle fail-closed: step_once returns (nothing, action, result) when denied
+        new_kernel, action, result = kernel_result
+        if new_kernel === nothing
+            @warn "Kernel entered fail-closed state - stopping cycles"
+            break  # Exit the loop when fail-closed
+        end
+        # Update kernel state for next cycle
+        rt.kernel = new_kernel
         _learn!(rt, perception, action.capability_id, result)
 
         if rt.cycle_count % rt.checkpoint_interval == 0

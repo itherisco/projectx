@@ -43,11 +43,10 @@ include("../perception/sensors/AudioSensor.jl")
 include("../perception/sensors/CalendarSensor.jl")
 include("../perception/VoiceBridge.jl")
 
-<<<<<<< HEAD
 # 4. MEMORY & BRAIN (Cognitive Fortress Core)
 include("../ipc/VectorMemory.jl")
 include("CognitiveRuntime.jl")
-=======
+
 # Proactive and user modeling systems
 include("../../cognition/goals/ProactiveGoalEngine.jl")
 using .ProactiveGoalEngine
@@ -80,7 +79,6 @@ try
 catch e
     @warn "[Init] Failed to send Warden kick" error=e
 end
->>>>>>> b986162 (fix(brain): enforce offline mode to prevent Warden SIGKILL on startup)
 
 # 5. INTEGRATION & SERVICES
 include("../iot/IoTBridge.jl")
@@ -139,9 +137,8 @@ function integrated_main()
     
     runtime_state = CognitiveRuntime.create_runtime_state()
     
-<<<<<<< HEAD
     println("[Daemon] Entering Sovereign ReAct Loop...")
-=======
+    
     # Initialize federated learning if enabled
     enable_federated = get(ENV, "ITHERIS_ENABLE_FEDERATED", "false") == "true"
     if enable_federated
@@ -239,7 +236,6 @@ function integrated_main()
     println("[Daemon] Entering main loop...")
     println("[Daemon] Press Ctrl+C to stop\n")
 
->>>>>>> c854373 (good)
     try
         while true
             ctx.cycle_count += 1
