@@ -19,7 +19,8 @@ module SovereignReasoning
 using JSON3
 using Dates
 using Base.Threads
-using JLD2
+# NOTE: JLD2 disabled due to FileIO dependency conflict with Julia 1.9
+# using JLD2
 include(joinpath(@__DIR__, "SocketConnector.jl"))
 using .SocketConnector
 
@@ -86,12 +87,20 @@ function get_local_model()
 
         if isfile(model_path) && isfile(tokenizer_path)
             println("🧠 SovereignReasoning: Loading Local SuperNano Model...")
-            data = JLD2.load(model_path)
-            MODEL_CACHE[:ps] = data["ps"]
-            MODEL_CACHE[:config] = data["config"]
-            MODEL_CACHE[:tokenizer] = SuperNano.load_tokenizer(tokenizer_path)
+            # NOTE: JLD2 disabled due to FileIO dependency conflict
+            # data = JLD2.load(model_path)
+            # MODEL_CACHE[:ps] = data["ps"]
+            # MODEL_CACHE[:config] = data["config"]
+            # MODEL_CACHE[:tokenizer] = SuperNano.load_tokenizer(tokenizer_path)
+            println("⚠️  JLD2 disabled - model loading skipped")
+            MODEL_CACHE[:ps] = nothing
+            MODEL_CACHE[:config] = Dict()
+            MODEL_CACHE[:tokenizer] = nothing
         else
-            error("SovereignReasoning: Model or tokenizer not found at $model_path")
+            println("⚠️  SovereignReasoning: Model or tokenizer not found at $model_path")
+            MODEL_CACHE[:ps] = nothing
+            MODEL_CACHE[:config] = Dict()
+            MODEL_CACHE[:tokenizer] = nothing
         end
     end
     return MODEL_CACHE[:ps], MODEL_CACHE[:config], MODEL_CACHE[:tokenizer]

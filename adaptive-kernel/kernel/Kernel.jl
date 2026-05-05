@@ -29,7 +29,8 @@ using .SysObserver
 
 # Import RustIPC for Julia-Rust interprocess communication
 include(joinpath(@__DIR__, "ipc", "RustIPC.jl"))
-using .RustIPC
+# Exclude ThoughtCycle to avoid conflict with SharedTypes.ThoughtCycle
+using .RustIPC: init, KernelConnection, KernelResponse, submit_thought, health_check
 
 # Import SovereignReasoning for LLM reasoning via Unix Domain Socket
 include(joinpath(@__DIR__, "ipc", "SovereignReasoning.jl"))

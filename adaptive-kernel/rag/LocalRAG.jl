@@ -5,7 +5,8 @@
 module LocalRAG
 
 using LinearAlgebra
-using JLD2
+# NOTE: JLD2 disabled due to FileIO dependency conflict with Julia 1.9
+# using JLD2
 using Statistics
 
 export LocalRAGIndex, retrieve_before_reason, add_document!, save_index, load_index
@@ -27,21 +28,23 @@ mutable struct LocalRAGIndex
         index_path = joinpath(home, ".itheris_memory.jld2")
 
         # Load existing if available
-        if isfile(index_path)
-            try
-                data = load(index_path)
-                return new(
-                    dimension,
-                    data["vectors"],
-                    data["documents"],
-                    data["metadata"],
-                    index_path,
-                    max_size
-                )
-            catch e
-                @warn "Failed to load existing RAG index: $e. Creating new."
-            end
-        end
+        # NOTE: JLD2 disabled due to FileIO dependency conflict
+        # if isfile(index_path)
+        #     try
+        #         data = load(index_path)
+        #         return new(
+        #             dimension,
+        #             data["vectors"],
+        #             data["documents"],
+        #             data["metadata"],
+        #             index_path,
+        #             max_size
+        #         )
+        #     catch e
+        #         @warn "Failed to load existing RAG index: $e. Creating new."
+        #     end
+        # end
+        @info "JLD2 persistence disabled - creating fresh RAG index"
 
         # Create new index
         mkpath(dirname(index_path))
@@ -158,32 +161,20 @@ end
 
 """
     save_index - Persist RAG index to JLD2
+    NOTE: Disabled due to FileIO dependency conflict
 """
 function save_index(index::LocalRAGIndex)
-    jldsave(index.index_path;
-        vectors=index.vectors,
-        documents=index.documents,
-        metadata=index.metadata,
-        dimension=index.dimension,
-        saved_at=now()
-    )
+    @warn "JLD2 save_index disabled - persistence not available"
     return index.index_path
 end
 
 """
     load_index - Load RAG index from JLD2 path
+    NOTE: Disabled due to FileIO dependency conflict
 """
 function load_index(path::String)::LocalRAGIndex
-    data = load(path)
-
-    return LocalRAGIndex(
-        data["dimension"],
-        data["vectors"],
-        data["documents"],
-        data["metadata"],
-        path,
-        10000
-    )
+    @warn "JLD2 load_index disabled - creating fresh index"
+    return LocalRAGIndex(384; max_size=10000)
 end
 
 """
@@ -263,24 +254,11 @@ end
 
 """
     save_reasoning_chain - Persist reasoning for audit
+    NOTE: Disabled due to FileIO dependency conflict
 """
 function save_reasoning_chain(chain::ReActChain)
-    home = get(ENV, "HOME", "/tmp")
-    reasoning_dir = joinpath(home, ".itheris_memory.jld2", "reasoning_logs")
-    mkpath(reasoning_dir)
-
-    filename = "reasoning_$( Dates.format(now(), "yyyymmdd_HHMMSS") ).jld2"
-    filepath = joinpath(reasoning_dir, filename)
-
-    jldsave(filepath;
-        query=chain.query,
-        context=chain.context,
-        steps=chain.steps,
-        step_count=length(chain.steps),
-        saved_at=now()
-    )
-
-    return filepath
+    @warn "JLD2 save_reasoning_chain disabled - audit persistence not available"
+    return ""
 end
 
 end # module

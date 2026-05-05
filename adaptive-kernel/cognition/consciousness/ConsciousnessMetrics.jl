@@ -104,9 +104,9 @@ struct ConsciousnessSnapshot
 end
 
 raw"""
-    ConsciousnessMetrics - Collector and aggregator for consciousness metrics
+    ConsciousnessMetricsState - Collector and aggregator for consciousness metrics
 raw"""
-mutable struct ConsciousnessMetrics
+mutable struct ConsciousnessMetricsState
     # Configuration
     history_size::Int              # Number of snapshots to retain
     calculation_interval::Int      # Calculate every N cycles
@@ -681,7 +681,7 @@ raw"""
 Calculate all 11 metrics and return a snapshot.
 raw"""
 function update_metrics!(
-    metrics::ConsciousnessMetrics,
+    metrics::ConsciousnessMetricsState,
     context_tracker::ContextTracker
 )::ConsciousnessSnapshot
     metrics.cycle_count += 1
@@ -810,11 +810,11 @@ function to_json(snapshot::ConsciousnessSnapshot)::String
 end
 
 raw"""
-    to_json(metrics::ConsciousnessMetrics) -> String
+    to_json(metrics::ConsciousnessMetricsState) -> String
 
 Export full metrics state to JSON.
 raw"""
-function to_json(metrics::ConsciousnessMetrics)::String
+function to_json(metrics::ConsciousnessMetricsState)::String
     if metrics.current_snapshot === nothing
         return "{}"
     end
@@ -830,11 +830,11 @@ function to_json(metrics::ConsciousnessMetrics)::String
 end
 
 raw"""
-    export_to_file(metrics::ConsciousnessMetrics, filepath::String)
+    export_to_file(metrics::ConsciousnessMetricsState, filepath::String)
 
 Export metrics to JSON file.
 raw"""
-function export_to_file(metrics::ConsciousnessMetrics, filepath::String)
+function export_to_file(metrics::ConsciousnessMetricsState, filepath::String)
     json_str = to_json(metrics)
     open(filepath, "w") do f
         write(f, json_str)
@@ -972,11 +972,11 @@ function get_status_color(status::Symbol)::String
 end
 
 raw"""
-    get_summary_stats(metrics::ConsciousnessMetrics) -> Dict
+    get_summary_stats(metrics::ConsciousnessMetricsState) -> Dict
 
 Get summary statistics across all metrics.
 raw"""
-function get_summary_stats(metrics::ConsciousnessMetrics)::Dict
+function get_summary_stats(metrics::ConsciousnessMetricsState)::Dict
     if isempty(metrics.snapshots)
         return Dict()
     end
@@ -1031,7 +1031,7 @@ function create_default_metrics(;
 end
 
 # Export public API
-    export ConsciousnessSnapshot, ConsciousnessMetrics, ContextTracker, calculate_phi, calculate_gws, calculate_ife, calculate_wmc, calculate_bci, calculate_sma, calculate_ccs, calculate_kba, calculate_mcai, calculate_cdi, calculate_tcs, calculate_belief_strength, update_metrics!, to_json, export_to_file, add_belief!, add_decision_embedding!, increment_turn!, record_context_retention!, record_working_memory_reuse!, get_metric_status, get_status_color, get_summary_stats, create_default_metrics
+    export ConsciousnessSnapshot, ConsciousnessMetricsState, ContextTracker, calculate_phi, calculate_gws, calculate_ife, calculate_wmc, calculate_bci, calculate_sma, calculate_ccs, calculate_kba, calculate_mcai, calculate_cdi, calculate_tcs, calculate_belief_strength, update_metrics!, to_json, export_to_file, add_belief!, add_decision_embedding!, increment_turn!, record_context_retention!, record_working_memory_reuse!, get_metric_status, get_status_color, get_summary_stats, create_default_metrics
 # Category 1: Information Integration
 # Category 2: World-State Consistency
 # Category 3: Self-Model Metrics

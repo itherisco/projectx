@@ -439,8 +439,13 @@ impl ItherisDaemon {
         let heap_hint = std::env::var("ITHERIS_JULIA_HEAP")
             .unwrap_or_else(|_| "3G".to_string());
         cmd.arg(format!("--heap-size-hint={}", heap_hint))
-<<<<<<< HEAD
-            .arg("--threads=2");          // 2 GC/worker threads on i3 dual-core
+            .arg("--threads=2")          // 2 GC/worker threads on i3 dual-core
+            .env("JULIA_NUM_THREADS", "2") // Prevent context-switching overhead
+            .env("JULIA_GC_HEAP_SIZE_HINT", "3G") // Aggressive GC triggers
+            // NOTE: --project disabled to use global environment (dependency resolution issues)
+            // .arg("--project=".to_string() + kernel_path);
+            .env("JULIA_DEPOT_PATH", format!("{}/.julia", std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string())))
+            ;
 
         // Operation Cognitive Fortress: Load static binary image if present
         let sysimage_path = format!("{}/itheris_ultra.so", self.config.adaptive_kernel_path);
@@ -448,15 +453,7 @@ impl ItherisDaemon {
             info!("🚀 Loading ITHERIS Ultra system image: {}", sysimage_path);
             cmd.arg("-J").arg(sysimage_path);
         }
-
-        cmd.arg("--project=".to_string() + kernel_path)
-=======
-            .arg("--threads=2")          // 2 GC/worker threads on i3 dual-core
-            .env("JULIA_NUM_THREADS", "2") // Prevent context-switching overhead
-            .env("JULIA_GC_HEAP_SIZE_HINT", "3G") // Aggressive GC triggers
-            .arg("--project=".to_string() + kernel_path)
->>>>>>> 52557f0 (new commit)
-            .arg(&run_path)
+        cmd.arg(&run_path)
             .current_dir(kernel_path);
 
         // Redirect stdout/stderr to files if available, otherwise pipe them
@@ -545,8 +542,6 @@ impl ItherisDaemon {
                             let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - High Memory Pressure ({:.1}%) detected. Triggering GC.", chrono::Utc::now().to_rfc3339(), usage_percent);
                             let _ = writer.flush();
                         }
-<<<<<<< HEAD
-=======
                         if hardware::memory::MemoryMonitor::check_swap_pressure() {
                             warn!("🚨 High swap usage (>10%) detected! Triggering Julia GC compaction.");
                             let kernel = self.kernel.clone();
@@ -564,7 +559,6 @@ impl ItherisDaemon {
                                 let _ = kernel.approve(action).await;
                             });
                         }
->>>>>>> 52557f0 (new commit)
                     } else if usage_percent > 75.0 {
                         info!("📊 Memory usage: {:.1}% ({} KB available)",
                                   usage_percent, mem_available);
@@ -593,7 +587,6 @@ impl ItherisDaemon {
                 debug!("Failed to read memory info: {}", e);
             }
         }
-<<<<<<< HEAD
         if tokio::task::spawn_blocking(|| hardware::memory::MemoryMonitor::check_swap_pressure()).await.unwrap_or(false) {
             warn!("🚨 High swap usage (>10%) detected! Triggering Julia GC compaction.");
             let kernel = self.kernel.clone();
@@ -611,8 +604,6 @@ impl ItherisDaemon {
                 let _ = kernel.approve(action).await;
             });
         }
-=======
->>>>>>> 52557f0 (new commit)
     }
 
     /// Watchdog - monitor Julia brain subprocess health
@@ -1890,12 +1881,7 @@ async fn async_main() -> Result<(), String> {
     let jwt_secret = std::env::var("ITHERIS_JWT_SECRET")
         .unwrap_or_else(|_| {
             // Generate random secret if not set
-<<<<<<< HEAD
-            use rand::Rng;
-            let random_bytes: [u8; 32] = rand::thread_rng().random();
-=======
             let random_bytes: [u8; 32] = rand::random();
->>>>>>> c854373 (good)
             hex::encode(random_bytes)
         });
     let jwt_auth = Arc::new(itheris::JWTAuth::from_secret(&jwt_secret));

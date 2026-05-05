@@ -12,7 +12,7 @@ module ConsciousnessTelemetry
 using JSON
 using Dates
 using Main.SocketConnector
-using Main.ConsciousnessMetrics
+using Main.ConsciousnessMetrics: ConsciousnessMetrics, ConsciousnessMetricsState, ConsciousnessSnapshot, ContextTracker, update_metrics!, export_to_file
 
 # ============================================================================
 # TYPES
@@ -119,7 +119,7 @@ end
 """
 function start_sovereign_telemetry!(
     telemetry::SovereignTelemetry,
-    metrics::ConsciousnessMetrics,
+    metrics::ConsciousnessMetricsState,
     context_tracker::ContextTracker
 )
     telemetry.metrics_ref = Ref(metrics)
@@ -147,7 +147,7 @@ end
 
 function start_telemetry_server!(
     server::TelemetryServer,
-    metrics::ConsciousnessMetrics,
+    metrics::ConsciousnessMetricsState,
     context_tracker::ContextTracker
 )
     @warn "start_telemetry_server! is deprecated. Use SovereignTelemetry with start_sovereign_telemetry!"
@@ -285,7 +285,7 @@ end
 # ============================================================================
 
 function create_telemetry_pipeline(
-    metrics::ConsciousnessMetrics,
+    metrics::ConsciousnessMetricsState,
     context_tracker::ContextTracker;
     enable_websocket::Bool=true,
     websocket_port::Int=8080,
@@ -308,14 +308,14 @@ function create_telemetry_pipeline(
 end
 
 function process_telemetry(
-    metrics::ConsciousnessMetrics,
+    metrics::ConsciousnessMetricsState,
     context_tracker::ContextTracker,
     pipeline::Dict
 )
-    snapshot = ConsciousnessMetrics.update_metrics!(metrics, context_tracker)
+    snapshot = update_metrics!(metrics, context_tracker)
     if get(pipeline, "json_enabled", false)
         json_path = get(pipeline, "json_path", "./consciousness_telemetry.json")
-        ConsciousnessMetrics.export_to_file(metrics, json_path)
+        export_to_file(metrics, json_path)
     end
     if get(pipeline, "websocket_enabled", false)
         server = get(pipeline, "websocket_server", nothing)
