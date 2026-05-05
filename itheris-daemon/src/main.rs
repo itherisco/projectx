@@ -442,8 +442,23 @@ impl ItherisDaemon {
             .arg("--threads=2")          // 2 GC/worker threads on i3 dual-core
             .env("JULIA_NUM_THREADS", "2") // Prevent context-switching overhead
             .env("JULIA_GC_HEAP_SIZE_HINT", "3G") // Aggressive GC triggers
+<<<<<<< HEAD
             .arg("--project=".to_string() + kernel_path)
             .arg(&run_path)
+=======
+            // NOTE: --project disabled to use global environment (dependency resolution issues)
+            // .arg("--project=".to_string() + kernel_path);
+            .env("JULIA_DEPOT_PATH", format!("{}/.julia", std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string())))
+            ;
+
+        // Operation Cognitive Fortress: Load static binary image if present
+        let sysimage_path = format!("{}/itheris_ultra.so", self.config.adaptive_kernel_path);
+        if Path::new(&sysimage_path).exists() {
+            info!("🚀 Loading ITHERIS Ultra system image: {}", sysimage_path);
+            cmd.arg("-J").arg(sysimage_path);
+        }
+        cmd.arg(&run_path)
+>>>>>>> 42e8159691c1db520566241b7b615f6844dea7b8
             .current_dir(kernel_path);
 
         // Redirect stdout/stderr to files if available, otherwise pipe them
@@ -572,11 +587,36 @@ impl ItherisDaemon {
                         });
                     }
                 }
+<<<<<<< HEAD
              }
              Err(e) => {
                  debug!("Failed to read memory info: {}", e);
           }
       }
+=======
+            }
+            Err(e) => {
+                debug!("Failed to read memory info: {}", e);
+            }
+        }
+        if tokio::task::spawn_blocking(|| hardware::memory::MemoryMonitor::check_swap_pressure()).await.unwrap_or(false) {
+            warn!("🚨 High swap usage (>10%) detected! Triggering Julia GC compaction.");
+            let kernel = self.kernel.clone();
+            tokio::spawn(async move {
+                let action = KernelAction {
+                    priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
+                    id: uuid::Uuid::new_v4().to_string(),
+                    action_type: itheris::kernel::ActionType::ModifyState,
+                    target: "julia_brain".to_string(),
+                    payload: Some("julia_gc_compact".to_string()),
+                    requested_by: "warden_monitor".to_string(),
+                    risk_level: itheris::kernel::RiskLevel::Medium,
+                    timestamp: chrono::Utc::now(),
+                };
+                let _ = kernel.approve(action).await;
+            });
+        }
+>>>>>>> 42e8159691c1db520566241b7b615f6844dea7b8
     }
 
     /// Watchdog - monitor Julia brain subprocess health
@@ -1851,12 +1891,21 @@ async fn async_main() -> Result<(), String> {
     info!("✅ User store initialized at {:?}", data_dir);
 
     // Initialize JWT Auth
+<<<<<<< HEAD
      let jwt_secret = std::env::var("ITHERIS_JWT_SECRET")
          .unwrap_or_else(|_| {
              // Generate random secret if not set
              let random_bytes: [u8; 32] = rand::random();
              hex::encode(random_bytes)
          });
+=======
+    let jwt_secret = std::env::var("ITHERIS_JWT_SECRET")
+        .unwrap_or_else(|_| {
+            // Generate random secret if not set
+            let random_bytes: [u8; 32] = rand::random();
+            hex::encode(random_bytes)
+        });
+>>>>>>> 42e8159691c1db520566241b7b615f6844dea7b8
     let jwt_auth = Arc::new(itheris::JWTAuth::from_secret(&jwt_secret));
 
     let _user_session_manager = Arc::new(itheris::UserSessionManager::new(

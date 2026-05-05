@@ -2,17 +2,15 @@
 # ITHERIS Adaptive Kernel - Main Entry Point (Cognitive Fortress Edition)
 """
 
-<<<<<<< HEAD
-using Pkg
-Pkg.activate(dirname(@__DIR__))
-=======
 # SOVEREIGN OFFLINE MODE: Prevent any external network calls
 ENV["JULIA_OFFLINE"] = get(ENV, "JULIA_OFFLINE", "true")
 ENV["JULIA_PKG_OFFLINE"] = get(ENV, "JULIA_PKG_OFFLINE", "true")
 
 # Activate project environment FIRST before loading any packages
 using Pkg
-Pkg.activate(dirname(@__DIR__))
+# NOTE: Using global v1.9 environment (dependency resolution issues with local project)
+Pkg.activate("@v1.9")
+@info "Using global Julia v1.9 environment"
 
 # Skip Pkg.instantiate() in offline mode to prevent network calls
 if get(ENV, "JULIA_OFFLINE", "false") != "true"
@@ -20,7 +18,6 @@ if get(ENV, "JULIA_OFFLINE", "false") != "true"
 else
     @info "[Offline Mode] Skipping Pkg.instantiate() - network disabled"
 end
->>>>>>> b986162 (fix(brain): enforce offline mode to prevent Warden SIGKILL on startup)
 
 using Dates
 GC.gc()  # Free memory after module load
@@ -48,11 +45,10 @@ include("../perception/sensors/AudioSensor.jl")
 include("../perception/sensors/CalendarSensor.jl")
 include("../perception/VoiceBridge.jl")
 
-<<<<<<< HEAD
 # 4. MEMORY & BRAIN (Cognitive Fortress Core)
 include("../ipc/VectorMemory.jl")
 include("CognitiveRuntime.jl")
-=======
+
 # Proactive and user modeling systems
 include("../../cognition/goals/ProactiveGoalEngine.jl")
 using .ProactiveGoalEngine
@@ -85,7 +81,6 @@ try
 catch e
     @warn "[Init] Failed to send Warden kick" error=e
 end
->>>>>>> b986162 (fix(brain): enforce offline mode to prevent Warden SIGKILL on startup)
 
 # 5. INTEGRATION & SERVICES
 include("../iot/IoTBridge.jl")
@@ -144,9 +139,8 @@ function integrated_main()
     
     runtime_state = CognitiveRuntime.create_runtime_state()
     
-<<<<<<< HEAD
     println("[Daemon] Entering Sovereign ReAct Loop...")
-=======
+    
     # Initialize federated learning if enabled
     enable_federated = get(ENV, "ITHERIS_ENABLE_FEDERATED", "false") == "true"
     if enable_federated
@@ -244,7 +238,6 @@ function integrated_main()
     println("[Daemon] Entering main loop...")
     println("[Daemon] Press Ctrl+C to stop\n")
 
->>>>>>> c854373 (good)
     try
         while true
             ctx.cycle_count += 1

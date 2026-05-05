@@ -744,7 +744,11 @@ function lookup_brick(brick_id::String)::Bool
         brick_id_c = Base.unsafe_convert(Cstring, brick_id)
         result = ccall((:lookup_lego_brick, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")),
             Int32, (Cstring,),
+<<<<<<< HEAD
             brick_id_c)::Int32
+=======
+            brick_id_c)
+>>>>>>> 42e8159691c1db520566241b7b615f6844dea7b8
         return result == 1
     catch
         # Fallback: check local tracking
@@ -768,7 +772,11 @@ function unregister_brick(brick_id::String)::Bool
         brick_id_c = Base.unsafe_convert(Cstring, brick_id)
         result = ccall((:remove_lego_brick, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")),
             Int32, (Cstring,),
+<<<<<<< HEAD
             brick_id_c)::Int32
+=======
+            brick_id_c)
+>>>>>>> 42e8159691c1db520566241b7b615f6844dea7b8
         if result == 0
             delete!(_local_bricks, brick_id)
         end
@@ -798,7 +806,11 @@ function add_brick_capability(brick_id::String, capability::String)::Bool
         capability_c = Base.unsafe_convert(Cstring, capability)
         result = ccall((:add_brick_capability, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")),
             Int32, (Cstring, Cstring),
+<<<<<<< HEAD
             brick_id_c, capability_c)::Int32
+=======
+            brick_id_c, capability_c)
+>>>>>>> 42e8159691c1db520566241b7b615f6844dea7b8
         if result == 0
             # Update local state
             if haskey(_local_bricks, brick_id)
@@ -825,8 +837,13 @@ Get the count of registered bricks.
 """
 function get_brick_count()::Int
     try
+<<<<<<< HEAD
         result = ccall((:get_registered_brick_count, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")),
             UInt, ())::UInt
+=======
+        result = ccall((:get_registered_brick_count, "/home/badra/projectx/target/release/libitheris.so"),
+            UInt, ())
+>>>>>>> 42e8159691c1db520566241b7b615f6844dea7b8
         return Int(result)
     catch
         # Fallback: return local count
@@ -850,7 +867,11 @@ function update_brick_last_seen(brick_id::String)::Bool
         brick_id_c = Base.unsafe_convert(Cstring, brick_id)
         result = ccall((:update_brick_last_seen, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")),
             Int32, (Cstring,),
+<<<<<<< HEAD
             brick_id_c)::Int32
+=======
+            brick_id_c)
+>>>>>>> 42e8159691c1db520566241b7b615f6844dea7b8
         if result == 0 && haskey(_local_bricks, brick_id)
             _local_bricks[brick_id].last_seen = now()
         end
