@@ -19,3 +19,14 @@ export ITHERIS_ACTIONS_SOCKET_PATH="${ITHERIS_ACTIONS_SOCKET_PATH:-${ITHERIS_RUN
 export ITHERIS_BRIDGE_SOCKET_PATH="${ITHERIS_BRIDGE_SOCKET_PATH:-${ITHERIS_RUN_DIR}/itheris_bridge.sock}"
 export ITHERIS_DEPLOYMENT_PROFILE="${ITHERIS_DEPLOYMENT_PROFILE:-dev}"
 export ITHERIS_STRICT_CONFIRMATION="${ITHERIS_STRICT_CONFIRMATION:-1}"
+
+if [ -d "/opt/itheris/.cargo" ]; then
+    export CARGO_HOME="/opt/itheris/.cargo"
+    export RUSTUP_HOME="/opt/itheris/.rustup"
+fi
+if [ -d "/opt/itheris/bin" ]; then
+    export PATH="/opt/itheris/bin:$PATH"
+fi
+if [ -d "/opt/itheris/.cargo/bin" ]; then
+    export PATH="/opt/itheris/.cargo/bin:$PATH"
+fi

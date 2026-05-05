@@ -23,6 +23,18 @@ source "${PROJECT_ROOT}/scripts/itheris_env_defaults.sh"
 readonly SOCKET_PATH="${ITHERIS_SOCKET_PATH}"
 readonly VERSION="2.0.0"
 
+# Add bundled runtime tools to PATH if installed
+if [ -d "/opt/itheris/.cargo" ]; then
+    export CARGO_HOME="/opt/itheris/.cargo"
+    export RUSTUP_HOME="/opt/itheris/.rustup"
+fi
+if [ -d "/opt/itheris/bin" ]; then
+    export PATH="/opt/itheris/bin:$PATH"
+fi
+if [ -d "/opt/itheris/.cargo/bin" ]; then
+    export PATH="/opt/itheris/.cargo/bin:$PATH"
+fi
+
 # Runtime parameters (parsed from arguments)
 DURATION=""
 MONITOR_DASHBOARD=false

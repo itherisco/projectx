@@ -10,6 +10,7 @@
 set -euo pipefail
 
 # Configuration
+PROJECT_ROOT="$(cd "$(dirname "$0")" && pwd)"
 ITHERIS_INSTALL_DIR="/opt/itheris"
 JULIA_VERSION="1.10.5"
 RUST_VERSION="1.75.0"
@@ -52,21 +53,41 @@ install_rust_runtime() {
         
         # Create minimal Rust binaries
         rustup target add x86_64-unknown-linux-gnu
+        rustup default "$RUST_VERSION"
     else
         log_warn "rustup not found - installing via official method"
-        
+
+        export CARGO_HOME="$ITHERIS_INSTALL_DIR/.cargo"
+        export RUSTUP_HOME="$ITHERIS_INSTALL_DIR/.rustup"
+        mkdir -p "$CARGO_HOME" "$RUSTUP_HOME"
+
         # Download and install rustup for minimal setup
         curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
-            sh -s -- -y --default-toolchain "$RUST_VERSION" --profile minimal
-        
-        export PATH="$HOME/.cargo/bin:$PATH"
+            CARGO_HOME="$CARGO_HOME" RUSTUP_HOME="$RUSTUP_HOME" sh -s -- -y --default-toolchain "$RUST_VERSION" --profile minimal
+
+        export PATH="$CARGO_HOME/bin:$PATH"
         rustup target add x86_64-unknown-linux-gnu
+        rustup default "$RUST_VERSION"
+    fi
+
+    # Link rust binaries into the install bin directory
+    if [ -d "$ITHERIS_INSTALL_DIR/.cargo/bin" ]; then
+        ln -sf "$ITHERIS_INSTALL_DIR/.cargo/bin/cargo" "$ITHERIS_INSTALL_DIR/bin/cargo" 2>/dev/null || true
+        ln -sf "$ITHERIS_INSTALL_DIR/.cargo/bin/rustc" "$ITHERIS_INSTALL_DIR/bin/rustc" 2>/dev/null || true
+        ln -sf "$ITHERIS_INSTALL_DIR/.cargo/bin/rustup" "$ITHERIS_INSTALL_DIR/bin/rustup" 2>/dev/null || true
+    fi
+
+    # Symlink runtime binaries to a global bin path if available
+    if [ -d "/usr/local/bin" ]; then
+        ln -sf "$ITHERIS_INSTALL_DIR/.cargo/bin/cargo" /usr/local/bin/cargo 2>/dev/null || true
+        ln -sf "$ITHERIS_INSTALL_DIR/.cargo/bin/rustc" /usr/local/bin/rustc 2>/dev/null || true
+        ln -sf "$ITHERIS_INSTALL_DIR/.cargo/bin/rustup" /usr/local/bin/rustup 2>/dev/null || true
     fi
 
     # Build the warden binary if source exists
-    if [ -d "/home/user/projectx/itheris-daemon" ]; then
+    if [ -d "$PROJECT_ROOT/itheris-daemon" ]; then
         log_info "Building Rust Warden..."
-        cd /home/user/projectx/itheris-daemon
+        cd "$PROJECT_ROOT/itheris-daemon"
         cargo build --release --bin warden 2>/dev/null || \
         cargo build --release 2>/dev/null || true
         
@@ -102,20 +123,52 @@ install_julia_runtime() {
         ARCH=$(uname -m)
         if [ "$ARCH" = "x86_64" ]; then
             JULIA_ARCH="x64"
+            JULIA_FILENAME_ARCH="x86_64"
         elif [ "$ARCH" = "aarch64" ]; then
             JULIA_ARCH="aarch64"
+            JULIA_FILENAME_ARCH="aarch64"
         else
             JULIA_ARCH="x64"
+            JULIA_FILENAME_ARCH="x86_64"
         fi
 
-        # Download minimal Julia tarball
-        JULIA_TAR="julia-$JULIA_VERSION-linux-$JULIA_ARCH.tar.gz"
-        JULIA_URL="https://julialang-s3.julialang.org/bin/linux/$JULIA_ARCH/$JULIA_VERSION/$JULIA_TAR"
+        JULIA_VERSION_DIR=$(echo "$JULIA_VERSION" | cut -d. -f1-2)
+        JULIA_TAR="julia-$JULIA_VERSION-linux-$JULIA_FILENAME_ARCH.tar.gz"
+
+        # Try known Julia archive URL patterns
+        CANDIDATE_URLS=(
+            "https://julialang-s3.julialang.org/bin/linux/$JULIA_ARCH/$JULIA_VERSION_DIR/$JULIA_TAR"
+            "https://julialang-s3.julialang.org/bin/linux/$JULIA_ARCH/$JULIA_VERSION/$JULIA_TAR"
+            "https://julialang-s3.julialang.org/bin/linux/x86_64/$JULIA_VERSION_DIR/$JULIA_TAR"
+            "https://julialang-s3.julialang.org/bin/linux/x86_64/$JULIA_VERSION/$JULIA_TAR"
+        )
 
         cd /tmp
-        curl -L -o "$JULIA_TAR" "$JULIA_URL" --progress-bar
-        tar -xzf "$JULIA_TAR" -C "$ITHERIS_INSTALL_DIR"
-        mv "$ITHERIS_INSTALL_DIR/julia-$JULIA_VERSION" "$JULIA_INSTALL_DIR"
+        rm -f "$JULIA_TAR"
+        JULIA_URL=""
+        for candidate in "${CANDIDATE_URLS[@]}"; do
+            log_info "Trying Julia download URL: $candidate"
+            if curl -fL -o "$JULIA_TAR" "$candidate" --progress-bar; then
+                JULIA_URL="$candidate"
+                break
+            fi
+        done
+
+        if [ -z "$JULIA_URL" ]; then
+            log_error "Failed to download Julia from any known URL"
+            printf '%s\n' "${CANDIDATE_URLS[@]}" >> "$LOG_FILE"
+            return 1
+        fi
+
+        if ! tar -xzf "$JULIA_TAR" -C "$ITHERIS_INSTALL_DIR"; then
+            log_warn "Julia archive extraction failed; checking downloaded file type"
+            file "$JULIA_TAR" >> "$LOG_FILE" 2>&1 || true
+            if ! tar -xf "$JULIA_TAR" -C "$ITHERIS_INSTALL_DIR" 2>>"$LOG_FILE"; then
+                log_error "Failed to extract Julia archive from $JULIA_TAR"
+                return 1
+            fi
+        fi
+        mv "$ITHERIS_INSTALL_DIR/julia-$JULIA_VERSION" "$JULIA_INSTALL_DIR" 2>/dev/null || true
         rm -f "$JULIA_TAR"
 
         log_info "Julia $JULIA_VERSION installed to $JULIA_INSTALL_DIR"
@@ -123,6 +176,9 @@ install_julia_runtime() {
 
     # Create symlink
     ln -sf "$JULIA_INSTALL_DIR/bin/julia" "$ITHERIS_INSTALL_DIR/bin/julia"
+    if [ -d "/usr/local/bin" ]; then
+        ln -sf "$JULIA_INSTALL_DIR/bin/julia" /usr/local/bin/julia 2>/dev/null || true
+    fi
 
     # Configure Julia environment
     export JULIA_DEPOT_PATH="$ITHERIS_INSTALL_DIR/.julia"
@@ -138,7 +194,7 @@ precompile_julia_deps() {
     log_info "Pre-compiling Julia dependencies in $ITHERIS_INSTALL_DIR..."
 
     export JULIA_DEPOT_PATH="$ITHERIS_INSTALL_DIR/.julia"
-    export JULIA_PROJECT="/home/user/projectx/adaptive-kernel"
+    export JULIA_PROJECT="$PROJECT_ROOT/adaptive-kernel"
 
     JULIA_BIN="$ITHERIS_INSTALL_DIR/bin/julia"
 
@@ -148,7 +204,7 @@ precompile_julia_deps() {
     fi
 
     # Create precompile script
-    cat > /tmp/precompile_julia.jl << 'PRECOMPILE_SCRIPT'
+    cat > /tmp/precompile_julia.jl << PRECOMPILE_SCRIPT
 using Pkg
 
 # Set up depot path
@@ -156,7 +212,7 @@ ENV["JULIA_DEPOT_PATH"] = "/opt/itheris/.julia"
 
 # Activate the project
 try
-    Pkg.activate("/home/user/projectx/adaptive-kernel")
+    Pkg.activate("$PROJECT_ROOT/adaptive-kernel")
     
     # Resolve and precompile all dependencies
     Pkg.resolve()
@@ -189,8 +245,8 @@ SYSIMG_SCRIPT
         log_warn "System image generation skipped (PackageCompiler not available)"
 
     # Copy kernel scripts and make them executable
-    if [ -d "/home/user/projectx/adaptive-kernel" ]; then
-        cp -r /home/user/projectx/adaptive-kernel/* "$ITHERIS_INSTALL_DIR/" 2>/dev/null || true
+    if [ -d "$PROJECT_ROOT/adaptive-kernel" ]; then
+        cp -r "$PROJECT_ROOT/adaptive-kernel"/* "$ITHERIS_INSTALL_DIR/" 2>/dev/null || true
         find "$ITHERIS_INSTALL_DIR" -name "*.jl" -exec chmod +x {} \; 2>/dev/null || true
     fi
 
@@ -256,8 +312,8 @@ final_configuration() {
     mkdir -p "$ITHERIS_INSTALL_DIR/data"
 
     # Copy configuration files
-    if [ -f "/home/user/projectx/config.toml" ]; then
-        cp /home/user/projectx/config.toml "$ITHERIS_INSTALL_DIR/config/"
+    if [ -f "$PROJECT_ROOT/config.toml" ]; then
+        cp "$PROJECT_ROOT/config.toml" "$ITHERIS_INSTALL_DIR/config/"
     fi
 
     # Set ownership
@@ -271,18 +327,24 @@ final_configuration() {
 RUST_LOG=info
 JULIA_DEPOT_PATH=$ITHERIS_INSTALL_DIR/.julia
 JULIA_PROJECT=$ITHERIS_INSTALL_DIR/adaptive-kernel
+CARGO_HOME=$ITHERIS_INSTALL_DIR/.cargo
+RUSTUP_HOME=$ITHERIS_INSTALL_DIR/.rustup
 ITHERIS_HOME=$ITHERIS_INSTALL_DIR
 ITHERIS_SOCKET=$SOCKET_PATH
-PATH=$ITHERIS_INSTALL_DIR/bin:$HOME/.cargo/bin:$PATH
+PATH=$ITHERIS_INSTALL_DIR/bin:$ITHERIS_INSTALL_DIR/.cargo/bin:$PATH
 ENV_FILE
 
     log_info "Environment file created at $ITHERIS_INSTALL_DIR/environment.env"
 
     # Install systemd service
-    if [ -f "/home/user/projectx/itheris.service" ]; then
-        cp /home/user/projectx/itheris.service /etc/systemd/system/
-        systemctl daemon-reload
-        log_info "Systemd service installed"
+    if [ -f "$PROJECT_ROOT/itheris.service" ]; then
+        cp "$PROJECT_ROOT/itheris.service" /etc/systemd/system/
+        if command -v systemctl &>/dev/null; then
+            systemctl daemon-reload
+            log_info "Systemd service installed"
+        else
+            log_warn "systemctl not available; service file copied but daemon reload skipped"
+        fi
     fi
 
     log_info "Final configuration complete"
