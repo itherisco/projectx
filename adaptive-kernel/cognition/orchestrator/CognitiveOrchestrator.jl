@@ -20,6 +20,7 @@
 # - Warden IPC integration for all actions
 # - Real-time cycle metrics and telemetry
 
+"""
 module CognitiveOrchestrator
 
 using Dates

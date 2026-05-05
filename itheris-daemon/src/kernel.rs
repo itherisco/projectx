@@ -384,8 +384,6 @@ pub struct ItherisDaemonKernel {
     blocked_count: Arc<RwLock<u64>>,
     approved_count: Arc<RwLock<u64>>,
     energy_acc: Arc<RwLock<f32>>,
-    capability_allowlist: Arc<RwLock<CapabilityAllowlist>>,
-    approval_manager: Arc<RwLock<ApprovalManager>>,
 }
 
 impl ItherisDaemonKernel {
@@ -423,8 +421,6 @@ impl ItherisDaemonKernel {
             blocked_count: Arc::new(RwLock::new(0)),
             approved_count: Arc::new(RwLock::new(0)),
             energy_acc: Arc::new(RwLock::new(1.0)),
-            capability_allowlist: Arc::new(RwLock::new(CapabilityAllowlist::new())),
-            approval_manager: Arc::new(RwLock::new(ApprovalManager::new())),
         }
     }
 

@@ -14,12 +14,6 @@ using Dates
 # Security Gate: Strictly block non-local traffic
 const ALLOWED_HOSTS = r"^(localhost|127\.0\.0\.1|::1|0\.0\.0\.0)$"
 
-<<<<<<< HEAD
-function is_sanctioned_target(target::String)
-    # Simple regex block for any non-local domains
-    if occursin(r"^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$", target)
-        return target == "127.0.0.1"
-=======
 # Secure Confirmation Gate
 include(joinpath(@__DIR__, "..", "kernel", "trust", "SecureConfirmationGate.jl"))
 using .SecureConfirmationGate
@@ -60,7 +54,11 @@ export
     
     # Input Sanitization - SECURITY BOUNDARY
     sanitize_brain_output,
-    sanitize_reasoning
+    sanitize_reasoning,
+    
+    # Process cycle and security
+    process_cycle!,
+    is_sanctioned_target
 
 # ============================================================================
 # BRAIN-KERNEL BOUNDARY CONTRACTS
@@ -86,7 +84,13 @@ struct BrainInput
     )
         @assert length(perception) == 12 "Perception must be 12D"
         new(copy(perception), copy(goal_context), copy(recent_rewards), time_budget_ms)
->>>>>>> b986162 (fix(brain): enforce offline mode to prevent Warden SIGKILL on startup)
+    end
+end
+
+function is_sanctioned_target(target::String)
+    # Simple regex block for any non-local domains
+    if occursin(r"^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$", target)
+        return target == "127.0.0.1"
     end
     return target == "localhost"
 end
@@ -100,25 +104,44 @@ function process_cycle!(ctx)
     # 1. OBSERVING (Ingest sensory data)
     percepts = PerceptionStream.get_latest_percepts(ctx.sensory_buffer, 5)
     
-<<<<<<< HEAD
     # 2. REASONING (Semantic Triage)
     for percept in percepts
         # ReAct: Reason about the percept
         println("[Brain] Reasoning about: $(percept.source)")
-=======
-    This function is a security safeguard that should be called at the
-    boundary between Brain and any execution layer. It throws if anyone
-    attempts to execute actions directly from Brain output.
-    
-    # Arguments
-    - `output::BrainOutput`: The brain output to validate
-    
-    # Throws
-    - `ErrorException`: If execution is attempted without kernel approval
-    
-    # Design Principle
-    BRAIN IS ADVISORY - KERNEL IS SOVEREIGN
-    The Brain can ONLY produce proposals. Execution requires Kernel.approve().
+        
+        # 3. ACTING (Sanctioned Actions Only)
+        if percept.source == PerceptionStream.user_text
+            msg = percept.payload["text"]
+            
+            # Security Rule Check
+            if occursin(r"http|https|scan|dns", lowercase(msg)) && !occursin(ALLOWED_HOSTS, msg)
+                println("[Brain] 🛡️ Security Veto: Action involves non-local network resource. Blocking.")
+                continue
+            end
+            
+            # Action: Log to Vector Memory
+            VectorMemory.add_memory!(ctx.world_ctx[:memory], msg, rand(Float32, 128))
+            println("[Brain] Action: Committed to Sovereign Memory.")
+        end
+    end
+end
+
+"""
+    enforce_brain_advisory_only(output)
+
+This function is a security safeguard that should be called at the
+boundary between Brain and any execution layer. It throws if anyone
+attempts to execute actions directly from Brain output.
+
+# Arguments
+- `output::BrainOutput`: The brain output to validate
+
+# Throws
+- `ErrorException`: If execution is attempted without kernel approval
+
+# Design Principle
+BRAIN IS ADVISORY - KERNEL IS SOVEREIGN
+The Brain can ONLY produce proposals. Execution requires Kernel.approve().
 """
 function enforce_brain_advisory_only(output::BrainOutput)
     # This is a no-op guard that documents the architectural invariant
@@ -492,28 +515,63 @@ function create_brain(
             @warn "Failed to initialize ITHERIS: $e"
             nothing
         end
->>>>>>> 52557f0 (new commit)
-        
-        # 3. ACTING (Sanctioned Actions Only)
-        if percept.source == PerceptionStream.user_text
-            msg = percept.payload["text"]
-            
-            # Security Rule Check
-            if occursin(r"http|https|scan|dns", lowercase(msg)) && !occursin(ALLOWED_HOSTS, msg)
-                println("[Brain] 🛡️ Security Veto: Action involves non-local network resource. Blocking.")
-                continue
-            end
-            
-            # Action: Log to Vector Memory
-            VectorMemory.add_memory!(ctx.world_ctx[:memory], msg, rand(Float32, 128))
-            println("[Brain] Action: Committed to Sovereign Memory.")
+
+        if brain_core !== nothing
+            @info "ITHeris brain core initialized successfully"
+            brain.brain_core = brain_core
+            brain.initialized = true
+        else
+            @warn "Brain initialized without ITHERIS core - operating in fallback mode"
+            brain.initialized = false
         end
+    catch e
+        @error "Failed to create brain: $e"
     end
+    
+    return brain
 end
 
-<<<<<<< HEAD
-export process_cycle!, is_sanctioned_target
-=======
+"""
+    infer_brain - Main inference entry point with full security checks
+"""
+function infer_brain(brain::JarvisBrain, input::BrainInput)::BrainOutput
+    # Validate input first - security boundary
+    if !validate_brain_input(input)
+        @error "Brain input validation failed - rejecting inference"
+        return _safe_fallback_output("Input validation failed")
+    end
+
+    # Record pre-inference state
+    start_time = time()
+
+    # Check if we can use ITHERIS
+    if brain.brain_core !== nothing && brain.initialized
+        # Use neural inference
+        output = _neural_inference(brain, input)
+    else
+        # Fallback path
+        if check_fallback_approval(brain.config)
+            # Heuristic fallback with approval
+            output = _heuristic_fallback(input)
+        else
+            # Safe fallback without approval
+            output = _safe_fallback_output("No brain core available")
+        end
+    end
+
+    # Record inference time
+    elapsed_ms = (time() - start_time) * 1000.0
+    record_inference!(brain.health, elapsed_ms, true)
+    
+    # Update last perception
+    brain.last_perception = input
+
+    return output
+end
+
+"""
+    _neural_inference - Internal neural inference using ITHERIS
+"""
 function _neural_inference(brain::JarvisBrain, input::BrainInput)::BrainOutput
     # Convert BrainInput to ITHERIS format (Dict{String, Any})
     perception_dict = _brain_input_to_itheris(input)
@@ -798,6 +856,5 @@ function _train_batch(brain::JarvisBrain)::Bool
         return false
     end
 end
->>>>>>> 52557f0 (new commit)
 
 end # module

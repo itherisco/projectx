@@ -31,6 +31,8 @@ use thiserror::Error;
 
 use crate::config::config;
 
+#[allow(dead_code)]
+
 // Syscall numbers for seccomp
 const SYS_MUNMAP: u32 = 215;
 

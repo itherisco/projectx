@@ -439,23 +439,10 @@ impl ItherisDaemon {
         let heap_hint = std::env::var("ITHERIS_JULIA_HEAP")
             .unwrap_or_else(|_| "3G".to_string());
         cmd.arg(format!("--heap-size-hint={}", heap_hint))
-<<<<<<< HEAD
-            .arg("--threads=2");          // 2 GC/worker threads on i3 dual-core
-
-        // Operation Cognitive Fortress: Load static binary image if present
-        let sysimage_path = format!("{}/itheris_ultra.so", self.config.adaptive_kernel_path);
-        if Path::new(&sysimage_path).exists() {
-            info!("🚀 Loading ITHERIS Ultra system image: {}", sysimage_path);
-            cmd.arg("-J").arg(sysimage_path);
-        }
-
-        cmd.arg("--project=".to_string() + kernel_path)
-=======
             .arg("--threads=2")          // 2 GC/worker threads on i3 dual-core
             .env("JULIA_NUM_THREADS", "2") // Prevent context-switching overhead
             .env("JULIA_GC_HEAP_SIZE_HINT", "3G") // Aggressive GC triggers
             .arg("--project=".to_string() + kernel_path)
->>>>>>> 52557f0 (new commit)
             .arg(&run_path)
             .current_dir(kernel_path);
 
@@ -545,8 +532,6 @@ impl ItherisDaemon {
                             let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - High Memory Pressure ({:.1}%) detected. Triggering GC.", chrono::Utc::now().to_rfc3339(), usage_percent);
                             let _ = writer.flush();
                         }
-<<<<<<< HEAD
-=======
                         if hardware::memory::MemoryMonitor::check_swap_pressure() {
                             warn!("🚨 High swap usage (>10%) detected! Triggering Julia GC compaction.");
                             let kernel = self.kernel.clone();
@@ -564,7 +549,6 @@ impl ItherisDaemon {
                                 let _ = kernel.approve(action).await;
                             });
                         }
->>>>>>> 52557f0 (new commit)
                     } else if usage_percent > 75.0 {
                         info!("📊 Memory usage: {:.1}% ({} KB available)",
                                   usage_percent, mem_available);
@@ -588,31 +572,11 @@ impl ItherisDaemon {
                         });
                     }
                 }
-            }
-            Err(e) => {
-                debug!("Failed to read memory info: {}", e);
-            }
-        }
-<<<<<<< HEAD
-        if tokio::task::spawn_blocking(|| hardware::memory::MemoryMonitor::check_swap_pressure()).await.unwrap_or(false) {
-            warn!("🚨 High swap usage (>10%) detected! Triggering Julia GC compaction.");
-            let kernel = self.kernel.clone();
-            tokio::spawn(async move {
-                let action = KernelAction {
-                    priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
-                    id: uuid::Uuid::new_v4().to_string(),
-                    action_type: itheris::kernel::ActionType::ModifyState,
-                    target: "julia_brain".to_string(),
-                    payload: Some("julia_gc_compact".to_string()),
-                    requested_by: "warden_monitor".to_string(),
-                    risk_level: itheris::kernel::RiskLevel::Medium,
-                    timestamp: chrono::Utc::now(),
-                };
-                let _ = kernel.approve(action).await;
-            });
-        }
-=======
->>>>>>> 52557f0 (new commit)
+             }
+             Err(e) => {
+                 debug!("Failed to read memory info: {}", e);
+          }
+      }
     }
 
     /// Watchdog - monitor Julia brain subprocess health
@@ -1887,17 +1851,12 @@ async fn async_main() -> Result<(), String> {
     info!("✅ User store initialized at {:?}", data_dir);
 
     // Initialize JWT Auth
-    let jwt_secret = std::env::var("ITHERIS_JWT_SECRET")
-        .unwrap_or_else(|_| {
-            // Generate random secret if not set
-<<<<<<< HEAD
-            use rand::Rng;
-            let random_bytes: [u8; 32] = rand::thread_rng().random();
-=======
-            let random_bytes: [u8; 32] = rand::random();
->>>>>>> c854373 (good)
-            hex::encode(random_bytes)
-        });
+     let jwt_secret = std::env::var("ITHERIS_JWT_SECRET")
+         .unwrap_or_else(|_| {
+             // Generate random secret if not set
+             let random_bytes: [u8; 32] = rand::random();
+             hex::encode(random_bytes)
+         });
     let jwt_auth = Arc::new(itheris::JWTAuth::from_secret(&jwt_secret));
 
     let _user_session_manager = Arc::new(itheris::UserSessionManager::new(

@@ -231,26 +231,25 @@ export improved_function
 """
     
     if target == :brain_inference
-        template *= """
-"""
+        template *= "
     improved_function(input::Dict)::Dict
         # Improved brain inference with better error handling
         try
             # Validate input
-            if !haskey(input, "perception")
-                return Dict("error" => "Missing perception", "confidence" => 0.0)
+            if !haskey(input, \"perception\")
+                return Dict(\"error\" => \"Missing perception\", \"confidence\" => 0.0)
             end
             
             # Enhanced processing with fallbacks
-            confidence = get(input, "confidence", 0.5)
-            perception = input["perception"]
+            confidence = get(input, \"confidence\", 0.5)
+            perception = input[\"perception\"]
             
             # Add your improved logic here
             result = Dict(
-                "action" => 1,
-                "confidence" => max(0.7, confidence * 1.2),
-                "value" => 0.5,
-                "uncertainty" => 0.2
+                \"action\" => 1,
+                \"confidence\" => max(0.7, confidence * 1.2),
+                \"value\" => 0.5,
+                \"uncertainty\" => 0.2
             )
             
             return result
@@ -258,37 +257,37 @@ export improved_function
         catch e
             # Graceful degradation
             return Dict(
-                "action" => 1,  # Safe default (observe)
-                "confidence" => 0.3,
-                "value" => 0.0,
-                "uncertainty" => 0.8,
-                "error" => "Inference fallback activated"
+                \"action\" => 1,  # Safe default (observe)
+                \"confidence\" => 0.3,
+                \"value\" => 0.0,
+                \"uncertainty\" => 0.8,
+                \"error\" => \"Inference fallback activated\"
             )
         end
     end
 
 end
-"""
+"
     else
-        template *= """
+        template *= "
     improved_function(args...)
         # Generic improvement template
-        @info "Running improved $(target)" args=args
+        @info \"Running improved \$(target)\" args=args
         
         # Add enhanced error handling and logging
         try
             result = original_function(args...)
             return result
         catch e
-            @warn "Function failed, using fallback" error=e
+            @warn \"Function failed, using fallback\" error=e
             return default_result()
         end
     end
     
-    default_result() = Dict("status" => "fallback", "success" => true)
+    default_result() = Dict(\"status\" => \"fallback\", \"success\" => true)
 
 end
-"""
+"
     end
     
     return template
@@ -380,7 +379,7 @@ function request_human_approval(proposal::ModuleProposal.Proposal, sandbox_resul
     println("╠══════════════════════════════════════════════════════════════════╣")
     println("║  Expected improvements:                                           ║")
     for (key, val) in proposal.expected_improvement
-        println("║    - $(rpad(key, 20)): $(rpad(string(round(val * 100, digits=1)) * "%", 32)║")
+        println("║    - $(rpad(key, 20)): $(rpad(string(round(val * 100, digits=1)) * "%", 32))║")
     end
     println("╠══════════════════════════════════════════════════════════════════╣")
     println("║  ⚠️  This will modify ITHERIS cognitive module!                  ║")
@@ -721,8 +720,7 @@ function generate_federated_candidate_code(target::Symbol, recent_events::Vector
     end
     
     # Generate enhanced template with collective knowledge
-    template = """
-# Federated auto-generated improvement for $(target)
+    template = "# Federated auto-generated improvement for $(target)
 # Generated: $(now())
 # Target failure pattern: $(failure_patterns)
 $(collective_insight)
@@ -734,52 +732,50 @@ using Dates
 
 export improved_function
 
-"""
+"
     
     if target == :brain_inference
-        template *= """
-"""
+        template *= "
     improved_function(input::Dict)::Dict
         # Improved brain inference with federation-validated error handling
         try
             # Validate input (pattern from federation)
-            if !haskey(input, "perception")
-                return Dict("error" => "Missing perception", "confidence" => 0.0, "source" => "federated_fix")
+            if !haskey(input, \"perception\")
+                return Dict(\"error\" => \"Missing perception\", \"confidence\" => 0.0, \"source\" => \"federated_fix\")
             end
             
             # Enhanced processing with federation insights
-            confidence = get(input, "confidence", 0.5)
-            perception = input["perception"]
+            confidence = get(input, \"confidence\", 0.5)
+            perception = input[\"perception\"]
             
             # Federation suggests: Add confidence boosting based on input quality
             input_quality = length(perception) > 0 ? 1.0 : 0.5
             adjusted_confidence = min(1.0, confidence * 1.1 * input_quality)
             
             result = Dict(
-                "confidence" => adjusted_confidence,
-                "perception_integrated" => true,
-                "federated_enhancement" => true,
-                "source" => "evolution_federation"
+                \"confidence\" => adjusted_confidence,
+                \"perception_integrated\" => true,
+                \"federated_enhancement\" => true,
+                \"source\" => \"evolution_federation\"
             )
             
             return result
             
         catch e
             # Federation-validated error handling
-            @warn "Federated brain inference error" exception=e
+            @warn \"Federated brain inference error\" exception=e
             return Dict(
-                "error" => string(e), 
-                "confidence" => 0.1,
-                "recovered" => true,
-                "source" => "federated_fallback"
+                \"error\" => string(e), 
+                \"confidence\" => 0.1,
+                \"recovered\" => true,
+                \"source\" => \"federated_fallback\"
             )
         end
     end
-"""
+"
     else
         # Generic improvement for other targets
-        template *= """
-"""
+        template *= "
     improved_function(input::Dict)::Dict
         # Federated improvement for $(target)
         try
@@ -790,25 +786,25 @@ export improved_function
             result = process_with_federation_insights(validated_input)
             
             return Dict(
-                "result" => result,
-                "success" => true,
-                "federated_enhancement" => true,
-                "source" => "evolution_federation"
+                \"result\" => result,
+                \"success\" => true,
+                \"federated_enhancement\" => true,
+                \"source\" => \"evolution_federation\"
             )
             
         catch e
             return Dict(
-                "error" => string(e),
-                "success" => false,
-                "recovered" => true,
-                "source" => "federated_fallback"
+                \"error\" => string(e),
+                \"success\" => false,
+                \"recovered\" => true,
+                \"source\" => \"federated_fallback\"
             )
         end
     end
     
     function validate_input(input::Dict)::Dict
         # Federation-validated input checking
-        required_keys = ["data", "context"]
+        required_keys = [\"data\", \"context\"]
         for key in required_keys
             if !haskey(input, key)
                 input[key] = get_default_value(key)
@@ -820,14 +816,14 @@ export improved_function
     function process_with_federation_insights(input::Dict)::Any
         # Enhanced processing with collective knowledge
         # This would incorporate actual federation insights
-        return input["data"]
+        return input[\"data\"]
     end
     
     function get_default_value(key::String)::Any
-        defaults = Dict("data" => [], "context" => Dict())
+        defaults = Dict(\"data\" => [], \"context\" => Dict())
         return get(defaults, key, nothing)
     end
-"""
+"
     end
     
     return template

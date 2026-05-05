@@ -203,23 +203,26 @@ function _execute_safe_http(params::Dict{String,Any})::ExecutionResult
         # Block private IP ranges (RFC 1918)
         try
             ip = parse(IPAddr, host)
-            if ip in IPv4(0)../IPv4(0) ||        # 0.0.0.0/8
-               ip in IPv4(10)../IPv4(10) ||      # 10.0.0.0/8
-               ip in IPv4(100,64)../IPv4(100,127) ||  # 100.64.0.0/10
-               ip in IPv4(169,254)../IPv4(169,254) || # 169.254.0.0/16
-               ip in IPv4(172,16)../IPv4(172,31) ||   # 172.16.0.0/12
-               ip in IPv4(192,168)../IPv4(192,168) || # 192.168.0.0/16
-               ip in IPv4(198,18)../IPv4(198,19) ||   # 198.18.0.0/15
-               ip in IPv4(198,51,100)../IPv4(198,51,100) || # 198.51.100.0/24
-               ip in IPv4(203,0,113)../IPv4(203,0,113) || # 203.0.113.0/24
-               ip in IPv4(224)../IPv4(239) ||         # Multicast
-               ip in IPv4(240)../IPv4(255) ||         # Reserved
-               ip in IPv6(::1)../IPv6(::1) ||       # Loopback
-               ip in IPv6(ff00::)../IPv6(ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff) || # Multicast
-               ip in IPv6(fe80::)../IPv6(fe80:ffff:ffff:ffff:ffff:ffff:ffff:ffff) || # Link-local
-               ip in IPv6(fc00::)../IPv6(fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff)   # Unique local
+            if (isa(ip, IPv4) && (
+               ip.host & 0xFF000000 == 0x00000000 ||        # 0.0.0.0/8
+               ip.host & 0xFF000000 == 0x0A000000 ||        # 10.0.0.0/8
+               ip.host & 0xFFC00000 == 0x64400000 ||        # 100.64.0.0/10
+               ip.host & 0xFFFF0000 == 0xA9FE0000 ||        # 169.254.0.0/16
+               ip.host & 0xFFF00000 == 0xAC100000 ||        # 172.16.0.0/12
+               ip.host & 0xFFFF0000 == 0xC0A80000 ||        # 192.168.0.0/16
+               ip.host & 0xFFFE0000 == 0xC6120000 ||        # 198.18.0.0/15
+               ip.host & 0xFFFFFF00 == 0xC6336400 ||        # 198.51.100.0/24
+               ip.host & 0xFFFFFF00 == 0xCB007100 ||        # 203.0.113.0/24
+               ip.host & 0xF0000000 == 0xE0000000 ||        # 224.0.0.0/4 (Multicast)
+               ip.host & 0xF0000000 == 0xF0000000)) ||      # 240.0.0.0/4 (Reserved)
+               (isa(ip, IPv6) && (
+               ip == IPv6("::1") ||                          # Loopback
+               (ip.host & 0xFF000000000000000000000000000000) == 0xFF000000000000000000000000000000 || # Multicast
+               (ip.host & 0xFFC00000000000000000000000000000) == 0xFE800000000000000000000000000000 || # Link-local
+               (ip.host & 0xFE000000000000000000000000000000) == 0xFC000000000000000000000000000000))  # Unique local
             return ExecutionResult("", "safe_http_request", false, "", 
                                  "URL cannot point to private or reserved IP addresses", now(), 0.0)
+        end
         catch
             # If not an IP address, continue with hostname validation
         end

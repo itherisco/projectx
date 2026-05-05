@@ -343,10 +343,6 @@ pub fn generate_token(length: usize) -> String {
     hex::encode(bytes)
 }
 
-fn generate_secret(length: usize) -> String {
-    generate_token(length)
-}
-
 // Global auth instance
 static JWT_AUTH: Lazy<RwLock<JWTAuth>> = Lazy::new(|| RwLock::new(JWTAuth::with_defaults()));
 

@@ -538,7 +538,7 @@ impl UserStore {
     
     /// Clean up expired revoked tokens
     pub fn cleanup_revoked_tokens(&self) -> Result<usize, UserStoreError> {
-        let mut conn = self.conn.write().unwrap();
+        let conn = self.conn.write().unwrap();
         
         let now = Utc::now().to_rfc3339();
         let deleted = conn.execute(

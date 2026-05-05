@@ -417,16 +417,16 @@ function enforce!(te::TrustEnforcer, capability::String)
     
     if !check_permission(level, capability)
         error("Trust violation: User $(te.current_user) (level: $level) " *
-              "cannot perform '$capability' (requires: $(get_required_trust(capability)))"),
+              "cannot perform '$capability' (requires: $(get_required_trust(capability)))")
     end
 end
 
 """
-    can?(te::TrustEnforcer, capability::String)::Bool
+    can_check(te::TrustEnforcer, capability::String)::Bool
 
 Check if current user can perform capability.
 """
-function can?(te::TrustEnforcer, capability::String)::Bool
+function can_check(te::TrustEnforcer, capability::String)
     if te.current_user === nothing
         return !te.strict_mode
     end

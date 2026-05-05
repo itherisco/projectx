@@ -1,12 +1,3 @@
-"""
-# CycleMonitor.jl - Health Monitoring and Metrics Collection
-#
-# Monitors cognitive cycle health including:
-# - Cycle timing and latency
-# - Memory usage and resource consumption
-# - Error rates and failover triggers
-# - Real-time metrics export
-
 module CycleMonitor
 
 using Dates
@@ -16,43 +7,17 @@ using Statistics
 # MONITORING CONSTANTS
 # ============================================================================
 
-"""Target cycle time in milliseconds (for ~100Hz)"""
 const TARGET_CYCLE_TIME_MS = 10.0
-
-"""Warning threshold for cycle time"""
 const WARN_CYCLE_TIME_MS = 25.0
-
-"""Critical threshold for cycle time"""
 const CRITICAL_CYCLE_TIME_MS = 50.0
-
-"""Maximum acceptable error rate (errors per 100 cycles)"""
 const MAX_ERROR_RATE = 5.0
-
-"""Memory warning threshold (85% of system memory)"""
 const MEMORY_WARN_THRESHOLD = 0.85
-
-"""History window for metrics (number of cycles)"""
 const METRICS_HISTORY_SIZE = 1000
 
 # ============================================================================
 # MONITOR STRUCTURE
 # ============================================================================
 
-"""
-    CycleMonitor - Health and performance monitor for cognitive cycles
-
-Tracks real-time metrics and triggers alerts when thresholds are exceeded.
-
-# Fields
-- `running::Bool`: Monitor running state
-- `cycle_times::Vector{Float64}`: History of cycle execution times
-- `error_count::Int`: Count of errors in current window
-- `cycle_count::Int`: Total cycles monitored
-- `start_time::DateTime`: When monitoring began
-- `last_alert_time::Dict{Symbol, DateTime}`: Last alert timestamps
-- `metrics_callback::Union{Function, Nothing}`: Optional metrics export callback
-- `alert_callbacks::Vector{Function}`: Alert notification callbacks
-"""
 mutable struct CycleMonitor
     running::Bool
     
