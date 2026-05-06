@@ -25,11 +25,11 @@ include(joinpath(@__DIR__, "SocketConnector.jl"))
 using .SocketConnector
 
 # Sovereign AI: SuperNano Integration
-const SUPERNANO_PATH = joinpath(@__DIR__, "../../../julia llm/SuperNano/SuperNano.jl")
-if isfile(SUPERNANO_PATH)
-    include(SUPERNANO_PATH)
-    using .SuperNano
-end
+# const SUPERNANO_PATH = joinpath(@__DIR__, "../../../julia llm/SuperNano/SuperNano.jl")
+# if isfile(SUPERNANO_PATH)
+#     include(SUPERNANO_PATH)
+#     using .SuperNano
+# end
 
 # ============================================================================
 # Configuration
@@ -81,29 +81,8 @@ end
 const MODEL_CACHE = Dict{Symbol, Any}()
 
 function get_local_model()
-    if !haskey(MODEL_CACHE, :ps)
-        model_path = joinpath(@__DIR__, "../../../julia llm/itheris_cortex.jld2")
-        tokenizer_path = joinpath(@__DIR__, "../../../julia llm/SuperNano/tokenizer.json")
-
-        if isfile(model_path) && isfile(tokenizer_path)
-            println("🧠 SovereignReasoning: Loading Local SuperNano Model...")
-            # NOTE: JLD2 disabled due to FileIO dependency conflict
-            # data = JLD2.load(model_path)
-            # MODEL_CACHE[:ps] = data["ps"]
-            # MODEL_CACHE[:config] = data["config"]
-            # MODEL_CACHE[:tokenizer] = SuperNano.load_tokenizer(tokenizer_path)
-            println("⚠️  JLD2 disabled - model loading skipped")
-            MODEL_CACHE[:ps] = nothing
-            MODEL_CACHE[:config] = Dict()
-            MODEL_CACHE[:tokenizer] = nothing
-        else
-            println("⚠️  SovereignReasoning: Model or tokenizer not found at $model_path")
-            MODEL_CACHE[:ps] = nothing
-            MODEL_CACHE[:config] = Dict()
-            MODEL_CACHE[:tokenizer] = nothing
-        end
-    end
-    return MODEL_CACHE[:ps], MODEL_CACHE[:config], MODEL_CACHE[:tokenizer]
+    # STUB: SuperNano disabled for Phase 4 testing
+    return nothing, Dict{Symbol,Any}(), nothing
 end
 
 """
@@ -112,23 +91,12 @@ end
 REPLACED: Now performs local inference using SuperNano for 100% sovereignty.
 """
 function ask_warden(prompt::String; socket_path::String=DEFAULT_SOCKET_PATH, timeout::Float64=DEFAULT_TIMEOUT)
-    try
-        ps, config, tokenizer = get_local_model()
-        
-        # Perform local inference
-        thought = SuperNano.generate(ps, config, prompt;
-                                    max_tokens=256, temperature=0.7f0,
-                                    tokenizer=tokenizer)
-        
-        return Dict(
-            "text" => thought,
-            "tokens_used" => length(thought) ÷ 4, # Heuristic
-            "model" => "SuperNano-Local"
-        )
-    catch e
-        @error "❌ SovereignReasoning Failure: Local inference failed" exception=e
-        return nothing
-    end
+    # STUB: SuperNano disabled for Phase 4 testing
+    return Dict(
+        "text" => "Mock reasoning: " * prompt[1:min(50,length(prompt))] * "...",
+        "tokens_used" => 10,
+        "model" => "stub"
+    )
 end
 
 """

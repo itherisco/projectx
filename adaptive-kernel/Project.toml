@@ -11,14 +11,13 @@ DBInterface = "a10d1c49-ce27-4219-8d33-6db1a4562965"
 DataFrames = "a93c6f00-e57d-5684-b7b6-d8193f3e46c0"
 Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
-Flux = "587475ba-30d2-4b36-82ff-207ecf137e4d"
+Flux = "587475ba-b771-5e3f-ad9e-33799f191a9c"
 Functors = "d9f16b24-f501-4c13-a1f2-28368ffc5196"
 HTTP = "cd3eb016-35fb-5094-929b-558a96fad6f3"
 # JLD2 disabled due to FileIO dependency conflict with Julia 1.9
 # JLD2 = "033835bb-8acc-5ee8-8aae-3f567f8a3819"
 JSON = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
 JSON3 = "0f8b85d8-7281-11e9-16c2-39a750bddbf1"
-LinearAlgebra = "37e2e46d-f89d-539d-b4ee-751f2a955700"
 Logging = "56ddb016-857b-54e1-b83d-db4d58db5568"
 Nettle = "49dea1ee-f6fa-5aa6-9a11-8816cee7d4b9"
 Parameters = "d96e819e-fc66-5662-9728-84c9c7592b0a"
@@ -37,7 +36,7 @@ WebSockets = "104b5d7c-a370-577a-8038-80a2059c5097"
 ZMQ = "c2297ded-f4af-51ae-bb23-16f91089e4e1"
 
 [compat]
-julia = "1.12"
+julia = "1.10"
 
 [extras]
 SQLite = "0aa819cd-b072-5ff4-a722-6bc24af294d9"

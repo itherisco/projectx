@@ -7,6 +7,10 @@ using Main.Kernel
 using Main.SocketConnector
 using Main.VectorMemory
 using Main.LocalLLMBridge
+include(joinpath(@__DIR__, "..", "sandbox", "ExecutionSandbox.jl"))
+include(joinpath(@__DIR__, "..", "src", "SharedTypes", "types.jl"))
+using .SharedTypes
+using .ExecutionSandbox
 using Main.PerceptionStream
 using JSON
 using Dates
