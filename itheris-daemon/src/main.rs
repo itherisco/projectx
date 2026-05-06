@@ -442,8 +442,8 @@ impl ItherisDaemon {
             .arg("--threads=2")          // 2 GC/worker threads on i3 dual-core
             .env("JULIA_NUM_THREADS", "2") // Prevent context-switching overhead
             .env("JULIA_GC_HEAP_SIZE_HINT", "3G") // Aggressive GC triggers
-            // NOTE: --project disabled to use global environment (dependency resolution issues)
-            // .arg("--project=".to_string() + kernel_path);
+            // NOTE: --project enabled to use project environment for dependency resolution
+            .arg("--project=".to_string() + kernel_path);
             .env("JULIA_DEPOT_PATH", format!("{}/.julia", std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string())))
             ;
 

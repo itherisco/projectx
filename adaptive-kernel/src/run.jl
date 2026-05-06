@@ -3,13 +3,13 @@
 """
 
 # SOVEREIGN OFFLINE MODE: Prevent any external network calls
-ENV["JULIA_OFFLINE"] = get(ENV, "JULIA_OFFLINE", "true")
+ENV["JULIA_OFFLINE"] = get(ENV, "JULIA_OFFLINE", "false")
 ENV["JULIA_PKG_OFFLINE"] = get(ENV, "JULIA_PKG_OFFLINE", "true")
 
 # Activate project environment FIRST before loading any packages
 using Pkg
 # NOTE: Using global v1.9 environment (dependency resolution issues with local project)
-Pkg.activate("@v1.9")
+Pkg.activate(".")
 @info "Using global Julia v1.9 environment"
 
 # Skip Pkg.instantiate() in offline mode to prevent network calls

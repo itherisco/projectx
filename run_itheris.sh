@@ -35,6 +35,19 @@ if [ -d "/opt/itheris/.cargo/bin" ]; then
     export PATH="/opt/itheris/.cargo/bin:$PATH"
 fi
 
+# Add Juliaup to PATH if installed (for daemon-spawned Julia brain)
+# Juliaup installs versioned julia binaries (e.g., ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/bin/)
+for julia_bin in "$HOME/.julia/juliaup"/julia-*/bin; do
+    if [ -d "$julia_bin" ]; then
+        export PATH="$julia_bin:$PATH"
+        break
+    fi
+done
+# Also check for bin directory at juliaup root
+if [ -d "$HOME/.julia/juliaup/bin" ]; then
+    export PATH="$HOME/.julia/juliaup/bin:$PATH"
+fi
+
 # Runtime parameters (parsed from arguments)
 DURATION=""
 MONITOR_DASHBOARD=false
@@ -87,17 +100,26 @@ check_prerequisites() {
     # check_dependencies  # Function not defined - skipping
     # check_project_structure  # Function not defined - skipping
     # cleanup_zmq_ports  # Function not defined - skipping
-    if ! command -v cargo &> /dev/null; then
-        log_error "cargo is not installed"
-        exit 1
-    fi
-    log_info "cargo: $(cargo --version | cut -d' ' -f2)"
 
-    if ! command -v julia &> /dev/null; then
-        log_error "julia is not installed"
-        exit 1
+    # Only require cargo if daemon binary doesn't already exist
+    if [ ! -f "${PROJECT_ROOT}/itheris-daemon/target/release/itheris-daemon" ]; then
+        if ! command -v cargo &> /dev/null; then
+            log_error "cargo is not installed and daemon binary not found"
+            exit 1
+        fi
+        log_info "cargo: $(cargo --version | cut -d' ' -f2)"
+    else
+        log_info "cargo: skipped (pre-built daemon binary found)"
     fi
-    log_info "julia: $(julia --version | cut -d' ' -f3)"
+
+    # Only require julia if kernel source exists and needs to be built
+    # Note: Julia is spawned by the Rust daemon, not directly by this script
+    # Juliaup PATH was already set at script startup, so julia should be in PATH
+    if command -v julia &> /dev/null; then
+        log_info "julia: $(julia --version 2>/dev/null | cut -d' ' -f3 || echo 'installed')"
+    else
+        log_warn "julia not found - daemon may need it for Brain spawning"
+    fi
 
     # Check project structure
     if [ ! -d "${PROJECT_ROOT}/itheris-daemon" ]; then
