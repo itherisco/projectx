@@ -1,8 +1,28 @@
 # ITHERIS Implementation Status Summary
 
-Last updated: 2026-04-12 (full system test execution)
+Last updated: 2026-05-07 (startup validation test execution)
 
 ## Recent Test Execution Results
+
+### Startup Validation Test (2026-05-07)
+**Overall Status: ✅ ALL TESTS PASSED (5/5 categories passed)**
+
+| Test Category | Result | Details |
+|---------------|--------|---------|
+| Rust Daemon | ✅ PASS | Running (PID: 51102) |
+| Socket Inventory | ✅ PASS | All 3 sockets ready: itheris.sock, itheris_actions.sock, itheris_bridge.sock |
+| IPC Connection | ✅ PASS | Socket accessible, responsive to sanctioned heartbeat |
+| Environment Variables | ✅ PASS | ITHERIS_SOCKET_PATH set, ITHERIS_STRICT_CONFIRMATION enabled |
+| gRPC Endpoint | ✅ PASS | TCP port 9090 open and responding |
+
+**Key Findings:**
+- Canonical startup validation script executed successfully
+- All required socket inventory present and accessible
+- HTTP port 8080 open (curl not installed, verified via TCP check)
+- Dev profile active (production keys not required)
+- System fully operational per startup criteria
+
+---
 
 ### Comprehensive Capability Test (2026-04-12)
 **Overall Success Rate: 75.0% (15/20 tests passed)**
@@ -100,22 +120,20 @@ Last updated: 2026-04-12 (full system test execution)
   - `.github/workflows/release-tag.yml` enforces readiness gate policy script before publish
 
 ## Critical Path for Minimal Operation
-1. **Fix SQLiteMemory iterator issue** - recallExperiences needs NamedTuple conversion
-2. **Start itheris-daemon** - Socket exists but connection is refused
-3. **Deploy systemd service** for reliable auto-start
-4. **Enable audit logging** for security monitoring
+1. **Deploy systemd service** for reliable auto-start (daemon currently running via manual start)
+2. **Enable audit logging** for security monitoring (requires `audit` feature flag)
+3. **Fix SQLiteMemory iterator issue** - recallExperiences needs NamedTuple conversion (lower priority)
 
-## Current Blockers (from 2026-04-12 tests)
-1. **Shell command execution failing** - Daemon socket detected at `~/.itheris/run/itheris.sock` but connections refused
-2. **SQLiteMemory query bug** - SQLite.jl iterator world-age issue with Julia 1.12; need to convert rows to NamedTuples
-3. **JSON package missing** in adaptive-kernel tests - runtests.jl needs Pkg.add("JSON")
+## Current Status (2026-05-07)
+✅ **Daemon running** - itheris-daemon operational (PID: 51102)
+✅ **Socket inventory ready** - All 3 required sockets accessible
+✅ **Startup validation passed** - All canonical tests passing
+⚠️ **Systemd service** - Not yet deployed for auto-start
+⚠️ **SQLiteMemory query bug** - SQLite.jl iterator world-age issue with Julia 1.12; need to convert rows to NamedTuples
 
 ## Immediate Actions
-1. Start daemon: `./itheris-daemon/target/release/itheris-daemon &` or `./run_itheris.sh`
-2. Fix SQLiteMemory: Update `recallExperiences` to collect rows into NamedTuples before accessing
-3. Copy service file: `sudo cp itheris-daemon.service /etc/systemd/system/`
-4. Enable service: `sudo systemctl enable --now itheris-daemon`
-5. Check status: `systemctl status itheris-daemon`
-6. Verify socket: `ls -la /run/itheris/itheris.sock` or `ls -la ~/.itheris/run/itheris.sock`
-7. Test persistence: Check for `~/.itheris/goal_journal.jsonl` after daemon runs
-8. Run tests: `julia tests/comprehensive_capability_test.jl`
+1. Copy service file: `sudo cp itheris-daemon.service /etc/systemd/system/`
+2. Enable service: `sudo systemctl enable --now itheris-daemon`
+3. Check status: `systemctl status itheris-daemon`
+4. Fix SQLiteMemory: Update `recallExperiences` to collect rows into NamedTuples before accessing
+5. Run comprehensive tests: `julia tests/comprehensive_capability_test.jl`

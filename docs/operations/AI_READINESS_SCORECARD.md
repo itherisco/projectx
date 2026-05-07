@@ -1,6 +1,8 @@
 # Practical AI Assistant Readiness Scorecard (ProjectX)
 
-Last updated: 2026-04-10 (A1-D6 execution run)
+Last updated: 2026-05-07 (startup validation test execution)
+
+> **Validation Update:** System startup validation passed on 2026-05-07. All canonical tests passing: daemon running, all 3 IPC sockets ready, gRPC/HTTP ports open. See `./scripts/test_startup_validation.sh` output.
 
 Scale:
 - `0` = not started

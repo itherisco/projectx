@@ -1,7 +1,7 @@
 # System Status and Feature Maturity
 
 > **Document Status:** This is the authoritative source for feature maturity levels.
-> **Last Updated:** 2026-04-16
+> **Last Updated:** 2026-05-07
 > **Classification:** Transparency Document — Part of Ecosystem Maturity Assessment
 > **Sync Note:** Release/go-no-go decisions must align with `docs/operations/AI_READINESS_SCORECARD.md` and `docs/operations/PILOT_EXECUTION_AND_GO_NO_GO.md`.
 
@@ -172,6 +172,7 @@ Release approval requires:
 | 1.6 | 2026-04-02 | **Phase 1 Foundation Sprint COMPLETED** — Unix socket IPC, JSON-RPC Warden executor, Julia connector, reasoning gate integration, and end-to-end testing all operational |
 | 1.7 | 2026-04-16 | **All Missing Components Implemented** — Voice I/O, Vision, User Sessions, Email, Calendar, Messaging, Knowledge Graph, Proactive Intelligence, External APIs, Error Recovery, NLP Pipeline, Trust Levels, Audit Logging; All experimental components now Stable |
 | 1.7 | 2026-04-16 | **Terminal Interface COMPLETED** — Full gRPC implementation with tonic; all 5 WardenService RPC methods (StreamTelemetry, SubmitProposal, StreamDecisions, TriggerContainment, TriggerRecoveryMode) operational |
+| 1.8 | 2026-05-07 | **Startup Validation PASSED** — All canonical startup tests pass: daemon running (PID validated), all 3 sockets ready (itheris.sock, itheris_actions.sock, itheris_bridge.sock), gRPC port 9090 open, HTTP port 8080 open, strict confirmation enabled |
 
 ---
 

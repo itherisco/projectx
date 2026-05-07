@@ -1,0 +1,118 @@
+{
+  "test_execution": {
+    "timestamp": "2026-05-07T17:02:00Z",
+    "test_suite": "startup_validation",
+    "test_runner": "./scripts/test_startup_validation.sh",
+    "overall_result": "PASS",
+    "tests_passed": 5,
+    "tests_total": 5
+  },
+  "system_under_test": {
+    "project": "ProjectX Jarvis / ITHERIS",
+    "version": "2.0.0",
+    "deployment_profile": "dev",
+    "canonical_entrypoint": "./run_itheris.sh --no-tui"
+  },
+  "test_results": [
+    {
+      "category": "rust_daemon",
+      "test_name": "Daemon Process Check",
+      "result": "PASS",
+      "details": {
+        "status": "running",
+        "pid": 51102,
+        "binary": "itheris-daemon/target/release/itheris-daemon"
+      }
+    },
+    {
+      "category": "socket_inventory",
+      "test_name": "Canonical Socket Inventory",
+      "result": "PASS",
+      "details": {
+        "socket_path": "/home/badra/.itheris/run/itheris.sock",
+        "action_socket_path": "/home/badra/.itheris/run/itheris_actions.sock",
+        "bridge_socket_path": "/home/badra/.itheris/run/itheris_bridge.sock",
+        "all_sockets_ready": true
+      }
+    },
+    {
+      "category": "ipc_connection",
+      "test_name": "IPC Connectivity",
+      "result": "PASS",
+      "details": {
+        "socket_accessible": true,
+        "heartbeat_responsive": true,
+        "shared_memory": "optional - not required for socket-only mode"
+      }
+    },
+    {
+      "category": "environment",
+      "test_name": "Environment Variables",
+      "result": "PASS",
+      "details": {
+        "itheris_socket_path_set": true,
+        "itheris_strict_confirmation": "enabled",
+        "jarvis_flow_integrity_secret": "not set (dev profile acceptable)",
+        "itheris_ipc_secret_key": "not set (dev profile acceptable)"
+      }
+    },
+    {
+      "category": "grpc_endpoint",
+      "test_name": "gRPC Health Check",
+      "result": "PASS",
+      "details": {
+        "port": 9090,
+        "protocol": "TCP",
+        "grpcurl_available": false,
+        "tcp_check": "passed"
+      }
+    }
+  ],
+  "additional_verification": {
+    "http_port_8080": "open (verified via TCP check)",
+    "curl_installed": false,
+    "socat_available": true,
+    "julia_brain": "spawned automatically by daemon",
+    "lego_modules_loaded": 10
+  },
+  "documentation_updates": {
+    "status_md": "updated - version 1.8 entry added",
+    "docs_status_summary_md": "updated - startup validation section added",
+    "ci_status_md": "updated - manual testing results recorded",
+    "setup_status_md": "updated - system operational status",
+    "production_readiness_assessment_md": "updated - operational status section added",
+    "ai_readiness_scorecard_md": "updated - validation evidence noted",
+    "pilot_execution_go_no_go_md": "updated - startup validation record added"
+  },
+  "known_issues": [
+    {
+      "issue": "curl not installed",
+      "severity": "low",
+      "impact": "HTTP health check uses TCP fallback instead of HTTP GET",
+      "workaround": "TCP port check confirms port 8080 is open"
+    },
+    {
+      "issue": "systemd service not deployed",
+      "severity": "low",
+      "impact": "Manual start required; no auto-start on boot",
+      "workaround": "Daemon currently running via manual start"
+    },
+    {
+      "issue": "production API keys not configured",
+      "severity": "info",
+      "impact": "Dev profile active - local operation only",
+      "workaround": "System operates in dev mode without cloud STT/TTS"
+    }
+  ],
+  "recommendations": [
+    "Deploy systemd service for production auto-start reliability",
+    "Configure production API keys (OPENAI_API_KEY, ELEVENLABS_API_KEY) for prod profile",
+    "Run comprehensive capability tests: julia tests/comprehensive_capability_test.jl",
+    "Monitor daemon logs for any runtime issues"
+  ],
+  "metadata": {
+    "evidence_format_version": "1.0",
+    "generated_by": "system validation test execution",
+    "next_scheduled_test": "recommended within 7 days or before production deployment"
+  }
+}
