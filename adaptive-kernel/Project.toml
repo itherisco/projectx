@@ -1,9 +1,10 @@
 name = "AdaptiveKernel"
-uuid = "44cfe95a-1eb2-52ea-b672-e2afdf69b78f"
+uuid = "48aa7c6a-e1e2-4391-8954-1d5f964a09f9"
 authors = ["Itheris Sovereign Team"]
 version = "2.0.0"
 
 [deps]
+JuliaSyntaxHighlighting = "ac6e5ff7-fb65-4e79-a425-ec3bc9c03011"
 ArgParse = "c7e460c6-2fb9-53a9-8c5b-16f535851c63"
 StatsBase = "2913bbd2-ae8a-5f71-8c99-4fb6c76f3a91"
 Base64 = "2a0f44e3-6c83-55bd-87e4-b1978d98bd5f"
