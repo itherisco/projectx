@@ -37,15 +37,17 @@ end
 
 # Export the missing Goal struct
 export BrainCore,  Experience,  Thought,  NeuralLayer,  Goal,  ActionProposal,  Plan,
-       initialize_brain,  infer,  learn!,  dream!,  encode_perception,  
-       get_stats,  forward_pass,  plan,  evaluate_plan,  adapt_strategy,
-       run_dream_cycle,  train_brain!,  GradientFailureTracker,  GRADIENT_TRACKER,
-       has_invalid_gradients,  handle_critical_gradient_failure,  reset_gradient_tracker!,
-       record_gradient_failure!,  record_gradient_success!,
-       get_gradient_status,  get_gradient_stats,  set_thresholds!,
-       # Phase 3C - Brick ID Recognition (Gaps B5, C3)
-       LegoBrick,  register_brick,  lookup_brick,  unregister_brick,  add_brick_capability,
-       get_brick_count,  update_brick_last_seen
+        initialize_brain,  infer,  learn!,  dream!,  encode_perception,  
+        get_stats,  forward_pass,  plan,  evaluate_plan,  adapt_strategy,
+        run_dream_cycle,  train_brain!,  GradientFailureTracker,  GRADIENT_TRACKER,
+        has_invalid_gradients,  handle_critical_gradient_failure,  reset_gradient_tracker!,
+        record_gradient_failure!,  record_gradient_success!,
+        get_gradient_status,  get_gradient_stats,  set_thresholds!,
+        get_backoff_delay,  should_backoff,  apply_backoff,  reset_backoff!,
+        should_trip_circuit_breaker,  open_circuit_breaker!,  close_circuit_breaker!,  is_circuit_breaker_open,
+        # Phase 3C - Brick ID Recognition (Gaps B5, C3)
+        LegoBrick,  register_brick,  lookup_brick,  unregister_brick,  add_brick_capability,
+        get_brick_count,  update_brick_last_seen
 
 # ============================================================================
 # GRADIENT FAILURE TRACKING
@@ -744,11 +746,7 @@ function lookup_brick(brick_id::String)::Bool
         brick_id_c = Base.unsafe_convert(Cstring, brick_id)
         result = ccall((:lookup_lego_brick, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")),
             Int32, (Cstring,),
-<<<<<<< HEAD
-            brick_id_c)::Int32
-=======
             brick_id_c)
->>>>>>> 42e8159691c1db520566241b7b615f6844dea7b8
         return result == 1
     catch
         # Fallback: check local tracking
@@ -772,11 +770,7 @@ function unregister_brick(brick_id::String)::Bool
         brick_id_c = Base.unsafe_convert(Cstring, brick_id)
         result = ccall((:remove_lego_brick, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")),
             Int32, (Cstring,),
-<<<<<<< HEAD
-            brick_id_c)::Int32
-=======
             brick_id_c)
->>>>>>> 42e8159691c1db520566241b7b615f6844dea7b8
         if result == 0
             delete!(_local_bricks, brick_id)
         end
@@ -806,11 +800,7 @@ function add_brick_capability(brick_id::String, capability::String)::Bool
         capability_c = Base.unsafe_convert(Cstring, capability)
         result = ccall((:add_brick_capability, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")),
             Int32, (Cstring, Cstring),
-<<<<<<< HEAD
-            brick_id_c, capability_c)::Int32
-=======
             brick_id_c, capability_c)
->>>>>>> 42e8159691c1db520566241b7b615f6844dea7b8
         if result == 0
             # Update local state
             if haskey(_local_bricks, brick_id)
@@ -837,13 +827,8 @@ Get the count of registered bricks.
 """
 function get_brick_count()::Int
     try
-<<<<<<< HEAD
-        result = ccall((:get_registered_brick_count, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")),
-            UInt, ())::UInt
-=======
         result = ccall((:get_registered_brick_count, "/home/badra/projectx/target/release/libitheris.so"),
             UInt, ())
->>>>>>> 42e8159691c1db520566241b7b615f6844dea7b8
         return Int(result)
     catch
         # Fallback: return local count
@@ -867,11 +852,7 @@ function update_brick_last_seen(brick_id::String)::Bool
         brick_id_c = Base.unsafe_convert(Cstring, brick_id)
         result = ccall((:update_brick_last_seen, joinpath(@__DIR__, "..", "..", "..", "itheris-daemon", "target", "release", "libitheris.so")),
             Int32, (Cstring,),
-<<<<<<< HEAD
-            brick_id_c)::Int32
-=======
             brick_id_c)
->>>>>>> 42e8159691c1db520566241b7b615f6844dea7b8
         if result == 0 && haskey(_local_bricks, brick_id)
             _local_bricks[brick_id].last_seen = now()
         end
