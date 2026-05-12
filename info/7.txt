@@ -1,0 +1,198 @@
+using Statistics, Random
+
+# ==========================================
+# 1. ENUMS & STRUCTS: The Architecture
+# ==========================================
+
+@enum Species SEED WOLF
+@enum Season GREEN ARID STORM
+
+mutable struct Agent
+    species::Species
+    brain::Matrix{Float64} # 5x5 Matrix (includes Memory)
+    memory::Float64        # Internal state register
+    energy::Float64
+    age::Int
+    pos::Int
+    alive::Bool
+    lineage::Int           # Tracks ancestral success
+end
+
+mutable struct Environment
+    food::Vector{Float64}
+    season::Season
+    season_timer::Int
+end
+
+# ==========================================
+# 2. CONSTANTS & PHYSICS
+# ==========================================
+
+const WORLD_SIZE = 80
+const MAX_AGE = 150
+const SEASON_LENGTH = 400
+const FIB_LEVELS = [5.0, 8.0, 13.0, 21.0, 34.0, 55.0] # Fibonacci reproduction gates
+
+# Helper for random brains
+rand_brain() = randn(5, 5) .* 0.3
+
+# ==========================================
+# 3. PERCEPTION: Scent & Neural Processing
+# ==========================================
+
+function get_scent(pos, target_species, pop)
+    # Directional scent: Wolves can smell seeds up to 2 spaces away
+    for offset in [-2, -1, 1, 2]
+        check_pos = mod1(pos + offset, WORLD_SIZE)
+        if any(a -> a.species == target_species && a.pos == check_pos && a.alive, pop)
+            return 1.0 * sign(offset) 
+        end
+    end
+    return 0.0
+end
+
+function neural_step(a::Agent, env::Environment, pop)
+    # Inputs: [Food, Scent/Threat, Energy, Season, Memory]
+    food_val = env.food[a.pos] / 5.0
+    
+    # Seeds see nearby predators; Wolves smell distant seeds
+    signal = a.species == SEED ? 
+             (any(x -> x.species == WOLF && abs(x.pos - a.pos) < 2, pop) ? 1.0 : 0.0) :
+             get_scent(a.pos, SEED, pop)
+    
+    energy_val = a.energy / 15.0
+    season_val = env.season == GREEN ? 0.0 : (env.season == ARID ? 0.5 : 1.0)
+
+    input = [food_val, signal, energy_val, season_val, a.memory]
+    output = tanh.(a.brain * input)
+    return output
+end
+
+# ==========================================
+# 4. ACTION: The Simulation Loop
+# ==========================================
+
+function step!(a::Agent, env::Environment, pop)
+    out = neural_step(a, env, pop)
+
+    # Brain decides what to remember for the next tick
+    a.memory = out[5]
+
+    # MOVEMENT
+    if abs(out[1]) > 0.2
+        direction = out[1] > 0 ? 1 : -1
+        a.pos = mod1(a.pos + direction, WORLD_SIZE)
+        a.energy -= (a.species == WOLF ? 0.15 : 0.25) # Wolves move more efficiently
+    end
+
+    # INTERACTION (Eat or Bite)
+    if out[2] > 0.1
+        if a.species == SEED
+            gain = min(2.5, env.food[a.pos])
+            env.food[a.pos] -= gain
+            a.energy += gain
+        else # WOLF HUNTING
+            for victim in pop
+                if victim.species == SEED && victim.pos == a.pos && victim.alive
+                    victim.alive = false
+                    a.energy += 6.5
+                    break 
+                end
+            end
+        end
+    end
+
+    # METABOLISM
+    # Hibernate: Sitting still costs less energy
+    tax = abs(out[1]) < 0.2 ? 0.01 : 0.03
+    a.energy -= tax
+    a.age += 1
+    
+    if a.energy <= 0 || a.age > MAX_AGE
+        a.alive = false
+    end
+end
+
+# ==========================================
+# 5. REPRODUCTION: Fibonacci Gated
+# ==========================================
+
+function reproduce_fibonacci!(pop)
+    babies = Agent[]
+    for a in pop
+        if !a.alive; continue; end
+        
+        # Tiered cost: The older you are, the more energy you need to reproduce
+        tier = div(a.age, 40) + 1 
+        threshold = FIB_LEVELS[clamp(tier, 1, length(FIB_LEVELS))]
+
+        if a.energy > threshold
+            a.energy -= (threshold * 0.45) # Reproductive cost
+            
+            # Mutation: Child inherits brain with noise
+            child_brain = copy(a.brain)
+            if rand() < 0.25
+                child_brain += randn(5, 5) * 0.15
+            end
+            
+            push!(babies, Agent(a.species, child_brain, 0.0, 4.0, 0, a.pos, true, a.lineage))
+        end
+    end
+    append!(pop, babies)
+end
+
+# ==========================================
+# 6. MAIN EXECUTION
+# ==========================================
+
+function run_atheris_apex(steps::Int)
+    env = Environment(fill(3.0, WORLD_SIZE), GREEN, 0)
+    pop = Agent[]
+
+    # Initialize Populations
+    for i in 1:60
+        push!(pop, Agent(SEED, rand_brain(), 0.0, 5.0, 0, rand(1:WORLD_SIZE), true, i))
+    end
+    for i in 1:8
+        push!(pop, Agent(WOLF, rand_brain(), 0.0, 10.0, 0, rand(1:WORLD_SIZE), true, i+100))
+    end
+
+    println("=== ITHERIS v4.0 | PROJECT ATLAS: APEX RUN ===")
+
+    for gen in 1:steps
+        # Seasonal logic
+        env.season_timer += 1
+        if env.season_timer > SEASON_LENGTH
+            env.season_timer = 0
+            env.season = rand((GREEN, ARID, STORM))
+        end
+
+        # Food Growth/Decay
+        regrowth = env.season == GREEN ? 0.25 : (env.season == ARID ? -0.1 : -0.2)
+        env.food = clamp.(env.food .+ regrowth, 0.0, 5.0)
+
+        # Agent Step
+        for a in pop
+            if a.alive; step!(a, env, pop); end
+        end
+
+        # Cleanup & Reproduction
+        filter!(a -> a.alive, pop)
+        reproduce_fibonacci!(pop)
+
+        # Safety Net for Wolves (Apex protection)
+        if count(a -> a.species == WOLF, pop) < 2
+            push!(pop, Agent(WOLF, rand_brain(), 0.0, 8.0, 0, rand(1:WORLD_SIZE), true, 999))
+        end
+
+        # Logging
+        if gen % 500 == 0
+            seeds = count(a -> a.species == SEED, pop)
+            wolves = count(a -> a.species == WOLF, pop)
+            println("Gen $gen | Season: $(env.season) | Seeds: $seeds | Wolves: $wolves")
+        end
+    end
+end
+
+# START THE PROJECT ATLAS ENGINE
+run_atheris_apex(10000)

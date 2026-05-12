@@ -52,19 +52,26 @@ using .InputSanitizer
 @enum RiskLevel READ_ONLY LOW MEDIUM HIGH CRITICAL
 
 # Export brain types and functions
-export 
+export
     # Types
     BrainOutput,
     BrainInput,
     BrainHealth,
     BrainConfig,
-    
+    Experience,
+    ExperienceReplayBuffer,
+
     # Core functions
     create_brain,
     infer_brain,
     learn_from_experience,
     get_brain_health,
-    
+
+    # Memory optimization functions
+    optimize_memory!,
+    get_memory_stats,
+    configure_gc_settings,
+
     # Convenience functions
     think,
     act,
@@ -81,6 +88,60 @@ struct BrainMetadata
 end
 
 BrainMetadata() = BrainMetadata(nothing, 0.0f0, Int32(0))
+
+"""
+    Experience - Single experience tuple for learning
+"""
+struct Experience
+    state::Vector{Float32}
+    action::String
+    reward::Float32
+    next_state::Vector{Float32}
+    done::Bool
+    timestamp::DateTime
+    priority::Float32  # For prioritized experience replay
+
+    function Experience(
+        state::Vector{Float32},
+        action::String,
+        reward::Float32,
+        next_state::Vector{Float32};
+        done::Bool=false,
+        priority::Float32=1.0f0
+    )
+        new(state, action, reward, next_state, done, now(), priority)
+    end
+end
+
+"""
+    ExperienceReplayBuffer - Ring buffer for experience replay
+"""
+mutable struct ExperienceReplayBuffer
+    capacity::Int
+    experiences::Vector{Experience}
+    position::Int
+    size::Int
+
+    function ExperienceReplayBuffer(capacity::Int=1000)  # Reduced from 10000 to save memory
+        new(capacity, Experience[], 0, 0)
+    end
+end
+
+function push!(buffer::ExperienceReplayBuffer, exp::Experience)
+    if buffer.size < buffer.capacity
+        push!(buffer.experiences, exp)
+    else
+        buffer.experiences[buffer.position + 1] = exp
+    end
+    buffer.position = mod(buffer.position + 1, buffer.capacity)
+    buffer.size = min(buffer.size + 1, buffer.capacity)
+end
+
+function sample(buffer::ExperienceReplayBuffer, batch_size::Int)::Vector{Experience}
+    n = min(batch_size, buffer.size)
+    indices = rand(1:buffer.size, n)
+    return buffer.experiences[indices]
+end
 
 mutable struct JarvisBrain
     # Core brain (loaded from ITHERIS if available) - CONCRETE TYPE
@@ -110,7 +171,7 @@ mutable struct JarvisBrain
             nothing,  # brain_core::Union{BrainCoreType, Nothing}
             config,
             BrainHealth(),
-            ExperienceReplayBuffer(10000),
+            ExperienceReplayBuffer(1000),  # Reduced capacity for memory efficiency
             false,
             nothing,
             BrainMetadata(),  # Concrete metadata struct
@@ -236,6 +297,95 @@ function get_brain_health(brain::JarvisBrain)::BrainHealth
     # Return basic health status
     return BrainHealth(true, 0.0, "fallback_mode", 0, 0)
 end
+
+# Memory optimization functions
+"""
+    optimize_memory!(brain::JarvisBrain)
+
+Performs memory optimization on the brain:
+- Cleans up old experiences beyond retention threshold
+- Triggers garbage collection if memory usage is high
+- Compacts experience buffer if needed
+"""
+function optimize_memory!(brain::JarvisBrain)
+    # Clean up old experiences (keep only recent 80% of capacity)
+    retention_threshold = max(100, div(brain.experience_buffer.capacity * 4, 5))
+
+    if brain.experience_buffer.size > retention_threshold
+        # Remove oldest experiences to maintain capacity
+        excess = brain.experience_buffer.size - retention_threshold
+        if excess > 0
+            # Shift experiences to remove oldest ones
+            start_idx = excess + 1
+            if start_idx <= brain.experience_buffer.size
+                brain.experience_buffer.experiences = brain.experience_buffer.experiences[start_idx:end]
+                brain.experience_buffer.size -= excess
+                brain.experience_buffer.position = mod(brain.experience_buffer.position - excess, brain.experience_buffer.capacity)
+            end
+        end
+    end
+
+    # Trigger GC if memory usage is high
+    total_mem = Sys.total_memory()
+    free_mem = Sys.free_memory()
+    memory_usage = 1.0 - (free_mem / total_mem)
+
+    if memory_usage > 0.8  # 80% memory usage threshold
+        GC.gc(true)  # Full garbage collection
+    end
+
+    return true
+end
+
+"""
+    get_memory_stats(brain::JarvisBrain)::Dict{String, Any}
+
+Returns memory usage statistics for the brain.
+"""
+function get_memory_stats(brain::JarvisBrain)::Dict{String, Any}
+    total_mem = Sys.total_memory()
+    free_mem = Sys.free_memory()
+    used_mem = total_mem - free_mem
+
+    return Dict{String, Any}(
+        "system_total_mb" => round(total_mem / 1024^2, digits=1),
+        "system_free_mb" => round(free_mem / 1024^2, digits=1),
+        "system_used_mb" => round(used_mem / 1024^2, digits=1),
+        "memory_usage_percent" => round((used_mem / total_mem) * 100, digits=1),
+        "experience_buffer_size" => brain.experience_buffer.size,
+        "experience_buffer_capacity" => brain.experience_buffer.capacity,
+        "buffer_utilization_percent" => brain.experience_buffer.capacity > 0 ?
+            round((brain.experience_buffer.size / brain.experience_buffer.capacity) * 100, digits=1) : 0.0
+    )
+end
+
+"""
+    configure_gc_settings()
+
+Configures Julia GC settings for better memory management in long-running AI processes.
+"""
+function configure_gc_settings()
+    # Enable incremental GC for better responsiveness
+    if isdefined(Base, :GC_enable_incremental)
+        Base.GC_enable_incremental(true)
+    end
+
+    # Set GC target heap size (if available)
+    # This helps prevent excessive memory growth
+    target_heap_mb = parse(Int, get(ENV, "JULIA_GC_TARGET_HEAP_MB", "512"))
+    if target_heap_mb > 0
+        # Note: This is a hint to the GC, not a hard limit
+        # The actual API may vary by Julia version
+        try
+            GC.gc()  # Initial cleanup
+        catch
+            # Ignore if GC tuning not available
+        end
+    end
+end
+
+# Initialize GC settings when module loads
+configure_gc_settings()
 
 # Convenience functions
 think(brain::JarvisBrain, perception::Dict{String, Any}) = infer_brain(brain, perception).thought

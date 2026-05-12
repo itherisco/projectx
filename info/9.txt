@@ -1,0 +1,169 @@
+%%writefile itheris.jl
+using Statistics, Random, LinearAlgebra
+
+# =========================
+# 1. CORE ARCHITECTURE (UNTOUCHED)
+# =========================
+@enum Species SEED MICROGLIA
+@enum Structure NONE SENSORY_HUB ENERGY_CORE NEURAL_PATH
+
+mutable struct Monument
+    type::Structure
+    owner_tag::Float64
+    integrity::Float64
+end
+
+mutable struct Agent
+    species::Species
+    brain::Matrix{Float64}   
+    prediction::Vector{Float64}
+    energy::Float64
+    age::Int              
+    pos::Int 
+    alive::Bool
+    memory::Vector{Float64}
+    culture_tag::Float64 
+    lineage_id::Int      
+    learning_rate::Float64
+end
+
+mutable struct Environment
+    food::Dict{Int, Float64}
+    tile_data::Dict{Int, Vector{Float64}} 
+    structures::Dict{Int, Monument} 
+    global_library::Float64 
+    external_signal::Float64 
+    global_workspace::Vector{Float64}
+    user_command_vector::Vector{Float64}
+end
+
+# =========================
+# 2. SEMANTIC TRANSLATOR (UNTOUCHED)
+# =========================
+function translate_command(cmd::String)
+    cmd = lowercase(strip(cmd))
+    if occursin("search", cmd)   return [0.8, 0.2, -0.1]
+    elseif occursin("meaning", cmd) return [0.1, 0.9, 0.8]
+    elseif occursin("danger", cmd)  return [-0.9, 0.5, 0.0]
+    elseif occursin("stay", cmd)    return [0.0, 0.1, 1.0]
+    else                            return [0.0, 0.0, 0.0]
+    end
+end
+
+const BRAIN_DIM = 18 
+const REPRO_THRESHOLD = 14.5 
+const MATING_RANGE = 2 
+
+function get_tile_data!(env::Environment, pos::Int)
+    get!(env.food, pos, 5.0)
+    get!(env.tile_data, pos, [0.0, 0.0])
+    get!(env.structures, pos, Monument(NONE, 0.0, 0.0))
+end
+
+function step!(a::Agent, env::Environment)
+    get_tile_data!(env, a.pos)
+    s = env.structures[a.pos]
+    t_data = env.tile_data[a.pos]
+
+    pos_norm = tanh(a.pos / 20.0)
+    effective_workspace = mean(env.global_workspace)
+    
+    input = [
+        env.food[a.pos]/10.0, a.energy/20.0, env.global_library/500.0, 
+        env.external_signal, effective_workspace,
+        env.user_command_vector[1], env.user_command_vector[2], env.user_command_vector[3]
+    ]
+
+    padding = max(0, BRAIN_DIM - length(input) - length(a.memory))
+    full_input = [input; a.memory; zeros(padding)]
+
+    out = tanh.(a.brain * full_input)
+    surprise = mean(abs.(out .- a.prediction))
+    a.brain .+= a.learning_rate * (out * full_input' - (out.^2) .* a.brain)
+    a.prediction .= out
+    a.memory .= out[1:4]
+
+    move_mod = env.user_command_vector[1] * 0.2
+    if abs(out[5]) > (0.4 - move_mod)
+        a.pos += out[5] > 0 ? 1 : -1
+        a.energy -= 0.09
+    end
+
+    if out[6] > 0.7 && a.energy > 5.0
+        a.energy -= 5.0
+        stype = out[7] > 0.4 ? SENSORY_HUB : ENERGY_CORE
+        env.structures[a.pos] = Monument(stype, a.culture_tag, 50.0 + (env.user_command_vector[3]*20))
+    end
+
+    if s.type == ENERGY_CORE; a.energy += 0.98; end
+    if out[8] > 0.1
+        gain = min(2.5, env.food[a.pos]); env.food[a.pos] -= gain; a.energy += gain
+    end
+
+    a.energy -= 0.035; a.age += 1
+    if a.energy <= 0 || a.age > 180; a.alive = false; end
+end
+
+# =========================
+# 3. THE RUNNER (UPDATED FOR OUTPUT)
+# =========================
+function run()
+    println("\n[SYSTEM]: INITIALIZING ITHERIS CORE...")
+    flush(stdout) # FORCES terminal to show this line
+
+    env = Environment(Dict(), Dict(), Dict(), 0.0, 0.0, zeros(4), [0.0, 0.0, 0.0])
+    pop = Agent[]
+
+    # Command Listener
+    @async begin
+        while true
+            line = readline()
+            env.user_command_vector .= translate_command(line)
+            println("\n[SYSTEM]: Input processed as $(env.user_command_vector)")
+            flush(stdout)
+            yield() # Prevents freeze
+        end
+    end
+
+    # Initial Seeds
+    for i in 1:4
+        brain = randn(BRAIN_DIM, BRAIN_DIM) * 0.12
+        push!(pop, Agent(SEED, brain, zeros(BRAIN_DIM), 25.0, 0, 0, true, zeros(4), rand(), i, 0.001))
+    end
+
+    println("[SYSTEM]: SIMULATION STARTING. TYPE 'SEARCH' OR 'MEANING' ANYTIME.")
+    flush(stdout)
+
+    for gen in 1:100_000
+        env.external_signal = sin(gen / 60.0)
+        
+        # Grow food / decay buildings
+        for p in keys(env.food); env.food[p] = min(10.0, env.food[p] + 0.35); end
+        for (p, m) in env.structures; m.integrity -= 0.01; end
+
+        for a in pop; if a.alive step!(a, env) end end
+        filter!(a -> a.alive, pop)
+
+        # Reproduction (Simplified Crossover)
+        sort!(pop, by = x -> x.pos)
+        for i in 1:(length(pop)-1)
+            a1, a2 = pop[i], pop[i+1]
+            if a1.energy > REPRO_THRESHOLD && a2.energy > REPRO_THRESHOLD && abs(a1.pos - a2.pos) <= MATING_RANGE
+                child_brain = (a1.brain .+ a2.brain) ./ 2 .+ randn(BRAIN_DIM, BRAIN_DIM)*0.02
+                push!(pop, Agent(SEED, child_brain, zeros(BRAIN_DIM), a1.energy/2.2, 0, a1.pos, true, zeros(4), a1.culture_tag, 3, a1.learning_rate))
+                a1.energy /= 2.2; a2.energy /= 2.2
+            end
+        end
+
+        # RE-ENABLED OUTPUT
+        if gen % 100 == 0
+            print("\rGeneration: $gen | Pop: $(length(pop)) | User Focus: $(round(env.user_command_vector[1], digits=2))   ")
+            flush(stdout) # FORCES display update
+        end
+        
+        if isempty(pop); println("\n[!] EXTINCTION"); flush(stdout); break; end
+        yield() # Ensures the listener can catch your typing
+    end
+end
+
+run()

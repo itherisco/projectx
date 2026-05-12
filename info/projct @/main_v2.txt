@@ -1,0 +1,263 @@
+import time
+import json
+import threading
+from collections import defaultdict, deque
+from datetime import datetime
+
+# ============================================================
+# CONFIG
+# ============================================================
+
+TICK_INTERVAL = 1.0
+SKILL_THRESHOLD = 3          # tool uses before skill forms
+MEMORY_FILE = "memory.json"
+
+# ============================================================
+# MEMORY SYSTEM
+# ============================================================
+
+class MemorySystem:
+    def __init__(self):
+        self.episodes = []
+        self.skills = {}
+        self.load()
+
+    def add_episode(self, episode):
+        self.episodes.append(episode)
+        self.save()
+
+    def recent(self, n=5):
+        return self.episodes[-n:]
+
+    def add_skill(self, name, skill):
+        self.skills[name] = skill
+        self.save()
+
+    def load(self):
+        try:
+            with open(MEMORY_FILE, "r") as f:
+                data = json.load(f)
+                self.episodes = data.get("episodes", [])
+                self.skills = data.get("skills", {})
+        except:
+            pass
+
+    def save(self):
+        with open(MEMORY_FILE, "w") as f:
+            json.dump({
+                "episodes": self.episodes,
+                "skills": self.skills
+            }, f, indent=2)
+
+# ============================================================
+# BELIEF / CONFIDENCE MODEL
+# ============================================================
+
+class BeliefModel:
+    def __init__(self):
+        self.confidence = 0.75
+
+    def update(self, success: bool):
+        self.confidence += 0.03 if success else -0.05
+        self.confidence = max(0.1, min(1.0, self.confidence))
+
+# ============================================================
+# TOOL REGISTRY
+# ============================================================
+
+class ToolRegistry:
+    def __init__(self):
+        self.tools = {}
+        self.usage_stats = defaultdict(int)
+
+    def register(self, name, fn):
+        self.tools[name] = fn
+
+    def execute(self, name, payload):
+        if name not in self.tools:
+            return None, False
+
+        try:
+            result = self.tools[name](payload)
+            self.usage_stats[name] += 1
+            return result, True
+        except Exception as e:
+            return str(e), False
+
+# ============================================================
+# SKILL LEARNING ENGINE
+# ============================================================
+
+class SkillEngine:
+    """
+    Converts repeated tool usage into higher-order skills
+    """
+    def __init__(self, memory: MemorySystem):
+        self.memory = memory
+        self.patterns = defaultdict(list)
+
+    def observe(self, tool_name, context, success):
+        if not success:
+            return
+
+        key = f"{tool_name}:{context}"
+        self.patterns[key].append(time.time())
+
+        if len(self.patterns[key]) >= SKILL_THRESHOLD:
+            self.form_skill(tool_name, context)
+
+    def form_skill(self, tool_name, context):
+        skill_name = f"skill_{tool_name}_{hash(context) % 10000}"
+
+        if skill_name in self.memory.skills:
+            return
+
+        self.memory.add_skill(skill_name, {
+            "origin_tool": tool_name,
+            "context": context,
+            "created_at": str(datetime.now())
+        })
+
+        print(f"[COGNITION] New skill learned → {skill_name}")
+
+# ============================================================
+# PLANNER
+# ============================================================
+
+class Planner:
+    def plan(self, user_input, memory: MemorySystem):
+        # Prefer skills over raw tools
+        for skill in memory.skills.values():
+            if skill["context"] in user_input.lower():
+                return [("skill", skill)]
+
+        text = user_input.lower()
+
+        if "status" in text:
+            return [("tool", "status")]
+
+        if "time" in text:
+            return [("tool", "clock")]
+
+        return [("respond", None)]
+
+# ============================================================
+# COGNITIVE LOOP (INNER MONOLOGUE)
+# ============================================================
+
+class CognitiveLoop:
+    def think(self, user_input):
+        return {
+            "salience": min(len(user_input) / 100, 1.0),
+            "complexity": "high" if len(user_input) > 120 else "normal",
+            "timestamp": time.time()
+        }
+
+# ============================================================
+# SIMULATED JULIA INTERFACE (AUTHORITATIVE STATE)
+# ============================================================
+
+class JuliaSimulation:
+    def __init__(self):
+        self.population = 2
+        self.tick = 0
+
+    def step(self):
+        self.tick += 1
+
+    def state(self):
+        return {
+            "tick": self.tick,
+            "population": self.population
+        }
+
+# ============================================================
+# LLM STUB (REPLACE WITH REAL API)
+# ============================================================
+
+def call_llm(user_input, context, history):
+    return f"I understand. Current tick is {context['tick']}."
+
+# ============================================================
+# MAIN ASSISTANT
+# ============================================================
+
+class Itheris:
+    def __init__(self):
+        self.memory = MemorySystem()
+        self.beliefs = BeliefModel()
+        self.tools = ToolRegistry()
+        self.skills = SkillEngine(self.memory)
+        self.planner = Planner()
+        self.cognition = CognitiveLoop()
+        self.sim = JuliaSimulation()
+
+        self.register_tools()
+
+    def register_tools(self):
+        self.tools.register("status", lambda _: self.sim.state())
+        self.tools.register("clock", lambda _: str(datetime.now()))
+
+    def tick(self):
+        self.sim.step()
+
+    def handle_input(self, user_input):
+        inner = self.cognition.think(user_input)
+        plan = self.planner.plan(user_input, self.memory)
+
+        result = None
+        success = True
+
+        for step, payload in plan:
+            if step == "tool":
+                result, success = self.tools.execute(payload, user_input)
+                self.skills.observe(payload, user_input.lower(), success)
+
+            elif step == "skill":
+                result = f"Executing learned skill derived from {payload['origin_tool']}"
+
+            elif step == "respond":
+                result = call_llm(
+                    user_input,
+                    self.sim.state(),
+                    self.memory.recent()
+                )
+
+        self.beliefs.update(success)
+
+        self.memory.add_episode({
+            "user": user_input,
+            "result": result,
+            "confidence": self.beliefs.confidence,
+            "time": str(datetime.now())
+        })
+
+        return result
+
+# ============================================================
+# RUNTIME LOOP
+# ============================================================
+
+def main():
+    system = Itheris()
+
+    print("\nITHERS ONLINE — Cognitive Substrate Active\n")
+
+    while True:
+        try:
+            user_input = input("You: ")
+            if user_input.lower() in ("exit", "quit"):
+                break
+
+   elif step == "respond":
+    result = call_llm(
+        user_input,
+        self.sim.state(),
+        self.memory.recent()
+    )
+
+        except KeyboardInterrupt:
+            break
+
+if __name__ == "__main__":
+    main()

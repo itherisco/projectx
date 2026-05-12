@@ -1,0 +1,17 @@
+# /etc/udev/rules.d/99-itheris-hardware.rules
+# Udev rules to grant gpio group access to watchdog and GPIO devices
+# for ITHERIS hardware monitoring capabilities
+
+# Watchdog device
+SUBSYSTEM=="misc", KERNEL=="watchdog", GROUP="gpio", MODE="0660"
+
+# GPIO memory device (Raspberry Pi style)
+SUBSYSTEM=="bcm2835-gpiomem", GROUP="gpio", MODE="0660"
+KERNEL=="gpiomem", GROUP="gpio", MODE="0660"
+
+# GPIO character devices
+SUBSYSTEM=="gpio", KERNEL=="gpiochip*", GROUP="gpio", MODE="0660"
+
+# GPIO sysfs export/unexport
+SUBSYSTEM=="gpio", KERNEL=="export", GROUP="gpio", MODE="0660"
+SUBSYSTEM=="gpio", KERNEL=="unexport", GROUP="gpio", MODE="0660"

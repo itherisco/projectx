@@ -1,0 +1,6 @@
+{
+    "monitor": "echo 'Monitoring system...' && vmstat 1 5",
+    "optimize": "echo 'Optimizing system... (simulation)'",
+    "alert": "echo 'ALERT: High-severity event detected.'",
+    "mitigate": "echo 'Mitigating threat... (simulation)'"
+}

@@ -1693,8 +1693,8 @@ end
 # ============================================================================
 
 """
-    step_once(kernel::KernelState, capability_candidates::Vector{Dict{String,Any}}, 
-             execute_fn::Function, permission_handler::Function)::Union{Tuple{KernelState, ActionProposal, Dict}, Tuple{Nothing, ActionProposal, Dict}}
+    step_once(kernel::KernelState, capability_candidates::Vector{Dict{String,Any}},
+             execute_fn::Function, permission_handler::Function)::Union{Tuple{KernelState, ActionProposal, Dict{String, Any}}, Tuple{Nothing, ActionProposal, Dict{String, Any}}}
 Single cycle: observe → evaluate → decide → reflect.
 - execute_fn(action)::Dict runs the capability (external).
 - permission_handler(risk)::Bool returns true if action is permitted.
@@ -1741,9 +1741,9 @@ function check_rust_health(kernel::KernelState)::Bool
     end
 end
 
-function step_once(kernel::KernelState, capability_candidates::Vector{<:Any}, 
+function step_once(kernel::KernelState, capability_candidates::Vector{<:Any},
                    execute_fn::Function, permission_handler::Function;
-                   verify_fn::Union{Function, Nothing}=nothing)::Union{Tuple{KernelState, ActionProposal, Dict}, Tuple{Nothing, ActionProposal, Dict}}
+                   verify_fn::Union{Function, Nothing}=nothing)::Union{Tuple{KernelState, ActionProposal, Dict{String, Any}}, Tuple{Nothing, ActionProposal, Dict{String, Any}}}
     # P1: Thread-safe cycle increment using atomic operation
     Threads.atomic_add!(kernel.cycle, 1)
     kernel.world = WorldState(now(), kernel.world.observations, kernel.world.facts)
@@ -1969,44 +1969,50 @@ end
 Serialize kernel state to a Dict for encrypted persistence.
 """
 function serialize_kernel_state(kernel::KernelState)::Dict{String, Any}
-    # Serialize goal states
-    goal_states_dict = Dict{String, Any}()
-    for (goal_id, gs) in kernel.goal_states
-        goal_states_dict[goal_id] = Dict(
+    # Serialize goal states using efficient comprehension
+    goal_states_dict = Dict(
+        goal_id => Dict(
             "progress" => gs.progress,
-            "attempts" => gs.attempts,
-            "last_update" => string(gs.last_update)
-        )
-    end
+            "iterations" => gs.iterations,
+            "last_updated" => string(gs.last_updated)
+        ) for (goal_id, gs) in kernel.goal_states
+    )
     
-    # Serialize world facts
-    facts_dict = Dict{String, Any}()
-    for (k, v) in kernel.world.facts
-        facts_dict[k] = v
-    end
+    # Serialize world facts - direct copy (already Dict)
+    facts_dict = kernel.world.facts
     
-    # Serialize episodic memory (ReflectionEvent)
-    episodic = []
-    for e in kernel.episodic_memory
-        push!(episodic, Dict(
+    # Serialize episodic memory using comprehension
+    episodic = [
+        Dict(
+            "id" => string(e.id),
+            "cycle" => e.cycle,
             "timestamp" => string(e.timestamp),
-            "event_type" => string(e.event_type),
-            "content" => e.content,
-            "emotion" => e.emotion,
-            "confidence" => e.confidence,
+            "action_id" => e.action_id,
+            "action_confidence" => e.action_confidence,
+            "action_cost" => e.action_cost,
+            "success" => e.success,
             "reward" => e.reward,
-            "prediction_error" => e.prediction_error
-        ))
-    end
+            "prediction_error" => e.prediction_error,
+            "effect" => e.effect,
+            "confidence_delta" => e.confidence_delta,
+            "energy_delta" => e.energy_delta
+        ) for e in kernel.episodic_memory
+    ]
     
     # Serialize self_model if present
     self_model_dict = nothing
     if kernel.self_model !== nothing
         sm = kernel.self_model
         self_model_dict = Dict(
-            "confidence_calibration" => sm.confidence_calibration,
+            "knowledge_confidence" => sm.knowledge_confidence,
+            "cognitive_health" => sm.cognitive_health,
+            "resource_health" => sm.resource_health,
+            "error_rate" => sm.error_rate,
+            "recent_accuracy" => sm.recent_accuracy,
+            "decision_latency_ms" => sm.decision_latency_ms,
+            "cycles_since_review" => sm.cycles_since_review,
             "uncertainty_estimate" => sm.uncertainty_estimate,
-            "last_calibration" => string(sm.last_calibration)
+            "calibration_error" => sm.calibration_error
         )
     end
     

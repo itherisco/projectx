@@ -27,23 +27,27 @@ function load_registry(registry_file::String)
     end
     
     registry_data = JSON.parsefile(registry_file)
-    for cap in registry_data
+    for cap in values(registry_data)
         CAPABILITY_REGISTRY[cap["id"]] = cap
     end
     @info "Loaded $(length(CAPABILITY_REGISTRY)) capabilities"
 end
 
 """
-    default_permission_handler(risk::String)::Bool
-Default permission handler: allow "low" risk, deny "high" and "medium".
+    default_permission_handler(risk::Union{String, Float32})::Bool
+Default permission handler: allow "low" risk (or risk < 0.3), deny higher risk.
 Can be overridden with --unsafe flag.
 """
-function default_permission_handler(risk::String)::Bool
+function default_permission_handler(risk::Union{String, Float32})::Bool
     # Security: Never bypass sovereignty - always use proper risk assessment
     # This function provides a default implementation but the Kernel
     # performs its own risk assessment independently
     
-    return risk == "low"  # Only allow low-risk by default
+    if risk isa Float32
+        return risk < 0.3f0  # Allow low numeric risk (less than 0.3)
+    else
+        return risk == "low"  # Only allow low-risk by default
+    end
 end
 
 """
@@ -155,14 +159,35 @@ function run_harness(cycles::Int=20; registry_path::String="registry/capability_
         exec_wrapper = (cap_id) -> execute_capability(cap_id)
         
         # Step once
-        kernel, action, result = Kernel.step_once(
+        kernel_result, action, result = Kernel.step_once(
             kernel,
             candidates,
             exec_wrapper,
             default_permission_handler
         )
         
-        # Log event
+        # Handle fail-closed case: if kernel_result is nothing, action was denied
+        if kernel_result === nothing
+            @warn "Action denied by permission handler (fail-closed)" action=action.capability_id risk=action.risk
+            # Keep using the original kernel (action was not executed)
+            event = Dict(
+                "timestamp" => string(now()),
+                "cycle" => kernel.cycle[],
+                "type" => "action_denied",
+                "action_id" => action.capability_id,
+                "success" => false,
+                "risk" => action.risk,
+                "confidence" => action.confidence,
+                "predicted_reward" => action.predicted_reward,
+                "denied" => true
+            )
+            save_event(event)
+            continue  # Skip to next cycle without executing
+        else
+            kernel = kernel_result  # Update kernel with new state
+        end
+        
+        # Log event for successful execution
         event = Dict(
             "timestamp" => string(now()),
             "cycle" => kernel.cycle[],
@@ -184,7 +209,7 @@ function run_harness(cycles::Int=20; registry_path::String="registry/capability_
     
     # Flush final state
     final_stats = Kernel.get_kernel_stats(kernel)
-    save_kernel_state(final_stats)
+    save_kernel_state(kernel)  # Pass kernel state, not the stats Dict
     
     @info "Event loop complete" cycles=kernel.cycle[] final_confidence=final_stats["confidence"] final_energy=final_stats["energy"]
     
@@ -197,25 +222,32 @@ end
 
 if abspath(PROGRAM_FILE) == @__FILE__
     # Parse command-line args
-    cycles = 20
-    unsafe = false
-    registry_path = "registry/capability_registry.json"
+    local cycles = 20
+    local unsafe = false
+    local registry_path = "registry/capability_registry.json"
+    local fast_mode = false
     
-    args = ARGS
-    local i, cycles, unsafe, registry_path
-    i = 1
-    while i <= length(args)
-        arg = args[i]
+    local i = 1
+    while i <= length(ARGS)
+        local arg = ARGS[i]
         if arg == "--cycles"
             i += 1
-            cycles = parse(Int, args[i])
+            cycles = parse(Int, ARGS[i])
         elseif arg == "--unsafe"
             unsafe = true
         elseif arg == "--registry"
             i += 1
-            registry_path = args[i]
+            registry_path = ARGS[i]
+        elseif arg == "--fast"
+            fast_mode = true
         end
         i += 1
+    end
+    
+    # Use faster sleep in fast mode for quick testing
+    if fast_mode
+        @info "Fast mode enabled - using 0.1s cycle delay"
+        ENV["ITHERIS_FAST_MODE"] = "true"
     end
     
     run_harness(cycles; registry_path=registry_path)

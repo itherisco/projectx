@@ -1,0 +1,96 @@
+import socket
+import json
+import threading
+from datetime import datetime
+from openai import OpenAI
+
+# ----------------------------
+# CONFIGURATION
+# ----------------------------
+JULIA_HOST = "127.0.0.1"
+JULIA_PORT = 9002        # Julia sends messages here
+PYTHON_PORT = 9003       # Python listens for Julia thoughts
+LLM_MODEL = "gpt-4"      # Or whichever model you have access to
+
+client = OpenAI(api_key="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")
+
+# ----------------------------
+# SIMPLE PYTHON SERVER (LISTEN FOR JULIA)
+# ----------------------------
+def start_python_listener():
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    server.bind(("127.0.0.1", PYTHON_PORT))
+    server.listen(5)
+    print(f"📡 Python listener active on {PYTHON_PORT}")
+    while True:
+        sock, _ = server.accept()
+        threading.Thread(target=handle_julia_message, args=(sock,)).start()
+
+def handle_julia_message(sock):
+    try:
+        data = sock.recv(4096).decode()
+        msg = json.loads(data)
+        if msg.get("type") == "thought":
+            print(f"🧠 ITHERIS THOUGHT @ {datetime.now()}:")
+            print(json.dumps(msg["content"], indent=2))
+    except Exception as e:
+        print(f"Error processing Julia message: {e}")
+    finally:
+        sock.close()
+
+# ----------------------------
+# SEND MESSAGES TO JULIA
+# ----------------------------
+def send_to_julia(msg: dict):
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.connect((JULIA_HOST, JULIA_PORT))
+        sock.sendall((json.dumps(msg) + "\n").encode())
+    except Exception as e:
+        print(f"Error sending message to Julia: {e}")
+    finally:
+        sock.close()
+
+# ----------------------------
+# LLM HELPER FUNCTIONS
+# ----------------------------
+def summarize_topic(topic: str, content: str) -> str:
+    prompt = f"Summarize this information into concise, clear points for learning '{topic}':\n\n{content}"
+    resp = client.chat.completions.create(
+        model=LLM_MODEL,
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0.3
+    )
+    return resp.choices[0].message.content.strip()
+
+def learn_topic(topic: str, content: str):
+    summary = summarize_topic(topic, content)
+    msg = {
+        "type": "learn",
+        "topic": topic,
+        "summary": summary
+    }
+    send_to_julia(msg)
+    print(f"✅ Topic '{topic}' sent to Itheris.")
+
+# ----------------------------
+# SIMPLE INTERFACE LOOP
+# ----------------------------
+def interface_loop():
+    print("💡 Type commands: learn <topic> <content>, or exit")
+    while True:
+        cmd = input(">> ")
+        if cmd.startswith("learn "):
+            _, topic, content = cmd.split(" ", 2)
+            learn_topic(topic, content)
+        elif cmd == "exit":
+            break
+        else:
+            print("Unknown command.")
+
+# ----------------------------
+# START EVERYTHING
+# ----------------------------
+if __name__ == "__main__":
+    threading.Thread(target=start_python_listener, daemon=True).start()
+    interface_loop()

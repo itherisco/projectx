@@ -1,0 +1,176 @@
+%%writefile itheris_v4_2.jl
+using Statistics, Random
+
+# =========================
+# 1. ENUMS & STRUCTS (Must be first)
+# =========================
+
+@enum Species SEED WOLF
+@enum Season GREEN ARID STORM
+
+mutable struct Agent
+    genome::Vector{Instr}
+    species::Species
+    brain::Matrix{Float64}   
+    memory::Float64
+    pc::Int
+    energy::Float64
+    age::Int
+    pos::Int
+    alive::Bool
+end
+
+mutable struct Environment
+    food::Vector{Float64}
+    season::Season
+    season_timer::Int
+end
+
+# =========================
+# 2. CONSTANTS
+# =========================
+
+const WORLD_SIZE = 60
+const START_SEEDS = 2
+const START_WOLVES = 2
+const MAX_AGE = 100
+const REPRO_THRESHOLD = 10.0
+const BRAIN_TAX = 0.020
+const MOVE_COST = 0.2
+const BITE_GAIN = 8.5
+const EAT_GAIN = 2.0
+const SEASON_LENGTH = 500
+
+# =========================
+# 3. FUNCTIONS
+# =========================
+
+rand_brain() = randn(5,5) .* 0.4
+
+function neural_step!(a::Agent, env::Environment)
+    food = env.food[a.pos] / 5.0
+    threat = a.species == SEED ? 0.0 : 1.0
+    energy = a.energy / 10.0
+    season = env.season == GREEN ? 0.2 : env.season == ARID ? 0.6 : 1.0
+    
+    input = [food, threat, energy, season, a.memory]
+    output = tanh.(a.brain * input)
+    a.memory = output[5]
+    return output
+end
+
+function step!(a::Agent, env::Environment, pop)
+    out = neural_step!(a, env)
+
+    # Crowding Penalty (Mimics Cortisol/Stress)
+    occupants = count(x -> x.pos == a.pos && x.alive, pop)
+    if occupants > 4; a.energy -= 0.15 * (occupants - 4); end
+
+    # Movement (Sensory-Motor Pathway)
+    if abs(out[1]) > 0.4
+        a.pos = out[1] > 0 ? (a.pos % WORLD_SIZE + 1) : (a.pos == 1 ? WORLD_SIZE : a.pos - 1)
+        a.energy -= MOVE_COST
+    end
+
+    # Action (Feeding/Predation)
+    if out[2] > 0.2
+        if a.species == SEED
+            gain = min(EAT_GAIN, env.food[a.pos])
+            env.food[a.pos] -= gain
+            a.energy += gain
+        else # WOLF
+            victims = filter(x -> x.species == SEED && x.pos == a.pos && x.alive, pop)
+            if !isempty(victims)
+                sort!(victims, by = x -> (x.age, -x.energy), rev=true)
+                victims[1].alive = false
+                a.energy += BITE_GAIN
+            else
+                a.energy -= 0.6 # Penalty for missed hunt
+            end
+        end
+    end
+
+    a.energy -= (BRAIN_TAX * sum(abs, a.brain))
+    a.age += 1
+    if a.energy <= 0 || a.age > MAX_AGE; a.alive = false; end
+end
+
+function reproduce!(pop)
+    babies = Agent[]
+    for a in pop
+        if a.energy > REPRO_THRESHOLD
+            a.energy /= 2.2
+            brain = copy(a.brain)
+            if rand() < 0.3; brain[rand(1:5), rand(1:5)] += randn() * 0.2; end
+            push!(babies, Agent(a.species, brain, 0.0, a.energy, 0, a.pos, true))
+        end
+    end
+    append!(pop, babies)
+end
+
+function update_season!(env)
+    env.season_timer += 1
+    if env.season_timer > SEASON_LENGTH
+        env.season_timer = 0
+        env.season = rand((GREEN, ARID, STORM))
+    end
+    for i in eachindex(env.food)
+        if env.season == GREEN; env.food[i] = min(5.0, env.food[i] + 0.3)
+        elseif env.season == ARID; env.food[i] = max(0.0, env.food[i] - 0.1)
+        else; env.food[i] = max(0.0, env.food[i] - 0.2); end
+    end
+end
+
+function draw_world(env, pop)
+    grid = fill(".", WORLD_SIZE)
+    for a in pop
+        if a.species == SEED; grid[a.pos] = "s"; end
+    end
+    for a in pop
+        if a.species == WOLF; grid[a.pos] = "W"; end
+    end
+    println("|" * join(grid) * "|")
+end
+
+# =========================
+# 4. RUN LOOP
+# =========================
+
+function run()
+    env = Environment(fill(3.0, WORLD_SIZE), GREEN, 0)
+    pop = Agent[]
+    for _ in 1:START_SEEDS; push!(pop, Agent(SEED, rand_brain(), 0.0, 5.0, 0, rand(1:WORLD_SIZE), true)); end
+    for _ in 1:START_WOLVES; push!(pop, Agent(WOLF, rand_brain(), 0.0, 8.0, 0, rand(1:WORLD_SIZE), true)); end
+
+    println("=== ITHERIS v4.2 | RESOLVED DEFINITIONS ===")
+
+    for gen in 1:10000
+        update_season!(env)
+        for a in pop
+            if a.alive; step!(a, env, pop); end
+        end
+        filter!(a -> a.alive, pop)
+        reproduce!(pop)
+
+        if count(a -> a.species == SEED, pop) < 8
+            for _ in 1:12; push!(pop, Agent(SEED, rand_brain(), 0.0, 5.0, 0, rand(1:WORLD_SIZE), true)); end
+        end
+        if count(a -> a.species == WOLF, pop) < 1
+            seeds = filter(x -> x.species == SEED, pop)
+            pos = isempty(seeds) ? rand(1:WORLD_SIZE) : rand(seeds).pos
+            push!(pop, Agent(WOLF, rand_brain(), 0.0, 10.0, 0, pos, true))
+        end
+
+        if gen % 500 == 0
+            wolves = filter(a -> a.species == WOLF, pop)
+            move_food_path = isempty(wolves) ? 0.0 : mean([a.brain[1,1] for a in wolves])
+            mem_path = isempty(wolves) ? 0.0 : mean([a.brain[5,5] for a in wolves])
+            
+            println("\nGen $gen | S:$(count(a->a.species==SEED, pop)) W:$(length(wolves))")
+            println("PATHWAYS >> Move~Food: $(round(move_food_path, digits=2)) | Mem_Loop: $(round(mem_path, digits=2))")
+            draw_world(env, pop)
+        end
+    end
+end
+
+run()

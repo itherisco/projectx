@@ -1,0 +1,88 @@
+using JSON, Statistics, Dates
+
+# ======================================================================================
+# SNAPSHOT SCHEMA
+# ======================================================================================
+
+"""
+Extracts a compressed snapshot of the Itheris world.
+READ-ONLY. No mutation.
+"""
+function extract_snapshot(env, population; top_k::Int = 8)
+
+    # --- ENVIRONMENT SUMMARY ---
+    env_block = Dict(
+        "tick" => env.tick,
+        "season" => string(env.season),
+        "global_workspace" => round(env.global_workspace, digits=3),
+        "global_library" => round(env.global_library, digits=3),
+        "food_mean" => round(mean(env.food), digits=2),
+        "food_total" => sum(env.food)
+    )
+
+    # --- POPULATION STATS ---
+    pop_block = Dict(
+        "count" => length(population),
+        "avg_energy" => round(mean(a.energy for a in population), digits=2),
+        "avg_age" => round(mean(a.age for a in population), digits=2),
+        "avg_power" => round(mean(get(a, :power, 0.0) for a in population), digits=2)
+    )
+
+    # --- SALIENCE RANKING ---
+    ranked = sort(
+        population,
+        by = a -> (a.salience + 0.2f0 * get(a, :power, 0.0f0)),
+        rev = true
+    )
+
+    focus_agents = []
+
+    for a in ranked[1:min(top_k, length(ranked))]
+        push!(focus_agents, Dict(
+            "id" => a.id,
+            "species" => string(a.species),
+            "pos" => a.pos,
+            "energy" => a.energy,
+            "age" => a.age,
+            "power" => round(get(a, :power, 0.0), digits=2),
+            "salience" => round(a.salience, digits=2),
+            "strategy" => string(get(a, :strategy, "NONE")),
+            "symbols" => length(get(a, :symbols, [])),
+            "goals_sum" => round(sum(get(a, :goals, [0.0])), digits=2)
+        ))
+    end
+
+    # --- EMERGENT SIGNALS ---
+    emergent_block = Dict(
+        "dominant_agents" => length(focus_agents),
+        "max_salience" => round(maximum(a.salience for a in population), digits=2),
+        "symbol_density" => round(mean(length(get(a, :symbols, [])) for a in population), digits=2)
+    )
+
+    # --- FINAL SNAPSHOT ---
+    snapshot = Dict(
+        "timestamp" => string(now()),
+        "environment" => env_block,
+        "population" => pop_block,
+        "focus" => focus_agents,
+        "emergence" => emergent_block
+    )
+
+    return snapshot
+end
+
+
+# ======================================================================================
+# EXPORT
+# ======================================================================================
+
+"""
+Writes snapshot to disk as JSON.
+"""
+function write_snapshot(env, population; path = "snapshots/latest.json")
+    snap = extract_snapshot(env, population)
+    mkpath(dirname(path))
+    open(path, "w") do io
+        JSON.print(io, snap, indent=2)
+    end
+end

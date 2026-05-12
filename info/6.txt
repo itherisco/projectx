@@ -1,0 +1,217 @@
+%%writefile itheris_v4_3.jl
+using Statistics, Random
+
+# ==========================================================
+# 1. BIOLOGICAL BLUEPRINTS (Structs & Enums)
+# ==========================================================
+
+@enum Species SEED WOLF
+@enum Season GREEN ARID STORM
+
+mutable struct Agent
+    species::Species
+    brain::Matrix{Float64}   # 5x5 Recurrent Neural Network
+    memory::Float64          # Internal hidden state
+    energy::Float64
+    age::Int
+    pos::Int
+    alive::Bool
+end
+
+mutable struct Environment
+    food::Vector{Float64}
+    season::Season
+    season_timer::Int
+end
+
+# ==========================================================
+# 2. ECOLOGICAL PARAMETERS (Constants)
+# ==========================================================
+
+const WORLD_SIZE = 80
+const START_SEEDS = 60
+const START_WOLVES = 10
+
+const MAX_AGE = 120
+const REPRO_THRESHOLD = 10.0
+
+const BRAIN_TAX = 0.025   # Metabolic cost of neural complexity
+const MOVE_COST = 0.4    # Energy spent on kinetic action
+const BITE_GAIN = 8.5    # High reward for successful predation
+const EAT_GAIN = 2.0     # Standard calorie gain for seeds
+
+const SEASON_LENGTH = 400
+
+# ==========================================================
+# 3. NEURAL PATHWAYS & BRAIN LOGIC
+# ==========================================================
+
+rand_brain() = randn(5, 5) .* 0.4
+
+function neural_step!(a::Agent, env::Environment)
+    # Inputs: [Food, Threat, Energy, Season, Memory]
+    food = env.food[a.pos] / 5.0
+    threat = a.species == SEED ? 0.0 : 1.0
+    energy = a.energy / 10.0
+    season = env.season == GREEN ? 0.2 : env.season == ARID ? 0.6 : 1.0
+    
+    input = [food, threat, energy, season, a.memory]
+    
+    # Neural Signal Propagation
+    output = tanh.(a.brain * input)
+    
+    # Update Hidden State (Memory Loop)
+    a.memory = output[5]
+    
+    return output # Outputs: [Move, Action, Spare, Spare, Memory_Out]
+end
+
+# ==========================================================
+# 4. PHYSICAL INTERACTIONS (The Step)
+# ==========================================================
+
+function step!(a::Agent, env::Environment, pop)
+    out = neural_step!(a, env)
+
+    # --- CROWDING PATHWAY (Density Dependence) ---
+    # High density creates "stress" (Cortisol-like effect)
+    occupants = count(x -> x.pos == a.pos && x.alive, pop)
+    if occupants > 4
+        a.energy -= 0.15 * (occupants - 4) 
+    end
+
+    # --- MOTOR PATHWAY (Movement) ---
+    if abs(out[1]) > 0.4
+        a.pos = out[1] > 0 ? (a.pos % WORLD_SIZE + 1) : (a.pos == 1 ? WORLD_SIZE : a.pos - 1)
+        a.energy -= MOVE_COST
+    end
+
+    # --- PREDATION/FEEDING PATHWAY ---
+    if out[2] > 0.2
+        if a.species == SEED
+            gain = min(EAT_GAIN, env.food[a.pos])
+            env.food[a.pos] -= gain
+            a.energy += gain
+        else # WOLF Logic
+            # Find seeds on current tile
+            victims = filter(x -> x.species == SEED && x.pos == a.pos && x.alive, pop)
+            
+            if !isempty(victims)
+                # COMPENSATORY MORTALITY: Hunt the weak (Oldest first)
+                sort!(victims, by = x -> (x.age, -x.energy), rev=true)
+                victims[1].alive = false
+                a.energy += BITE_GAIN
+            else
+                # Penalty for missed hunt (Inefficient neural firing)
+                a.energy -= 0.6 
+            end
+        end
+    end
+
+    # --- METABOLIC DECAY ---
+    a.energy -= (BRAIN_TAX * sum(abs, a.brain))
+    a.age += 1
+    if a.energy <= 0 || a.age > MAX_AGE
+        a.alive = false
+    end
+end
+
+# ==========================================================
+# 5. EVOLUTIONARY SYSTEMS
+# ==========================================================
+
+function reproduce!(pop)
+    babies = Agent[]
+    for a in pop
+        if a.energy > REPRO_THRESHOLD
+            a.energy /= 2.2 # Parent gives half energy to offspring
+            brain = copy(a.brain)
+            # Genetic Mutation (Plasticity)
+            if rand() < 0.3
+                brain[rand(1:5), rand(1:5)] += randn() * 0.2
+            end
+            push!(babies, Agent(a.species, brain, 0.0, a.energy, 0, a.pos, true))
+        end
+    end
+    append!(pop, babies)
+end
+
+function update_season!(env)
+    env.season_timer += 1
+    if env.season_timer > SEASON_LENGTH
+        env.season_timer = 0
+        env.season = rand((GREEN, ARID, STORM))
+    end
+    for i in eachindex(env.food)
+        if env.season == GREEN; env.food[i] = min(5.0, env.food[i] + 0.3)
+        elseif env.season == ARID; env.food[i] = max(0.0, env.food[i] - 0.1)
+        else; env.food[i] = max(0.0, env.food[i] - 0.2); end
+    end
+end
+
+# ==========================================================
+# 6. VISUALIZATION & RUNTIME
+# ==========================================================
+
+function draw_world(env, pop)
+    grid = fill(".", WORLD_SIZE)
+    for a in pop
+        if a.species == SEED; grid[a.pos] = "s"; end
+    end
+    for a in pop
+        if a.species == WOLF; grid[a.pos] = "W"; end
+    end
+    println("|" * join(grid) * "|")
+end
+
+function run()
+    env = Environment(fill(3.0, WORLD_SIZE), GREEN, 0)
+    pop = Agent[]
+    
+    # Initialize Populations
+    for _ in 1:START_SEEDS; push!(pop, Agent(SEED, rand_brain(), 0.0, 5.0, 0, rand(1:WORLD_SIZE), true)); end
+    for _ in 1:START_WOLVES; push!(pop, Agent(WOLF, rand_brain(), 0.0, 8.0, 0, rand(1:WORLD_SIZE), true)); end
+
+    println("=== ITHERIS v4.3 | FINAL EVOLVED ARCHITECTURE ===")
+
+    for gen in 1:15000
+        update_season!(env)
+        for a in pop
+            if a.alive; step!(a, env, pop); end
+        end
+        filter!(a -> a.alive, pop)
+        reproduce!(pop)
+
+        # TARGETED REINTRODUCTION (Safety Nets)
+        if count(a -> a.species == SEED, pop) < 8
+            for _ in 1:12; push!(pop, Agent(SEED, rand_brain(), 0.0, 5.0, 0, rand(1:WORLD_SIZE), true)); end
+        end
+        if count(a -> a.species == WOLF, pop) < 1
+            seeds = filter(x -> x.species == SEED, pop)
+            pos = isempty(seeds) ? rand(1:WORLD_SIZE) : rand(seeds).pos
+            # Reintroduced wolf has higher starting energy for a "fighting chance"
+            push!(pop, Agent(WOLF, rand_brain(), 0.0, 10.0, 0, pos, true))
+        end
+
+        # Analytics & Visualization
+        if gen % 500 == 0
+            wolves = filter(a -> a.species == WOLF, pop)
+            seeds = filter(a -> a.species == SEED, pop)
+            
+            # PATHWAY ANALYTICS
+            # Sensory-Motor Strength (Move vs Food)
+            move_food_path = isempty(wolves) ? 0.0 : mean([a.brain[1,1] for a in wolves])
+            # Recurrent Strength (Memory Retention)
+            mem_path = isempty(wolves) ? 0.0 : mean([a.brain[5,5] for a in wolves])
+            # Population Health
+            avg_seed_age = isempty(seeds) ? 0.0 : mean([a.age for a in seeds])
+
+            println("\nGen $gen | S:$(length(seeds)) W:$(length(wolves)) | Season: $(env.season)")
+            println("WOLF PATHS >> Move~Food: $(round(move_food_path, digits=2)) | Memory_LTP: $(round(mem_path, digits=2))")
+            println("SEED HEALTH >> AvgAge: $(round(avg_seed_age, 1))")
+            draw_world(env, pop)
+        end
+    end
+end
+
+run()

@@ -104,21 +104,10 @@ function send_message(msg::Dict)::Dict{String, Any}
         write(sock, simple_json_write(msg))
         write(sock, "\n")
         flush(sock)
-        
-        response = ""
-        start_time = time()
-        while time() - start_time < 10.0  # Longer timeout for E2E
-            if bytesavailable(sock) > 0
-                response *= String(readavailable(sock))
-                if occursin("}", response)
-                    break
-                end
-            end
-            sleep(0.01)
-        end
-        
+
+        response = readline(sock)
         close(sock)
-        
+
         try
             return simple_json_parse(response)
         catch

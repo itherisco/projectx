@@ -130,33 +130,15 @@ function send_socket_message(socket_path::String, message::Dict)::Dict{String, A
         write(sock, simple_json_write(message))
         write(sock, "\n")
         flush(sock)
-        
-        # Read response with timeout - wait longer for daemon to process
-        response = ""
-        start_time = time()
-        while time() - start_time < 8.0
-            if bytesavailable(sock) > 0
-                chunk = String(readavailable(sock))
-                response *= chunk
-            end
-            # Check if we have a complete JSON object
-            if occursin("}", response) && count("{", response) <= count("}", response)
-                # Additional wait to ensure complete message
-                sleep(0.1)
-                if bytesavailable(sock) > 0
-                    response *= String(readavailable(sock))
-                end
-                break
-            end
-            sleep(0.05)
-        end
-        
+
+        # Use blocking readline - waits for daemon response
+        response = readline(sock)
         close(sock)
-        
+
         if isempty(response)
-            return Dict("error" => "No response from daemon (timeout)")
+            return Dict("error" => "Empty response from daemon")
         end
-        
+
         try
             return simple_json_parse(response)
         catch e
@@ -225,28 +207,18 @@ end
 
 function test_malformed_message()::Dict{String, Any}
     socket_path = SOCKET_PATHS["main"]
-    
+
     # Send invalid JSON
     try
         sock = connect(socket_path)
         write(sock, "invalid json {{{")
         write(sock, "\n")
         flush(sock)
-        
-        response = ""
-        start_time = time()
-        while time() - start_time < 2.0
-            if bytesavailable(sock) > 0
-                response *= String(readavailable(sock))
-                if occursin("}", response) || occursin("error", response)
-                    break
-                end
-            end
-            sleep(0.01)
-        end
-        
+
+        # Try blocking read
+        response = readline(sock)
         close(sock)
-        
+
         # Should either get error response or connection closed gracefully
         return Dict(
             "passed" => true,  # If we get here without exception, daemon handled it

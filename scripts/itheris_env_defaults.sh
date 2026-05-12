@@ -30,3 +30,12 @@ fi
 if [ -d "/opt/itheris/.cargo/bin" ]; then
     export PATH="/opt/itheris/.cargo/bin:$PATH"
 fi
+
+# Low‑resource defaults for Julia on constrained systems
+export JULIA_NUM_THREADS="${JULIA_NUM_THREADS:-2}"
+export JULIA_CPU_THREADS="${JULIA_CPU_THREADS:-2}"
+# Soft memory cap; lower to 1GiB if you still see swap pressure
+export JULIA_MEMORY_LIMIT="${JULIA_MEMORY_LIMIT:-2GiB}"
+
+# Optional: reduce ITHERIS logging noise to save a bit of CPU/IO
+export RUST_LOG="${RUST_LOG:-warn}"

@@ -1,0 +1,130 @@
+# Stage 1 Evo Task: Interactive Template with Memory
+# Pre-filled example task for immediate testing
+# Requirements: openai, pyyaml, pathlib
+
+import openai
+import yaml
+from pathlib import Path
+import json
+from datetime import datetime, timezone
+
+# ========== CONFIGURATION ==========
+LLM_API_KEY = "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"  # replace with your key
+LLM_MODEL = "gpt-4o-mini"           # or any compatible LLM API
+LOG_FILE = Path("evo_task_log.json")
+
+openai.api_key = LLM_API_KEY
+
+# ========== HELPER FUNCTIONS ==========
+def generate_evo_task(user_task_description):
+    evo_task_yaml = f"""
+task_id: "interactive_example_task_v0"
+description: "Interactive Evo Stage 1 prefilled task with persistent memory"
+
+assumptions:
+  - "LLM has access to relevant knowledge up to 2025"
+  - "User input is clear and concise"
+  - "Output must be auditable and structured"
+
+goals:
+  primary: "Produce structured output for the user's task"
+  secondary: "Provide actionable or readable insights"
+
+constraints:
+  max_tokens: 600
+  confidence_threshold: 0.65
+  must_follow_laws: true
+  audit_required: true
+
+actions:
+  - type: "query_LLM"
+    prompt: |
+      "{user_task_description}"
+    output_variable: "raw_output"
+
+  - type: "audit"
+    input: "raw_output"
+    checks:
+      - "Output aligns with assumptions"
+      - "Confidence >= constraints.confidence_threshold"
+    fail_action: "escalate_to_human"
+
+  - type: "format"
+    input: "raw_output"
+    template: |
+      "Evo Output:
+       {{raw_output}}"
+
+output: "formatted_output"
+"""
+    return yaml.safe_load(evo_task_yaml)
+
+def execute_query(prompt, max_tokens=600):
+    try:
+        response = openai.responses.create(
+            model=LLM_MODEL,
+            input=[
+                {
+                    "role": "system",
+                    "content": "You are executing Evo Stage 1 task."
+                },
+                {
+                    "role": "user",
+                    "content": prompt
+                }
+            ],
+            max_output_tokens=max_tokens
+        )
+        return response.output_text
+    except Exception as e:
+        return f"[EVO_ERROR] Execution failed: {str(e)}"
+
+def log_task(task_id, description, raw_output, audit_result):
+    entry = {
+        "timestamp": str(datetime.utcnow()),
+        "task_id": task_id,
+        "description": description,
+        "raw_output": raw_output,
+        "audit_result": audit_result
+    }
+    if LOG_FILE.exists():
+        with open(LOG_FILE, "r") as f:
+            logs = json.load(f)
+    else:
+        logs = []
+    logs.append(entry)
+    with open(LOG_FILE, "w") as f:
+        json.dump(logs, f, indent=2)
+    print(f"\n[Memory] Task logged successfully. Total tasks: {len(logs)}")
+
+# ========== MAIN EXECUTION ==========
+print("=== Evo Stage 1 Pre-Filled Task Example ===")
+prefilled_task_description = (
+    "Provide a concise list of 5 practical ways a beginner can improve productivity "
+    "using free or low-cost digital tools. Include actionable steps and examples."
+)
+
+evo_task = generate_evo_task(prefilled_task_description)
+
+print("\n=== Running Evo Task ===")
+raw_output = execute_query(evo_task['actions'][0]['prompt'], evo_task['constraints']['max_tokens'])
+print("\n=== Raw Output ===\n", raw_output)
+
+# ========== IMPROVED AUDIT ==========
+if raw_output.startswith("[EVO_ERROR]"):
+    audit_result = "Failed: execution error detected."
+elif len(raw_output) < 50:
+    audit_result = "Failed: output too short, escalate to human."
+else:
+    audit_result = "Passed: output meets minimal requirements."
+print("\n=== Audit Step ===")
+print(audit_result)
+
+# ========== FORMAT OUTPUT ==========
+print("\n=== Formatted Output ===")
+print(raw_output)
+
+# ========== SAVE TO PERSISTENT MEMORY ==========
+log_task(evo_task['task_id'], prefilled_task_description, raw_output, audit_result)
+
+print("\n=== Evo Task Completed ===")

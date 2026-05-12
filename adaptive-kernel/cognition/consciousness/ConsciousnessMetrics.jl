@@ -610,7 +610,7 @@ function calculate_cdi(
     if !isempty(context_tracker.working_memory_reuse_history)
         total_ops = sum(context_tracker.working_memory_reuse_history)
         if total_ops > 0
-            reused = count>(0, context_tracker.working_memory_reuse_history)
+            reused = count(>(0), context_tracker.working_memory_reuse_history)
             working_integration = Float32(reused) / Float32(length(context_tracker.working_memory_reuse_history))
         end
     end

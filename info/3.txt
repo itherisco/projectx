@@ -1,0 +1,359 @@
+# ============================================================
+# ITHERIS-JARVIS v9.0 - COMPLETE MULTI-DEVICE COGNITIVE AI
+# Integrated Implementation with Phone & AR Glasses
+# ============================================================
+
+using Pkg
+for pkg in ["Random", "Dates", "UUIDs", "Logging", "Serialization", "JSON", 
+            "ZMQ", "Statistics", "LinearAlgebra", "HTTP", "SHA"]
+    try
+        Base.require(Main, Symbol(pkg))
+    catch
+        Pkg.add(pkg)
+        Base.require(Main, Symbol(pkg))
+    end
+end
+
+using Random, Dates, UUIDs, Logging, Serialization, JSON, ZMQ, Statistics, LinearAlgebra, HTTP, SHA
+
+# ============================================================
+# SYSTEM CONFIGURATION
+# ============================================================
+const CENTRAL_HUB = "tcp://127.0.0.1:5555"
+const SENSOR_PORT = "tcp://127.0.0.1:5556"
+const DEVICE_PORT = "tcp://127.0.0.1:5557"
+const PHONE_PORT = "tcp://127.0.0.1:5558"
+const GLASSES_PORT = "tcp://127.0.0.1:5559"
+const API_PORT = 8080
+
+const STORAGE_BASE = haskey(ENV, "ITHERIS_STORAGE") ? ENV["ITHERIS_STORAGE"] : "."
+const MEMORY_FILE = joinpath(STORAGE_BASE, "itheris_cognitive_memory.bin")
+const ARCHIVE_FILE = joinpath(STORAGE_BASE, "itheris_archive.bin")
+const LOG_FILE = joinpath(STORAGE_BASE, "itheris_operations.log")
+const EMBEDDINGS_FILE = joinpath(STORAGE_BASE, "itheris_embeddings.bin")
+
+const CONFIDENCE_THRESHOLD = 0.70f0
+const MAX_RISK = 0.65f0
+const CRITICAL_THRESHOLD = 0.80f0
+const LEARNING_RATE = 0.05f0
+const MEMORY_BUFFER = 100
+const ARCHIVE_THRESHOLD = 500
+
+const ANTHROPIC_API_KEY = get(ENV, "ANTHROPIC_API_KEY", "")
+const LLM_MODEL = "claude-sonnet-4-20250514"
+const LLM_ENABLED = !isempty(ANTHROPIC_API_KEY)
+
+# ============================================================
+# DATA STRUCTURES
+# ============================================================
+mutable struct MemoryEmbedding
+    id::String
+    content::String
+    embedding::Vector{Float32}
+    timestamp::DateTime
+    category::String
+    importance::Float32
+    source_device::String
+end
+
+mutable struct MultiModalEnvironment
+    timestamp::DateTime
+    cpu_load::Float32
+    memory_usage::Float32
+    disk_io::Float32
+    network_latency::Float32
+    visual_context::Dict{String, Any}
+    audio_context::Dict{String, Any}
+    text_input::String
+    threats::Vector{Dict}
+    anomalies::Vector{Dict}
+    severity_level::Float32
+    operational_context::String
+    human_state::Dict{String, Any}
+    phone_context::Dict{String, Any}
+    glasses_context::Dict{String, Any}
+end
+
+mutable struct Experience
+    state::Dict{String, Any}
+    action::String
+    reward::Float32
+    next_state::Dict{String, Any}
+    operator_feedback::String
+    timestamp::DateTime
+end
+
+mutable struct AdaptiveMission
+    id::String
+    description::String
+    priority::Float32
+    risk_assessment::Float32
+    confidence::Float32
+    status::String
+    created_at::DateTime
+    started_at::Union{DateTime, Nothing}
+    completed_at::Union{DateTime, Nothing}
+    dependencies::Vector{String}
+    expected_reward::Float32
+    actual_reward::Float32
+    lessons_learned::Vector{String}
+end
+
+mutable struct OODATrace
+    observe::Vector{String}
+    orient::Vector{String}
+    decide::Vector{String}
+    act::Vector{String}
+    learn::Vector{String}
+    timestamp::DateTime
+end
+
+mutable struct CognitiveCore
+    current_environment::MultiModalEnvironment
+    active_missions::Vector{AdaptiveMission}
+    ooda_history::Vector{OODATrace}
+    experiences::Vector{Experience}
+    learned_thresholds::Dict{String, Float32}
+    performance_metrics::Dict{String, Float32}
+    embeddings::Vector{MemoryEmbedding}
+    archived_missions::Vector{String}
+    lessons_database::Dict{String, Vector{String}}
+    system_health::Dict{String, Any}
+    last_backup::DateTime
+end
+
+# ============================================================
+# MEMORY MANAGEMENT
+# ============================================================
+function initialize_cognitive_core()
+    CognitiveCore(
+        MultiModalEnvironment(
+            now(), 0.3f0, 0.4f0, 0.2f0, 50.0f0,
+            Dict{String, Any}(), Dict{String, Any}(), "",
+            Dict[], Dict[], 0.3f0, "initializing",
+            Dict{String, Any}("attention" => "focused", "stress" => 0.2),
+            Dict{String, Any}("battery" => 0.85, "gps" => [0.0,0.0], "notifications"=>0),
+            Dict{String, Any}("objects_detected"=>0,"gaze"=>0.5,"ambient_light"=>0.7)
+        ),
+        AdaptiveMission[],
+        OODATrace[],
+        Experience[],
+        Dict("confidence_threshold"=>CONFIDENCE_THRESHOLD,
+             "max_risk"=>MAX_RISK,
+             "critical_threshold"=>CRITICAL_THRESHOLD),
+        Dict("uptime"=>0.0f0,"decisions_made"=>0.0f0,
+             "successful_missions"=>0.0f0,"failed_missions"=>0.0f0,
+             "operator_interventions"=>0.0f0),
+        MemoryEmbedding[],
+        String[],
+        Dict{String, Vector{String}}(),
+        Dict("status"=>"healthy","errors"=>String[]),
+        now()
+    )
+end
+
+function load_cognitive_core()
+    if isfile(MEMORY_FILE)
+        try
+            @info "Loading cognitive memory..."
+            return open(MEMORY_FILE) do io
+                deserialize(io)
+            end
+        catch e
+            @warn "Memory load failed, initializing new core" exception=e
+        end
+    end
+    initialize_cognitive_core()
+end
+
+function persist_cognitive_core(core::CognitiveCore)
+    try
+        open(MEMORY_FILE,"w") do io
+            serialize(io, core)
+        end
+        core.last_backup = now()
+    catch e
+        @error "Failed to persist cognitive core" exception=e
+        push!(core.system_health["errors"], "Persistence failure: $(e)")
+    end
+end
+
+function archive_old_missions(core::CognitiveCore)
+    if length(core.active_missions) > ARCHIVE_THRESHOLD
+        completed = filter(m -> m.status == "completed", core.active_missions)
+        for mission in completed[1:min(100,length(completed))]
+            push!(core.archived_missions, mission.id)
+            if !isempty(mission.lessons_learned)
+                if !haskey(core.lessons_database, mission.description)
+                    core.lessons_database[mission.description] = String[]
+                end
+                append!(core.lessons_database[mission.description], mission.lessons_learned)
+            end
+        end
+        filter!(m -> m.status != "completed" || !(m.id in core.archived_missions), core.active_missions)
+        try
+            open(ARCHIVE_FILE,"w") do io
+                serialize(io,(core.archived_missions, core.lessons_database))
+            end
+        catch e
+            @warn "Archive write failed" exception=e
+        end
+    end
+end
+
+# ============================================================
+# LLM & REASONING
+# ============================================================
+function generate_embedding(text::String)
+    hash_val = bytes2hex(sha256(text))
+    embedding = Float32[parse(Int, hash_val[i:i+1], base=16)/255.0 for i in 1:2:min(length(hash_val),256)]
+    embedding / norm(embedding)
+end
+
+function semantic_search(query::String, embeddings::Vector{MemoryEmbedding}, top_k::Int=5)
+    if isempty(embeddings) return MemoryEmbedding[] end
+    query_embedding = generate_embedding(query)
+    similarities = [(emb,dot(query_embedding,emb.embedding)) for emb in embeddings]
+    sort!(similarities, by=x->x[2], rev=true)
+    [s[1] for s in similarities[1:min(top_k,length(similarities))]]
+end
+
+function query_llm(prompt::String; max_tokens::Int=1000)
+    if !LLM_ENABLED return "LLM not configured." end
+    try
+        response = HTTP.post(
+            "https://api.anthropic.com/v1/messages",
+            ["Content-Type"=>"application/json",
+             "x-api-key"=>ANTHROPIC_API_KEY,
+             "anthropic-version"=>"2023-06-01"],
+            JSON.json(Dict("model"=>LLM_MODEL,"max_tokens"=>max_tokens,
+                           "messages"=>[Dict("role"=>"user","content"=>prompt)]))
+        )
+        data = JSON.parse(String(response.body))
+        return data["content"][1]["text"]
+    catch e
+        @error "LLM query failed" exception=e
+        return "Error querying LLM: $(e)"
+    end
+end
+
+function llm_enhanced_reasoning(env::MultiModalEnvironment, memories::Vector{MemoryEmbedding})
+    context = """
+    CPU: $(round(env.cpu_load*100, digits=1))%, Severity: $(env.operational_context)
+    Phone: Battery $(get(env.phone_context,"battery",0.0)*100)%,
+    AR Glasses: Objects $(get(env.glasses_context,"objects_detected",0))
+    Memories: $(join([m.content for m in memories],"\n"))
+    """
+    response = query_llm(context,max_tokens=500)
+    try
+        JSON.parse(response)
+    catch
+        Dict("mission"=>"Monitor","action"=>"Observe","reasoning"=>"Fallback")
+    end
+end
+
+# ============================================================
+# REINFORCEMENT LEARNING & MISSION EXECUTION
+# ============================================================
+function calculate_reward(mission::AdaptiveMission,outcome::String)
+    base_reward = outcome=="success" ? 1.0f0 : outcome=="partial_success" ? 0.5f0 : -0.5f0
+    risk_adjusted = base_reward*(1.0f0-mission.risk_assessment*0.5f0)
+    priority_bonus = mission.priority>0.8 ? 0.3f0 : 0.0f0
+    risk_adjusted + priority_bonus
+end
+
+function update_learned_thresholds(core::CognitiveCore, exp::Experience)
+    if exp.operator_feedback=="approved"
+        core.learned_thresholds["confidence_threshold"] *= (1.0f0-LEARNING_RATE)
+    elseif exp.operator_feedback=="denied"
+        core.learned_thresholds["confidence_threshold"] *= (1.0f0+LEARNING_RATE)
+        core.learned_thresholds["max_risk"] *= (1.0f0-LEARNING_RATE)
+    end
+    core.learned_thresholds["confidence_threshold"] = clamp(core.learned_thresholds["confidence_threshold"],0.5f0,0.95f0)
+    core.learned_thresholds["max_risk"] = clamp(core.learned_thresholds["max_risk"],0.3f0,0.8f0)
+end
+
+function execute_mission(core::CognitiveCore, mission::AdaptiveMission)
+    success_chance = 0.7f0 - mission.risk_assessment*0.5f0
+    outcome = rand()<success_chance ? "success" : "failure"
+    reward = calculate_reward(mission,outcome)
+    exp = Experience(Dict("env"=>deepcopy(core.current_environment)),
+                     mission.description,reward,Dict("next_state"=>deepcopy(core.current_environment)),
+                     outcome=="success" ? "approved" : "denied", now())
+    push!(core.experiences, exp)
+    update_learned_thresholds(core, exp)
+    mission.status=outcome
+    mission.completed_at=now()
+    mission.actual_reward=reward
+    @info "Mission executed: $(mission.description), Outcome: $outcome, Reward: $reward"
+end
+
+function fallback_mission(core::CognitiveCore)
+    m = AdaptiveMission(uuid4(),"Fallback monitoring",0.5f0,0.2f0,0.8f0,"active",now(),nothing,nothing,String[],0.0f0,0.0f0,String[])
+    push!(core.active_missions,m)
+    @info "Fallback mission added"
+end
+
+function simulate_multimodal_sensors()
+    cpu = mean(rand(0.15:0.01:0.95,3))
+    mem = rand(0.25:0.01:0.90)
+    disk = rand(0.1:0.01:0.6)
+    net = rand(10.0:1.0:200.0)
+    visual=Dict("objects_detected"=>rand(0:20))
+    audio=Dict("speech_detected"=>rand()>0.7)
+    phone=Dict("gps"=>[rand()*90,rand()*180],"battery"=>rand(),"notifications"=>rand(0:5))
+    glasses=Dict("objects_detected"=>rand(0:15),"gaze"=>rand(),"ambient_light"=>rand())
+    severity=clamp((cpu+mem+disk)/3,0,1)
+    context=severity>0.8 ? "critical" : severity>0.5 ? "elevated" : "normal"
+    MultiModalEnvironment(now(),Float32(cpu),Float32(mem),Float32(disk),Float32(net),visual,audio,"",Dict[],Dict[],Float32(severity),context,
+                         Dict("stress"=>Float32(severity*0.8)),phone,glasses)
+end
+
+function ooda_reasoning(core::CognitiveCore)
+    trace=OODATrace(String[],String[],String[],String[],String[],now())
+    push!(trace.observe,"System severity: $(core.current_environment.severity_level)")
+    push!(trace.observe,"Phone battery: $(get(core.current_environment.phone_context,"battery",0.0)*100)%")
+    push!(trace.observe,"AR objects detected: $(get(core.current_environment.glasses_context,"objects_detected",0))")
+    trace
+end
+
+# ============================================================
+# MAIN LOOP
+# ============================================================
+const COGNITIVE_CORE = load_cognitive_core()
+
+function simulate_full_device_input(core::CognitiveCore)
+    core.current_environment = simulate_multimodal_sensors()
+end
+
+function main_loop(core::CognitiveCore)
+    while true
+        try
+            simulate_full_device_input(core)
+            relevant = semantic_search("current priority",core.embeddings,5)
+            decision = llm_enhanced_reasoning(core.current_environment,relevant)
+            if isempty(decision)
+                fallback_mission(core)
+            else
+                m = AdaptiveMission(uuid4(),decision["mission"],0.8f0,0.3f0,0.9f0,"active",now(),nothing,nothing,String[],1.0f0,0.0f0,String[])
+                push!(core.active_missions,m)
+            end
+            for m in deepcopy(core.active_missions)
+                if m.status=="active"
+                    execute_mission(core,m)
+                end
+            end
+            trace = ooda_reasoning(core)
+            push!(core.ooda_history,trace)
+            archive_old_missions(core)
+            persist_cognitive_core(core)
+            sleep(5)
+        catch e
+            @error "Exception in main loop" exception=e
+            fallback_mission(core)
+        end
+    end
+end
+
+@info "Launching Itheris v9 - Multi-Device Cognitive AI"
+main_loop(COGNITIVE_CORE)

@@ -1,0 +1,326 @@
+using Random, JSON, Dates, Statistics, LinearAlgebra, Serialization
+
+# ======================================================================================
+# 1. CONFIGURATION
+# ======================================================================================
+const CONFIG = Dict{String, Any}(
+    "WORLD_SIZE" => 80,
+    "MAX_AGE" => 1_000_000,
+    "initial_population_size" => 150,
+    "pop_cap" => 500,
+    "mutation_rate" => 0.02,
+    "mutation_scale" => 0.05,
+    "repro_threshold" => 5,
+    "learning_rate" => 0.01,
+    "save_interval" => 1000,
+    "input_file" => "brain_input.json",
+    "state_file" => "itheris_core.jls"
+)
+
+@enum SpeciesType Seed Wolf Microglia
+@enum SeasonType GREEN ARID STORM
+@enum StructureType NONE SENSORY_HUB ENERGY_CORE NEURAL_PATH
+
+# ======================================================================================
+# 2. DATA STRUCTURES
+# ======================================================================================
+mutable struct Monument
+    type::StructureType
+    owner_tag::Float64
+    integrity::Float64
+    activity::Float64
+end
+
+mutable struct Agent
+    id::Int
+    species::SpeciesType
+    pos::Int
+    energy::Int
+    age::Int
+    memory::Vector{Float64}
+    brain::Matrix{Float32}
+    genome::Vector{Float32}
+    culture_tag::Float64
+    prediction::Vector{Float64}
+    salience::Float32
+end
+
+mutable struct Environment
+    food::Vector{Int}
+    season::SeasonType
+    season_timer::Int
+    tick::Int
+    structures::Dict{Int, Monument}
+    global_workspace::Float64
+    external_signal::Float64
+    external_data_stream::Float64
+    global_library::Float64
+end
+
+# ======================================================================================
+# 3. UTILITIES
+# ======================================================================================
+activ(x) = tanh(x)
+softmax(x) = (ex = exp.(x .- maximum(x)); ex ./ sum(ex))
+
+function save_state(env, pop)
+    serialize(CONFIG["state_file"], (env, pop))
+    println("[SYSTEM] Checkpoint saved @ tick $(env.tick)")
+end
+
+function poll_external_input!(env::Environment)
+    if isfile(CONFIG["input_file"])
+        try
+            data = JSON.parsefile(CONFIG["input_file"])
+            env.external_data_stream = get(data, "signal", 0.0)
+        catch
+        end
+    end
+end
+
+# ======================================================================================
+# 4. NEURAL CORE
+# ======================================================================================
+function sanitize!(agent::Agent)
+    agent.brain .= map(x -> isfinite(x) ? clamp(x, -5f0, 5f0) : 0f0, agent.brain)
+end
+
+function neural_step!(agent::Agent, env::Environment)
+    inputs = Float32[
+        env.food[agent.pos] / 15f0,
+        agent.energy / 100f0,
+        haskey(env.structures, agent.pos) ? 1f0 : 0f0,
+        env.global_workspace,
+        env.external_signal,
+        env.external_data_stream,
+        agent.memory[1],
+        agent.memory[2],
+        agent.pos / CONFIG["WORLD_SIZE"],
+        1f0
+    ]
+
+    outputs = activ.(agent.brain * inputs)
+    agent.memory[1] = outputs[9]
+    agent.memory[2] = outputs[10]
+    agent.prediction = Float64.(outputs)
+
+    return inputs, outputs
+end
+
+# ======================================================================================
+# 5. GLOBAL WORKSPACE + SALIENCE
+# ======================================================================================
+function generate_candidates(agent::Agent, inputs)
+    Dict(
+        :energy => agent.energy / 100,
+        :novelty => abs(agent.prediction[1] - inputs[1]),
+        :signal => abs(inputs[6]),
+        :memory => abs(agent.memory[1])
+    )
+end
+
+function compete_workspace(candidates::Dict{Symbol,Float64})
+    keys_ = collect(keys(candidates))
+    vals = collect(values(candidates))
+    w = softmax(vals)
+    idx = argmax(w)
+    return keys_[idx], w[idx]
+end
+
+function update_salience!(agent::Agent, dominance::Float64)
+    target = Float32(clamp(dominance, 0, 1))
+    agent.salience = 0.9f0 * agent.salience + 0.1f0 * target
+    agent.salience = clamp(agent.salience, 0.15f0, 1f0)
+end
+
+# ======================================================================================
+# 6. WORLD UPDATE
+# ======================================================================================
+function update_env!(env::Environment)
+    env.tick += 1
+    env.external_signal = sin(env.tick / 50)
+
+    env.season_timer += 1
+    if env.season_timer > 300
+        env.season_timer = 0
+        env.season = SeasonType(mod(Int(env.season) + 1, 3))
+    end
+
+    for i in eachindex(env.food)
+        if rand() < (env.season == GREEN ? 0.03 : 0.01)
+            env.food[i] = min(env.food[i] + 1, 15)
+        end
+    end
+end
+
+# ======================================================================================
+# 7. BRIDGE MODULE (INCLUDED INLINE)
+# ======================================================================================
+module ItherisBridge
+
+export tick!, get_world_state, inject_signal!, agent_summary
+
+function tick!(env, population, n::Int=1)
+    for _ in 1:n
+        Main.update_env!(env)
+
+        for agent in population
+            Main.neural_step!(agent, env)
+        end
+    end
+
+    return get_world_state(env, population)
+end
+
+function get_world_state(env, population)
+    return Dict(
+        "tick" => env.tick,
+        "season" => string(env.season),
+        "population_size" => length(population),
+        "global_workspace" => env.global_workspace,
+        "external_signal" => env.external_signal,
+        "external_data_stream" => env.external_data_stream,
+        "global_library" => env.global_library,
+        "structures_count" => length(env.structures)
+    )
+end
+
+function inject_signal!(env, value::Float64)
+    env.external_signal = value
+    env.external_data_stream = value
+    return true
+end
+
+function agent_summary(population)
+    summaries = Vector{Dict{String, Any}}()
+
+    for agent in population
+        push!(summaries, Dict(
+            "id" => agent.id,
+            "species" => string(agent.species),
+            "pos" => agent.pos,
+            "energy" => agent.energy,
+            "age" => agent.age,
+            "memory" => copy(agent.memory),
+            "culture_tag" => agent.culture_tag
+        ))
+    end
+
+    return summaries
+end
+
+end # module ItherisBridge
+
+# ======================================================================================
+# 8. MAIN LOOP
+# ======================================================================================
+function run_simulation()
+    global env, population
+    
+    if isfile(CONFIG["state_file"])
+        env, population = deserialize(CONFIG["state_file"])
+        println("[SYSTEM] State restored.")
+    else
+        env = Environment(fill(10, CONFIG["WORLD_SIZE"]), GREEN, 0, 0,
+                          Dict{Int,Monument}(), 0.7, 0.0, 0.0, 0.0)
+
+        population = [
+            Agent(
+                i, Seed, rand(1:CONFIG["WORLD_SIZE"]), 100, 0,
+                [0.0, 0.0],
+                rand(Float32, 10, 10) .- 0.5f0,
+                rand(Float32, 10),
+                rand(),
+                zeros(10),
+                0.5f0
+            ) for i in 1:CONFIG["initial_population_size"]
+        ]
+        println("[SYSTEM] Genesis complete.")
+    end
+
+    while true
+        poll_external_input!(env)
+        babies = Agent[]
+        ws_sum = 0.0
+        ws_count = 0
+
+        for agent in population
+            prev_energy = agent.energy
+            inputs, out = neural_step!(agent, env)
+
+            candidates = generate_candidates(agent, inputs)
+            _, dominance = compete_workspace(candidates)
+            update_salience!(agent, dominance)
+
+            ws_sum += dominance
+            ws_count += 1
+
+            # Movement
+            if abs(out[1]) > 0.3
+                agent.pos = mod1(agent.pos + sign(out[1]), CONFIG["WORLD_SIZE"])
+                agent.energy -= 1
+            end
+
+            # Eating
+            if out[2] > 0.2 && env.food[agent.pos] > 0
+                env.food[agent.pos] -= 1
+                agent.energy += 15
+            end
+
+            # Reproduction
+            if out[3] > 0.6 && agent.energy > CONFIG["repro_threshold"] &&
+               length(population) < CONFIG["pop_cap"]
+
+                child_brain = copy(agent.brain)
+                if rand() < CONFIG["mutation_rate"]
+                    child_brain .+= (rand(Float32,10,10).-0.5f0).*CONFIG["mutation_scale"]
+                end
+
+                push!(babies,
+                    Agent(rand(Int), agent.species, agent.pos, 40, 0,
+                          [0.0,0.0], child_brain, copy(agent.genome),
+                          agent.culture_tag, zeros(10), 0.5f0))
+                agent.energy -= 10
+            end
+
+            # Learning (SALIENT)
+            reward = Float32((agent.energy - prev_energy) / 10)
+            lr = Float32(CONFIG["learning_rate"]) * agent.salience * (reward + 0.1f0)
+            agent.brain .+= lr .* (out * inputs')
+            sanitize!(agent)
+
+            agent.energy -= 1
+            agent.age += 1
+        end
+
+        env.global_workspace = ws_count > 0 ? max(0.65, ws_sum / ws_count) : env.global_workspace
+
+        append!(population, babies)
+        filter!(a -> a.energy > 0 && a.age < CONFIG["MAX_AGE"], population)
+
+        if isempty(population)
+            println("[SYSTEM] ⚠️ EXTINCTION — reseeding.")
+            env.food .= 10
+            for i in 1:10
+                push!(population,
+                    Agent(rand(Int), Seed, rand(1:CONFIG["WORLD_SIZE"]), 100, 0,
+                          [0.0,0.0], rand(Float32,10,10).-0.5f0,
+                          rand(Float32,10), rand(), zeros(10), 0.5f0))
+            end
+        end
+
+        update_env!(env)
+
+        if env.tick % 100 == 0
+            println("Tick $(env.tick) | Pop $(length(population)) | WS $(round(env.global_workspace,digits=2))")
+        end
+
+        if env.tick % CONFIG["save_interval"] == 0
+            save_state(env, population)
+        end
+
+        sleep(0.001)
+    end
+end
+
+run_simulation()

@@ -14,7 +14,7 @@
 #   - Pulse: State synchronization in format "STATE:GOAL_NAME:PROGRESS_PERCENT"
 
 using Dates
-using ../kernel/ipc.SocketConnector
+include("../../kernel/ipc/SocketConnector.jl")
 
 # Include the Goal Journal module
 push!(LOAD_PATH, joinpath(@__DIR__, "persistence"))

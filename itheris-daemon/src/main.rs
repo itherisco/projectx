@@ -432,16 +432,16 @@ impl ItherisDaemon {
 
         // Spawn Julia with proper working directory
         let mut cmd = Command::new(&self.config.julia_path);
-        // ── Memory guardrail: cap the Julia GC heap at 3 GB ──────────────
-        // Keeps the Warden binary's total RSS under 400 MB and the Julia
-        // brain under 3 GB on 4 GB / i3 hardware. Adjust via env var
+        // ── Memory guardrail: cap the Julia GC heap at 1 GB ──────────────
+        // Optimized for 4GB RAM Debian environment with ZRAM. Prevents
+        // memory pressure and aggressive GC compaction. Adjust via env var
         // ITHERIS_JULIA_HEAP if model inference requires more headroom.
         let heap_hint = std::env::var("ITHERIS_JULIA_HEAP")
-            .unwrap_or_else(|_| "3G".to_string());
+            .unwrap_or_else(|_| "1G".to_string());
         cmd.arg(format!("--heap-size-hint={}", heap_hint))
             .arg("--threads=2")          // 2 GC/worker threads on i3 dual-core
             .env("JULIA_NUM_THREADS", "2") // Prevent context-switching overhead
-            .env("JULIA_GC_HEAP_SIZE_HINT", "3G") // Aggressive GC triggers
+            .env("JULIA_GC_HEAP_SIZE_HINT", "1G") // Conservative GC triggers for 4GB RAM
             // NOTE: --project enabled to use project environment for dependency resolution
             .arg("--project=".to_string() + kernel_path)
             .env("JULIA_DEPOT_PATH", format!("{}/.julia", std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string())))
@@ -944,7 +944,7 @@ impl ItherisDaemon {
 // ============================================================================
 
 /// Check if a port is available for binding
-async fn is_port_available(port: u16) -> bool {
+pub async fn is_port_available(port: u16) -> bool {
     match tokio::net::TcpListener::bind(format!("0.0.0.0:{}", port)).await {
         Ok(_) => true,
         Err(e) => {
@@ -1801,13 +1801,32 @@ async fn async_main() -> Result<(), String> {
     let grpc_state_for_server = grpc_state.clone();
     let grpc_port = config.grpc_port;
     tokio::spawn(async move {
-        info!("🔌 Starting gRPC server on port {}...", grpc_port);
-        match start_grpc_server(grpc_state_for_server, grpc_port).await {
+        const MAX_GRPC_FALLBACK_ATTEMPTS: u16 = 10;
+        let mut actual_port = grpc_port;
+
+        // Try to find an available port for gRPC
+        for attempt in 0..=MAX_GRPC_FALLBACK_ATTEMPTS {
+            let test_port = grpc_port + attempt;
+            if is_port_available(test_port).await {
+                actual_port = test_port;
+                break;
+            }
+            if attempt == 0 {
+                warn!("⚠️ gRPC port {} is in use, trying fallback ports...", grpc_port);
+            }
+        }
+
+        if actual_port != grpc_port {
+            warn!("⚠️ gRPC server starting on fallback port {} (port {} was in use)", actual_port, grpc_port);
+        }
+
+        info!("🔌 Starting gRPC server on port {}...", actual_port);
+        match start_grpc_server(grpc_state_for_server, actual_port).await {
             Ok(_) => {
-                info!("✅ gRPC server running on port {}", grpc_port);
+                info!("✅ gRPC server running on port {}", actual_port);
             }
             Err(e) => {
-                error!("❌ gRPC server failed to start on port {}: {}", grpc_port, e);
+                error!("❌ gRPC server failed to start on port {}: {}", actual_port, e);
             }
         }
     });

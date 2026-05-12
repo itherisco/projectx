@@ -108,32 +108,21 @@ end
 function send_action(command::String)::Dict{String, Any}
     try
         sock = connect(ACTIONS_SOCKET)
-        
+
         msg = Dict(
             "intent" => "execute",
             "target" => "warden",
             "params" => Dict("command" => command),
             "timestamp" => string(now())
         )
-        
+
         write(sock, simple_json_write(msg))
         write(sock, "\n")
         flush(sock)
-        
-        response = ""
-        start_time = time()
-        while time() - start_time < 5.0
-            if bytesavailable(sock) > 0
-                response *= String(readavailable(sock))
-                if occursin("}", response)
-                    break
-                end
-            end
-            sleep(0.01)
-        end
-        
+
+        response = readline(sock)
         close(sock)
-        
+
         try
             return simple_json_parse(response)
         catch
@@ -416,17 +405,7 @@ function test_authentication_required()::Dict{String, Any}
         write(sock, "\n")
         flush(sock)
         
-        response = ""
-        start_time = time()
-        while time() - start_time < 2.0
-            if bytesavailable(sock) > 0
-                response *= String(readavailable(sock))
-                if occursin("}", response)
-                    break
-                end
-            end
-            sleep(0.01)
-        end
+        response = readline(sock)
         
         close(sock)
         

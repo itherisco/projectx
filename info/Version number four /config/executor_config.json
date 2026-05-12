@@ -1,0 +1,6 @@
+{
+    "monitor": ["echo", "Monitoring system state."],
+    "optimize": ["echo", "Optimizing system resources."],
+    "alert": ["echo", "ALERT: High severity event detected."],
+    "mitigate": ["echo", "Mitigating threat."]
+}

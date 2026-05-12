@@ -5,12 +5,13 @@
 # SOVEREIGN OFFLINE MODE: Prevent any external network calls
 ENV["JULIA_OFFLINE"] = get(ENV, "JULIA_OFFLINE", "false")
 ENV["JULIA_PKG_OFFLINE"] = get(ENV, "JULIA_PKG_OFFLINE", "true")
+ENV["JULIA_PRECOMPILATION"] = "false"
 
 # Activate project environment FIRST before loading any packages
 using Pkg
-# NOTE: Using global v1.9 environment (dependency resolution issues with local project)
+# NOTE: Using global v1.12 environment (dependency resolution issues with local project)
 Pkg.activate(".")
-@info "Using global Julia v1.9 environment"
+@info "Activated local project environment"
 
 # Skip Pkg.instantiate() in offline mode to prevent network calls
 if get(ENV, "JULIA_OFFLINE", "false") != "true"
@@ -20,41 +21,43 @@ else
 end
 
 using Dates
-GC.gc()  # Free memory after module load
+GC.gc()
 using JSON
+GC.gc()
+using ZMQ
 GC.gc()
 using ZMQ
 GC.gc()
 
 # 1. CORE INFRASTRUCTURE (Shared/IPC)
-include("../kernel/ipc/RustIPC.jl")
-include("../kernel/ipc/SocketConnector.jl")
-include("../ipc/LocalLLMBridge.jl")
-include("./SharedTypes/types.jl")
+include("kernel/ipc/RustIPC.jl")
+include("kernel/ipc/SocketConnector.jl")
+include("ipc/LocalLLMBridge.jl")
+include("src/SharedTypes/types.jl")
 
 # 2. COGNITIVE MODULES
-include("../kernel/Kernel.jl")
-include("../cognition/consciousness/ConsciousnessMetrics.jl")
-include("../cognition/consciousness/ConsciousnessTelemetry.jl")
-include("../kernel/ipc/SovereignReasoning.jl")
-include("../kernel/ipc/ChatProtocol.jl")
+include("kernel/Kernel.jl")
+# include("../cognition/consciousness/ConsciousnessMetrics.jl")
+# include("../cognition/consciousness/ConsciousnessTelemetry.jl")
+include("kernel/ipc/SovereignReasoning.jl")
+include("kernel/ipc/ChatProtocol.jl")
 
 # 3. PERCEPTION & SENSORS
-include("../perception/PerceptionStream.jl")
-include("../perception/sensors/AudioSensor.jl")
-include("../perception/sensors/CalendarSensor.jl")
-include("../perception/VoiceBridge.jl")
+include("perception/PerceptionStream.jl")
+include("perception/sensors/AudioSensor.jl")
+include("perception/sensors/CalendarSensor.jl")
+include("perception/VoiceBridge.jl")
 
 # 4. MEMORY & BRAIN (Cognitive Fortress Core)
-include("../ipc/VectorMemory.jl")
-include("CognitiveRuntime.jl")
+include("ipc/VectorMemory.jl")
+include("src/CognitiveRuntime.jl")
 
 # Proactive and user modeling systems
-include("../../cognition/goals/ProactiveGoalEngine.jl")
+include("../cognition/goals/ProactiveGoalEngine.jl")
 using .ProactiveGoalEngine
-include("../proactive/ProactiveNotifier.jl")
+include("proactive/ProactiveNotifier.jl")
 using .ProactiveNotifier
-include("../../cognition/user/UserModel.jl")
+include("../cognition/user/UserModel.jl")
 using .UserModel
 GC.gc()  # Final cleanup after all module loads
 
@@ -83,19 +86,19 @@ catch e
 end
 
 # 5. INTEGRATION & SERVICES
-include("../iot/IoTBridge.jl")
-include("../kernel/ipc/ZMQBridge.jl")
-include("../proactive/ProactiveNotifier.jl")
-include("../federated/FederatedLearning.jl")
-include("startup_procedures.jl")
+include("iot/IoTBridge.jl")
+include("kernel/ipc/ZMQBridge.jl")
+include("proactive/ProactiveNotifier.jl")
+include("federated/FederatedLearning.jl")
+include("src/startup_procedures.jl")
 
 # Establish Main scope aliases
 using .RustIPC
 using .SocketConnector
 using .LocalLLMBridge
 using .Kernel
-using .ConsciousnessMetrics
-using .ConsciousnessTelemetry
+# using .ConsciousnessMetrics
+# using .ConsciousnessTelemetry
 using .IoTBridge
 using .ZMQBridge
 using .PerceptionStream
@@ -218,7 +221,6 @@ function integrated_main()
                             # Simulation: disable external API routes
                             ENV["ITHERIS_OFFLINE_MODE"] = "true"
                         end
-                    end
                     catch e
                         @warn "Failed to parse relayed message" error=e
                     end

@@ -372,19 +372,53 @@ pub fn start_zmq_chat_server(
     });
 }
 
+async fn find_available_zmq_port(start_port: u16, max_attempts: u16) -> u16 {
+    for attempt in 0..max_attempts {
+        let port = start_port + attempt;
+        if crate::is_port_available(port).await {
+            return port;
+        }
+    }
+    // If no port available, return original + max_attempts as fallback
+    start_port + max_attempts
+}
+
 pub fn start_zmq_server(
     kernel: Arc<ItherisDaemonKernel>,
     llm_client: Option<LLMClient>,
     session_manager: Arc<SessionManager>,
 ) {
-    log::info!(
-        "Starting ZMQ servers (ports {} and {})",
-        chat_port(),
-        metrics_port()
-    );
+    let rt = tokio::runtime::Handle::current();
+    rt.spawn(async move {
+        const MAX_ZMQ_FALLBACK_ATTEMPTS: u16 = 10;
 
-    start_zmq_metrics_publisher(kernel.clone());
-    start_zmq_chat_server(kernel.clone(), llm_client, session_manager);
+        // Find available ports for ZMQ
+        let chat_port_actual = find_available_zmq_port(chat_port(), MAX_ZMQ_FALLBACK_ATTEMPTS).await;
+        let metrics_port_actual = find_available_zmq_port(metrics_port(), MAX_ZMQ_FALLBACK_ATTEMPTS).await;
 
-    log::info!("ZMQ servers started");
+        let original_chat_port = chat_port();
+        let original_metrics_port = metrics_port();
+        if chat_port_actual != original_chat_port {
+            log::warn!("⚠️ ZMQ chat server using fallback port {} (original {} in use)", chat_port_actual, original_chat_port);
+        }
+        if metrics_port_actual != original_metrics_port {
+            log::warn!("⚠️ ZMQ metrics server using fallback port {} (original {} in use)", metrics_port_actual, original_metrics_port);
+        }
+
+        log::info!(
+            "Starting ZMQ servers (ports {} and {})",
+            chat_port_actual,
+            metrics_port_actual
+        );
+
+        // Override the port functions for this server instance
+        // Note: This is a simplified approach - in production, pass ports as parameters
+        std::env::set_var("ITHERIS_ZMQ_CHAT_PORT", chat_port_actual.to_string());
+        std::env::set_var("ITHERIS_ZMQ_METRICS_PORT", metrics_port_actual.to_string());
+
+        start_zmq_metrics_publisher(kernel.clone());
+        start_zmq_chat_server(kernel.clone(), llm_client, session_manager);
+
+        log::info!("ZMQ servers started");
+    });
 }

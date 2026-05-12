@@ -22,7 +22,10 @@ pub const DEFAULT_IPC_SOCKET_PATH: &str = "/tmp/itheris.sock";
 
 /// IPC socket path, overridable via ITHERIS_SOCKET_PATH.
 pub fn ipc_socket_path() -> String {
-    std::env::var("ITHERIS_SOCKET_PATH").unwrap_or_else(|_| DEFAULT_IPC_SOCKET_PATH.to_string())
+    std::env::var("ITHERIS_SOCKET_PATH").unwrap_or_else(|_| {
+        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
+        format!("{}/.itheris/run/itheris.sock", home)
+    })
 }
 
 /// Connection read timeout: 10 seconds

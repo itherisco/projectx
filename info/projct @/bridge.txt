@@ -1,0 +1,87 @@
+import subprocess
+import json
+import threading
+import queue
+import time
+from typing import Dict, Any, Optional
+
+class ItherisJulia:
+    def __init__(self, julia_cmd: str = "julia", script: str = "itheris.jl", startup_timeout: float = 30.0):
+        # Changed script default to "itheris.jl"
+        self.proc = subprocess.Popen(
+            [julia_cmd, "--startup-file=no", "--color=no", script],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            bufsize=1,
+        )
+        self.out_queue = queue.Queue()
+        self.err_queue = queue.Queue()
+        self._alive = True
+        threading.Thread(target=self._stdout_reader, daemon=True).start()
+        threading.Thread(target=self._stderr_reader, daemon=True).start()
+        self._wait_for_ready(startup_timeout)
+
+    def _stdout_reader(self):
+        for line in self.proc.stdout:
+            self.out_queue.put(line.rstrip())
+        self._alive = False
+
+    def _stderr_reader(self):
+        for line in self.proc.stderr:
+            self.err_queue.put(line.rstrip())
+
+    def _wait_for_ready(self, timeout: float):
+        start = time.time()
+        # Wait for "Genesis Complete" or "Resumed" from Julia
+        while time.time() - start < timeout:
+            if not self.err_queue.empty():
+                line = self.err_queue.get()
+                # Ignore benign precompilation infos
+                if "Info" not in line: 
+                    print(f"[JULIA STDERR] {line}")
+            time.sleep(0.1)
+
+    def send(self, cmd: str):
+        if not self._alive: raise RuntimeError("Julia process is dead")
+        self.proc.stdin.write(cmd + "\n")
+        self.proc.stdin.flush()
+
+    def read_json(self, timeout: float = 2.0) -> Dict[str, Any]:
+        start = time.time()
+        while time.time() - start < timeout:
+            try:
+                line = self.out_queue.get(timeout=0.1)
+                # Filter out non-JSON system logs
+                if line.startswith("{"):
+                    return json.loads(line)
+                else:
+                    print(f"[JULIA LOG] {line}")
+            except queue.Empty:
+                continue
+            except json.JSONDecodeError:
+                continue
+        return {}
+
+class ItherisBridge:
+    def __init__(self, julia: ItherisJulia):
+        self.julia = julia
+
+    def tick(self, n: int = 1) -> Dict[str, Any]:
+        # FIXED: Passing global 'env' and 'population'
+        self.julia.send(f'println(JSON.json(ItherisBridge.tick!(env, population, {n})))')
+        return self.julia.read_json()
+
+    def world_state(self) -> Dict[str, Any]:
+        # FIXED: Passing global 'env' and 'population'
+        self.julia.send('println(JSON.json(ItherisBridge.get_world_state(env, population)))')
+        return self.julia.read_json()
+
+    def inject_signal(self, value: float) -> bool:
+        self.julia.send(f'println(JSON.json(ItherisBridge.inject_signal!(env, {float(value)})))')
+        return bool(self.julia.read_json())
+
+    def agents(self) -> Dict[str, Any]:
+        self.julia.send('println(JSON.json(ItherisBridge.agent_summary(population)))')
+        return self.julia.read_json()

@@ -1,0 +1,346 @@
+# First, install required packages
+# Uncomment the lines below if packages are not installed
+using Pkg
+# Pkg.add(["Flux", "JSON", "UUIDs", "BSON", "StatsBase"])
+
+using Random, Flux, JSON, Dates, UUIDs, Statistics, Sockets, Logging
+using LinearAlgebra, BSON, Base.Threads, StatsBase
+
+# ============================================================
+# IPC MESSAGE
+# ============================================================
+
+struct IPCMessage
+    msg_id::String
+    timestamp::String
+    sender::String
+    type::String
+    payload::Dict{String, Any}
+end
+
+new_msg(sender, type, payload) =
+    IPCMessage(string(uuid4()), string(now()), sender, type, payload)
+
+# ============================================================
+# CORE STRUCTURES
+# ============================================================
+
+mutable struct Memory
+    embedding::Vector{Float32}
+    timestamp::DateTime
+    note::String
+end
+
+struct Transition
+    state::Vector{Float32}
+    action::Int
+    reward::Float32
+end
+
+mutable struct Agent
+    id::String
+    age::Int
+    energy::Dict{String, Float32}
+    genes::Dict{String, Float32}
+    brain::Chain
+    buffer::Vector{Transition}
+    knowledge::Dict{String, Any}
+    opt::Adam
+    inbox_lock::ReentrantLock
+end
+
+mutable struct World
+    cycle_count::Int
+    agent::Agent
+end
+
+# ============================================================
+# BRAIN
+# ============================================================
+
+function create_brain()
+    Chain(
+        Dense(18, 16, relu), 
+        Dense(16, 8, relu), 
+        Dense(8, 4), 
+        softmax
+    )
+end
+
+function init_agent()
+    Agent(
+        string(uuid4()), 
+        0, 
+        Dict("available"=>50f0, "core"=>50f0, "memory"=>50f0), 
+        Dict(
+            "resilience"=>rand(Float32), 
+            "innovation"=>rand(Float32), 
+            "strategy"=>rand(Float32), 
+            "intellect"=>rand(Float32)
+        ), 
+        create_brain(), 
+        Transition[], 
+        Dict(
+            "memories"=>Memory[], 
+            "inbox"=>Any[], 
+            "pending_transitions"=>Dict{String, Any}()
+        ), 
+        Adam(0.001), 
+        ReentrantLock()
+    )
+end
+
+# ============================================================
+# PERSISTENCE (COGNITION ONLY)
+# ============================================================
+
+function save_brain(agent::Agent, path="itheris_state.bson")
+    BSON.@save path brain=agent.brain opt=agent.opt buffer=agent.buffer genes=agent.genes age=agent.age energy=agent.energy memories=agent.knowledge["memories"]
+    @info "Brain saved"
+end
+
+function load_brain!(agent::Agent, path="itheris_state.bson")
+    isfile(path) || return
+    data = BSON.load(path)
+    agent.brain = data[:brain]
+    agent.opt = data[:opt]
+    agent.buffer = data[:buffer]
+    agent.genes = data[:genes]
+    agent.age = data[:age]
+    agent.energy = data[:energy]
+    agent.knowledge["memories"] = data[:memories]
+    @info "Brain restored"
+end
+
+# ============================================================
+# IPC SEND (TO RUST)
+# ============================================================
+
+function send_ipc(msg::IPCMessage; host="127.0.0.1", port=9003)
+    try
+        sock = connect(host, port)
+        println(sock, JSON.json(Dict(
+            "msg_id"=>msg.msg_id, 
+            "timestamp"=>msg.timestamp, 
+            "sender"=>msg.sender, 
+            "type"=>msg.type, 
+            "payload"=>msg.payload
+        )))
+        close(sock)
+    catch e
+        @debug "IPC unavailable: $e"
+    end
+end
+
+# ============================================================
+# PERCEPTION
+# ============================================================
+
+cosine_similarity(a, b) =
+    dot(a, b) / (norm(a)*norm(b) + 1f-6)
+
+function build_input(agent::Agent)
+    vitals = Float32[
+        agent.energy["available"]/100f0, 
+        min(agent.age/200f0, 1f0), 
+        agent.genes["intellect"], 
+        agent.genes["innovation"], 
+        agent.genes["strategy"], 
+        agent.energy["core"]/max(agent.energy["memory"], 1f0)
+    ]
+
+    mem_ctx = zeros(Float32, 12)
+    mems = agent.knowledge["memories"]
+
+    if !isempty(mems)
+        sims = [cosine_similarity(vitals, m.embedding) for m in mems]
+        idx = sortperm(sims, rev=true)[1:min(2, length(sims))]
+        flat = vcat([mems[i].embedding for i in idx]...)
+        mem_ctx[1:min(end, length(flat))] .= flat[1:min(end, length(flat))]
+    end
+
+    vcat(vitals, mem_ctx)
+end
+
+# ============================================================
+# SAFETY GOVERNOR (LOCAL REFLEX)
+# ============================================================
+
+function safety_governor(agent::Agent, action::Int)
+    if agent.energy["available"] < 5f0 && action in (2, 4)
+        return false
+    end
+    if agent.energy["core"] < 10f0 && action == 3
+        return false
+    end
+    return true
+end
+
+# ============================================================
+# LEARNING
+# ============================================================
+
+function update_brain!(agent::Agent, batch=32)
+    length(agent.buffer) < batch && return
+
+    idxs = sample(1:length(agent.buffer), batch, replace=false)
+    batchset = agent.buffer[idxs]
+
+    states = hcat([t.state for t in batchset]...)
+    actions = [t.action for t in batchset]
+    rewards = [t.reward for t in batchset]
+
+    ps = Flux.params(agent.brain)
+    grads = Flux.gradient(ps) do
+        probs = agent.brain(states)
+        loss = 0f0
+        for i in 1:batch
+            loss += -rewards[i]*log(probs[actions[i], i] + 1f-6)
+        end
+        loss / batch
+    end
+
+    for p in ps
+        grads[p] !== nothing && clamp!(grads[p], -0.5f0, 0.5f0)
+    end
+
+    Flux.Optimise.update!(agent.opt, ps, grads)
+end
+
+# ============================================================
+# ACTION PROPOSAL
+# ============================================================
+
+function propose_action(agent, action, confidence)
+    new_msg(
+        "julia_cortex", 
+        "proposal", 
+        Dict(
+            "agent_id"=>agent.id, 
+            "action"=>action, 
+            "confidence"=>confidence, 
+            "energy"=>agent.energy["available"]
+        )
+    )
+end
+
+# ============================================================
+# INBOX PROCESSING (FROM RUST)
+# ============================================================
+
+function process_inbox!(agent::Agent)
+    lock(agent.inbox_lock)
+    try
+        while !isempty(agent.knowledge["inbox"])
+            msg = popfirst!(agent.knowledge["inbox"])
+            t = get(msg, "type", "")
+
+            if t == "verdict"
+                p = msg["payload"]
+                id = p["msg_id"]
+                if haskey(agent.knowledge["pending_transitions"], id)
+                    tr = agent.knowledge["pending_transitions"][id]
+                    r = p["approved"] ? 1f0 : -1f0
+                    push!(agent.buffer, Transition(tr.state, tr.action, r))
+                    delete!(agent.knowledge["pending_transitions"], id)
+                end
+
+            elseif t == "command"
+                text = lowercase(msg["payload"]["text"])
+                @info "USER" text=text
+                occursin("rest", text) && (agent.energy["available"]=100f0)
+            end
+        end
+    finally
+        unlock(agent.inbox_lock)
+    end
+end
+
+# ============================================================
+# IPC LISTENER
+# ============================================================
+
+function start_listener(agent::Agent; port=9002)
+    @async begin
+        server = listen(port)
+        @info "Julia listener on $port"
+        while true
+            sock = accept(server)
+            @async begin
+                try
+                    while isopen(sock)
+                        line = readline(sock)
+                        isempty(line) && break
+                        push!(agent.knowledge["inbox"], JSON.parse(line))
+                    end
+                catch e
+                    @debug "IPC error: $e"
+                end
+                close(sock)
+            end
+        end
+    end
+end
+
+# ============================================================
+# SMART STEP
+# ============================================================
+
+function smart_step!(world::World; exploration=0.1)
+    agent = world.agent
+    world.cycle_count += 1
+
+    agent.energy["available"] = max(0f0, agent.energy["available"] - 0.1f0)
+
+    input = build_input(agent)
+    probs = agent.brain(input)
+
+    action = rand() < exploration ? rand(1:4) : argmax(probs)
+    conf = probs[action]
+
+    if safety_governor(agent, action)
+        msg = propose_action(agent, action, conf)
+        agent.knowledge["pending_transitions"][msg.msg_id] =
+            (state=copy(input), action=action, time=now())
+        send_ipc(msg)
+    else
+        push!(agent.buffer, Transition(input, action, -1f0))
+    end
+
+    update_brain!(agent)
+
+    for (k, v) in collect(agent.knowledge["pending_transitions"])
+        now() - v.time > Second(30) && delete!(agent.knowledge["pending_transitions"], k)
+    end
+
+    push!(agent.knowledge["memories"], 
+          Memory(input[1:6], now(), "cycle $(world.cycle_count)"))
+
+    length(agent.knowledge["memories"]) > 500 &&
+        deleteat!(agent.knowledge["memories"], 1)
+
+    agent.age += 1
+    world.cycle_count % 100 == 0 && save_brain(agent)
+end
+
+# ============================================================
+# MAIN
+# ============================================================
+
+function main()
+    println("ITHERIS JULIA CORTEX ONLINE")
+    agent = init_agent()
+    load_brain!(agent)
+    world = World(0, agent)
+    start_listener(agent)
+
+    while true
+        process_inbox!(agent)
+        smart_step!(world)
+        sleep(1.0)
+    end
+end
+
+# To run the program, first install dependencies: 
+# import Pkg; Pkg.add(["Flux", "JSON", "UUIDs", "BSON", "StatsBase"])
+# main()

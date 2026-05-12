@@ -1,0 +1,46 @@
+import socket, json, openai
+
+openai.api_key = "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"
+
+HOST = "127.0.0.1"
+PORT = 9003  # Julia Cortex IPC port
+
+def handle_client(conn):
+    data = conn.recv(65536).decode()
+    if not data: return
+    msg = json.loads(data)
+    msg_type = msg.get("type")
+
+    if msg_type == "query":
+        question = msg.get("payload", {}).get("question", "")
+        response = openai.chat.completions.create(
+            model="gpt-4",
+            messages=[{"role":"user","content":question}]
+        )
+        llm_text = response.choices[0].message.content
+
+        verdict_msg = {
+            "msg_id": msg["msg_id"],
+            "type": "verdict",
+            "payload": {"approved": True, "llm_text": llm_text}
+        }
+
+        # Send back to Julia listener
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.connect(("127.0.0.1", 9002))
+        sock.sendall(json.dumps(verdict_msg).encode())
+        sock.close()
+        print(f"🤖 LLM Advice Sent: {llm_text}")
+
+def main():
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    server.bind((HOST, PORT))
+    server.listen()
+    print("🤖 LLM Bridge Online")
+    while True:
+        conn, addr = server.accept()
+        handle_client(conn)
+        conn.close()
+
+if __name__ == "__main__":
+    main()

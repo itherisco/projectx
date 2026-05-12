@@ -1,0 +1,64 @@
+# Define the instruction set (your "atoms" of intelligence)
+@enum Instruction begin
+    SENSE_FOOD
+    SENSE_WALL
+    SENSE_AGENT
+    MOVE_FORWARD
+    MOVE_RANDOM
+    ROTATE_LEFT
+    ROTATE_RIGHT
+    EAT
+    REPRODUCE
+    STORE_ENERGY
+    IF_THEN
+    LOOP
+    MEMORY_READ
+    MEMORY_WRITE
+end
+
+struct Gene
+    instructions::Vector{Instruction}
+    parameters::Vector{Float64}       # Numeric arguments (e.g., rotation angle)
+    execution_pointer::Int
+end
+
+struct Genome
+    genes::Vector{Gene}
+    expression_rules::Dict{Symbol, Float64}  # Which genes activate when
+end
+
+# Mutation that preserves syntax
+function mutate_genome(genome::Genome)::Genome
+    new_genome = deepcopy(genome)
+    
+    mutation_type = rand([:insert, :delete, :swap, :modify])
+    
+    if mutation_type == :insert
+        # Insert a syntactically valid instruction
+        gene_idx = rand(1:length(new_genome.genes))
+        insert_point = rand(1:length(new_genome.genes[gene_idx].instructions))
+        new_instruction = rand(instances(Instruction))
+        
+        # Syntax validation: IF_THEN must have a condition and action
+        if new_instruction == IF_THEN
+            insert!(new_genome.genes[gene_idx].instructions, insert_point, 
+                   [IF_THEN, rand_condition(), rand_action()])
+        else
+            insert!(new_genome.genes[gene_idx].instructions, insert_point, new_instruction)
+        end
+    elseif mutation_type == :delete
+        # Delete instruction (but don't break control flow)
+        # ... (implement safe deletion)
+    end
+    
+    return new_genome
+end
+
+# Execute the genome (interpreter pattern)
+function execute_genome(agent::Agent, genome::Genome, percepts::Percepts)
+    for gene in genome.genes
+        if should_express(gene, agent.state)
+            execute_gene(agent, gene, percepts)
+        end
+    end
+end

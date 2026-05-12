@@ -1,0 +1,139 @@
+############################################################
+# ITHERIS External Cognitive Server
+# Minimal HTTP bridge for Jarvis-style assistant
+############################################################
+
+using HTTP
+using JSON
+using UUIDs
+using Logging
+using Dates
+
+# Load the cognitive core
+include("ITHERISCore.jl")
+using .ITHERISCore
+
+# ==========================================================
+# GLOBAL BRAIN (single conscious instance)
+# ==========================================================
+
+const BRAIN_ID = uuid4()
+const brain = initialize_brain()
+
+@info "🧠 ITHERIS Cognitive Core Online" brain_id=string(BRAIN_ID)
+
+# ==========================================================
+# HELPERS
+# ==========================================================
+
+function json_response(status::Int, payload::Dict)
+    return HTTP.Response(
+        status,
+        ["Content-Type" => "application/json"],
+        JSON.json(payload)
+    )
+end
+
+function read_json(req::HTTP.Request)::Dict{String,Any}
+    isempty(req.body) && return Dict{String,Any}()
+    return JSON.parse(String(req.body))
+end
+
+# ==========================================================
+# ROUTES
+# ==========================================================
+
+function handle_request(req::HTTP.Request)::HTTP.Response
+    try
+        path = req.target
+        method = req.method
+
+        # -----------------------------
+        # Health / identity
+        # -----------------------------
+        if method == "GET" && path == "/status"
+            stats = get_stats(brain)
+            return json_response(200, Dict(
+                "brain_id" => string(BRAIN_ID),
+                "cycles" => brain.cycle_count,
+                "stats" => stats,
+                "time" => string(now())
+            ))
+        end
+
+        # -----------------------------
+        # Inference (think)
+        # -----------------------------
+        if method == "POST" && path == "/infer"
+            data = read_json(req)
+            perception = Dict{String,Any}(data)
+
+            thought = infer(brain, perception)
+
+            return json_response(200, Dict(
+                "action" => thought.action,
+                "probs" => thought.probs,
+                "value" => thought.value
+            ))
+        end
+
+        # -----------------------------
+        # Learning step
+        # -----------------------------
+        if method == "POST" && path == "/learn"
+            data = read_json(req)
+
+            perception      = Dict{String,Any}(data["perception"])
+            next_perception = Dict{String,Any}(data["next_perception"])
+            reward          = Float32(data["reward"])
+            next_value      = Float32(data["next_value"])
+
+            thought_data = data["thought"]
+            thought = Thought(
+                Int(thought_data["action"]),
+                Float32.(thought_data["probs"]),
+                Float32(thought_data["value"])
+            )
+
+            learn!(brain, perception, next_perception, thought, reward, next_value)
+
+            return json_response(200, Dict(
+                "ok" => true,
+                "cycle" => brain.cycle_count
+            ))
+        end
+
+        # -----------------------------
+        # Dream / self-model update
+        # -----------------------------
+        if method == "POST" && path == "/dream"
+            error = dream!(brain)
+            return json_response(200, Dict(
+                "dream_error" => error
+            ))
+        end
+
+        # -----------------------------
+        # Unknown route
+        # -----------------------------
+        return json_response(404, Dict("error" => "Unknown endpoint"))
+
+    catch e
+        @error "Server error" exception=e
+        return json_response(500, Dict(
+            "error" => "internal_error",
+            "message" => sprint(showerror, e)
+        ))
+    end
+end
+
+# ==========================================================
+# SERVER BOOT
+# ==========================================================
+
+const HOST = "0.0.0.0"
+const PORT = 5555
+
+@info "🚀 Starting ITHERIS server" host=HOST port=PORT
+
+HTTP.serve(handle_request, HOST, PORT)

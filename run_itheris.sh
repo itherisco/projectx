@@ -95,11 +95,58 @@ is_prod_like_profile() {
 # Pre-flight Checks
 # ============================================================================
 
+cleanup_zombified_processes() {
+    print_header "Cleaning up zombified processes"
+
+    # Ports to clean: HTTP (8080), ZMQ Chat (5555), ZMQ Metrics (5556), gRPC (9090)
+    local ports="8080 5555 5556 9090"
+    local cleaned=0
+
+    for port in $ports; do
+        # Find processes using the port
+        local pids
+        pids=$(lsof -ti :$port 2>/dev/null || netstat -tlnp 2>/dev/null | grep ":$port " | awk '{print $7}' | cut -d'/' -f1 || true)
+
+        if [ -n "$pids" ]; then
+            for pid in $pids; do
+                if [ "$pid" != "$$" ] && kill -0 "$pid" 2>/dev/null; then
+                    local cmdline
+                    cmdline=$(ps -p "$pid" -o cmd= 2>/dev/null | head -1 || echo "unknown")
+                    log_warn "Killing process $pid on port $port: $cmdline"
+                    kill -9 "$pid" 2>/dev/null || true
+                    cleaned=$((cleaned + 1))
+                fi
+            done
+        fi
+    done
+
+    # Also kill any lingering julia, itheris-daemon, or python IPC processes
+    local process_patterns="julia itheris-daemon python.*ipc"
+    for pattern in $process_patterns; do
+        local pids
+        pids=$(pgrep -f "$pattern" 2>/dev/null || true)
+        for pid in $pids; do
+            if [ "$pid" != "$$" ] && kill -0 "$pid" 2>/dev/null; then
+                local cmdline
+                cmdline=$(ps -p "$pid" -o cmd= 2>/dev/null | head -1 || echo "unknown")
+                log_warn "Killing lingering $pattern process $pid: $cmdline"
+                kill -9 "$pid" 2>/dev/null || true
+                cleaned=$((cleaned + 1))
+            fi
+        done
+    done
+
+    if [ $cleaned -gt 0 ]; then
+        log_info "Cleaned up $cleaned zombified processes"
+        sleep 2  # Give system time to clean up
+    else
+        log_info "No zombified processes found"
+    fi
+}
+
 check_prerequisites() {
     print_header "Pre-flight checks"
-    # check_dependencies  # Function not defined - skipping
-    # check_project_structure  # Function not defined - skipping
-    # cleanup_zmq_ports  # Function not defined - skipping
+    cleanup_zombified_processes
 
     # Only require cargo if daemon binary doesn't already exist
     if [ ! -f "${PROJECT_ROOT}/itheris-daemon/target/release/itheris-daemon" ]; then
@@ -187,7 +234,7 @@ setup_environment() {
         truncate -s 67108864 "${ITHERIS_SHM_PATH}" 2>/dev/null || true
     fi
     export ITHERIS_SHM_SIZE="0x04000000"  # 64MB - matches Rust kernel
-    export JULIA_PROJECT="${PROJECT_ROOT}/adaptive-kernel"
+    export JULIA_PROJECT="${PROJECT_ROOT}"
     export RUST_LOG="${RUST_LOG:-info}"
     export ITHERIS_DEPLOYMENT_PROFILE="${ITHERIS_DEPLOYMENT_PROFILE:-dev}"
     
@@ -429,8 +476,9 @@ main() {
     echo "🚀 Launching ITHERIS Sovereign Intelligence v${VERSION}"
     echo "   Architecture: Level 5 Autonomous | Security: Fail-Closed"
     echo "════════════════════════════════════════════════════════════════════════════"
-    
+
     # Run startup sequence
+    cleanup_zombified_processes
     check_prerequisites
     log_marker "prerequisites_ok"
     setup_environment

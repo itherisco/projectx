@@ -123,13 +123,19 @@ function send_message(msg::Dict)::Dict{String, Any}
         write(sock, simple_json_write(msg))
         write(sock, "\n")
         flush(sock)
-        
-        response = ""
-        start_time = time()
-        while time() - start_time < 8.0
-            if bytesavailable(sock) > 0
-                response *= String(readavailable(sock))
-            end
+
+        response = readline(sock)
+        close(sock)
+
+        try
+            return simple_json_parse(response)
+        catch
+            return Dict("error" => "Parse failed", "raw" => response)
+        end
+    catch e
+        return Dict("error" => "Socket error: $e")
+    end
+end
             # Check for complete JSON
             if occursin("}", response) && count("{", response) <= count("}", response)
                 sleep(0.05)  # Allow for any trailing data

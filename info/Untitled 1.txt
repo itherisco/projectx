@@ -1,0 +1,125 @@
+%%bash
+cat << 'EOF' > itheris_mve.jl
+@enum Instr begin
+    SENSE
+    MOVE
+    EAT
+    STORE
+    LOAD
+    IF_POSITIVE
+    LOOP
+end
+
+mutable struct Seed
+    genome::Vector{Instr}
+    pc::Int
+    memory::Float64
+    energy::Float64
+    pos::Int
+    alive::Bool
+end
+
+mutable struct Environment
+    food::Vector{Float64}
+end
+
+const MOVE_COST = 0.2
+const EAT_GAIN  = 1.0
+const DEATH_ENERGY = 0.0
+
+function step!(s::Seed, env::Environment)
+    instr = s.genome[s.pc]
+
+    if instr == SENSE
+        s.memory = env.food[s.pos]
+
+    elseif instr == MOVE
+        s.pos = rand(1:length(env.food))
+        s.energy -= MOVE_COST
+
+    elseif instr == EAT
+        gained = min(env.food[s.pos], EAT_GAIN)
+        env.food[s.pos] -= gained
+        s.energy += gained
+
+    elseif instr == STORE
+        s.memory += 0.1
+
+    elseif instr == LOAD
+        s.energy += s.memory * 0.1
+
+    elseif instr == IF_POSITIVE
+        if s.memory <= 0
+            s.pc = rand(1:length(s.genome))
+        end
+
+    elseif instr == LOOP
+        s.pc = 1
+    end
+
+    s.pc = (s.pc % length(s.genome)) + 1
+
+    if s.energy <= DEATH_ENERGY
+        s.alive = false
+    end
+end
+
+function mutate(genome::Vector{Instr})
+    g = copy(genome)
+    if rand() < 0.3
+        g[rand(1:end)] = rand(instances(Instr))
+    end
+    if rand() < 0.1
+        push!(g, rand(instances(Instr)))
+    end
+    return g
+end
+
+function reproduce!(population)
+    offspring = Seed[]
+    for s in population
+        if s.energy > 2.0
+            push!(offspring,
+                Seed(mutate(s.genome), 1, 0.0, s.energy/2, s.pos, true)
+            )
+            s.energy /= 2
+        end
+    end
+    append!(population, offspring)
+end
+
+function run()
+    env = Environment(fill(1.0, 20))
+
+    population = [
+        Seed([SENSE, MOVE, EAT], 1, 0.0, 1.0, rand(1:20), true)
+        for _ in 1:30
+    ]
+
+    for generation in 1:10_000
+        for s in population
+            s.alive && step!(s, env)
+        end
+
+        population = filter(s -> s.alive, population)
+        reproduce!(population)
+
+      for i in eachindex(env.food)
+    if env.food[i] < 1.0 && rand() < 0.01
+        env.food[i] += 0.1
+    end
+end
+
+   if generation % 1000 == 0
+    if isempty(population)
+        println("Gen $generation | EXTINCTION: Population reached 0.")
+        break # Stop the simulation if everyone is dead
+    else
+        avg_len = sum(length(s.genome) for s in population; init=0) / length(population)
+        println("Gen $generation | Pop $(length(population)) | Avg genome length $avg_len")
+    end
+end
+
+
+run()
+EOF

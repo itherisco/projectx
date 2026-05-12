@@ -1,0 +1,218 @@
+%%writefile itheris_v5_2.jl
+using Statistics, Random
+
+# =========================
+# ENUMS
+# =========================
+@enum Species SEED WOLF
+@enum Season GREEN ARID STORM
+
+# =========================
+# AGENT & ENV
+# =========================
+mutable struct Agent
+    species::Species
+    brain::Matrix{Float64}      # Neural pathways
+    memory::Float64             # Short-term state
+    energy::Float64
+    age::Int
+    pos::Int
+    alive::Bool
+
+    # Genomic traits (heritable)
+    receptivity::Float64        # λ — how much it absorbs tether signals
+    broadcast::Float64          # ρ — how strong it emits
+    stability::Float64          # κ — resistance to chaos
+end
+
+mutable struct Environment
+    food::Vector{Float64}
+    season::Season
+    timer::Int
+end
+
+# =========================
+# CONSTANTS (PHYSICS)
+# =========================
+const WORLD_SIZE = 80
+const MAX_AGE = 120
+const BRAIN_TAX = 0.015
+const MOVE_COST = 0.2
+const EAT_GAIN = 2.5
+const BITE_GAIN = 4.5
+const SEASON_LENGTH = 400
+
+# =========================
+# UTILS
+# =========================
+rand_brain() = randn(4,4) .* 0.4
+clamp01(x) = clamp(x, 0.0, 1.0)
+
+# =========================
+# NEURAL STEP
+# =========================
+function neural_step(a::Agent, env::Environment)
+    food = env.food[a.pos] / 5.0
+    threat = a.species == SEED ? 0.0 : 1.0
+    energy = a.energy / 10.0
+    season = env.season == GREEN ? 0.2 : env.season == ARID ? 0.6 : 1.0
+
+    input = [food, threat, energy, season]
+    out = tanh.(a.brain * input)
+    a.memory = out[4]   # memory loop
+    return out
+end
+
+# =========================
+# TETHERED STATE DIFFUSION (SEEDS ONLY)
+# =========================
+function update_tethers!(pop)
+    seeds = filter(a -> a.alive && a.species == SEED, pop)
+    n = length(seeds)
+    if n < 2; return; end
+
+    mems = [s.memory for s in seeds]
+    avg = mean(mems)
+
+    for s in seeds
+        δ = avg - s.memory
+        influence = s.receptivity * δ
+        damping = s.stability * abs(δ)
+
+        s.memory += influence - damping
+        s.energy -= (s.broadcast^2) * 0.02
+    end
+end
+
+# =========================
+# AGENT STEP
+# =========================
+function step!(a::Agent, env::Environment, pop)
+    out = neural_step(a, env)
+
+    # Movement
+    if out[1] > 0.4
+        a.pos = a.pos % WORLD_SIZE + 1
+        a.energy -= MOVE_COST
+    elseif out[1] < -0.4
+        a.pos = a.pos == 1 ? WORLD_SIZE : a.pos - 1
+        a.energy -= MOVE_COST
+    end
+
+    # Action
+    if out[2] > 0.2
+        if a.species == SEED
+            gain = min(EAT_GAIN, env.food[a.pos])
+            env.food[a.pos] -= gain
+            a.energy += gain
+        else
+            victims = filter(x -> x.species == SEED && x.pos == a.pos && x.alive, pop)
+            if !isempty(victims)
+                victims[1].alive = false
+                a.energy += BITE_GAIN
+            end
+        end
+    end
+
+    # Metabolism
+    a.energy -= BRAIN_TAX * sum(abs, a.brain)
+    a.age += 1
+    if a.energy <= 0 || a.age > MAX_AGE
+        a.alive = false
+    end
+end
+
+# =========================
+# REPRODUCTION (GENOMIC MUTATION)
+# =========================
+function reproduce!(pop)
+    babies = Agent[]
+    for a in pop
+        if a.alive && a.energy > 8.0
+            a.energy /= 2.2
+
+            brain = copy(a.brain)
+            if rand() < 0.2
+                brain[rand(1:4), rand(1:4)] += randn() * 0.15
+            end
+
+            push!(babies, Agent(
+                a.species,
+                brain,
+                a.memory * 0.5,
+                a.energy,
+                0,
+                a.pos,
+                true,
+                clamp01(a.receptivity + randn()*0.05),
+                clamp01(a.broadcast + randn()*0.05),
+                clamp01(a.stability + randn()*0.05)
+            ))
+        end
+    end
+    append!(pop, babies)
+end
+
+# =========================
+# SEASONS
+# =========================
+function update_season!(env)
+    env.timer += 1
+    if env.timer > SEASON_LENGTH
+        env.timer = 0
+        env.season = rand((GREEN, ARID, STORM))
+    end
+
+    for i in eachindex(env.food)
+        if env.season == GREEN
+            env.food[i] = min(5.0, env.food[i] + 0.25)
+        elseif env.season == ARID
+            env.food[i] = max(0.0, env.food[i] - 0.15)
+        else
+            env.food[i] = max(0.0, env.food[i] - 0.25)
+        end
+    end
+end
+
+# =========================
+# MAIN LOOP
+# =========================
+function run()
+    env = Environment(fill(3.0, WORLD_SIZE), GREEN, 0)
+    pop = Agent[]
+
+    for _ in 1:60
+        push!(pop, Agent(SEED, rand_brain(), 0.0, 5.0, 0, rand(1:WORLD_SIZE), true,
+                         rand(), rand(), rand()))
+    end
+    for _ in 1:4
+        push!(pop, Agent(WOLF, rand_brain(), 0.0, 7.0, 0, rand(1:WORLD_SIZE), true,
+                         0.0, 0.0, 0.0))
+    end
+
+    println("=== ITHERIS v5.2 | GENOMIC–NEURAL TETHERED ECOSYSTEM ===")
+
+    for gen in 1:20000
+        update_season!(env)
+
+        for a in pop
+            if a.alive
+                step!(a, env, pop)
+            end
+        end
+
+        update_tethers!(pop)
+
+        filter!(a -> a.alive, pop)
+        reproduce!(pop)
+
+        if gen % 500 == 0
+            seeds = filter(a -> a.species == SEED, pop)
+            wolves = filter(a -> a.species == WOLF, pop)
+            avg_mem = isempty(seeds) ? 0.0 : mean([s.memory for s in seeds])
+            println("Gen $gen | S:$(length(seeds)) W:$(length(wolves)) | AvgSeedMem $(round(avg_mem, digits=2))")
+        end
+    end
+end
+
+run()

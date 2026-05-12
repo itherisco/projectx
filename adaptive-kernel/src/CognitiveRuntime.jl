@@ -123,7 +123,7 @@ function _build_perception(kernel::Kernel.KernelState)::Vector{Float32}
     ]
 end
 
-function _brain_candidates(brain_output::Brain.BrainOutput)::Vector{Dict{String, Any}}
+function _brain_candidates(brain_output::Main.SharedTypes.BrainOutput)::Vector{Dict{String, Any}}
     out = Dict{String, Any}[]
     rank_conf = brain_output.confidence
     for (i, action) in enumerate(brain_output.proposed_actions)

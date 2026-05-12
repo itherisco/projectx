@@ -43,7 +43,7 @@ using SHA
 # ============================================================================
 
 # Import for attention tracking
-using ..ConsciousnessTelemetry
+# using ..ConsciousnessTelemetry
 using Main.LocalLLMBridge
 
 # Constants for proactive TTS

@@ -8,6 +8,8 @@ using UUIDs
 
 export ActionProposal, Goal, GoalState, Thought, ReflectionEvent, IntentVector, ThoughtCycle, ThoughtCycleType, ThoughtContext,
        add_intent!, update_alignment!, get_alignment_penalty, update_goal_progress!, get_risk_value,
+       # Brain types
+       BrainHealth, BrainInput, BrainOutput, BrainConfig,
        # Integration types
        IntegrationActionProposal, IntegrationWorldState, IntegrationObservation, Observation
 
@@ -503,6 +505,38 @@ function IntegrationWorldState(
         last_action_id
     )
 end
+
+# ============================================================================
+# Brain Types - For brain integration
+# ============================================================================
+
+mutable struct BrainHealth
+    healthy::Bool
+    performance::Float32
+    status::String
+    cycles::Int
+    experience_count::Int
+end
+
+struct BrainInput
+    perception::Dict{String, Any}
+    context::Dict{String, Any}
+end
+
+struct BrainOutput
+    thought::Thought
+    source::String
+    success::Bool
+end
+
+mutable struct BrainConfig
+    learning_rate::Float32
+    gamma::Float32
+    deterministic::Bool
+    max_cycles::Int
+end
+
+BrainConfig() = BrainConfig(0.01f0, 0.95f0, false, 1000)
 
 # Export Integration types
 export IntegrationActionProposal, IntegrationWorldState

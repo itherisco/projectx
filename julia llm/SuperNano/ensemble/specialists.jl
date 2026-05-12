@@ -103,10 +103,12 @@ function SpecialistModel(config::SpecialistConfig)
     return SpecialistModel(config, nothing, 0.8, 0, time())
 end
 
+"""
+    load_specialist!(model::SpecialistModel, param_loader::Function)
+
+Lazy-load specialist parameters.
+"""
 function load_specialist!(model::SpecialistModel, param_loader::Function)
-    """
-    Lazy-load specialist parameters.
-    """
     if model.params === nothing
         model.params = param_loader(model.config)
         println("Loaded specialist: $(model.config.name)")
@@ -115,10 +117,12 @@ function load_specialist!(model::SpecialistModel, param_loader::Function)
     return model.params
 end
 
+"""
+    unload_specialist!(model::SpecialistModel)
+
+Unload to free memory (LRU cache strategy).
+"""
 function unload_specialist!(model::SpecialistModel)
-    """
-    Unload to free memory (LRU cache strategy).
-    """
     model.params = nothing
     println("Unloaded specialist: $(model.config.name)")
 end
@@ -147,11 +151,13 @@ function EnsembleRouter(max_loaded::Int=3)
     return EnsembleRouter(specialists, classifier, 0.7, max_loaded)
 end
 
+"""
+    create_keyword_classifier()
+
+Create a simple keyword-based intent classifier.
+In production, this would be a small neural network.
+"""
 function create_keyword_classifier()
-    """
-    Create a simple keyword-based intent classifier.
-    In production, this would be a small neural network.
-    """
     function classifier(prompt::String)::Dict{Symbol, Float64}
         prompt_lower = lowercase(prompt)
         scores = Dict{Symbol, Float64}()
@@ -189,10 +195,12 @@ function create_keyword_classifier()
     return classifier
 end
 
+"""
+    route(router::EnsembleRouter, prompt::String)::Symbol
+
+Route prompt to most appropriate specialist.
+"""
 function route(router::EnsembleRouter, prompt::String)::Symbol
-    """
-    Route prompt to most appropriate specialist.
-    """
     scores = router.intent_classifier(prompt)
     
     # Get highest scoring specialist
@@ -211,11 +219,13 @@ function get_specialist(router::EnsembleRouter, name::Symbol)::Union{SpecialistM
     return get(router.specialists, name, nothing)
 end
 
+"""
+    manage_memory!(router::EnsembleRouter, active::Vector{Symbol})
+
+Ensure only max_loaded specialists are in memory.
+Unload LRU specialists.
+"""
 function manage_memory!(router::EnsembleRouter, active::Vector{Symbol})
-    """
-    Ensure only max_loaded specialists are in memory.
-    Unload LRU specialists.
-    """
     loaded = [(name, spec.last_used) 
               for (name, spec) in router.specialists 
               if spec.params !== nothing && !(name in active)]
