@@ -388,7 +388,11 @@ pub fn start_zmq_server(
     llm_client: Option<LLMClient>,
     session_manager: Arc<SessionManager>,
 ) {
-    let rt = tokio::runtime::Handle::current();
+    // Create a new Tokio runtime for this thread since it's spawned from std::thread
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("Failed to create Tokio runtime for ZMQ server");
     rt.spawn(async move {
         const MAX_ZMQ_FALLBACK_ATTEMPTS: u16 = 10;
 

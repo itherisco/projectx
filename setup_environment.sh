@@ -11,11 +11,11 @@ set -euo pipefail
 
 # Configuration
 PROJECT_ROOT="$(cd "$(dirname "$0")" && pwd)"
-ITHERIS_INSTALL_DIR="/opt/itheris"
-JULIA_VERSION="1.10.5"
-RUST_VERSION="1.75.0"
-SOCKET_PATH="/run/itheris/itheris.sock"
-LOG_FILE="/var/log/itheris-setup.log"
+ITHERIS_INSTALL_DIR="${ITHERIS_INSTALL_DIR:-/opt/itheris}"
+JULIA_VERSION="${JULIA_VERSION:-1.10.5}"
+RUST_VERSION="${RUST_VERSION:-1.75.0}"
+SOCKET_PATH="${SOCKET_PATH:-/run/itheris/itheris.sock}"
+LOG_FILE="${LOG_FILE:-/var/log/itheris-setup.log}"
 
 # Colors for output
 RED='\033[0;31m'
@@ -203,8 +203,13 @@ precompile_julia_deps() {
         return 1
     fi
 
-    # Create precompile script
-    cat > /tmp/precompile_julia.jl << PRECOMPILE_SCRIPT
+    # Create precompile script using the project's setup_environment.jl
+    if [ -f "$PROJECT_ROOT/adaptive-kernel/src/setup_environment.jl" ]; then
+        log_info "Using project's setup_environment.jl for dependency installation"
+        cp "$PROJECT_ROOT/adaptive-kernel/src/setup_environment.jl" /tmp/precompile_julia.jl
+    else
+        # Fallback inline script
+        cat > /tmp/precompile_julia.jl << PRECOMPILE_SCRIPT
 using Pkg
 
 # Set up depot path
@@ -228,6 +233,7 @@ catch e
     end
 end
 PRECOMPILE_SCRIPT
+    fi
 
     # Run precompilation
     log_info "Running Julia dependency pre-compilation (this may take several minutes)..."
@@ -291,8 +297,8 @@ setup_socket_permissions() {
     # Create udev rule for persistent socket permissions (if applicable)
     if [ -d "/etc/udev/rules.d" ]; then
         cat > /etc/udev/rules.d/99-itheris.socket.rules << 'UDEV_RULE'
-# ITHERIS socket permissions
-KERNEL=="ethernet", SUBSYSTEM=="net", ACTION=="add", ATTR{address}=="*", RUN+="/bin/chmod 660 /run/itheris/itheris.sock"
+# ITHERIS socket permissions - ensure proper permissions on socket directory
+SUBSYSTEM=="socket", KERNEL=="itheris.sock", OWNER="root", GROUP="itheris", MODE="0660"
 UDEV_RULE
         log_info "Udev rule created for socket permissions"
     fi

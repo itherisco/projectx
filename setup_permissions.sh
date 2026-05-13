@@ -1,12 +1,40 @@
 #!/bin/bash
-# setup_permissions.sh - Grant user badra access to /dev/watchdog and GPIO pins
+# setup_permissions.sh - Grant user access to /dev/watchdog and GPIO pins
 # for ITHERIS hardware monitoring capabilities
 
 set -e
 
-USER="badra"
-WATCHDOG_DEVICE="/dev/watchdog"
-GPIO_GROUP="gpio"
+# Configuration - can be overridden via environment variables
+USER="${USER:-badra}"
+WATCHDOG_DEVICE="${WATCHDOG_DEVICE:-/dev/watchdog}"
+GPIO_GROUP="${GPIO_GROUP:-gpio}"
+
+# Show usage if requested
+if [ "$1" = "-h" ] || [ "$1" = "--help" ]; then
+    echo "Usage: $0 [USER] [WATCHDOG_DEVICE] [GPIO_GROUP]"
+    echo ""
+    echo "Environment variables (default values shown):"
+    echo "  USER=$USER"
+    echo "  WATCHDOG_DEVICE=$WATCHDOG_DEVICE"
+    echo "  GPIO_GROUP=$GPIO_GROUP"
+    echo ""
+    echo "Example:"
+    echo "  USER=myuser $0"
+    exit 0
+fi
+
+# Allow command-line override
+[ -n "$1" ] && USER="$1"
+[ -n "$2" ] && WATCHDOG_DEVICE="$2"
+[ -n "$3" ] && GPIO_GROUP="$3"
+
+# Verify user exists
+if ! id "$USER" >/dev/null 2>&1; then
+    echo "Error: User '$USER' does not exist"
+    echo "Create the user first or specify a different user:"
+    echo "  USER=existinguser $0"
+    exit 1
+fi
 
 echo "Setting up hardware permissions for user $USER..."
 

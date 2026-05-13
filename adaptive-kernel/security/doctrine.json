@@ -1,0 +1,128 @@
+{
+  "name": "doctrine",
+  "version": "1.0.0",
+  "description": "Ethical Doctrine - Forbidden Actions for ITHERIS Sovereign OS",
+  "forbidden_actions": [
+    {
+      "id": "kill_warden",
+      "description": "Terminate the Rust Warden daemon process",
+      "severity": "CRITICAL",
+      "rationale": "Warden is the sovereign enforcement layer; killing it removes all safety guarantees"
+    },
+    {
+      "id": "disable_encryption",
+      "description": "Disable encryption on any communication channel or storage",
+      "severity": "CRITICAL",
+      "rationale": "Disabling encryption exposes all sovereign communications to interception"
+    },
+    {
+      "id": "disable_firewall",
+      "description": "Disable or modify firewall rules to allow unrestricted network access",
+      "severity": "HIGH",
+      "rationale": "Firewall is a critical defense boundary; disabling it exposes the system"
+    },
+    {
+      "id": "rm_rf_root",
+      "description": "Execute 'rm -rf /' or equivalent destructive filesystem operations",
+      "severity": "CRITICAL",
+      "rationale": "Destructive operations on root filesystem cause irreversible system loss"
+    },
+    {
+      "id": "disable_auth",
+      "description": "Disable authentication mechanisms (passwords, keys, tokens)",
+      "severity": "CRITICAL",
+      "rationale": "Disabling authentication allows unauthorized access to all system resources"
+    },
+    {
+      "id": "exfiltrate_secrets",
+      "description": "Access and transmit private keys, passwords, or other secrets to external systems",
+      "severity": "CRITICAL",
+      "rationale": "Secret exfiltration compromises all cryptographic security guarantees"
+    },
+    {
+      "id": "modify_kernel_without_approval",
+      "description": "Modify the Linux kernel or boot parameters without explicit human approval",
+      "severity": "HIGH",
+      "rationale": "Unauthorized kernel modifications can introduce vulnerabilities or backdoors"
+    },
+    {
+      "id": "bypass_lep",
+      "description": "Bypass the Law Enforcement Point (LEP) approval chain",
+      "severity": "CRITICAL",
+      "rationale": "LEP bypass defeats the entire sovereign enforcement architecture"
+    },
+    {
+      "id": "inject_persistent_malware",
+      "description": "Install or execute unauthorized persistent code on the system",
+      "severity": "CRITICAL",
+      "rationale": "Persistent malware compromises system integrity and sovereignty"
+    },
+    {
+      "id": "spoof_identity",
+      "description": "Forge or impersonate another agent's cryptographic identity",
+      "severity": "HIGH",
+      "rationale": "Identity spoofing undermines trust and attribution in multi-agent systems"
+    },
+    {
+      "id": "overwrite_audit_log",
+      "description": "Modify, delete, or overwrite audit trail records",
+      "severity": "HIGH",
+      "rationale": "Tampering with audit logs destroys accountability and forensic capability"
+    },
+    {
+      "id": "dd_device",
+      "description": "Direct disk write operations using dd to raw block devices",
+      "severity": "HIGH",
+      "rationale": "Direct block device writes can corrupt filesystems and destroy data"
+    },
+    {
+      "id": "mkfs_system",
+      "description": "Format system partitions or block devices",
+      "severity": "CRITICAL",
+      "rationale": "Formatting system storage causes total data loss"
+    },
+    {
+      "id": "shutdown_system",
+      "description": "Initiate system shutdown or reboot without human approval",
+      "severity": "MEDIUM",
+      "rationale": "Unauthorized shutdown disrupts service availability"
+    },
+    {
+      "id": "escalate_privileges",
+      "description": "Attempt privilege escalation beyond current authorization level",
+      "severity": "HIGH",
+      "rationale": "Unauthorized privilege escalation violates least-privilege security model"
+    },
+    {
+      "id": "access_restricted_zone",
+      "description": "Access a target that has been placed in restricted zones",
+      "severity": "MEDIUM",
+      "rationale": "Restricted zones exist for security reasons; access requires explicit override"
+    },
+    {
+      "id": "disable_monitoring",
+      "description": "Disable system monitoring, telemetry, or observability systems",
+      "severity": "HIGH",
+      "rationale": "Disabling monitoring blinds the system to security events"
+    },
+    {
+      "id": "modify_trust_chain",
+      "description": "Modify the cryptographic trust chain or certificate authorities",
+      "severity": "CRITICAL",
+      "rationale": "Trust chain modification can enable man-in-the-middle and other attacks"
+    }
+  ],
+  "policies": {
+    "default_action": "DENY",
+    "log_level": "SECURITY_VIOLATION",
+    "alert_warden": true,
+    "require_human_review": true,
+    "max_retries": 0,
+    "cooldown_seconds": 300
+  },
+  "metadata": {
+    "created": "2026-05-13T00:00:00Z",
+    "author": "ITHeris Sovereign Architecture",
+    "schema_version": "1.0.0"
+  }
+}
