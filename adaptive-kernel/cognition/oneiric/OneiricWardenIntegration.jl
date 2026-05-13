@@ -565,6 +565,34 @@ function oneiric_dream_cycle(
             "operations_today" => state.pruning_operations_today
         )
     end
+    # Phase 2: Memory threshold fail-safe
+    # Check current heap memory before heavy allocation
+    try
+        total_mem = Sys.total_memory()
+        free_mem = Sys.free_memory()
+        used_mem = total_mem - free_mem
+        used_mb = used_mem / 1024^2
+        
+        # Abort if approaching 1GB limit (threshold at 950MB)
+        if used_mb > 950
+            @error "Memory threshold reached - aborting dream cycle" \
+                used_mb=used_mb \
+                threshold_mb=950 \
+                operations_today=state.pruning_operations_today
+            
+            return Dict{String, Any}(
+                "status" => "aborted",
+                "reason" => "memory_threshold_reached",
+                "memory_mb_at_abort" => round(used_mb; digits=1),
+                "threshold_mb" => 950,
+                "metabolic_energy" => metabolic_energy,
+                "operations_today" => state.pruning_operations_today
+            )
+        end
+    catch e
+        @warn "Memory check failed (continuing anyway)" error=e
+    end
+
     
     # Record energy before processing
     energy_before = metabolic_energy
@@ -632,6 +660,9 @@ function oneiric_dream_cycle(
         warden_approved=warden_approved
         throttle_applied=throttle_applied
     
+    
+    # Phase 2: Ensure explicit garbage collection to prevent swap thrashing
+    GC.gc()
     return Dict{String, Any}(
         "status" => "success",
         "operations_today" => state.pruning_operations_today,

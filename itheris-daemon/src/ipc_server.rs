@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::OnceLock;
 use std::time::Duration;
+use std::time::Instant;
+use std::time::Instant;
 use tokio::net::{UnixListener, UnixStream};
 use tokio::io::{AsyncWriteExt, BufReader, AsyncBufReadExt};
 use tokio::time::timeout;
@@ -272,13 +274,16 @@ async fn handle_connection(
                                             let trimmed = line.trim();
                                             if let Ok(request) = serde_json::from_str::<BrainRequest>(trimmed) {
                                                 TOTAL_REQUESTS.fetch_add(1, Ordering::Relaxed);
-                                                let response = handle_request(request, kernel.clone()).await;
+                                                let start = Instant::now();
+                            let response = handle_request(request, kernel.clone()).await;
                                                 if let Ok(resp_json) = serde_json::to_string(&response) {
                                                     let mut bridge_lock = get_julia_bridge().lock().await;
                                                     if let Some(ref mut julia_writer) = *bridge_lock {
                                                         let _ = julia_writer.write_all(format!("{}\n", resp_json).as_bytes()).await;
                                                     }
                                                 }
+                                                let elapsed = start.elapsed();
+                                                log::info!("IPC latency: {}ms", elapsed.as_millis());
                                             }
                                         } else {
                                             break;
@@ -288,12 +293,15 @@ async fn handle_connection(
                                 }
                             }
 
+                            let start = Instant::now();
                             let response = handle_request(request, kernel.clone()).await;
                             if let Ok(resp_json) = serde_json::to_string(&response) {
                                 if let Err(_) = writer.write_all(format!("{}\n", resp_json).as_bytes()).await {
                                     break;
                                 }
                             }
+                            let elapsed = start.elapsed();
+                            log::info!("IPC latency: {}ms", elapsed.as_millis());
                         }
                     }
                     _ => break,

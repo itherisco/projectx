@@ -22,6 +22,12 @@ using SQLite
 # Import OnlineLearning for continuous learning (Gap 4)
 include(joinpath(@__DIR__, "..", "..", "cognition", "learning", "OnlineLearning.jl"))
 using .OnlineLearning
+# Import OneiricWardenIntegration for dream cycle capability
+include(joinpath(@__DIR__, "..", "..", "cognition", "oneiric", "OneiricWardenIntegration.jl"))
+using .OneiricWardenIntegration
+# Import SQLiteMemory for Hippocampus access in dream cycle
+include(joinpath(@__DIR__, "..", "..", "persistence", "SQLiteMemory.jl"))
+using .SQLiteMemory
 
 # ============================================================================
 # Configuration
@@ -255,6 +261,17 @@ Send an action to the Warden and receive response
 Returns: Dict with "status" (sanctioned/vetoed/error), "result", "error", "execution_id", "timestamp"
 """
 function send_action(action::Dict{String, Any}, socket_state::SocketState)::Dict
+    # Phase 2: Dream cycle trigger routing
+    intent = get(action, "intent", "")
+    target = get(action, "target", "")
+    params = get(action, "params", Dict{String, Any}())
+    
+    if (intent == "execute_capability" && target == "trigger_dream_cycle") ||
+       (haskey(params, "command") && params["command"] == "trigger_dream_cycle")
+        @info "Routing dream cycle trigger to Oneiric handler"
+        return handle_dream_cycle_command(params; socket_state=socket_state)
+    end
+
      #  Extract action details for learning
      action_type = get(action, "target", "unknown")
 
@@ -549,6 +566,114 @@ function process_thought_buffer(buffer::ThoughtBuffer, socket_state::SocketState
 
     return results
 end
+
+# ============================================================================
+# DREAM CYCLE TRIGGER HANDLER (Phase 2 Extension)
+# ============================================================================
+
+"""
+    handle_dream_cycle_command(params::Dict; socket_state=SocketState()) -> Dict
+
+Handle a dream cycle trigger command from the Warden or direct probe.
+Exposes the OneiricWardenIntegration for benchmarking and autonomous operation.
+
+Expected params:
+  - "batch_size": Int (default 50)
+  - "benchmark_mode": Bool (default false - enables memory profiling)
+  - "duration_seconds": Int (ignored for single-cycle handler)
+
+Returns: Dict with "status", "result" containing cycle metrics or error.
+"""
+function handle_dream_cycle_command(params::Dict; socket_state::SocketState=SocketState())
+    try
+        batch_size = get(params, "batch_size", 50)
+        benchmark_mode = get(params, "benchmark_mode", false)
+        
+        @info "Dream cycle triggered" batch_size=batch_size benchmark_mode=benchmark_mode
+        
+        # Initialize Oneiric state (in production, this would be persistent singleton)
+        state = create_oneiric_warden_state(;
+            activation_threshold=0.20,
+            max_operations_per_day=50,
+            enable_monitoring=false  # Disable Warden monitoring for isolated benchmark
+        )
+        
+        # Check Hippocampus availability
+        memory_available = false
+        try
+            db_path = SQLiteMemory.DEFAULT_DB_PATH
+            if isfile(db_path)
+                memory_available = true
+                @info "Hippocampus database available" path=db_path
+            else
+                @warn "Hippocampus not found - using empty memory set"
+            end
+        catch e
+            @warn "Could not check Hippocampus" error=e
+        end
+        
+        # Build synapses from Hippocampus experiences
+        synapses = Synapse[]
+        if memory_available
+            try
+                experiences = SQLiteMemory.getRecentExperiences(batch_size)
+                for exp in experiences
+                    # Convert experience to synthetic synapse weight
+                    # Successful experiences get higher weight, failures lower
+                    weight = exp.success ? 0.8 : 0.2
+                    push!(synapses, Synapse(1, 2, weight))
+                end
+                println("[DREAM] Using $(length(synapses)) synapses from Hippocampus")
+            catch e
+                @warn "Failed to load experiences from Hippocampus" error=e
+            end
+        end
+        
+        # Execute dream cycle with fail-safe GC wrap
+        GC.gc()  # Clean slate before starting
+        result = oneiric_dream_cycle(state;
+            metabolic_energy=0.15,
+            synapses=synapses
+        )
+        
+        # Immediate post-cycle GC to free temporary allocations
+        GC.gc()
+        
+        # Build standardized WardenResponse format
+        status = result["status"] == "success" ? "sanctioned" : "error"
+        response_result = Dict(
+            "dream_cycle" => result,
+            "memories_processed" => length(synapses),
+            "heap_after_gc_mb" => round((Sys.total_memory() - Sys.free_memory()) / 1024^2; digits=1)
+        )
+        
+        response = Dict{String, Any}(
+            "status" => status,
+            "result" => response_result,
+            "execution_id" => string(uuid4()),
+            "timestamp" => string(now())
+        )
+        
+        if result["status"] != "success"
+            response["error"] = get(result, "reason", "Dream cycle failed")
+        end
+        
+        return response
+        
+    catch e
+        # Fail-safe: always GC, never crash
+        GC.gc()
+        @error "Dream cycle handler crashed" exception=(e, catch_backtrace())
+        return Dict(
+            "status" => "error",
+            "error" => "Dream cycle handler failed: $(string(e))",
+            "result" => nothing,
+            "execution_id" => nothing,
+            "timestamp" => string(now())
+        )
+    end
+end
+
 
 # ============================================================================
 # Exports

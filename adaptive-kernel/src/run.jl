@@ -31,7 +31,7 @@ GC.gc()
 
 # 1. CORE INFRASTRUCTURE (Shared/IPC)
 include("kernel/ipc/RustIPC.jl")
-include("kernel/ipc/SocketConnector.jl")
+include("../kernel/ipc/SocketConnector.jl")
 include("ipc/LocalLLMBridge.jl")
 include("src/SharedTypes/types.jl")
 
@@ -60,6 +60,14 @@ using .ProactiveNotifier
 include("../cognition/user/UserModel.jl")
 using .UserModel
 GC.gc()  # Final cleanup after all module loads
+
+# Dream cycle support (Phase 2)
+include("../cognition/oneiric/OneiricWardenIntegration.jl")
+using .OneiricWardenIntegration
+
+# Hippocampus persistence for dream cycle
+include(joinpath(@__DIR__, "..", "persistence", "SQLiteMemory.jl"))
+using .SQLiteMemory
 
 # WARDEN KICK: Signal successful initialization to prevent watchdog timeout
 println("[Init] Sending Warden kick signal...")
@@ -216,6 +224,31 @@ function integrated_main()
                                 @info "🧹 [BRAIN] Maintenance request received: julia_gc_compact. Executing GC..."
                                 GC.gc()
                             end
+                        elseif get(msg, "intent", "") == "execute_capability" && get(msg, "target", "") == "trigger_dream_cycle"
+                            @info "Dream cycle trigger received from Warden"
+                            # Create Oneiric state
+                            state = create_oneiric_warden_state(;
+                                activation_threshold=0.20,
+                                max_operations_per_day=50,
+                                enable_monitoring=false
+                            )
+                            # Build synapses from Hippocampus experiences if available
+                            synapses = Synapse[]
+                            try
+                                experiences = SQLiteMemory.getRecentExperiences(50)
+                                for exp in experiences
+                                    weight = exp.success ? 0.8 : 0.2
+                                    push!(synapses, Synapse(1, 2, weight))
+                                end
+                                @info "Loaded $(length(synapses)) experiences from Hippocampus for dream cycle"
+                            catch e
+                                @warn "Could not load Hippocampus experiences" error=e
+                            end
+                            # Run dream cycle with fail-safe GC
+                            GC.gc()
+                            result = oneiric_dream_cycle(state; metabolic_energy=0.15, synapses=synapses)
+                            GC.gc()
+                            @info "Dream cycle completed (Warden-triggered)" result=result
                         elseif get(msg, "intent", "") == "offline_transition"
                             @warn "🔌 [BRAIN] Warden signaled air-gap transition. Entering Offline Local Mode."
                             # Simulation: disable external API routes
@@ -272,12 +305,117 @@ function integrated_main()
 end
 
 function main()
-    runtime_mode = lowercase(get(ENV, "ITHERIS_RUNTIME_MODE", "integrated"))
-    if runtime_mode == "integrated"
-        integrated_main()
+    # Check for --trigger-dream-cycle flag
+    if "--trigger-dream-cycle" in ARGS
+        println("[PHASE2] Dream cycle trigger flag detected")
+        # Minimal initialization for standalone dream cycle
+        using Pkg
+        Pkg.activate(".")
+        using JSON, Dates, Sys
+        GC.gc()
+        
+        # Include required modules
+        include(joinpath(@__DIR__, "..", "kernel", "ipc", "SocketConnector.jl"))
+        using .SocketConnector
+        include(joinpath(@__DIR__, "..", "cognition", "oneiric", "OneiricWardenIntegration.jl"))
+        using .OneiricWardenIntegration
+        include(joinpath(@__DIR__, "..", "persistence", "SQLiteMemory.jl"))
+        using .SQLiteMemory
+        
+        # Parse optional args
+        batch_size = 50
+        for arg in ARGS
+            if startswith(arg, "-batch=")
+                batch_size = parse(Int, split(arg, "=")[2])
+            end
+        end
+        
+        println("[PHASE2] Initializing Hippocampus...")
+        mkpath(dirname(SQLiteMemory.DEFAULT_DB_PATH))
+        SQLiteMemory.init_memory_db()
+        
+        println("[PHASE2] Creating Oneiric state...")
+        state = create_oneiric_warden_state(;
+            activation_threshold=0.20,
+            max_operations_per_day=50,
+            enable_monitoring=false
+        )
+        
+        # Load synapses from Hippocampus
+        synapses = Synapse[]
+        try
+            experiences = SQLiteMemory.getRecentExperiences(batch_size)
+            for exp in experiences
+                weight = exp.success ? 0.8 : 0.2
+                push!(synapses, Synapse(1, 2, weight))
+            end
+            println("[PHASE2] Loaded $(length(synapses)) experiences from Hippocampus")
+        catch e
+            @warn "Hippocampus query failed" error=e
+        end
+        
+        # Memory check before cycle
+        GC.gc()
+        total_mem = Sys.total_memory()
+        free_mem = Sys.free_memory()
+        used_mb = (total_mem - free_mem) / 1024^2
+        println("[PHASE2] Current memory: $(round(used_mb; digits=1))MB")
+        
+        if used_mb > 950
+            @error "Memory threshold reached before cycle" used_mb=used_mb
+            exit(1)
+        end
+        
+        # Execute dream cycle
+        println("[PHASE2] Starting dream cycle...")
+        result = oneiric_dream_cycle(state; metabolic_energy=0.15, synapses=synapses)
+        GC.gc()
+        
+        # Report
+        println()
+        println("="^60)
+        println("DREAM CYCLE RESULTS")
+        println("="^60)
+        println("Status: $(get(result, "status", "unknown"))")
+        if haskey(result, "synapse_count")
+            println("Synapses processed: $(result["synapse_count"])")
+            println("Gradient norm: $(round(get(result, "gradient_norm", 0.0); digits=4))")
+            println("Warden approved: $(get(result, "warden_approved", false))")
+        end
+        println("Operations today: $(get(result, "operations_today", 0))")
+        
+        if haskey(result, "peak_memory_mb")
+            println("Peak memory: $(result["peak_memory_mb"])MB")
+        end
+        
+        # Exit with appropriate code
+        if get(result, "status", "") == "success"
+            println()
+            println("✓ Dream cycle completed successfully")
+            exit(0)
+        elseif get(result, "status", "") == "aborted"
+            println()
+            println("✗ Dream cycle aborted: $(get(result, "reason", "unknown"))")
+            if haskey(result, "memory_mb_at_abort")
+                println("Memory at abort: $(result["memory_mb_at_abort"])MB")
+            end
+            exit(1)
+        else
+            println()
+            println("✗ Dream cycle failed")
+            exit(1)
+        end
     else
-        CognitiveRuntime.run_cognitive_runtime()
+        # Normal operation
+        runtime_mode = lowercase(get(ENV, "ITHERIS_RUNTIME_MODE", "integrated"))
+        if runtime_mode == "integrated"
+            integrated_main()
+        else
+            CognitiveRuntime.run_cognitive_runtime()
+        end
     end
+end
+
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
