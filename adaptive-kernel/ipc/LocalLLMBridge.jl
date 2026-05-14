@@ -6,15 +6,13 @@ using Base.Threads
 
 const DEFAULT_OLLAMA_URL = "http://localhost:11434"
 const DEFAULT_MODEL = "phi4-mini"
-const GROQ_URL = "https://api.groq.com/openai/v1"
 const EMBEDDING_MODEL = "nomic-embed-text"
 const QUERY_TIMEOUT = 60
 const EMBEDDING_CACHE = Dict{String,Vector{Float32}}()
 const CACHE_LOCK = ReentrantLock()
 
-const BACKEND = get(ENV, "ITHERIS_LLM_BACKEND", "groq")
-const MODEL = get(ENV, "ITHERIS_LOCAL_LLM_MODEL", "llama-3.1-8b-instant")
-const API_KEY = get(ENV, "ITHERIS_GROQ_API_KEY", "")
+const BACKEND = get(ENV, "ITHERIS_LLM_BACKEND", "none")
+const MODEL = get(ENV, "ITHERIS_LOCAL_LLM_MODEL", DEFAULT_MODEL)
 
 function _get_model()
     return get(ENV, "ITHERIS_LOCAL_LLM_MODEL", DEFAULT_MODEL)
@@ -25,9 +23,7 @@ function _get_ollama_url()
 end
 
 function is_available()::Bool
-    if BACKEND == "groq"
-        return !isempty(API_KEY)
-    else
+    if BACKEND == "ollama"
         url = _get_ollama_url()
         try
             response = HTTP.get("$url"; connect_timeout=2.0, read_timeout=2.0)
@@ -35,6 +31,8 @@ function is_available()::Bool
         catch
             return false
         end
+    else
+        return false  # No external APIs available
     end
 end
 
@@ -65,47 +63,14 @@ User → GUI (ZeroMQ) → Julia Brain → LLM → ActionProposal → Rust Kernel
 
 You provide reasoning and analysis. The kernel enforces security. Follow the system rules.
 </system>""", max_tokens::Int=256, temperature::Float64=0.7)::String
-    if BACKEND == "groq"
-        if isempty(API_KEY)
-            @warn "LLM query requested but GROQ API key not configured"
-            return "LLM unavailable: Configure ITHERIS_GROQ_API_KEY for intelligent responses"
-        end
-        return groq_query(prompt; system, max_tokens, temperature)
-    else
+    if BACKEND == "ollama" && is_available()
         return ollama_query(prompt; system, max_tokens, temperature)
+    else
+        return "LLM unavailable: No external APIs configured - system operates in local-only mode"
     end
 end
 
-function groq_query(prompt::String; system::String, max_tokens::Int, temperature::Float64)::String
-    if isempty(API_KEY)
-        @warn "GROQ API key not set, cannot make external LLM calls"
-        return "LLM unavailable: No API key configured for Groq"
-    end
 
-    @info "Making Groq API call to $GROQ_URL"
-    body = JSON3.write(Dict(
-        :model => MODEL,
-        :messages => [
-            Dict(:role => "system", :content => system),
-            Dict(:role => "user", :content => prompt),
-        ],
-        :max_tokens => max_tokens,
-        :temperature => temperature,
-    ))
-
-    resp = HTTP.post(
-        "$GROQ_URL/chat/completions",
-        [
-            "Content-Type" => "application/json",
-            "Authorization" => "Bearer $API_KEY",
-        ],
-        body;
-        readtimeout=30
-    )
-
-    data = JSON3.read(String(resp.body))
-    return data.choices[1].message.content
-end
 
 function ollama_query(prompt::String; system::String, max_tokens::Int, temperature::Float64)::String
     url = "$(_get_ollama_url())/api/chat"
@@ -178,47 +143,14 @@ function embed(text::String)::Vector{Float32}
         end
     end
 
-    if BACKEND == "groq"
-        if isempty(API_KEY)
-            @warn "Embedding requested but GROQ API key not configured"
-            return Float32[]
-        end
-        return groq_embed(text)
-    else
+    if BACKEND == "ollama" && is_available()
         return ollama_embed(text)
+    else
+        return Float32[]  # No embeddings available in local-only mode
     end
 end
 
-function groq_embed(text::String)::Vector{Float32}
-    if isempty(API_KEY)
-        @warn "GROQ API key not set, cannot make external embedding calls"
-        return Float32[]
-    end
 
-    @info "Making Groq embedding API call to $GROQ_URL"
-    body = JSON3.write(Dict(
-        :model => "text-embedding-3-small",
-        :input => text,
-    ))
-
-    resp = HTTP.post(
-        "$GROQ_URL/embeddings",
-        [
-            "Content-Type" => "application/json",
-            "Authorization" => "Bearer $API_KEY",
-        ],
-        body;
-        readtimeout=30
-    )
-
-    data = JSON3.read(String(resp.body))
-    embedding = Vector{Float32}(data.data[1].embedding)
-
-    lock(CACHE_LOCK) do
-        EMBEDDING_CACHE[text] = embedding
-    end
-    return embedding
-end
 
 function ollama_embed(text::String)::Vector{Float32}
     url = "$(_get_ollama_url())/api/embeddings"

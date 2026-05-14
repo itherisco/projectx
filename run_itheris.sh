@@ -251,37 +251,10 @@ setup_environment() {
 validate_provider_readiness() {
     print_header "Provider Readiness Validation"
 
-    local profile
-    profile="$(echo "${ITHERIS_DEPLOYMENT_PROFILE:-dev}" | tr '[:upper:]' '[:lower:]')"
-    local missing=0
+    log_info "Running in local-only mode - no external providers required"
 
-    if is_prod_like_profile; then
-        if [ -z "${OPENAI_API_KEY:-}" ]; then
-            log_error "Missing OPENAI_API_KEY for profile=${profile}"
-            missing=1
-        fi
-    fi
-    if [ "${profile}" = "prod" ] && [ -z "${ELEVENLABS_API_KEY:-}" ]; then
-        log_error "Missing ELEVENLABS_API_KEY for profile=${profile}"
-        missing=1
-    fi
-
-    if [ "${missing}" -ne 0 ]; then
-        log_error "Provider credential preflight failed"
-        exit 1
-    fi
-
-    if [ "${ITHERIS_SKIP_PROVIDER_HEALTHCHECK:-0}" = "1" ]; then
-        log_warn "Provider health checks skipped via ITHERIS_SKIP_PROVIDER_HEALTHCHECK=1"
-        return 0
-    fi
-
-    if [ -x "${PROJECT_ROOT}/scripts/provider_health_check.sh" ]; then
-        "${PROJECT_ROOT}/scripts/provider_health_check.sh"
-    else
-        log_error "Provider health check script missing: scripts/provider_health_check.sh"
-        exit 1
-    fi
+    # Skip all provider checks since we're operating offline
+    return 0
 }
 
 # ============================================================================

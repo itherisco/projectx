@@ -136,8 +136,8 @@ impl VoiceService {
         }
 
         if config.api_key.is_none() {
-            log::warn!("Voice service requires ITHERIS_GROQ_API_KEY or ITHERIS_OPENAI_API_KEY");
-            // Still create service, but it will fail when used
+            log::info!("Voice service operating in local-only mode - no external API configured");
+            // Still create service, but external features will be disabled
         }
 
         let client = reqwest::Client::builder()

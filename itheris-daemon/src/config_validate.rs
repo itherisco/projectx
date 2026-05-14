@@ -192,21 +192,14 @@ impl ConfigValidator {
 
     /// Validate API keys
     async fn validate_api_keys(&self, result: &mut ValidationResult) {
-        // Check for required API keys in production
-        let required_keys = vec![
-            ("ITHERIS_GROQ_API_KEY", "Groq API key for LLM inference"),
-        ];
-
-        for (key, description) in required_keys {
-            if self.is_production {
-                if std::env::var(key).is_err() {
-                    result.add_issue(ValidationIssue {
-                        severity: ValidationSeverity::Error,
-                        category: "api_keys".to_string(),
-                        message: format!("{} is not set in production", description),
-                        suggestion: Some(format!("Set {} environment variable", key)),
-                    });
-                }
+        // System operates in local-only mode - no external API keys required
+        // Add info note about local-only operation
+        result.add_issue(ValidationIssue {
+            severity: ValidationSeverity::Info,
+            category: "configuration".to_string(),
+            message: "System configured for local-only operation".to_string(),
+            suggestion: Some("External LLM support available via Ollama if configured".to_string()),
+        });
             } else {
                 // Development - warn but don't fail
                 if std::env::var(key).is_err() {

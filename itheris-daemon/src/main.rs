@@ -1880,7 +1880,7 @@ async fn async_main() -> Result<(), String> {
     if let Some(ref _client) = llm_client {
         info!("✅ LLM client initialized (model: {})", "llama-3.1-8b-instant");
     } else {
-        warn!("⚠️  LLM client not available - set ITHERIS_GROQ_API_KEY for intelligent responses");
+        info!("ℹ️  Operating in local-only mode - no external LLM client configured");
     }
 
     // Initialize chat session manager
@@ -1930,7 +1930,7 @@ async fn async_main() -> Result<(), String> {
         if voice.is_available() {
             info!("✅ Voice service initialized (wake word: \"{}\")", voice.config().wake_word);
         } else {
-            warn!("⚠️  Voice service created but API key not set - set ITHERIS_GROQ_API_KEY for voice");
+            info!("ℹ️  Voice service available but no external API configured - operating in local-only mode");
         }
     }
 
