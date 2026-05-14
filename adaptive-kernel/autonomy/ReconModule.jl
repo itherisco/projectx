@@ -17,6 +17,10 @@ using .SocketConnector
 include(joinpath(@__DIR__, "..", "persistence", "SQLiteMemory.jl"))
 using .SQLiteMemory
 
+# Import logging
+include(joinpath(@__DIR__, "..", "src", "Logging.jl"))
+using .ItherisLogging
+
 export ReconRequest, submit_recon, exec_recon, save_recon_result
 
 # ============================================================================
@@ -493,10 +497,13 @@ submit_recon("exec_recon:nmap_sim:192.168.1.0/24")
 ```
 """
 function submit_recon(intent::String)::Dict
+    recon_log("Recon intent received", Dict("intent" => intent))
+
     # Parse intent format: exec_recon:tool:target
     parts = split(intent, ':')
 
     if length(parts) < 2
+        recon_log("Invalid recon intent format", Dict("intent" => intent, "error" => "missing parts"))
         return Dict(
             "success" => false,
             "error" => "Invalid recon intent format. Expected: exec_recon:tool:target"
@@ -512,7 +519,14 @@ function submit_recon(intent::String)::Dict
         params["priority"] = parse(Int, parts[4])
     end
 
-    return exec_recon(tool, target; params=params)
+    recon_log("Parsed recon request", Dict("tool" => tool, "target" => target, "params" => params))
+
+    result = exec_recon(tool, target; params=params)
+
+    recon_log("Recon execution completed",
+        Dict("tool" => tool, "target" => target, "success" => result["success"]))
+
+    return result
 end
 
 # ============================================================================

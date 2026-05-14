@@ -8,6 +8,7 @@ using UUIDs
 using Statistics
 using LinearAlgebra
 using Logging
+using Parameters
 
 # Import cognitive types
 include(joinpath(@__DIR__, "..", "types.jl"))

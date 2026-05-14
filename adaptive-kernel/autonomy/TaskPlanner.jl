@@ -11,6 +11,10 @@ using JSON3
 include(joinpath(@__DIR__, "..", "persistence", "SQLiteMemory.jl"))
 using .SQLiteMemory
 
+# Import logging
+include(joinpath(@__DIR__, "..", "src", "Logging.jl"))
+using .ItherisLogging
+
 export plan_decomposition, execute_plan, handle_abstract_intent
 
 # ============================================================================
@@ -498,10 +502,12 @@ Decomposes the intent, creates a plan, and executes it.
 """
 function handle_abstract_intent(intent::String; socket_state=nothing)::Dict
     @info "TaskPlanner: Received abstract intent" intent=intent
+    autonomy_log("Abstract intent received", Dict("intent" => intent))
 
     # Decompose into plan
     plan = plan_decomposition(intent)
     @info "TaskPlanner: Decomposed into $(length(plan.steps)) steps"
+    autonomy_log("Intent decomposed", Dict("intent" => intent, "steps" => length(plan.steps)))
 
     # Save intent to Hippocampus
     try
@@ -512,14 +518,18 @@ function handle_abstract_intent(intent::String; socket_state=nothing)::Dict
             category="goal",
             metadata=Dict("steps" => plan.steps)
         )
+        autonomy_log("Intent saved to Hippocampus", Dict("intent" => intent))
     catch e
         @warn "Failed to save intent to Hippocampus: $e"
+        autonomy_log("Failed to save intent to Hippocampus", Dict("error" => string(e)))
     end
 
     # Execute plan
     result = execute_plan(plan; socket_state=socket_state)
 
     @info "TaskPlanner: Plan execution $(result["success"] ? "succeeded" : "failed")"
+    autonomy_log("Plan execution completed",
+        Dict("intent" => intent, "success" => result["success"], "steps_completed" => result["steps_completed"]))
 
     return result
 end

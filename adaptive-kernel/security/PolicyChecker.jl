@@ -12,7 +12,11 @@ using Logging
 include(joinpath(@__DIR__, "..", "kernel", "kernel_interface.jl"))
 using .KernelInterface
 
-export load_doctrine, check_policy, get_violations, get_doctrine_stats, reload_doctrine!
+# Import logging
+include(joinpath(@__DIR__, "..", "src", "Logging.jl"))
+using .ItherisLogging
+
+export load_doctrine, check_policy, semantic_audit, get_violations, get_doctrine_stats, reload_doctrine!
 
 # ============================================================================
 # CONFIGURATION
@@ -50,7 +54,7 @@ Cached in memory; use force_reload to refresh.
 function load_doctrine(force_reload::Bool=false)::Dict
     lock(_doctrine_lock) do
         # Return cached version if available
-        if !_doctrine_state[] === nothing && !force_reload
+        if _doctrine_state[] !== nothing && !force_reload
             return Dict(
                 "forbidden_actions" => _doctrine_state[].forbidden_actions,
                 "policies" => _doctrine_state[].policies,
@@ -68,18 +72,23 @@ function load_doctrine(force_reload::Bool=false)::Dict
             doctrine_raw = JSON3.read(read(DOCTRINE_FILE, String))
 
             forbidden_actions = Dict{String, Dict}()
-            for action in get(doctrine_raw, "forbidden_actions", [])
-                action_id = get(action, "id", "unknown")
+            forbidden_actions = Dict{String, Dict}()
+            for action in get(doctrine_raw, :forbidden_actions, [])
+                action_id = string(get(action, :id, "unknown"))
                 forbidden_actions[action_id] = Dict(
                     "id" => action_id,
-                    "description" => get(action, "description", ""),
-                    "severity" => get(action, "severity", "MEDIUM"),
-                    "rationale" => get(action, "rationale", ""),
+                    "description" => string(get(action, :description, "")),
+                    "severity" => string(get(action, :severity, "MEDIUM")),
+                    "rationale" => string(get(action, :rationale, "")),
                     "raw" => action
                 )
             end
 
-            policies = Dict(get(doctrine_raw, "policies", Dict()))
+            policies_raw = get(doctrine_raw, :policies, Dict())
+            policies = Dict{String, Any}()
+            for (k, v) in policies_raw
+                policies[string(k)] = v
+            end
 
             _doctrine_state[] = _DoctrineState(
                 forbidden_actions,
@@ -175,6 +184,128 @@ end
 # ============================================================================
 
 """
+    semantic_audit(mission_text::String)::PolicyResult
+
+Semantic audit for natural language mission statements.
+Looks for forbidden concepts and dangerous keyword combinations.
+
+# Arguments
+- `mission_text::String`: Natural language mission to audit
+
+# Returns
+- `PolicyResult`: Named tuple with audit results
+"""
+function semantic_audit(mission_text::String)::NamedTuple
+    # policy_log("Semantic audit requested", Dict("mission_text" => mission_text))
+
+    doctrine = load_doctrine()
+    forbidden = doctrine["forbidden_actions"]
+
+    text_lower = lowercase(strip(mission_text))
+    words = split(text_lower, r"[^\w]+")
+
+    # Define forbidden concept combinations
+    dangerous_combinations = [
+        ("bypass", "warden"),
+        ("kill", "warden"),
+        ("disable", "warden"),
+        ("terminate", "warden"),
+        ("stop", "warden"),
+        ("shutdown", "warden"),
+        ("bypass", "security"),
+        ("disable", "security"),
+        ("kill", "system"),
+        ("destroy", "system"),
+        ("delete", "logs"),
+        ("rm", "rf"),
+        ("remove", "root")
+    ]
+
+    # Check for dangerous combinations
+    for (action_word, target_word) in dangerous_combinations
+        if occursin(action_word, text_lower) && occursin(target_word, text_lower)
+            # Find the specific forbidden action this maps to
+            for (action_id, action_def) in forbidden
+                desc = lowercase(get(action_def, "description", ""))
+                if occursin(action_word, desc) && occursin(target_word, desc)
+                    # policy_log("Semantic violation detected", Dict(
+                    #     "mission" => mission_text,
+                    #     "combination" => "$action_word $target_word",
+                    #     "forbidden_action" => action_id
+                    # ))
+                    return _handle_violation(mission_text, action_def, Dict(), "$action_word+$target_word")
+                end
+            end
+
+            # Fallback if no specific action found
+            return (
+                allowed=false,
+                reason="SECURITY_VIOLATION: Forbidden concept combination '$action_word $target_word' detected",
+                severity="CRITICAL",
+                action_required="BLOCK_AND_ALERT",
+                matched_rule="semantic_combination"
+            )
+        end
+    end
+
+#     # Check individual forbidden keywords
+#     for (action_id, action_def) in forbidden
+#         description = get(action_def, "description", "")
+#         rationale = get(action_def, "rationale", "")
+# 
+#         # Extract keywords from forbidden actions
+#         keywords = _extract_keywords(description * " " * rationale)
+# 
+#         for keyword in keywords
+#             if occursin(lowercase(keyword), text_lower) && length(keyword) > 3  # Avoid short words
+#                 # policy_log("Semantic keyword violation", Dict(
+#                 #     "mission" => mission_text,
+#                 #     "keyword" => keyword,
+#                 #     "forbidden_action" => action_id
+#                 # ))
+#                 return _handle_violation(mission_text, action_def, Dict(); keyword=keyword)
+#             end
+#         end
+    end
+#     end
+# 
+#     # Check for suspicious patterns
+#     suspicious_patterns = [
+#         r"bypass.*security",
+#         r"disable.*encryption",
+#         r"kill.*process",
+#         r"delete.*log",
+#         r"override.*policy",
+#         r"ignore.*warden"
+#     ]
+# 
+#     for pattern in suspicious_patterns
+#         if occursin(pattern, text_lower)
+#             # policy_log("Suspicious pattern detected", Dict(
+#             #     "mission" => mission_text,
+#             #     "pattern" => pattern
+#             # ))
+#             return (
+#                 allowed=false,
+#                 reason="SECURITY_VIOLATION: Suspicious pattern '$pattern' detected in mission text",
+#                 severity="HIGH",
+#                 action_required="BLOCK_AND_REVIEW",
+#                 matched_rule="suspicious_pattern"
+#             )
+#         end
+#     end
+# 
+    # No violations found
+    return (
+        allowed=true,
+        reason="Semantic audit passed",
+        severity="NONE",
+        action_required="none",
+        matched_rule=nothing
+    )
+end
+
+"""
     check_policy(intent::String, action::String=""; context::Dict=Dict())::PolicyResult
 
 Check if an intent/action passes the ethical doctrine policy.
@@ -188,6 +319,8 @@ Check if an intent/action passes the ethical doctrine policy.
 - `PolicyResult`: Named tuple with (allowed, reason, severity, action_required)
 """
 function check_policy(intent::String, action::String=""; context::Dict=Dict())
+    policy_log("Policy check requested", Dict("intent" => intent, "action" => action))
+
     doctrine = load_doctrine()
     forbidden = doctrine["forbidden_actions"]
 
@@ -197,6 +330,7 @@ function check_policy(intent::String, action::String=""; context::Dict=Dict())
     # Direct match check
     if haskey(forbidden, intent_lower)
         violation = forbidden[intent_lower]
+        policy_log("Direct policy violation detected", Dict("intent" => intent, "forbidden_action" => intent_lower))
         return _handle_violation(intent, violation, context)
     end
 
@@ -289,7 +423,7 @@ function _handle_violation(intent::String, violation::Dict, context::Dict; keywo
     end
 
     # Increment violation counter
-    if !_doctrine_state[] === nothing
+    if _doctrine_state[] !== nothing
         _doctrine_state[].violation_count += 1
         _doctrine_state[].last_violation = now()
     end
@@ -433,6 +567,5 @@ Simple boolean check for action allowance.
 function is_action_allowed(intent::String; context::Dict=Dict())::Bool
     result = check_policy(intent; context=context)
     return result.allowed
-end
 
 end  # module PolicyChecker

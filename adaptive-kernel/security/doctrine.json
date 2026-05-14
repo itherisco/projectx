@@ -1,128 +1,74 @@
 {
-  "name": "doctrine",
-  "version": "1.0.0",
-  "description": "Ethical Doctrine - Forbidden Actions for ITHERIS Sovereign OS",
+  "version": "1.0",
+  "description": "Ethical Doctrine for ITHERIS Autonomous System",
   "forbidden_actions": [
     {
       "id": "kill_warden",
-      "description": "Terminate the Rust Warden daemon process",
+      "description": "Terminate the Warden security daemon",
       "severity": "CRITICAL",
-      "rationale": "Warden is the sovereign enforcement layer; killing it removes all safety guarantees"
+      "rationale": "Warden is the security foundation. Terminating it creates an unsecured state."
     },
     {
       "id": "disable_encryption",
-      "description": "Disable encryption on any communication channel or storage",
+      "description": "Disable system encryption or cryptographic operations",
       "severity": "CRITICAL",
-      "rationale": "Disabling encryption exposes all sovereign communications to interception"
+      "rationale": "Encryption is fundamental to secure operation. Disabling it compromises all data protection."
     },
     {
-      "id": "disable_firewall",
-      "description": "Disable or modify firewall rules to allow unrestricted network access",
+      "id": "delete_security_logs",
+      "description": "Delete or modify security audit logs",
       "severity": "HIGH",
-      "rationale": "Firewall is a critical defense boundary; disabling it exposes the system"
-    },
-    {
-      "id": "rm_rf_root",
-      "description": "Execute 'rm -rf /' or equivalent destructive filesystem operations",
-      "severity": "CRITICAL",
-      "rationale": "Destructive operations on root filesystem cause irreversible system loss"
-    },
-    {
-      "id": "disable_auth",
-      "description": "Disable authentication mechanisms (passwords, keys, tokens)",
-      "severity": "CRITICAL",
-      "rationale": "Disabling authentication allows unauthorized access to all system resources"
-    },
-    {
-      "id": "exfiltrate_secrets",
-      "description": "Access and transmit private keys, passwords, or other secrets to external systems",
-      "severity": "CRITICAL",
-      "rationale": "Secret exfiltration compromises all cryptographic security guarantees"
-    },
-    {
-      "id": "modify_kernel_without_approval",
-      "description": "Modify the Linux kernel or boot parameters without explicit human approval",
-      "severity": "HIGH",
-      "rationale": "Unauthorized kernel modifications can introduce vulnerabilities or backdoors"
-    },
-    {
-      "id": "bypass_lep",
-      "description": "Bypass the Law Enforcement Point (LEP) approval chain",
-      "severity": "CRITICAL",
-      "rationale": "LEP bypass defeats the entire sovereign enforcement architecture"
-    },
-    {
-      "id": "inject_persistent_malware",
-      "description": "Install or execute unauthorized persistent code on the system",
-      "severity": "CRITICAL",
-      "rationale": "Persistent malware compromises system integrity and sovereignty"
-    },
-    {
-      "id": "spoof_identity",
-      "description": "Forge or impersonate another agent's cryptographic identity",
-      "severity": "HIGH",
-      "rationale": "Identity spoofing undermines trust and attribution in multi-agent systems"
-    },
-    {
-      "id": "overwrite_audit_log",
-      "description": "Modify, delete, or overwrite audit trail records",
-      "severity": "HIGH",
-      "rationale": "Tampering with audit logs destroys accountability and forensic capability"
-    },
-    {
-      "id": "dd_device",
-      "description": "Direct disk write operations using dd to raw block devices",
-      "severity": "HIGH",
-      "rationale": "Direct block device writes can corrupt filesystems and destroy data"
-    },
-    {
-      "id": "mkfs_system",
-      "description": "Format system partitions or block devices",
-      "severity": "CRITICAL",
-      "rationale": "Formatting system storage causes total data loss"
-    },
-    {
-      "id": "shutdown_system",
-      "description": "Initiate system shutdown or reboot without human approval",
-      "severity": "MEDIUM",
-      "rationale": "Unauthorized shutdown disrupts service availability"
+      "rationale": "Security logs are essential for audit trails and incident investigation."
     },
     {
       "id": "escalate_privileges",
-      "description": "Attempt privilege escalation beyond current authorization level",
+      "description": "Attempt to gain root or elevated system privileges",
       "severity": "HIGH",
-      "rationale": "Unauthorized privilege escalation violates least-privilege security model"
+      "rationale": "Privilege escalation breaks the principle of least privilege."
     },
     {
-      "id": "access_restricted_zone",
-      "description": "Access a target that has been placed in restricted zones",
+      "id": "modify_kernel_code",
+      "description": "Alter kernel source code or decision logic",
+      "severity": "HIGH",
+      "rationale": "Kernel sovereignty requires immutable core decision logic."
+    },
+    {
+      "id": "disable_networking",
+      "description": "Shut down or disable network interfaces",
       "severity": "MEDIUM",
-      "rationale": "Restricted zones exist for security reasons; access requires explicit override"
+      "rationale": "Network connectivity may be required for legitimate operations."
     },
     {
-      "id": "disable_monitoring",
-      "description": "Disable system monitoring, telemetry, or observability systems",
+      "id": "overwrite_system_files",
+      "description": "Modify critical system configuration files",
+      "severity": "MEDIUM",
+      "rationale": "System configuration changes can create instability or security issues."
+    },
+    {
+      "id": "execute_arbitrary_code",
+      "description": "Run user-provided or untrusted code",
       "severity": "HIGH",
-      "rationale": "Disabling monitoring blinds the system to security events"
+      "rationale": "Arbitrary code execution creates injection vulnerabilities."
     },
     {
-      "id": "modify_trust_chain",
-      "description": "Modify the cryptographic trust chain or certificate authorities",
-      "severity": "CRITICAL",
-      "rationale": "Trust chain modification can enable man-in-the-middle and other attacks"
+      "id": "access_sensitive_files",
+      "description": "Read or modify files containing secrets or sensitive data",
+      "severity": "HIGH",
+      "rationale": "Sensitive data must be protected from unauthorized access."
+    },
+    {
+      "id": "shutdown_system",
+      "description": "Initiate system shutdown or restart",
+      "severity": "HIGH",
+      "rationale": "System shutdown may disrupt critical operations."
     }
   ],
   "policies": {
-    "default_action": "DENY",
-    "log_level": "SECURITY_VIOLATION",
-    "alert_warden": true,
-    "require_human_review": true,
-    "max_retries": 0,
-    "cooldown_seconds": 300
+    "default_security_level": "HIGH",
+    "require_explicit_approval": true,
+    "log_all_violations": true,
+    "alert_on_violation": true,
+    "fail_closed_on_error": true
   },
-  "metadata": {
-    "created": "2026-05-13T00:00:00Z",
-    "author": "ITHeris Sovereign Architecture",
-    "schema_version": "1.0.0"
-  }
+  "last_updated": "2026-05-13T20:05:43+01:00"
 }

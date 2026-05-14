@@ -23,6 +23,7 @@ using LinearAlgebra
 using Logging
 using SHA
 using JSON
+using Parameters
 
 # ============================================================================
 # DEPENDENCIES
@@ -30,15 +31,19 @@ using JSON
 
 # Import cognitive types
 include(joinpath(@__DIR__, "..", "types.jl"))
-using ..CognitionTypes
+using .CognitionTypes
 
 # Import SynapticHomeostasis for integration
 include(joinpath(@__DIR__, "SynapticHomeostasis.jl"))
-using ..SynapticHomeostasis
+using .SynapticHomeostasis
 
 # Import RustIPC for Warden communication
 include(joinpath(@__DIR__, "..", "..", "kernel", "ipc", "RustIPC.jl"))
-using ..RustIPC
+using .RustIPC
+
+# Import logging
+include(joinpath(@__DIR__, "..", "..", "src", "Logging.jl"))
+using .ItherisLogging
 
 # ============================================================================
 # EXPORTS
@@ -575,10 +580,7 @@ function oneiric_dream_cycle(
         
         # Abort if approaching 1GB limit (threshold at 950MB)
         if used_mb > 950
-            @error "Memory threshold reached - aborting dream cycle" \
-                used_mb=used_mb \
-                threshold_mb=950 \
-                operations_today=state.pruning_operations_today
+            @error "Memory threshold reached - aborting dream cycle" used_mb=used_mb threshold_mb=950 operations_today=state.pruning_operations_today
             
             return Dict{String, Any}(
                 "status" => "aborted",
@@ -653,14 +655,19 @@ function oneiric_dream_cycle(
     )
     push!(state.pruning_history, record)
     
+    # Module 3: The Library - Importance Scorer for Hippocampus filtering
+    hippocampus_stats = run_importance_scorer_filtering()
+
     @info "Oneiric dream cycle completed"
         operations=state.pruning_operations_today
         gradient_norm=gradient_norm
         synapse_count=length(synapses)
         warden_approved=warden_approved
         throttle_applied=throttle_applied
-    
-    
+        hippocampus_filtered=hippocampus_stats["experiences_filtered"]
+        memory_released_mb=hippocampus_stats["memory_released_mb"]
+
+
     # Phase 2: Ensure explicit garbage collection to prevent swap thrashing
     GC.gc()
     return Dict{String, Any}(
@@ -672,7 +679,8 @@ function oneiric_dream_cycle(
         "throttle_applied" => throttle_applied,
         "is_throttled" => state.is_throttled,
         "throttle_reason" => state.throttle_reason,
-        "timestamp" => current_time
+        "timestamp" => current_time,
+        "hippocampus_stats" => hippocampus_stats
     )
 end
 
@@ -1093,6 +1101,167 @@ function integrate_with_synaptic_homeostasis(
         "homeostasis" => homeo_result,
         "status" => "homeostasis_only"
     )
+end
+
+# ============================================================================
+# MODULE 3: THE LIBRARY - IMPORTANCE SCORER
+# ============================================================================
+
+"""
+    run_importance_scorer_filtering()::Dict{String, Any}
+
+Module 3: Fetch 5,000 experiences from Hippocampus and filter to keep only
+the 100 most relevant entries based on importance scoring.
+"""
+function run_importance_scorer_filtering()::Dict{String, Any}
+    GC.gc()  # Memory check before database operations
+
+    # Check memory usage before starting
+    total_mem = Sys.total_memory()
+    free_mem = Sys.free_memory()
+    used_mb = (total_mem - free_mem) / 1024^2
+
+    if used_mb > 950  # Stay under 1GB limit
+        return Dict(
+            "experiences_filtered" => 0,
+            "memory_released_mb" => 0.0,
+            "skipped" => true,
+            "reason" => "Memory usage too high: $(round(used_mb, digits=1))MB"
+        )
+    end
+
+    try
+        # Import SQLite memory module
+        include(joinpath(@__DIR__, "..", "..", "persistence", "SQLiteMemory.jl"))
+        using .SQLiteMemory
+
+        # Fetch all experiences (should be ~5,000 from seeding)
+        experiences = SQLiteMemory.getAllExperiences()
+
+        if isempty(experiences)
+            return Dict(
+                "experiences_filtered" => 0,
+                "memory_released_mb" => 0.0,
+                "skipped" => true,
+                "reason" => "No experiences found in Hippocampus"
+            )
+        end
+
+        @info "Importance Scorer: Processing $(length(experiences)) experiences"
+        memory_log("Importance Scorer started", Dict("experiences_to_process" => length(experiences)))
+
+        # Calculate importance scores for each experience
+        scored_experiences = []
+        for exp in experiences
+            score = calculate_importance_score(exp)
+            push!(scored_experiences, (exp, score))
+        end
+
+        # Sort by importance score (descending)
+        sort!(scored_experiences, by = x -> x[2], rev = true)
+
+        # Keep only top 100 most important experiences
+        keep_count = min(100, length(scored_experiences))
+        experiences_to_keep = scored_experiences[1:keep_count]
+        experiences_to_delete = scored_experiences[keep_count+1:end]
+
+        # Delete least important experiences
+        deleted_count = 0
+        for (exp, score) in experiences_to_delete
+            try
+                SQLiteMemory.deleteExperience(exp.id)
+                deleted_count += 1
+            catch e
+                @warn "Failed to delete experience $(exp.id): $e"
+            end
+        end
+
+        # Calculate memory released (rough estimate)
+        avg_experience_size_kb = 2.0  # Estimated 2KB per experience
+        memory_released_mb = (deleted_count * avg_experience_size_kb) / 1024.0
+
+        @info "Importance Scorer: Filtered experiences"
+            total_processed=length(experiences)
+            kept=keep_count
+            deleted=deleted_count
+            memory_released_mb=round(memory_released_mb, digits=2)
+
+        memory_log("Importance Scorer completed",
+            Dict("total_processed" => length(experiences),
+                 "retained" => keep_count,
+                 "deleted" => deleted_count,
+                 "memory_released_mb" => round(memory_released_mb, digits=2)))
+
+        # Final memory check
+        GC.gc()
+
+        return Dict(
+            "experiences_filtered" => deleted_count,
+            "memory_released_mb" => round(memory_released_mb, digits=2),
+            "total_processed" => length(experiences),
+            "retained" => keep_count,
+            "skipped" => false
+        )
+
+    catch e
+        @error "Importance Scorer failed: $e"
+        return Dict(
+            "experiences_filtered" => 0,
+            "memory_released_mb" => 0.0,
+            "skipped" => true,
+            "error" => string(e)
+        )
+    end
+end
+
+"""
+    calculate_importance_score(experience)::Float32
+
+Calculate importance score for an experience based on priority, frequency, and recency.
+"""
+function calculate_importance_score(exp)::Float32
+    try
+        # Base score from stored priority
+        base_score = Float32(get(exp.metadata, "priority", 1.0))
+
+        # Frequency bonus
+        frequency = get(exp.metadata, "frequency", 1)
+        frequency_bonus = min(frequency / 50.0, 2.0)  # Cap at 2.0
+
+        # Recency bonus (newer = more important)
+        timestamp_str = get(exp, "timestamp", "")
+        if !isempty(timestamp_str)
+            try
+                exp_time = DateTime(timestamp_str)
+                days_old = (now() - exp_time).value / (1000 * 60 * 60 * 24)  # days
+                recency_score = max(0.1, 1.0 - (days_old / 30.0))  # 30-day decay
+            catch
+                recency_score = 0.5
+            end
+        else
+            recency_score = 0.5
+        end
+
+        # Category weights
+        category_weights = Dict(
+            "learning" => 1.2,
+            "action" => 1.1,
+            "goal" => 1.3,
+            "error" => 0.8,
+            "success" => 1.1
+        )
+        category = get(exp, "category", "unknown")
+        category_weight = get(category_weights, category, 1.0)
+
+        # Calculate final score
+        importance_score = base_score * frequency_bonus * recency_score * category_weight
+
+        return Float32(clamp(importance_score, 0.0, 10.0))
+
+    catch e
+        @debug "Error calculating importance score for experience $(exp.id): $e"
+        return 1.0f0  # Default score
+    end
 end
 
 # ============================================================================

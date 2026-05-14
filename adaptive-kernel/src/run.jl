@@ -5,7 +5,7 @@
 # SOVEREIGN OFFLINE MODE: Prevent any external network calls
 ENV["JULIA_OFFLINE"] = get(ENV, "JULIA_OFFLINE", "false")
 ENV["JULIA_PKG_OFFLINE"] = get(ENV, "JULIA_PKG_OFFLINE", "true")
-ENV["JULIA_PRECOMPILATION"] = "false"
+# ENV["JULIA_PRECOMPILATION"] = "false"
 
 # Activate project environment FIRST before loading any packages
 using Pkg
@@ -30,39 +30,39 @@ using ZMQ
 GC.gc()
 
 # 1. CORE INFRASTRUCTURE (Shared/IPC)
-include("kernel/ipc/RustIPC.jl")
+include("../kernel/ipc/RustIPC.jl")
 include("../kernel/ipc/SocketConnector.jl")
-include("ipc/LocalLLMBridge.jl")
-include("src/SharedTypes/types.jl")
+include("../ipc/LocalLLMBridge.jl")
+include("../src/SharedTypes/types.jl")
 
 # 2. COGNITIVE MODULES
-include("kernel/Kernel.jl")
+include("../kernel/Kernel.jl")
 # include("../cognition/consciousness/ConsciousnessMetrics.jl")
 # include("../cognition/consciousness/ConsciousnessTelemetry.jl")
-include("kernel/ipc/SovereignReasoning.jl")
-include("kernel/ipc/ChatProtocol.jl")
+include("../kernel/ipc/SovereignReasoning.jl")
+include("../kernel/ipc/ChatProtocol.jl")
 
 # 3. PERCEPTION & SENSORS
-include("perception/PerceptionStream.jl")
-include("perception/sensors/AudioSensor.jl")
-include("perception/sensors/CalendarSensor.jl")
-include("perception/VoiceBridge.jl")
+include("../perception/PerceptionStream.jl")
+include("../perception/sensors/AudioSensor.jl")
+include("../perception/sensors/CalendarSensor.jl")
+include("../perception/VoiceBridge.jl")
 
 # 4. MEMORY & BRAIN (Cognitive Fortress Core)
-include("ipc/VectorMemory.jl")
-include("src/CognitiveRuntime.jl")
+include("../ipc/VectorMemory.jl")
+include("../src/CognitiveRuntime.jl")
 
 # Proactive and user modeling systems
-include("../cognition/goals/ProactiveGoalEngine.jl")
+include("../../cognition/goals/ProactiveGoalEngine.jl")
 using .ProactiveGoalEngine
-include("proactive/ProactiveNotifier.jl")
+include("../proactive/ProactiveNotifier.jl")
 using .ProactiveNotifier
-include("../cognition/user/UserModel.jl")
+include("../../cognition/user/UserModel.jl")
 using .UserModel
 GC.gc()  # Final cleanup after all module loads
 
 # Dream cycle support (Phase 2)
-include("../cognition/oneiric/OneiricWardenIntegration.jl")
+include("../../cognition/oneiric/OneiricWardenIntegration.jl")
 using .OneiricWardenIntegration
 
 # Hippocampus persistence for dream cycle
@@ -94,11 +94,11 @@ catch e
 end
 
 # 5. INTEGRATION & SERVICES
-include("iot/IoTBridge.jl")
-include("kernel/ipc/ZMQBridge.jl")
-include("proactive/ProactiveNotifier.jl")
-include("federated/FederatedLearning.jl")
-include("src/startup_procedures.jl")
+include("../iot/IoTBridge.jl")
+include("../kernel/ipc/ZMQBridge.jl")
+include("../proactive/ProactiveNotifier.jl")
+include("../federated/FederatedLearning.jl")
+include("../src/startup_procedures.jl")
 
 # Establish Main scope aliases
 using .RustIPC

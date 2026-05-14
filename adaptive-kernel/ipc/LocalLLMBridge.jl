@@ -66,6 +66,10 @@ User → GUI (ZeroMQ) → Julia Brain → LLM → ActionProposal → Rust Kernel
 You provide reasoning and analysis. The kernel enforces security. Follow the system rules.
 </system>""", max_tokens::Int=256, temperature::Float64=0.7)::String
     if BACKEND == "groq"
+        if isempty(API_KEY)
+            @warn "LLM query requested but GROQ API key not configured"
+            return "LLM unavailable: Configure ITHERIS_GROQ_API_KEY for intelligent responses"
+        end
         return groq_query(prompt; system, max_tokens, temperature)
     else
         return ollama_query(prompt; system, max_tokens, temperature)
@@ -73,8 +77,12 @@ You provide reasoning and analysis. The kernel enforces security. Follow the sys
 end
 
 function groq_query(prompt::String; system::String, max_tokens::Int, temperature::Float64)::String
-    isempty(API_KEY) && error("GROQ_API_KEY not set in environment")
+    if isempty(API_KEY)
+        @warn "GROQ API key not set, cannot make external LLM calls"
+        return "LLM unavailable: No API key configured for Groq"
+    end
 
+    @info "Making Groq API call to $GROQ_URL"
     body = JSON3.write(Dict(
         :model => MODEL,
         :messages => [
@@ -169,8 +177,12 @@ function embed(text::String)::Vector{Float32}
             return EMBEDDING_CACHE[text]
         end
     end
-    
+
     if BACKEND == "groq"
+        if isempty(API_KEY)
+            @warn "Embedding requested but GROQ API key not configured"
+            return Float32[]
+        end
         return groq_embed(text)
     else
         return ollama_embed(text)
@@ -178,8 +190,12 @@ function embed(text::String)::Vector{Float32}
 end
 
 function groq_embed(text::String)::Vector{Float32}
-    isempty(API_KEY) && error("GROQ_API_KEY not set in environment")
+    if isempty(API_KEY)
+        @warn "GROQ API key not set, cannot make external embedding calls"
+        return Float32[]
+    end
 
+    @info "Making Groq embedding API call to $GROQ_URL"
     body = JSON3.write(Dict(
         :model => "text-embedding-3-small",
         :input => text,
@@ -197,7 +213,7 @@ function groq_embed(text::String)::Vector{Float32}
 
     data = JSON3.read(String(resp.body))
     embedding = Vector{Float32}(data.data[1].embedding)
-    
+
     lock(CACHE_LOCK) do
         EMBEDDING_CACHE[text] = embedding
     end
