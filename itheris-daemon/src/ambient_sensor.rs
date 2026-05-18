@@ -1,0 +1,236 @@
+//! # Ambient Environmental Sensing
+//!
+//! This module implements the autonomous background polling loop that samples
+//! the user's digital workspace environment and streams telemetry to the Julia cortex.
+//!
+//! ## Architecture
+//!
+//! The `AmbientSensorManager` runs parallel to the UDS server, periodically collecting:
+//! - Active window title (via X11/Wayland)
+//! - Network connectivity state
+//! - System load average
+//! - Memory pressure
+//!
+//! Data is streamed via the sensor UDS path (`itheris_sensor.sock`) as JSON events.
+
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use std::time::SystemTime;
+use tokio::sync::Mutex;
+use tokio::time::{sleep, Duration};
+
+/// Workspace snapshot containing ambient environment state
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceSnapshot {
+    pub timestamp: u64,
+    pub active_window: String,
+    pub network_connected: bool,
+    pub system_load_average: f64,
+    pub memory_pressure: Option<f64>,
+}
+
+impl WorkspaceSnapshot {
+    pub fn is_significant_change(&self, previous: &Option<&WorkspaceSnapshot>) -> bool {
+        if let Some(prev) = previous {
+            let window_changed = self.active_window != prev.active_window;
+            let load_spike = self.system_load_average > 0.9 && prev.system_load_average <= 0.7;
+            let network_changed = self.network_connected != prev.network_connected;
+            window_changed || load_spike || network_changed
+        } else {
+            true
+        }
+    }
+}
+
+/// Trait for writing telemetry to the downstream consumer (Julia Cortex)
+pub trait TelemetryWriter: Send + Sync {
+    fn send(&self, message: String) -> anyhow::Result<()>;
+}
+
+/// Manages ambient sensor polling and telemetry streaming
+pub struct AmbientSensorManager<T: TelemetryWriter> {
+    bridge_writer: Arc<T>,
+    poll_interval_secs: u64,
+    running: Arc<Mutex<bool>>,
+}
+
+impl<T: TelemetryWriter> AmbientSensorManager<T> {
+    pub fn new(bridge_writer: Arc<T>) -> Self {
+        Self {
+            bridge_writer,
+            poll_interval_secs: 3,
+            running: Arc::new(Mutex::new(false)),
+        }
+    }
+
+    pub fn with_interval(bridge_writer: Arc<T>, interval_secs: u64) -> Self {
+        Self {
+            bridge_writer,
+            poll_interval_secs: interval_secs,
+            running: Arc::new(Mutex::new(false)),
+        }
+    }
+
+    pub async fn start(&self) {
+        *self.running.lock().await = true;
+        log::info!("[AUTONOMY] Initializing Ambient Ingestion Pipeline...");
+
+        let mut last_snapshot: Option<WorkspaceSnapshot> = None;
+
+        while *self.running.lock().await {
+            let snapshot = self.gather_workspace_telemetry(&last_snapshot).await;
+
+            if snapshot.is_significant_change(&last_snapshot.as_ref()) {
+                let payload = serde_json::json!({
+                    "intent": "ambient_perception",
+                    "payload": &snapshot
+                }).to_string();
+
+                if let Err(e) = self.bridge_writer.send(payload.clone()) {
+                    log::error!("[AUTONOMY] Failed to pipe ambient telemetry to Cortex: {}", e);
+                }
+            }
+
+            last_snapshot = Some(snapshot);
+            sleep(Duration::from_secs(self.poll_interval_secs)).await;
+        }
+    }
+
+    pub async fn stop(&self) {
+        *self.running.lock().await = false;
+    }
+
+    async fn gather_workspace_telemetry(&self, _previous: &Option<WorkspaceSnapshot>) -> WorkspaceSnapshot {
+        let active_window = self.get_active_window().await;
+        let network_connected = self.check_network_connectivity().await;
+        let system_load_average = self.get_load_average().await;
+        let memory_pressure = self.get_memory_pressure().await;
+
+        let timestamp = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+
+        WorkspaceSnapshot {
+            timestamp,
+            active_window,
+            network_connected,
+            system_load_average,
+            memory_pressure,
+        }
+    }
+
+    async fn get_active_window(&self) -> String {
+        if cfg!(target_os = "linux") {
+            let output = tokio::process::Command::new("xdotool")
+                .arg("getactivewindow")
+                .output()
+                .await;
+
+            match output {
+                Ok(result) if result.status.success() => {
+                    let window_id = String::from_utf8_lossy(&result.stdout).trim().to_string();
+                    if !window_id.is_empty() && window_id != "0" {
+                        let title_result = tokio::process::Command::new("xdotool")
+                            .args(&["getwindowname", &window_id])
+                            .output()
+                            .await;
+                        if let Ok(title_output) = title_result {
+                            if title_output.status.success() {
+                                return String::from_utf8_lossy(&title_output.stdout)
+                                    .trim()
+                                    .to_string();
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        "Unknown".to_string()
+    }
+
+    async fn check_network_connectivity(&self) -> bool {
+        let output = tokio::process::Command::new("ping")
+            .args(&["-c", "1", "-W", "1", "1.1.1.1"])
+            .output()
+            .await;
+
+        match output {
+            Ok(result) => result.status.success(),
+            Err(_) => false,
+        }
+    }
+
+    async fn get_load_average(&self) -> f64 {
+        sysinfo::System::load_average().one as f64
+    }
+
+    async fn get_memory_pressure(&self) -> Option<f64> {
+        let mut sys = sysinfo::System::new();
+        sys.refresh_memory();
+        let used = sys.used_memory() as f64;
+        let total = sys.total_memory() as f64;
+
+        if total > 0.0 {
+            Some(used / total)
+        } else {
+            None
+        }
+    }
+}
+
+/// Simple socket-based telemetry writer for Unix Domain Socket
+pub struct SocketTelemetryWriter {
+    _socket_path: String,
+}
+
+impl SocketTelemetryWriter {
+    pub fn new(socket_path: &str) -> Self {
+        Self {
+            _socket_path: socket_path.to_string(),
+        }
+    }
+}
+
+impl TelemetryWriter for SocketTelemetryWriter {
+    fn send(&self, message: String) -> anyhow::Result<()> {
+        crate::sensor_server::send_sensor_telemetry(&message);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_workspace_snapshot_significant_change() {
+        let snapshot1 = WorkspaceSnapshot {
+            timestamp: 1000,
+            active_window: "Terminal".to_string(),
+            network_connected: true,
+            system_load_average: 0.3,
+            memory_pressure: Some(0.5),
+        };
+        assert!(snapshot1.is_significant_change(&None));
+
+        let snapshot2 = WorkspaceSnapshot {
+            timestamp: 1003,
+            active_window: "Terminal".to_string(),
+            network_connected: true,
+            system_load_average: 0.35,
+            memory_pressure: Some(0.52),
+        };
+        assert!(!snapshot2.is_significant_change(&Some(&snapshot1)));
+
+        let snapshot3 = WorkspaceSnapshot {
+            timestamp: 1006,
+            active_window: "VSCode".to_string(),
+            network_connected: true,
+            system_load_average: 0.35,
+            memory_pressure: Some(0.52),
+        };
+        assert!(snapshot3.is_significant_change(&Some(&snapshot2)));
+    }
+}

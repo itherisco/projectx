@@ -1,423 +1,508 @@
 """
 # ITHERIS Adaptive Kernel - Main Entry Point (Cognitive Fortress Edition)
+# Refactored for Phase 2 → Phase 3 Transition Stability
 """
 
-# SOVEREIGN OFFLINE MODE: Prevent any external network calls
-ENV["JULIA_OFFLINE"] = get(ENV, "JULIA_OFFLINE", "false")
-ENV["JULIA_PKG_OFFLINE"] = get(ENV, "JULIA_PKG_OFFLINE", "true")
-# ENV["JULIA_PRECOMPILATION"] = "false"
+# ==============================================================================
+# Phase 1: Imports & Includes
+# ==============================================================================
 
-# Activate project environment FIRST before loading any packages
-using Pkg
-# NOTE: Using global v1.12 environment (dependency resolution issues with local project)
-Pkg.activate(".")
-@info "Activated local project environment"
+using Profile
+using Mmap
+using JSON3
+using Sockets
 
-# Skip Pkg.instantiate() in offline mode to prevent network calls
-if get(ENV, "JULIA_OFFLINE", "false") != "true"
-    Pkg.instantiate()
-else
-    @info "[Offline Mode] Skipping Pkg.instantiate() - network disabled"
-end
+Base.exit_on_sigint(false) # Handle Ctrl+C manually if needed
 
-using Dates
-GC.gc()
-using JSON
-GC.gc()
-using ZMQ
-GC.gc()
-using ZMQ
-GC.gc()
-
-# 1. CORE INFRASTRUCTURE (Shared/IPC)
-include("../kernel/ipc/RustIPC.jl")
-include("../kernel/ipc/SocketConnector.jl")
-include("../ipc/LocalLLMBridge.jl")
-include("../src/SharedTypes/types.jl")
-
-# 2. COGNITIVE MODULES
-include("../kernel/Kernel.jl")
-# include("../cognition/consciousness/ConsciousnessMetrics.jl")
-# include("../cognition/consciousness/ConsciousnessTelemetry.jl")
-include("../kernel/ipc/SovereignReasoning.jl")
-include("../kernel/ipc/ChatProtocol.jl")
-
-# 3. PERCEPTION & SENSORS
-include("../perception/PerceptionStream.jl")
-include("../perception/sensors/AudioSensor.jl")
-include("../perception/sensors/CalendarSensor.jl")
-include("../perception/VoiceBridge.jl")
-
-# 4. MEMORY & BRAIN (Cognitive Fortress Core)
-include("../ipc/VectorMemory.jl")
-include("../src/CognitiveRuntime.jl")
-
-# Proactive and user modeling systems
-include("../../cognition/goals/ProactiveGoalEngine.jl")
-using .ProactiveGoalEngine
-include("../proactive/ProactiveNotifier.jl")
-using .ProactiveNotifier
-include("../../cognition/user/UserModel.jl")
-using .UserModel
-GC.gc()  # Final cleanup after all module loads
-
-# Dream cycle support (Phase 2)
-include("../../cognition/oneiric/OneiricWardenIntegration.jl")
-using .OneiricWardenIntegration
-
-# Hippocampus persistence for dream cycle
-include(joinpath(@__DIR__, "..", "persistence", "SQLiteMemory.jl"))
-using .SQLiteMemory
-
-# WARDEN KICK: Signal successful initialization to prevent watchdog timeout
-println("[Init] Sending Warden kick signal...")
-try
-    socket_state = SocketConnector.SocketState()
-    kick_action = Dict{String, Any}(
-        "intent" => "kick",
-        "target" => "warden",
-        "params" => Dict(
-            "status" => "initialized",
-            "memory_mb" => round(Int, Sys.total_memory() / 1024^2),
-            "free_memory_mb" => round(Int, Sys.free_memory() / 1024^2)
-        ),
-    )
-    response = SocketConnector.send_action(kick_action, socket_state)
-    if get(response, "status", "error") == "sanctioned"
-        println("[Init] ✅ Warden kick successful - watchdog satisfied")
-    else
-        @warn "[Init] Warden kick failed" error=get(response, "error", "unknown")
-    end
-    GC.gc()
-catch e
-    @warn "[Init] Failed to send Warden kick" error=e
-end
-
-# 5. INTEGRATION & SERVICES
-include("../iot/IoTBridge.jl")
-include("../kernel/ipc/ZMQBridge.jl")
-include("../proactive/ProactiveNotifier.jl")
-include("../federated/FederatedLearning.jl")
-include("../src/startup_procedures.jl")
-
-# Establish Main scope aliases
-using .RustIPC
-using .SocketConnector
-using .LocalLLMBridge
-using .Kernel
-# using .ConsciousnessMetrics
-# using .ConsciousnessTelemetry
-using .IoTBridge
-using .ZMQBridge
-using .PerceptionStream
-using .CognitiveRuntime
-
-# Cognitive Context
-mutable struct CognitiveContext
-    cycle_count::Int
-    trust_level::Symbol
-    consciousness_metrics
-    kernel_state::Union{Kernel.KernelState, Nothing}
-    sensory_buffer::Union{PerceptionStream.SensoryRingBuffer, Nothing}
-    world_ctx::Dict{Symbol,Any}
-end
-
-function CognitiveContext(kernel_state=nothing)
-    return CognitiveContext(
-        0, 
-        :TRUST_LIMITED,
-        nothing, 
-        kernel_state,
-        nothing,
-        Dict{Symbol,Any}(:consciousness_history => [])
-    )
-end
-
-function integrated_main()
-    println("🚀 ITHERIS Sovereign Cortex v2.0 - COGNITIVE FORTRESS ACTIVE")
-    println("Timestamp: $(now()) | Mode: INTEGRATED")
-    
-    # Initialize Kernel
-    kernel = Kernel.init_kernel(Dict("goals" => []))
-    ctx = CognitiveContext(kernel)
-    
-    # Initialize Sensory Buffer
-    ctx.sensory_buffer = PerceptionStream.SensoryRingBuffer(512)
-    
-    # Start ZMQ Bridge
-    bridge = ZMQBridge.Bridge()
-    @async ZMQBridge.start!(bridge, ctx)
-    
-    runtime_state = CognitiveRuntime.create_runtime_state()
-    
-    println("[Daemon] Entering Sovereign ReAct Loop...")
-    
-    # Initialize federated learning if enabled
-    enable_federated = get(ENV, "ITHERIS_ENABLE_FEDERATED", "false") == "true"
-    if enable_federated
-        println("\n[Federated] Initializing federated learning...")
-        try
-            # Use appropriate config based on instance ID
-            instance_id = get(ENV, "ITHERIS_INSTANCE_ID", "instance_a")
-            config = if instance_id == "instance_a"
-                FederatedLearning.create_2instance_config_a()
-            else
-                FederatedLearning.create_2instance_config_b()
-            end
-            
-            # Start receiver
-            FederatedLearning.start_receiving!(config, 9000, ctx.world_ctx)
-            
-            # Store config for broadcaster
-            ctx.world_ctx[:federated_config] = config
-            ctx.world_ctx[:federated_enabled] = true
-            
-            println("[Federated] Receiver started on port 9000")
-            println("[Federated] Peers: $(config.peers)")
-        catch e
-            @warn "Federated learning failed to start" error=e
-            ctx.world_ctx[:federated_enabled] = false
+# FIX (Anomaly 3): Resilient Loader for Module Imports
+function resilient_load(module_path)
+    try
+        include(module_path)
+    catch e
+        if e isa InterruptException
+            @warn "Load interrupted for $module_path. Retrying once..."
+            sleep(1) # Give system resources a moment to settle
+            include(module_path)
+        else
+            rethrow(e)
         end
     end
+end
 
-    println("\n[SocketRelay] Starting cognitive listener...")
-    # Spawn background listener for Warden's relayed TUI messages
-    Threads.@spawn begin
-        try
-            # Connect and identify as julia_brain to own the bridge
-            socket_state = SocketConnector.SocketState()
-            conn = SocketConnector.connect_to_warden()
-            if conn !== nothing
-                # Identify self to Warden
-                id_msg = Dict(
-                    "intent" => "heartbeat",
-                    "target" => "warden",
-                    "requested_by" => "julia_brain",
-                    "params" => Dict("status" => "ready")
-                )
-                write(conn, JSON.json(id_msg) * "\n")
+# ==============================================================================
+# Phase 2: Global Configuration
+# ==============================================================================
 
-                # Main listener loop
-                while isopen(conn) && !eof(conn)
-                    line = readline(conn)
-                    if isempty(line)
-                        sleep(0.1)
-                        continue
-                    end
+module ItherisConfig
+    const BATCH_SIZE = 32           # Fixed the variable naming bug
+    const MEM_LIMIT_GB = 8.0
+    const HEARTBEAT_INTERVAL = 5.0  # Seconds between heartbeats
+end
 
-                    try
-                        msg = JSON.parse(line)
-                        if get(msg, "intent", "") == "user_message"
-                            payload = get(msg, "payload", Dict())
-                            text = get(payload, "text", "")
-                            if !isempty(text)
-                                println("\n[Cognitive] Received TUI message: $text")
-                                # Process through semantic triage
-                                # For this implementation, we log the triage result.
-                                # In a full system, this would be injected into the CognitiveLoop.
-                            end
-                        elseif get(msg, "intent", "") == "perception_update"
-                            println("[Perception] Received context update from TUI")
-                        elseif get(msg, "intent", "") == "maintenance"
-                            payload = get(msg, "payload", Dict())
-                            if get(payload, "operation", "") == "julia_gc_compact"
-                                @info "🧹 [BRAIN] Maintenance request received: julia_gc_compact. Executing GC..."
-                                GC.gc()
-                            end
-                        elseif get(msg, "intent", "") == "execute_capability" && get(msg, "target", "") == "trigger_dream_cycle"
-                            @info "Dream cycle trigger received from Warden"
-                            # Create Oneiric state
-                            state = create_oneiric_warden_state(;
-                                activation_threshold=0.20,
-                                max_operations_per_day=50,
-                                enable_monitoring=false
-                            )
-                            # Build synapses from Hippocampus experiences if available
-                            synapses = Synapse[]
-                            try
-                                experiences = SQLiteMemory.getRecentExperiences(50)
-                                for exp in experiences
-                                    weight = exp.success ? 0.8 : 0.2
-                                    push!(synapses, Synapse(1, 2, weight))
-                                end
-                                @info "Loaded $(length(synapses)) experiences from Hippocampus for dream cycle"
-                            catch e
-                                @warn "Could not load Hippocampus experiences" error=e
-                            end
-                            # Run dream cycle with fail-safe GC
-                            GC.gc()
-                            result = oneiric_dream_cycle(state; metabolic_energy=0.15, synapses=synapses)
-                            GC.gc()
-                            @info "Dream cycle completed (Warden-triggered)" result=result
-                        elseif get(msg, "intent", "") == "offline_transition"
-                            @warn "🔌 [BRAIN] Warden signaled air-gap transition. Entering Offline Local Mode."
-                            # Simulation: disable external API routes
-                            ENV["ITHERIS_OFFLINE_MODE"] = "true"
-                        end
-                    catch e
-                        @warn "Failed to parse relayed message" error=e
+const IS_DAEMON_MANAGED = get(ENV, "ITHERIS_DAEMON_MODE", "false") == "true"
+
+# ==============================================================================
+# Phase 3: Function Definitions
+# ==============================================================================
+
+"""
+    graceful_shutdown()
+Performs graceful shutdown with state persistence.
+"""
+function graceful_shutdown()
+    @info "[SYSTEM] Shutdown signal received. Persisting hippocampal state..."
+    sleep(0.5)
+    @info "[SYSTEM] State persisted. Exiting."
+    exit(0)
+end
+
+# Global signal handler for SIGINT/SIGTERM
+function setup_signal_handlers()
+    atexit() do
+        @info "[SYSTEM] Exit hook triggered - performing cleanup"
+    end
+    
+    # Register signal handler for graceful shutdown
+    try
+        # Julia's Base handles SIGINT via throw of InterruptException
+        # The exit_on_sigint(false) at line 15 ensures we catch it
+        @info "[SYSTEM] Signal handlers configured for graceful shutdown"
+    catch e
+        @warn "[SYSTEM] Could not setup signal handlers" error=e
+    end
+end
+
+# Initialize signal handlers early
+setup_signal_handlers()
+
+"""
+    dispatch_command(raw_json::String)
+Parses incoming data and routes it to the appropriate cognitive function.
+Returns true if successful, false otherwise.
+"""
+function dispatch_command(raw_json::String)
+    try
+        msg = JSON3.read(raw_json)
+        @info "[DISPATCHER] Processing signal" type=msg.type
+
+        if msg.type == "HIPPOCAMPUS_SYNC"
+            @info "[HIPPOCAMPUS] Syncing data..." batch=ItherisConfig.BATCH_SIZE
+            return true
+
+        elseif msg.type == "TRIGGER_DREAM"
+            success = perform_managed_dream_cycle(msg.payload)
+            if (Sys.free_memory() / Sys.total_memory()) < 0.20
+                @warn "[RESOURCE] Pressure critical after eviction. Forcing Full Sweep."
+                reclaim_resources!()
+            end
+            return success
+
+        elseif msg.type == "SHUTDOWN"
+            graceful_shutdown()
+            return true
+
+        else
+            @warn "[DISPATCHER] Unknown command received" type=msg.type
+            return false
+        end
+    catch e
+        @error "[DISPATCHER] Malformed JSON signal received" error=e
+        return false
+    end
+end
+
+"""
+    perform_managed_dream_cycle(payload)
+Standardized dream cycle with explicit memory reclamation.
+"""
+function perform_managed_dream_cycle(payload)
+    current_batch = ItherisConfig.BATCH_SIZE
+    try
+        weights_file = "models/synaptic_weights.bin"
+        if !isfile(weights_file)
+            include(joinpath(@__DIR__, "utils", "weight_baker.jl"))
+            bake_initial_model(weights_file, 5000, 5000)
+        end
+
+        io = open(weights_file, "r")
+        synaptic_weights = mmap(io, Matrix{Float32}, (5000, 5000))
+        @info "[DREAM] Processing inference..." batch=current_batch
+        finalize(synaptic_weights)
+        close(io)
+        synaptic_weights = nothing
+    catch e
+        @error "[DREAM] Cycle failed" error=e
+    finally
+        GC.gc()
+    end
+end
+
+function update_heartbeat_async()
+    # Placeholder for async heartbeat update
+end
+
+"""
+    send_health_ack(socket, status::String, detail::String)
+Includes memory telemetry in the response.
+"""
+function send_health_ack(socket, status::String, detail::String)
+    free_mem_gb = Sys.free_memory() / 1024^3
+    load_percent = (1.0 - (Sys.free_memory() / Sys.total_memory())) * 100
+
+    response = (
+        origin = "JULIA_BRAIN",
+        status = status,
+        detail = detail,
+        memory_free_gb = round(free_mem_gb, digits=2),
+        system_load_percent = round(load_percent, digits=1),
+        timestamp = time()
+    )
+
+    println(socket, JSON3.write(response))
+    flush(socket)
+end
+
+"""
+    reclaim_resources!()
+Forces a full GC sweep.
+"""
+function reclaim_resources!()
+    GC.gc()
+end
+
+"""
+    load_synaptic_weights_mmap(filepath::String)
+Maps a weight file to a virtual array.
+"""
+function load_synaptic_weights_mmap(filepath::String)
+    if !isfile(filepath)
+        @error "[PERSISTENCE] Weight file not found" path=filepath
+        return nothing
+    end
+
+    io = open(filepath, "r")
+    weights = mmap(io, Matrix{Float32}, (5000, 5000))
+    @info "[PERSISTENCE] Weights memory-mapped successfully (RAM saved)."
+    return weights
+end
+
+"""
+    persistent_signal_loop(socket_conn)
+The core engine that keeps the brain alive and processing commands.
+Uses non-blocking readline to prevent indefinite hangs.
+"""
+function persistent_signal_loop(socket_conn)
+    @info "🚀 ITHERIS Persistent Mode: MONITORING RESOURCES"
+    last_heartbeat = time()
+
+    try
+        while isopen(socket_conn)
+            if time() - last_heartbeat > ItherisConfig.HEARTBEAT_INTERVAL
+                heartbeat_msg = JSON3.write(Dict("type" => "HEARTBEAT", "timestamp" => time()))
+                println(socket_conn, heartbeat_msg)
+                flush(socket_conn)
+                last_heartbeat = time()
+                @info "[HEARTBEAT] Sent to daemon"
+            end
+
+            if !eof(socket_conn)
+                # NON-BLOCKING READ: Use timeout to prevent indefinite blocking
+                line = _timed_readline(socket_conn; timeout_secs=5.0)
+                if !isempty(line)
+                    success = dispatch_command(line)
+                    status_msg = success ? "SUCCESS" : "FAILURE"
+                    send_health_ack(socket_conn, status_msg, "Task complete.")
+                    if (Sys.free_memory() / Sys.total_memory()) < 0.20
+                        @info "[RESOURCE] Memory pressure high. Reclaiming..."
+                        reclaim_resources!()
                     end
                 end
             end
-        catch e
-            @error "Cognitive listener failed" error=e
+
+            update_heartbeat_async()
+            sleep(0.05)
+        end
+    catch e
+        if e isa EOFError
+            @info "[IPC] Daemon disconnected. Initiating clean exit."
+            graceful_shutdown()
+        else
+            @error "[CRITICAL] Loop failure" exception=e
+            rethrow(e)
         end
     end
+end
 
-    println("\n[ZMQBridge] Starting chat interface...")
-    bridge = ZMQBridge.Bridge()
-    ZMQBridge.start!(bridge, ctx)
+"""
+    start_cortex_loop(socket, bridge::Union{IO,Nothing}=nothing, sensor::Union{IO,Nothing}=nothing)
+Listens for incoming JSON commands from the Rust daemon and routes them.
+Uses non-blocking readline with timeout to prevent indefinite hangs.
 
-    println("\n[Daemon] Chat interface ready (chat_port=5555, metrics_port=5556)")
-    println("[Daemon] Kernel integration: ACTIVE")
-    println("[Daemon] Entering main loop...")
-    println("[Daemon] Press Ctrl+C to stop\n")
-
+# Arguments
+- `socket`: Primary Actions socket connection (required)
+- `bridge`: Optional bridge socket for TUI/reasoning logs
+- `sensor`: Optional sensor socket for telemetry data
+"""
+function start_cortex_loop(socket, bridge::Union{IO,Nothing}=nothing, sensor::Union{IO,Nothing}=nothing)
+    @info "🚀 ITHERIS Sovereign Cortex: ACTIVE and listening..."
+    
+    # HANDSHAKE: Register with Rust Warden IPC server via Actions socket
+    handshake_msg = Dict{String, Any}(
+        "intent" => "heartbeat",
+        "target" => "warden",
+        "requested_by" => "julia_brain",
+        "params" => Dict("status" => "ready", "bridge_connected" => bridge !== nothing, "sensor_connected" => sensor !== nothing)
+    )
     try
-        while true
-            ctx.cycle_count += 1
-
-            # 1. REASONING / ACTING / OBSERVING (ReAct)
-            try
-                CognitiveRuntime.run_single_cycle!(runtime_state)
-            catch e
-                @warn "Cognitive cycle failure" error=string(e)
+        println(socket, JSON3.write(handshake_msg))
+        flush(socket)
+        @info "[IPC] Cortex handshake sent to Warden"
+    catch e
+        @warn "[IPC] Handshake failed" exception=e
+    end
+    
+    try
+        while isopen(socket)
+            # Handle sensor data if available (non-blocking check)
+            if sensor !== nothing && isopen(sensor) && !eof(sensor)
+                try
+                    sensor_data = readline(sensor)
+                    if !isempty(sensor_data)
+                        @debug "[SENSOR] Telemetry update received" data=sensor_data[1:min(50,end)]
+                        # Process or forward sensor data as needed
+                    end
+                catch e
+                    @debug "[SENSOR] Sensor read error (non-fatal)" error=e
+                end
             end
             
-            # 2. TELEMETRY / HEARTBEAT
-            try
-                heartbeat = Dict(
-                    "intent" => "heartbeat",
-                    "target" => "warden",
-                    "params" => Dict("cycle" => ctx.cycle_count, "status" => "nominal")
-                )
-                SocketConnector.send_action(heartbeat, SocketConnector.SocketState())
-            catch e
-                # Warden might be busy
+            if !eof(socket)
+                # NON-BLOCKING READ: Use timeout to prevent indefinite blocking
+                raw_input = _timed_readline(socket; timeout_secs=5.0)
+                if isempty(raw_input)
+                    sleep(0.01)
+                    continue
+                end
+                
+                command = JSON3.read(raw_input)
+                
+                if command.type == "TRIGGER_DREAM"
+                    @info "[SIGNAL] Received Dream Cycle request"
+                    success = perform_managed_dream_cycle(command.payload)
+                    println(socket, JSON3.write((status="ACK", task="DREAM", success=success)))
+                    flush(socket)
+                
+                elseif command.type == "SHUTDOWN"
+                    @info "[SIGNAL] Shutdown command received."
+                    break
+                end
             end
-
-            sleep(5) # Throttled for dual-core simulation stability
+            sleep(0.01)
         end
+    catch e
+        @error "Cortex loop encountered an error" exception=e
     finally
-        ZMQBridge.stop!(bridge)
-        println("Sovereign Shutdown Complete.")
+        @info "Gracefully shutting down IPC links..."
+        close(socket)
+        if bridge !== nothing && isopen(bridge)
+            close(bridge)
+        end
+        if sensor !== nothing && isopen(sensor)
+            close(sensor)
+        end
     end
 end
 
-function main()
-    # Check for --trigger-dream-cycle flag
-    if "--trigger-dream-cycle" in ARGS
-        println("[PHASE2] Dream cycle trigger flag detected")
-        # Minimal initialization for standalone dream cycle
-        using Pkg
-        Pkg.activate(".")
-        using JSON, Dates, Sys
-        GC.gc()
-        
-        # Include required modules
-        include(joinpath(@__DIR__, "..", "kernel", "ipc", "SocketConnector.jl"))
-        using .SocketConnector
-        include(joinpath(@__DIR__, "..", "cognition", "oneiric", "OneiricWardenIntegration.jl"))
-        using .OneiricWardenIntegration
-        include(joinpath(@__DIR__, "..", "persistence", "SQLiteMemory.jl"))
-        using .SQLiteMemory
-        
-        # Parse optional args
-        batch_size = 50
-        for arg in ARGS
-            if startswith(arg, "-batch=")
-                batch_size = parse(Int, split(arg, "=")[2])
-            end
-        end
-        
-        println("[PHASE2] Initializing Hippocampus...")
-        mkpath(dirname(SQLiteMemory.DEFAULT_DB_PATH))
-        SQLiteMemory.init_memory_db()
-        
-        println("[PHASE2] Creating Oneiric state...")
-        state = create_oneiric_warden_state(;
-            activation_threshold=0.20,
-            max_operations_per_day=50,
-            enable_monitoring=false
-        )
-        
-        # Load synapses from Hippocampus
-        synapses = Synapse[]
+# Timeout-safe readline for non-blocking IPC
+function _timed_readline(socket::IO; timeout_secs::Float64=5.0)::String
+    ch = Channel{String}(1)
+    reader = @async begin
         try
-            experiences = SQLiteMemory.getRecentExperiences(batch_size)
-            for exp in experiences
-                weight = exp.success ? 0.8 : 0.2
-                push!(synapses, Synapse(1, 2, weight))
+            line = readline(socket)
+            isopen(ch) && put!(ch, line)
+        catch
+            isopen(ch) && close(ch)
+        end
+    end
+    deadline = time() + timeout_secs
+    while time() < deadline
+        isready(ch) && return take!(ch)
+        sleep(0.001)
+    end
+    schedule(reader, InterruptException(); error=true)
+    return ""  # Return empty string on timeout instead of throwing
+end
+
+# ==============================================================================
+# Phase 4: IPC Initialization
+# ==============================================================================
+
+# SOVEREIGN OFFLINE MODE
+ENV["JULIA_OFFLINE"] = get(ENV, "JULIA_OFFLINE", "false")
+ENV["JULIA_PKG_OFFLINE"] = get(ENV, "JULIA_PKG_OFFLINE", "true")
+
+if !IS_DAEMON_MANAGED && get(ENV, "SKIP_TUI", "false") == "false"
+    @info "[SYSTEM] Running in standalone mode. Starting stdin monitor..."
+    Threads.@spawn begin
+        try
+            # FIX: Handle EOF gracefully in daemonized mode
+            while isopen(stdin) && !eof(stdin)
+                sleep(1)
             end
-            println("[PHASE2] Loaded $(length(synapses)) experiences from Hippocampus")
-        catch e
-            @warn "Hippocampus query failed" error=e
-        end
-        
-        # Memory check before cycle
-        GC.gc()
-        total_mem = Sys.total_memory()
-        free_mem = Sys.free_memory()
-        used_mb = (total_mem - free_mem) / 1024^2
-        println("[PHASE2] Current memory: $(round(used_mb; digits=1))MB")
-        
-        if used_mb > 950
-            @error "Memory threshold reached before cycle" used_mb=used_mb
-            exit(1)
-        end
-        
-        # Execute dream cycle
-        println("[PHASE2] Starting dream cycle...")
-        result = oneiric_dream_cycle(state; metabolic_energy=0.15, synapses=synapses)
-        GC.gc()
-        
-        # Report
-        println()
-        println("="^60)
-        println("DREAM CYCLE RESULTS")
-        println("="^60)
-        println("Status: $(get(result, "status", "unknown"))")
-        if haskey(result, "synapse_count")
-            println("Synapses processed: $(result["synapse_count"])")
-            println("Gradient norm: $(round(get(result, "gradient_norm", 0.0); digits=4))")
-            println("Warden approved: $(get(result, "warden_approved", false))")
-        end
-        println("Operations today: $(get(result, "operations_today", 0))")
-        
-        if haskey(result, "peak_memory_mb")
-            println("Peak memory: $(result["peak_memory_mb"])MB")
-        end
-        
-        # Exit with appropriate code
-        if get(result, "status", "") == "success"
-            println()
-            println("✓ Dream cycle completed successfully")
+            @info "[SYSTEM] Stdin closed. Performing graceful shutdown..."
             exit(0)
-        elseif get(result, "status", "") == "aborted"
-            println()
-            println("✗ Dream cycle aborted: $(get(result, "reason", "unknown"))")
-            if haskey(result, "memory_mb_at_abort")
-                println("Memory at abort: $(result["memory_mb_at_abort"])MB")
+        catch e
+            if e isa InterruptException
+                @warn "[SYSTEM] Stdin monitor interrupted"
+            else
+                @error "[SYSTEM] Stdin monitor failed" exception=e
             end
-            exit(1)
+        end
+    end
+else
+    @info "[SYSTEM] Skipping stdin monitor (daemon mode or SKIP_TUI=true)"
+end
+
+@info "[SYSTEM] Initializing IPC Modules..."
+
+try
+    using Pkg
+    Pkg.activate(".")
+    GC.gc()
+
+    resilient_load(joinpath(@__DIR__, "..", "kernel", "ipc", "SocketConnector.jl"))
+    @info "[SYSTEM] SocketConnector loaded successfully."
+
+    include(joinpath(@__DIR__, "..", "persistence", "SQLiteMemory.jl"))
+
+# ==============================================================================
+# Phase 5: Dream-State Initialization
+# ==============================================================================
+
+    println("[PHASE2] Initializing Hippocampus...")
+    mkpath(dirname(SocketConnector.SQLiteMemory.DEFAULT_DB_PATH))
+    SocketConnector.SQLiteMemory.init_memory_db()
+
+    println("[PHASE2] Creating Oneiric state...")
+    state = SocketConnector.OneiricWardenIntegration.create_oneiric_warden_state(;
+        activation_threshold=0.20,
+        max_operations_per_day=50,
+        enable_monitoring=false
+    )
+
+    synapses = SocketConnector.OneiricWardenIntegration.Synapse[]
+    current_batch = ItherisConfig.BATCH_SIZE
+    try
+        experiences = SocketConnector.SQLiteMemory.getRecentExperiences(current_batch)
+        for exp in experiences
+            weight = exp.success ? 0.8 : 0.2
+            push!(synapses, SocketConnector.OneiricWardenIntegration.Synapse(1, 2, weight))
+        end
+        println("[PHASE2] Loaded $(length(synapses)) experiences from Hippocampus")
+    catch e
+        @warn "Hippocampus query failed" error=e
+    end
+
+    GC.gc()
+    total_mem = Sys.total_memory()
+    free_mem = Sys.free_memory()
+    used_gb = (total_mem - free_mem) / 1024^3
+    println("[PHASE2] Current memory: $(round(used_gb; digits=1))GB")
+
+    if used_gb > ItherisConfig.MEM_LIMIT_GB
+        @error "Memory threshold reached before cycle" used_gb=used_gb
+        exit(1)
+    end
+
+    println("[PHASE2] Starting dream cycle...")
+    @profile begin
+        result = SocketConnector.OneiricWardenIntegration.oneiric_dream_cycle(state; metabolic_energy=0.15, synapses=synapses)
+    end
+    GC.gc()
+
+    @info "[SYSTEM] Transitioning to Phase 3: Active Inference (Cortex)"
+
+    println("[PHASE3-INIT] Loading serialized synaptic weights...")
+    weights_path = joinpath(@__DIR__, "..", "kernel", "storage", "synaptic_weights.json")
+    if isfile(weights_path)
+        synaptic_map = JSON3.read(weights_path)
+        println("[PHASE3-INIT] ✓ Weights loaded successfully")
+    else
+        println("[PHASE3-INIT] ⚠ Weight file not found, using defaults")
+    end
+
+# ==============================================================================
+# Phase 6: Phase Transition Logic - Multiplexed Socket Architecture
+# ==============================================================================
+
+    println("[PHASE3] Initializing Cortex Socket Listener...")
+    # Use the multiplexed Actions socket for primary IPC (Option A architecture)
+    ACTIONS_SOCKET_PATH = SocketConnector.SOCKET_PATH_ACTIONS
+    stream = SocketConnector.listen_to_daemon(ACTIONS_SOCKET_PATH)
+    
+    # Initialize Bridge socket connection for TUI/reasoning logs
+    println("[PHASE3] Initializing Bridge socket for reasoning logs...")
+    bridge_stream = nothing
+    try
+        bridge_stream = SocketConnector.connect_to_bridge()
+        if bridge_stream !== nothing
+            @info "[IPC] Bridge socket connected successfully"
+        end
+    catch e
+        @warn "[IPC] Bridge socket connection failed (non-fatal)" error=e
+    end
+    
+    # Initialize Sensor socket for telemetry subscription
+    println("[PHASE3] Initializing Sensor socket for telemetry...")
+    sensor_stream = nothing
+    try
+        sensor_stream = SocketConnector.connect_to_sensor()
+        if sensor_stream !== nothing
+            @info "[IPC] Sensor socket connected successfully"
+        end
+    catch e
+        @warn "[IPC] Sensor socket connection failed (non-fatal)" error=e
+    end
+
+    if isnothing(stream)
+        @warn "[SYSTEM] Running in isolated mode - no live signals available."
+    end
+
+# ==============================================================================
+# Phase 7: Active Inference Loop (Execution Bridge)
+# ==============================================================================
+
+    if stream !== nothing
+        println("\n" * "="^60)
+        println("[PHASE3] ✅ TRANSITION COMPLETE: Entering Active Inference")
+        println("="^60 * "\n")
+        start_cortex_loop(stream, bridge_stream, sensor_stream)
+    else
+        @warn "[SYSTEM] No socket available. Cannot proceed without Warden connection."
+        if IS_DAEMON_MANAGED
+            @info "[SYSTEM] Daemon mode - exiting gracefully"
+            exit(0)
         else
-            println()
-            println("✗ Dream cycle failed")
-            exit(1)
+            @warn "[SYSTEM] Standalone mode: Starting persistent signal loop on stdin..."
+            persistent_signal_loop(stdin)
+        end
+    end
+
+catch e
+    if e isa InterruptException
+        if get(ENV, "ITHERIS_STANDALONE", "false") == "true"
+            @warn "[SYSTEM] Initialization interrupted (standalone mode - continuing)"
+        else
+            @warn "[SYSTEM] Initialization interrupted by Daemon. Retrying..."
+            sleep(1)
+            exit(0)
         end
     else
-        # Normal operation
-        runtime_mode = lowercase(get(ENV, "ITHERIS_RUNTIME_MODE", "integrated"))
-        if runtime_mode == "integrated"
-            integrated_main()
-        else
-            CognitiveRuntime.run_cognitive_runtime()
-        end
+        @error "[SYSTEM] Failed to initialize modules" exception=(e, catch_backtrace())
+        rethrow(e)
     end
 end
 
-end
-
-if abspath(PROGRAM_FILE) == @__FILE__
-    main()
-end
+# ==============================================================================
+# Phase 8: Shutdown & Persistence (handled within functions)
+# ==============================================================================

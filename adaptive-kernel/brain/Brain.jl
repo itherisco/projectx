@@ -3,28 +3,28 @@
 """
 module Brain
 
-using Main.Kernel
-using Main.SocketConnector
-using Main.VectorMemory
-using Main.LocalLLMBridge
-include(joinpath(@__DIR__, "..", "sandbox", "ExecutionSandbox.jl"))
-include(joinpath(@__DIR__, "..", "src", "SharedTypes", "types.jl"))
-using .SharedTypes
-using .ExecutionSandbox
-using Main.PerceptionStream
+# NOTE: SharedTypes must be loaded BEFORE this module.
+# When loaded via CognitiveRuntime.jl, SharedTypes is available as SharedTypes
+# (loaded by Kernel.jl before this module).
+# For standalone loading, include SharedTypes/types.jl before loading this module.
+
 using JSON
 using Dates
+
+# Import SharedTypes from Kernel module (loaded before Brain by CognitiveRuntime)
+import ..Kernel.SharedTypes
+using .SharedTypes: BrainHealth, BrainInput, BrainOutput, BrainConfig, Thought
 
 # Security Gate: Strictly block non-local traffic
 const ALLOWED_HOSTS = r"^(localhost|127\.0\.0\.1|::1|0\.0\.0\.0)$"
 
 # Try to import ITHERISCore for advanced capabilities
 const _HAVE_ITHERISCORE = try
-    include(joinpath(@__DIR__, "..", "brain", "itheris_core", "Core.jl"))
+    include(joinpath(@__DIR__, "..", "brain", "itheris_core", "itheris_core_v2.jl"))
     using .ITHERISCore
     true
 catch
-    @warn "ITHERISCore not available - using neural fallback"
+    @warn "ITHERISCore v2 not available - using neural fallback"
     false
 end
 
@@ -53,11 +53,12 @@ using .InputSanitizer
 
 # Export brain types and functions
 export
-    # Types
+    # Types (imported from SharedTypes)
     BrainOutput,
     BrainInput,
     BrainHealth,
     BrainConfig,
+    # Types defined in this module
     Experience,
     ExperienceReplayBuffer,
 
@@ -252,7 +253,29 @@ function infer_brain(brain::JarvisBrain, perception::Dict{String, Any})::BrainOu
 end
 
 """
-    learn_from_experience - Learn from an experience tuple
+    learn_from_experience(brain, prev_state, action, reward, next_state)
+
+Learn from a transition tuple. This is the API expected by CognitiveRuntime.
+"""
+function learn_from_experience(
+    brain::JarvisBrain,
+    prev_state::Vector{Float32},
+    action::String,
+    reward::Float32,
+    next_state::Vector{Float32}
+)::Bool
+    # Build experience dict for internal processing
+    experience = Dict{String, Any}(
+        "state" => prev_state,
+        "action" => action,
+        "reward" => reward,
+        "next_state" => next_state
+    )
+    return learn_from_experience(brain, experience)
+end
+
+"""
+    learn_from_experience - Learn from an experience dict tuple
 """
 function learn_from_experience(brain::JarvisBrain, experience::Dict{String, Any})::Bool
     if !brain.initialized

@@ -50,9 +50,11 @@ rand_core = "0.6"
 dirs = "5.0"
 
 once_cell = "1.19"
+lazy_static = "1.4"
+parking_lot = "0.12"
 
 # CLI argument parsing
-clap = { version = "4.4", features = ["derive"] }
+clap = { version = "=4.5.37", features = ["derive"] }
 
 # Hardware watchdog and GPIO (optional - falls back to software simulation)
 # rustix for MSR access (model-specific registers) on x86
@@ -132,9 +134,10 @@ zmq = "0.10"
 
 # SQLite for user data storage
 rusqlite = { version = "0.32", features = ["bundled"] }
-
-# Plugin loading support
+anyhow = "1.0"
 libloading = "0.8"
+serial_test = "3.4.0"
+sysinfo = "0.31"
 
 [build-dependencies]
 tonic-build = "0.12"

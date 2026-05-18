@@ -21,15 +21,28 @@ export JULIA_NUM_THREADS="${JULIA_NUM_THREADS:-auto}"
 # Create runtime directory
 mkdir -p "$ITHERIS_RUNTIME_DIR"
 
-# Generate secrets if not set
-if [ -z "$JARVIS_KERNEL_SECRET" ]; then
-    export JARVIS_KERNEL_SECRET=$(openssl rand -hex 32)
-    echo "⚠ Generated new kernel secret (set JARVIS_KERNEL_SECRET to persist)"
+# Load .env file if it exists
+if [ -f ".env" ]; then
+    set -a  # automatically export all variables
+    source .env
+    set +a
+    echo "✓ Loaded environment from .env"
 fi
 
-if [ -z "$JARVIS_FLOW_INTEGRITY_SECRET" ]; then
+# Generate secrets if not set (for development)
+# In production, these should be pre-configured
+if [ -z "${JARVIS_KERNEL_SECRET:-}" ]; then
+    echo "⚠ WARNING: JARVIS_KERNEL_SECRET not set"
+    echo "⚠ Generating ephemeral secret for this session"
+    echo "⚠ For production, run 'bash scripts/setup_api_keys.sh' and persist the .env file"
+    export JARVIS_KERNEL_SECRET=$(openssl rand -hex 32)
+fi
+
+if [ -z "${JARVIS_FLOW_INTEGRITY_SECRET:-}" ]; then
+    echo "⚠ WARNING: JARVIS_FLOW_INTEGRITY_SECRET not set"
+    echo "⚠ Generating ephemeral secret for this session"
+    echo "⚠ For production, run 'bash scripts/setup_api_keys.sh' and persist the .env file"
     export JARVIS_FLOW_INTEGRITY_SECRET=$(openssl rand -hex 32)
-    echo "⚠ Generated new flow integrity secret (set JARVIS_FLOW_INTEGRITY_SECRET to persist)"
 fi
 
 echo ""

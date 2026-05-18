@@ -36,7 +36,7 @@ using ../../adaptive-kernel.kernel.ipc.SocketConnector
 const GOAL_JOURNAL_PATH = joinpath(dirname(@__FILE__), "..", "adaptive-kernel", "persistence", "GoalJournal.jl")
 
 # Socket path for Warden communication
-const WARDEN_SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", "/run/itheris/itheris.sock")
+const WARDEN_SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", "/home/badra/.itheris/run/itheris.sock")
 
 # Try to load GoalJournal for memory integration
 GOAL_JOURNAL_AVAILABLE = false

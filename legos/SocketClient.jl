@@ -1,14 +1,16 @@
 # legos/SocketClient.jl - Unix Domain Socket Client for Action Proposals to Rust Warden
 # 
-# This module handles the physical connection to the UDS for sending "Action Proposals"
-# to the Rust Warden for safety validation.
+# REFACTOR: Option A - Multiplexed Socket Architecture
+# Uses itheris_actions.sock for action proposals requiring Warden sanction.
+# 
+# Socket Paths (Option A):
+#   - itheris_actions.sock   - Action proposals requiring sanction
+#   - itheris_bridge.sock    - TUI and reasoning logs  
+#   - itheris_sensor.sock    - Real-time telemetry subscription
 #
 # SECURITY: This is the SOLE gateway for Julia Brain to propose actions to the Warden.
 # No direct network or socket operations are allowed in Julia Brain without passing
 # through this connector.
-#
-# Socket Path: /home/badra/.itheris/run/itheris_actions.sock
-# Protocol: JSON lines (JSON payload + newline delimiter)
 
 module SocketClient
 
@@ -18,13 +20,15 @@ using UUIDs
 using ..kernel.ipc.SocketConnector
 
 # ============================================================================
-# Configuration
+# Configuration (Option A - Multiplexed Sockets)
 # ============================================================================
 
 """
 Action Socket path - the Unix Domain Socket for sending action proposals to Warden
+REFACTOR: Changed from monolithic itheris.sock to multiplexed itheris_actions.sock
 """
-const ACTION_SOCKET = get(ENV, "ITHERIS_SOCKET_PATH", "/run/itheris/itheris.sock")
+const ACTION_SOCKET = get(ENV, "ITHERIS_ACTION_SOCKET", 
+    joinpath("/tmp", "itheris", "itheris_actions.sock"))
 
 """
 Default connection timeout in seconds
@@ -141,6 +145,7 @@ end
     _send_proposal(payload::Dict) -> Bool
 
 Internal function to send the proposal to the Warden with retry logic.
+Uses multiplexed Actions socket (itheris_actions.sock).
 """
 function _send_proposal(payload::Dict)::Bool
     retries = 0
@@ -150,7 +155,7 @@ function _send_proposal(payload::Dict)::Bool
             # Connect to the Rust Warden's Action Socket via SocketConnector
             conn = SocketConnector.connect_to_warden()
             if conn === nothing
-                error("Failed to connect to Warden socket")
+                error("Failed to connect to Warden Actions socket")
             end
             
             # Serialize and send the JSON payload
@@ -169,10 +174,10 @@ function _send_proposal(payload::Dict)::Bool
         catch e
             retries += 1
             if retries < MAX_RETRIES
-                println("WARNING: Failed to reach Warden at $ACTION_SOCKET (attempt $retries/$MAX_RETRIES). Error: $e")
+                @warn "WARNING: Failed to reach Warden at $ACTION_SOCKET (attempt $retries/$MAX_RETRIES). Error: $e"
                 sleep(RETRY_DELAY * retries)  # Exponential backoff
             else
-                println("CRITICAL: Failed to reach Warden at $ACTION_SOCKET after $MAX_RETRIES attempts. Error: $e")
+                @error "CRITICAL: Failed to reach Warden at $ACTION_SOCKET after $MAX_RETRIES attempts. Ensure Rust daemon is running with multiplexed sockets."
                 return false
             end
         end
@@ -218,6 +223,7 @@ end
     _send_and_receive(payload::Dict) -> Union{WardenResponse, Nothing}
 
 Internal function to send proposal and receive response from Warden.
+Uses multiplexed Actions socket with proper handshake verification.
 """
 function _send_and_receive(payload::Dict)::Union{WardenResponse, Nothing}
     retries = 0
@@ -227,7 +233,7 @@ function _send_and_receive(payload::Dict)::Union{WardenResponse, Nothing}
             # Connect to the Rust Warden's Action Socket via SocketConnector
             conn = SocketConnector.connect_to_warden()
             if conn === nothing
-                error("Failed to connect to Warden socket")
+                error("Failed to connect to Warden Actions socket")
             end
             
             # Serialize and send the JSON payload
@@ -261,10 +267,10 @@ function _send_and_receive(payload::Dict)::Union{WardenResponse, Nothing}
         catch e
             retries += 1
             if retries < MAX_RETRIES
-                println("WARNING: Communication error with Warden (attempt $retries/$MAX_RETRIES). Error: $e")
+                @warn "WARNING: Communication error with Warden at $ACTION_SOCKET (attempt $retries/$MAX_RETRIES). Error: $e"
                 sleep(RETRY_DELAY * retries)
             else
-                println("CRITICAL: Failed to communicate with Warden after $MAX_RETRIES attempts. Error: $e")
+                @error "CRITICAL: Failed to communicate with Warden after $MAX_RETRIES attempts. Ensure Rust daemon is running with multiplexed sockets."
                 return nothing
             end
         end
@@ -316,7 +322,8 @@ end
 """
     check_warden_available() -> Bool
 
-Check if the Warden is available to receive proposals.
+Check if the Warden is available to receive proposals via the Actions socket.
+Verifies the multiplexed itheris_actions.sock exists and is connectable.
 """
 function check_warden_available()::Bool
     try
@@ -329,6 +336,30 @@ function check_warden_available()::Bool
     catch e
         return false
     end
+end
+
+"""
+    check_multiplexed_sockets() -> Dict{Symbol, Bool}
+
+Verify all three multiplexed sockets are available.
+Returns a Dict with socket availability status for each domain.
+"""
+function check_multiplexed_sockets()::Dict{Symbol, Bool}
+    status = Dict{Symbol, Bool}()
+    
+    # Check Actions socket
+    actions_path = SocketConnector.SOCKET_PATH_ACTIONS
+    status[:actions] = ispath(actions_path) && SocketConnector.connect_to_warden() !== nothing
+    
+    # Check Bridge socket
+    bridge_path = SocketConnector.SOCKET_PATH_BRIDGE
+    status[:bridge] = ispath(bridge_path)
+    
+    # Check Sensor socket
+    sensor_path = SocketConnector.SOCKET_PATH_SENSOR
+    status[:sensor] = ispath(sensor_path)
+    
+    return status
 end
 
 # ============================================================================
@@ -345,6 +376,7 @@ export
     propose_shell,
     propose_http,
     propose_file_write,
-    check_warden_available
+    check_warden_available,
+    check_multiplexed_sockets
 
 end  # module

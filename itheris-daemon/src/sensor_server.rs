@@ -1,0 +1,93 @@
+//! # Sensor Server - Broadcasts ambient telemetry to Julia client
+//!
+//! Runs a Unix socket server that Julia connects to as a client.
+//! Ambient sensor pushes telemetry via broadcast channel.
+
+use std::path::PathBuf;
+use tokio::net::{UnixListener, UnixStream};
+use tokio::io::AsyncWriteExt;
+use tokio::sync::broadcast;
+
+/// Global broadcast sender for sensor telemetry
+static SENSOR_BROADCAST: std::sync::OnceLock<broadcast::Sender<String>> = std::sync::OnceLock::new();
+
+/// Get or initialize the sensor broadcast channel
+pub fn get_sensor_broadcast() -> &'static broadcast::Sender<String> {
+    SENSOR_BROADCAST.get_or_init(|| {
+        let (tx, _) = broadcast::channel(128);
+        tx
+    })
+}
+
+/// Send telemetry to all connected Julia clients
+pub fn send_sensor_telemetry(message: &str) {
+    if let Some(tx) = SENSOR_BROADCAST.get() {
+        let _ = tx.send(message.to_string());
+    }
+}
+
+/// Handle a client connection - broadcast telemetry to all clients
+async fn handle_sensor_client(stream: UnixStream) {
+    let (reader, mut writer) = tokio::io::split(stream);
+    let mut broadcast_rx = get_sensor_broadcast().subscribe();
+    
+    // Initial connection message
+    let _ = writer.write_all(b"CONNECTED\n").await;
+    
+    loop {
+        // Only wait for broadcast messages - readers can be handled separately if needed
+        tokio::select! {
+            // Receive telemetry from broadcast channel
+            result = broadcast_rx.recv() => {
+                match result {
+                    Ok(msg) => {
+                        let _ = writer.write_all(format!("{}\n", msg).as_bytes()).await;
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(_) => break,
+                }
+            }
+            // Timeout to prevent hanging forever
+            _ = tokio::time::sleep(std::time::Duration::from_secs(30)) => {
+                // Send keepalive ping
+                let _ = writer.write_all(b"PING\n").await;
+            }
+        }
+    }
+}
+
+/// Create socket directory if needed and bind listener
+fn create_sensor_listener(socket_path: &str) -> UnixListener {
+    let path = PathBuf::from(socket_path);
+    
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    
+    if path.exists() {
+        let _ = std::fs::remove_file(&path);
+    }
+    
+    UnixListener::bind(&path).expect("Failed to bind sensor socket")
+}
+
+/// Start the sensor server that Julia connects to
+pub async fn start_sensor_server() {
+    let socket_path = crate::ipc_server::socket_path_sensor();
+    
+    let listener = create_sensor_listener(&socket_path);
+    log::info!("📡 Sensor server listening on {}", socket_path);
+    
+    loop {
+        match listener.accept().await {
+            Ok((stream, _)) => {
+                tokio::spawn(async move {
+                    handle_sensor_client(stream).await;
+                });
+            }
+            Err(e) => {
+                log::error!("Sensor server accept error: {}", e);
+            }
+        }
+    }
+}

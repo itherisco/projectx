@@ -18,7 +18,7 @@ println("="^70)
 
 # Load the unified training module
 println("\n[1/5] Loading UnifiedTrainingPipeline module...")
-include(joinpath(@__DIR__, "..", "adaptive-kernel", "training", "UnifiedTrainingPipeline.jl"))
+include(joinpath(@__DIR__, "..", "..", "adaptive-kernel", "training", "UnifiedTrainingPipeline.jl"))
 using .UnifiedTrainingPipeline
 println("  ✓ Module loaded")
 

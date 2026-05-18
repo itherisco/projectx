@@ -10,7 +10,7 @@ println("="^70)
 
 # Load bridge module
 println("\n[1/6] Loading EvolutionFederationBridge...")
-include(joinpath(@__DIR__, "..", "adaptive-kernel", "integration", "EvolutionFederationBridge.jl"))
+include(joinpath(@__DIR__, "..", "..", "adaptive-kernel", "integration", "EvolutionFederationBridge.jl"))
 using .EvolutionFederationBridge
 println("  ✓ Module loaded")
 

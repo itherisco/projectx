@@ -1,0 +1,61 @@
+version: '3.8'
+
+services:
+  julia:
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    image: itheris:test-env
+    container_name: itheris-julia-test
+    volumes:
+      - ./:/workspace
+      - test-artifacts:/workspace/test_artifacts
+      - julia-deps:/workspace/.julia
+    working_dir: /workspace
+    environment:
+      - ITHERIS_ROOT=/workspace
+      - ITHERIS_CONFIG_PATH=/workspace/config
+      - ITHERIS_DATA_PATH=/workspace/data
+      - ITHERIS_LOG_PATH=/workspace/logs
+      - ITHERIS_TEST_MODE=1
+      - JULIA_PATH=/usr/local/julia
+    healthcheck:
+      test: ["CMD", "julia", "-e", "println(\"Julia ready\")"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - test-network
+
+  rust-daemon:
+    image: rust:1.82
+    container_name: itheris-rust-test
+    volumes:
+      - ./itheris-daemon:/workspace/daemon
+      - test-artifacts:/workspace/test_artifacts
+    working_dir: /workspace/daemon
+    environment:
+      - ITHERIS_IPC_PATH=/workspace/test_artifacts/ipc
+      - RUST_LOG=debug
+      - RUST_BACKTRACE=1
+    command: bash -c "echo 'Rust daemon placeholder - build with cargo test' && tail -f /dev/null"
+    healthcheck:
+      test: ["CMD", "cargo", "check"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+    networks:
+      - test-network
+    profiles:
+      - daemon
+
+volumes:
+  test-artifacts:
+    driver: local
+  julia-deps:
+    driver: local
+
+networks:
+  test-network:
+    driver: bridge

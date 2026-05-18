@@ -1,3 +1,21 @@
+# ============================================================================
+# DEPRECATED: This file has been replaced by itheris_core_v2.jl
+# 
+# The consolidated cognitive engine (itheris_core_v2.jl) provides:
+# - Type-safe structures (Experience, Thought structs)
+# - Gradient failure circuit breaker for safety
+# - Hierarchical planning system
+# - Meta-goal system
+# - Imaginary experiences
+# - Introspection utilities
+# - Reduced code from 1719 lines to 1013 lines
+#
+# Please migrate to itheris_core_v2.jl for all new development.
+# 
+# NOTE: Core.jl is kept for backward compatibility only.
+# The exports below ensure compatibility when loading the deprecated Core.jl.
+# ============================================================================
+
 module ITHERISCore
 
 using Random, Dates, UUIDs, Logging, JSON, ZMQ, Statistics, LinearAlgebra, Serialization, StatsBase, Distributions
@@ -12,8 +30,184 @@ mutable struct BrainHealth
     experience_count::Int
 end
 
-# Export functions
-export BrainCore, BrainHealth, initialize_brain, infer, learn!, get_brain_health
+# Gradient Failure Circuit Breaker - Prevents runaway learning cycles
+mutable struct GradientFailureTracker
+    failure_count::Int
+    consecutive_failures::Int
+    max_failures::Int
+    backoff_factor::Float32
+    is_tripped::Bool
+    last_backoff_seconds::Float32
+    safe_mode_active::Bool
+    backoff_count::Int
+    circuit_breaker_open::Bool
+    value_failures::Int
+    policy_failures::Int
+    predictor_failures::Int
+    success_count::Int
+    warning_threshold::Int
+    critical_threshold::Int
+    recovery_threshold::Int
+    consecutive_failure_window::Float64
+    first_consecutive_failure_time::Float64
+    
+    function GradientFailureTracker(max_failures::Int = 5, backoff_factor::Float32 = 2.0f0)
+        new(0, 0, max_failures, backoff_factor, false, 0.0f0, false, 0, false, 0, 0, 0, 0, 10, 20, 30, 60.0, time())
+    end
+end
+
+# Keyword argument constructor for test compatibility
+function GradientFailureTracker(; max_failures::Int = 5, backoff_factor::Float32 = 2.0f0)
+    return GradientFailureTracker(max_failures, backoff_factor)
+end
+
+# Reset the tracker when stability is restored
+function reset!(tracker::GradientFailureTracker)
+    tracker.failure_count = 0
+    tracker.consecutive_failures = 0
+    tracker.is_tripped = false
+    tracker.last_backoff_seconds = 0.0f0
+    tracker.safe_mode_active = false
+    tracker.backoff_count = 0
+    tracker.circuit_breaker_open = false
+    tracker.value_failures = 0
+    tracker.policy_failures = 0
+    tracker.predictor_failures = 0
+    tracker.success_count = 0
+end
+
+# Reset gradient tracker (alias for compatibility)
+function reset_gradient_tracker!(tracker::GradientFailureTracker)
+    reset!(tracker)
+end
+
+# Check and handle gradient divergence (NaN/Inf)
+function check_and_trip!(tracker::GradientFailureTracker, value::Float32)
+    if isnan(value) || isinf(value)
+        tracker.consecutive_failures += 1
+        tracker.failure_count += 1
+        if tracker.consecutive_failures >= tracker.max_failures
+            tracker.is_tripped = true
+            tracker.circuit_breaker_open = true
+            tracker.last_backoff_seconds = tracker.backoff_factor ^ tracker.consecutive_failures
+            @warn "Gradient circuit breaker TRIPPED" 
+                failures=tracker.consecutive_failures 
+                backoff_seconds=tracker.last_backoff_seconds
+        end
+        return false
+    else
+        if tracker.consecutive_failures > 0
+            tracker.consecutive_failures = max(0, tracker.consecutive_failures - 1)
+        end
+        return true
+    end
+end
+
+# Get backoff delay
+function get_backoff_delay(tracker::GradientFailureTracker)
+    if tracker.consecutive_failures == 0
+        return 0.0f0
+    end
+    return tracker.backoff_factor ^ tracker.consecutive_failures * tracker.consecutive_failures
+end
+
+# Record gradient failure
+function record_gradient_failure!(tracker::GradientFailureTracker; network_type::Symbol=:value)
+    current_time = time()
+    if current_time - tracker.first_consecutive_failure_time > tracker.consecutive_failure_window
+        tracker.consecutive_failures = 0
+    end
+    
+    tracker.failure_count += 1
+    tracker.consecutive_failures += 1
+    
+    if network_type == :value
+        tracker.value_failures += 1
+    elseif network_type == :policy
+        tracker.policy_failures += 1
+    else
+        tracker.predictor_failures += 1
+    end
+    
+    if tracker.consecutive_failures >= tracker.warning_threshold
+        tracker.safe_mode_active = true
+    end
+    
+    return :failure
+end
+
+# Record gradient success
+function record_gradient_success!(tracker::GradientFailureTracker)
+    tracker.success_count += 1
+    tracker.consecutive_failures = 0
+    tracker.first_consecutive_failure_time = time()
+    return :success
+end
+
+# Should trip circuit breaker
+function should_trip_circuit_breaker(tracker::GradientFailureTracker, network_type::Symbol)
+    if network_type == :value
+        return tracker.value_failures >= 5
+    elseif network_type == :policy
+        return tracker.policy_failures >= 5
+    else
+        return tracker.predictor_failures >= 5
+    end
+end
+
+# Circuit breaker operations
+function open_circuit_breaker!(tracker::GradientFailureTracker, network_type::Symbol)
+    tracker.circuit_breaker_open = true
+    tracker.is_tripped = true
+    if network_type == :value
+        tracker.value_failures += 1
+    elseif network_type == :policy
+        tracker.policy_failures += 1
+    else
+        tracker.predictor_failures += 1
+    end
+end
+
+function close_circuit_breaker!(tracker::GradientFailureTracker, network_type::Symbol)
+    tracker.circuit_breaker_open = false
+    tracker.is_tripped = false
+    tracker.consecutive_failures = 0
+end
+
+function is_circuit_breaker_open(tracker::GradientFailureTracker, network_type::Symbol)
+    return tracker.circuit_breaker_open
+end
+
+# Get gradient status
+function get_gradient_status(tracker::GradientFailureTracker)
+    if tracker.consecutive_failures >= tracker.critical_threshold
+        return :critical
+    elseif tracker.consecutive_failures >= tracker.warning_threshold
+        return :warning
+    elseif tracker.consecutive_failures >= tracker.recovery_threshold
+        return :recovery
+    else
+        return :healthy
+    end
+end
+
+# Get gradient stats
+function get_gradient_stats(tracker::GradientFailureTracker)
+    return Dict(
+        :failure_count => tracker.failure_count,
+        :consecutive_failures => tracker.consecutive_failures,
+        :status => get_gradient_status(tracker)
+    )
+end
+
+# Reset gradient tracker
+function reset_gradient_tracker!(tracker::GradientFailureTracker)
+    reset!(tracker)
+end
+
+# Note: Thought struct is defined in SharedTypes for Brain.jl compatibility
+# ITHERISCore.infer returns a Dict{String, Any} for backward compatibility
+# The calling code (Brain.jl) converts this to SharedTypes.Thought as needed
 
 # Add ImaginaryExperience struct for simulated experiences
 mutable struct ImaginaryExperience 
@@ -97,6 +291,7 @@ mutable struct BrainCore
     gamma::Float32 
     cycle_count::Int 
     last_hidden::Vector{Float32}  # NEW:    Store last latent state 
+    gradient_tracker::GradientFailureTracker  # NEW: Circuit breaker for divergence
 end 
  
 mutable struct PerceptionBoundary 
@@ -114,9 +309,11 @@ mutable struct ActionBoundary
 end 
  
 const ARCH_LOCK_CYCLES = 5000 
- 
-function initialize_brain(input_size::Int=10,    hidden_size::Int=64)::Brain 
-    recurrence_input_size = input_size + hidden_size 
+
+function initialize_brain(;input_size::Int=10, hidden_size::Int=64, 
+                          learning_rate::Float32=0.01f0, gamma::Float32=0.95f0,
+                          policy_temperature::Float32=1.5f0)::BrainCore
+    recurrence_input_size = input_size + hidden_size
  
     layer1 = NeuralLayer( 
         randn(Float32,    hidden_size,    recurrence_input_size) .* 0.1f0,      
@@ -190,17 +387,18 @@ function initialize_brain(input_size::Int=10,    hidden_size::Int=64)::Brain
         0.9f0 
     ) 
      
-    return BrainCore([layer1,    layer2],    memory,    value_network,    policy_network,    predictor_network,
-                  zeros(Float32,    hidden_size),
-                  zeros(Float32,    input_size),
-                  zeros(Float32,    hidden_size),     # Initialize latent_belief
-                  0.97f0,
-                  self_model,
-                  0.01f0,
-                  0.95f0,
-                  0,
-                  zeros(Float32,    hidden_size))  # Initialize last_hidden
-end 
+return BrainCore([layer1,    layer2],    memory,    value_network,    policy_network,    predictor_network,
+                      zeros(Float32,    hidden_size),
+                      zeros(Float32,    input_size),
+                      zeros(Float32,    hidden_size),     # Initialize latent_belief
+                      0.97f0,
+                      self_model,
+                      0.01f0,
+                      0.95f0,
+                      0,
+                      zeros(Float32,    hidden_size),     # Initialize last_hidden
+                      GradientFailureTracker())          # Initialize circuit breaker
+end
  
 function encode_perception(perception::Dict{String,    Any})::Vector{Float32} 
     features = Float32[ 
@@ -226,15 +424,15 @@ function forward_pass(layer::NeuralLayer,    input::Vector{Float32})::Vector{Flo
     return layer.activation.(layer.weights * input .+ layer.bias) 
 end 
  
-function emotion_gates(brain::Brain) 
+function emotion_gates(brain::BrainCore) 
     e = brain.memory.emotional_state 
     return ( 
         exploration = clamp(1f0 - e["confidence"],    0.1f0,    1f0),     
         inhibition = clamp(-e["valence"],    0f0,    1f0) 
     ) 
 end 
- 
-function update_belief!(brain::Brain,    perception_vec::Vector{Float32}) 
+
+function update_belief!(brain::BrainCore,    perception_vec::Vector{Float32})
     @assert length(brain.belief_state) == length(perception_vec) 
      
     brain.belief_state .= 
@@ -249,14 +447,14 @@ function update_belief!(brain::Brain,    perception_vec::Vector{Float32})
     end 
 end 
  
-function self_evaluate(brain::Brain,    thought::Dict{String,    Any}) 
+function self_evaluate(brain::BrainCore,    thought::Dict{String,    Any}) 
     expected_value = thought["value_estimate"] 
     self_expectation = brain.self_model.competence 
  
     return expected_value - self_expectation 
 end 
  
-function update_narrative!(brain::Brain; recent_n::Int=20) 
+function update_narrative!(brain::BrainCore; recent_n::Int=20) 
     if isempty(brain.memory.episodic) 
         return 
     end 
@@ -274,7 +472,7 @@ function update_narrative!(brain::Brain; recent_n::Int=20)
     end 
 end 
  
-function spawn_obsession!(brain::Brain) 
+function spawn_obsession!(brain::BrainCore) 
     drives = brain.memory.drives 
     if drives["curiosity"] > 0.7 && rand() < 0.2 
         obs = Obsession("Investigate high severity threats",    0.8f0,    50,    Obsession[]) 
@@ -283,7 +481,7 @@ function spawn_obsession!(brain::Brain)
     end 
 end 
  
-function apply_obsession_bias!(brain::Brain, action_probs::Vector{Float32}) 
+function apply_obsession_bias!(brain::BrainCore, action_probs::Vector{Float32}) 
     if !isempty(brain.memory.obsessions) 
         top_obs = brain.memory.obsessions[end] 
         if top_obs.intensity > 0.5 
@@ -310,7 +508,7 @@ function generate_sub_obsessions!(obs::Obsession)
     end 
 end 
  
-function generate_plan!(brain::Brain,    obs::Obsession,    perception::Dict{String,    Any}) 
+function generate_plan!(brain::BrainCore,    obs::Obsession,    perception::Dict{String,    Any}) 
     # Prevent duplicate plans 
     if any(p -> p.obsession_target == obs.target,    brain.memory.plans) 
         return 
@@ -338,7 +536,7 @@ function generate_plan!(brain::Brain,    obs::Obsession,    perception::Dict{Str
     @info "Plan created for obsession: $(obs.target)" 
 end 
  
-function generate_sub_plans!(plan::Plan,    brain::Brain) 
+function generate_sub_plans!(plan::Plan,    brain::BrainCore) 
     for sub_obs in plan.sub_obsessions 
         if isempty(sub_obs.sub_obsessions) 
             action_seq = String[] 
@@ -361,7 +559,7 @@ function generate_sub_plans!(plan::Plan,    brain::Brain)
     end 
 end 
  
-function select_action_hierarchical!(brain::Brain,    perception::Dict{String,    Any}) 
+function select_action_hierarchical!(brain::BrainCore,    perception::Dict{String,    Any}) 
     if isempty(brain.memory.plans) 
         return nothing 
     end 
@@ -415,7 +613,7 @@ function select_action_hierarchical!(brain::Brain,    perception::Dict{String,  
     return nothing 
 end 
  
-function adapt_plans_hierarchical!(brain::Brain,    perception::Dict{String,    Any},    outcome::Dict{String,    Any}) 
+function adapt_plans_hierarchical!(brain::BrainCore,    perception::Dict{String,    Any},    outcome::Dict{String,    Any}) 
     reward = Float32(get(outcome,    "reward",    0.0)) 
     for plan in brain.memory.plans 
         adapt_plan_recursive!(plan,    reward) 
@@ -438,14 +636,14 @@ function adapt_plan_recursive!(plan::Plan,    reward::Float32)
     end 
 end 
  
-function evaluate_obsessions!(brain::Brain) 
+function evaluate_obsessions!(brain::BrainCore) 
     for obs in brain.memory.obsessions 
         obs_priority = obs.intensity * 0.6 + brain.memory.emotional_state["arousal"] * 0.4 
         obs.intensity = clamp(obs_priority,    0f0,    1f0) 
     end 
 end 
  
-function generate_meta_goals!(brain::Brain) 
+function generate_meta_goals!(brain::BrainCore) 
     brain.memory.meta_goals = [g for g in brain.memory.meta_goals if g.horizon > 0] 
  
     for obs in brain.memory.obsessions 
@@ -463,7 +661,7 @@ function generate_meta_goals!(brain::Brain)
     end 
 end 
  
-function select_action_meta!(brain::Brain,    perception::Dict{String,    Any}) 
+function select_action_meta!(brain::BrainCore,    perception::Dict{String,    Any}) 
     if isempty(brain.memory.meta_goals) 
         return nothing 
     end 
@@ -525,7 +723,7 @@ function select_action_meta!(brain::Brain,    perception::Dict{String,    Any})
     return nothing 
 end 
  
-function adapt_meta_goals!(brain::Brain,    outcome::Dict{String,    Any}) 
+function adapt_meta_goals!(brain::BrainCore,    outcome::Dict{String,    Any}) 
     reward = Float32(get(outcome,    "reward",    0.0)) 
      
     for meta in brain.memory.meta_goals 
@@ -545,7 +743,7 @@ function adapt_meta_goals!(brain::Brain,    outcome::Dict{String,    Any})
         [g for g in brain.memory.meta_goals if g.priority > 0.05 && g.horizon > 0] 
 end 
  
-function bias_obsessions_with_drives!(brain::Brain) 
+function bias_obsessions_with_drives!(brain::BrainCore) 
     for obs in brain.memory.obsessions 
         obs.intensity *= brain.memory.self_mod.drive_weights["curiosity"] 
         obs.intensity = clamp(obs.intensity,    0f0,    1f0) 
@@ -553,7 +751,7 @@ function bias_obsessions_with_drives!(brain::Brain)
 end 
  
 # NEW:    Creative imagination function - simulate hypothetical scenarios 
-function imagine_scenarios!(brain::Brain,    perception::Dict{String,    Any}) 
+function imagine_scenarios!(brain::BrainCore,    perception::Dict{String,    Any}) 
     # Only imagine when creativity drive is high 
     if brain.memory.drives["creativity"] < 0.6 
         return 
@@ -606,7 +804,7 @@ function imagine_scenarios!(brain::Brain,    perception::Dict{String,    Any})
 end 
  
 # NEW:    Use imaginary experiences to enhance planning 
-function enhance_planning_with_imagination!(brain::Brain) 
+function enhance_planning_with_imagination!(brain::BrainCore) 
     if isempty(brain.memory.imaginary_experiences) || isempty(brain.memory.plans) 
         return 
     end 
@@ -634,7 +832,7 @@ function enhance_planning_with_imagination!(brain::Brain)
         [ie for ie in brain.memory.imaginary_experiences if ie.confidence > 0.1f0] 
 end 
  
-function evaluate_self_modification!(brain::Brain) 
+function evaluate_self_modification!(brain::BrainCore) 
     # Lock self-modification until system is stable 
     if brain.cycle_count < ARCH_LOCK_CYCLES 
         return 
@@ -668,7 +866,7 @@ function evaluate_self_modification!(brain::Brain)
     @info "Self-modification applied: learning_rate=$(round(brain.learning_rate,    digits=4)),    gamma=$(round(brain.gamma,    digits=3))" 
 end 
  
-function infer(brain::Brain,    perception::Dict{String,    Any}) 
+function infer(brain::BrainCore,    perception::Dict{String,    Any}) 
     encoded_input = encode_perception(perception) 
     update_belief!(brain,    encoded_input) 
      
@@ -702,18 +900,18 @@ function infer(brain::Brain,    perception::Dict{String,    Any})
         brain.memory.emotional_state["confidence"] *= 0.9f0 
     end 
      
-    gates = emotion_gates(brain) 
-     
+gates = emotion_gates(brain) 
+      
     temp = gates.exploration 
     scaled = exp.(log.(action_probs .+ 1f-8) ./ temp) 
     scaled ./= sum(scaled) 
-     
+      
     action_idx = rand(Categorical(scaled)) 
     action_map = ["monitor",    "optimize",    "alert",    "mitigate"] 
-     
+      
     # Fix confidence saturation 
     confidence = clamp(Float64(maximum(action_probs)),    0.05,    0.95) 
-     
+      
     return Dict( 
         "action" => action_map[action_idx],     
         "action_idx" => action_idx,     
@@ -724,9 +922,9 @@ function infer(brain::Brain,    perception::Dict{String,    Any})
         "perception_hash" => hash(JSON.json(perception)),     
         "cycle" => brain.cycle_count 
     ) 
-end 
+end
  
-function assimilate_thought!(brain::Brain,    thought::Dict{String,    Any}) 
+function assimilate_thought!(brain::BrainCore,    thought::Dict{String,    Any}) 
     value = Float32(get(thought,    "value_estimate",    0.0)) 
     if value > 0.5 
         brain.memory.emotional_state["valence"] = 
@@ -738,7 +936,7 @@ function assimilate_thought!(brain::Brain,    thought::Dict{String,    Any})
     brain.memory.emotional_state["confidence"] = Float32(get(thought,    "confidence",    0.5)) 
 end 
  
-function update_drives!(brain::Brain,    prediction_error::Float32) 
+function update_drives!(brain::BrainCore,    prediction_error::Float32) 
     d = brain.memory.drives 
  
     d["curiosity"] += 0.1f0 * prediction_error 
@@ -751,7 +949,7 @@ function update_drives!(brain::Brain,    prediction_error::Float32)
     end 
 end 
  
-function update_identity!(brain::Brain,    reward::Float32) 
+function update_identity!(brain::BrainCore,    reward::Float32) 
     sm = brain.self_model 
     lr = 1f0 - sm.identity_confidence 
  
@@ -764,26 +962,68 @@ function update_identity!(brain::Brain,    reward::Float32)
         clamp(sm.traits["risk_tolerance"] + lr * reward,    0f0,    1f0) 
 end 
  
-function learn_from_experience!(brain::Brain,     
-                                perception::Dict{String,    Any},     
-                                next_perception::Dict{String,    Any},     
-                                thought::Dict{String,    Any},     
-                                outcome::Dict{String,    Any}) 
-    reward = Float32(get(outcome,    "reward",    0.0)) 
+function learn! end  # Placeholder - actual implementation below
+  
+"""
+    learn!(brain, perception, next_perception, thought, reward, next_value)
+
+Primary learning function with full control over inputs.
+Includes gradient failure circuit breaker for arithmetic divergence protection.
+"""
+function learn!(brain::BrainCore,     
+                perception::Dict{String,    Any},     
+                next_perception::Dict{String,    Any},     
+                thought::Dict{String,    Any},     
+                reward::Float32,     
+                next_value::Float32) 
+    # Circuit Breaker Check: Skip learning if breaker is tripped
+    if brain.gradient_tracker.is_tripped
+        @warn "Gradient circuit breaker is TRIPPED - skipping learning cycle" 
+            failures=brain.gradient_tracker.consecutive_failures
+        return
+    end
+    
     encoded = encode_perception(perception) 
-    update_belief!(brain,    encoded) 
+    
+    # PHASE 1.3: Matrix Dimension Pre-Flight Validation
+    # Validate input vector dimension matches kernel input dimension
+    expected_input_dim = length(brain.belief_state)
+    if length(encoded) != expected_input_dim
+        error(DimensionMismatch("Input vector dimension mismatch: expected $(expected_input_dim), got $(length(encoded))"))
+    end
+    
+    update_belief!(brain,    encoded)
+    
+    # Validate context_state dimension
+    if length(brain.context_state) != length(brain.layers[1].weights, 1)
+        error(DimensionMismatch("Context state dimension mismatch: expected $(size(brain.layers[1].weights, 1)), got $(length(brain.context_state))"))
+    end
+    
     combined_input = vcat( 
         encoded .- brain.belief_state,     
         brain.context_state 
     ) 
+    
+    # Validate combined input for layer 1
+    if length(combined_input) != size(brain.layers[1].weights, 2)
+        error(DimensionMismatch("Combined input dimension mismatch for layer 1: expected $(size(brain.layers[1].weights, 2)), got $(length(combined_input))"))
+    end
+    
     hidden1 = forward_pass(brain.layers[1],    combined_input) 
     hidden2 = forward_pass(brain.layers[2],    hidden1) 
     current_value = forward_pass(brain.value_network,    hidden2)[1] 
-    next_value = Float32(get(outcome,    "next_value",    0.0f0)) 
     td_error = reward + brain.gamma * next_value - current_value 
-     
+    
+    # Circuit Breaker Check: Validate TD error for NaN/Inf
+    if !check_and_trip!(brain.gradient_tracker, td_error)
+        @warn "Gradient divergence detected (invalid TD error)" 
+            td_error=td_error 
+            consecutive_failures=brain.gradient_tracker.consecutive_failures
+        return
+    end
+      
     brain.value_network.weights .+= brain.learning_rate * td_error * hidden2' 
-     
+      
     probs = get(thought,    "action_probs",    Float32[]) 
     a = get(thought,    "action_idx",    1) 
     if a > 0 && a <= length(probs) 
@@ -795,23 +1035,44 @@ function learn_from_experience!(brain::Brain,
             brain.policy_network.weights[i,    :] .+= (brain.learning_rate * 0.3f0) .* clamp.(grad,    -1f0,    1f0) 
         end 
     end 
-     
+      
     push!(brain.memory.episodic,    Dict( 
         "perception" => perception,     
         "next_perception" => next_perception,     
         "thought" => thought,     
-        "outcome" => outcome,     
+        "reward" => reward,
         "timestamp" => now() 
     )) 
-     
+      
     if length(brain.memory.episodic) > 1000 
         popfirst!(brain.memory.episodic) 
     end 
-     
+      
     update_identity!(brain,    reward) 
+    brain.cycle_count += 1
+    
+    # Reset circuit breaker if we have a stable learning cycle
+    if brain.gradient_tracker.consecutive_failures > 0
+        brain.gradient_tracker.consecutive_failures = 0
+    end
+end
+
+"""
+    learn!(brain, experience::Dict)
+
+Convenience wrapper for Dict-based experience learning (used by Brain.jl).
+"""
+function learn!(brain::BrainCore, experience::Dict{String, Any})
+    perception = get(experience, "perception", Dict{String, Any}())
+    next_perception = get(experience, "next_perception", Dict{String, Any}())
+    thought = get(experience, "thought", Dict{String, Any}())
+    reward = Float32(get(experience, "reward", 0.0))
+    next_value = Float32(get(experience, "next_value", 0.0))
+    
+    learn!(brain, perception, next_perception, thought, reward, next_value)
 end 
- 
-function recall_recent_context(brain::Brain,    n::Int=5) 
+  
+function recall_recent_context(brain::BrainCore,    n::Int=5)
     if isempty(brain.memory.episodic) 
         return [] 
     end 
@@ -823,11 +1084,11 @@ function decay_weights!(layer::NeuralLayer; rate=1f-4)
 end 
  
 # Disable expansion logic entirely for now 
-function maybe_expand!(brain::Brain,    layer_idx::Int,    pressure::Float32,    obsessions,    active_plans,    meta_goals) 
+function maybe_expand!(brain::BrainCore,    layer_idx::Int,    pressure::Float32,    obsessions,    active_plans,    meta_goals) 
     return 
 end 
  
-function check_value_drift!(brain::Brain) 
+function check_value_drift!(brain::BrainCore) 
     if !isempty(brain.memory.episodic) 
         # Guard against zero last_hidden 
         if norm(brain.last_hidden) < 1f-6 
@@ -850,7 +1111,7 @@ function check_value_drift!(brain::Brain)
     end 
 end 
  
-function dream!(brain::Brain) 
+function dream!(brain::BrainCore) 
     if length(brain.memory.episodic) < 10 
         return 0.0f0 
     end 
@@ -885,7 +1146,7 @@ function dream!(brain::Brain)
     return avg_error 
 end 
  
-function reflect(brain::Brain)::Dict{String,    Any} 
+function reflect(brain::BrainCore)::Dict{String,    Any} 
     if isempty(brain.memory.episodic) 
         # Fix return contract to be consistent 
         return Dict( 
@@ -899,7 +1160,7 @@ function reflect(brain::Brain)::Dict{String,    Any}
     end 
      
     recent = brain.memory.episodic[max(1,    end-99):end] 
-    avg_reward = mean([Float32(get(e["outcome"],    "reward",    0.0)) for e in recent]) 
+    avg_reward = mean([Float32(get(e, "reward",    0.0)) for e in recent]) 
     avg_confidence = mean([Float32(get(e["thought"],    "confidence",    0.5)) for e in recent]) 
      
     action_counts = Dict{String,    Int}() 
@@ -1051,7 +1312,7 @@ function evaluate_action(context::Dict{String,Any},
     ) 
 end 
  
-function counterfactual_infer(brain::Brain,    perception::Dict{String,Any}) 
+function counterfactual_infer(brain::BrainCore,    perception::Dict{String,Any}) 
     original = infer(brain,    perception) 
  
     # Save state before mutation for counterfactual integrity 
@@ -1067,7 +1328,34 @@ function counterfactual_infer(brain::Brain,    perception::Dict{String,Any})
     brain.belief_state .= saved_belief 
     brain.memory.emotional_state = saved_emotion 
  
-    return Float32(get(original,    "confidence", 0.0)) > Float32(get(alt,    "confidence",  0.0)) ? original : alt 
+return Float32(get(original,    "confidence", 0.0)) > Float32(get(alt,    "confidence",  0.0)) ? original : alt 
 end 
- 
+
+"""
+    get_brain_health(brain::BrainCore)::BrainHealth
+
+Get the health status of the brain core.
+"""
+function get_brain_health(brain::BrainCore)::BrainHealth
+    healthy = brain.cycle_count > 0 && length(brain.memory.episodic) > 0
+    performance = healthy ? Float32(min(1.0, length(brain.memory.episodic) / 1000.0)) : 0.0f0
+    status = healthy ? "active" : "initializing"
+    
+    return BrainHealth(
+        healthy,
+        performance,
+        status,
+        brain.cycle_count,
+        length(brain.memory.episodic)
+    )
+end
+
+# Export all public types and functions (must be inside module)
+export BrainCore, BrainHealth, initialize_brain, infer, learn!, get_brain_health, dream!, encode_perception
+export GradientFailureTracker, check_and_trip!, reset!, reset_gradient_tracker!,
+       get_backoff_delay, record_gradient_failure!, record_gradient_success!,
+       should_trip_circuit_breaker, open_circuit_breaker!, close_circuit_breaker!,
+       is_circuit_breaker_open, get_gradient_status, get_gradient_stats,
+       NeuralLayer, forward_pass
+
 end # module ITHERISCore

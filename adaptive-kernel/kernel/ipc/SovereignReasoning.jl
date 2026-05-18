@@ -38,7 +38,7 @@ using .SocketConnector
 # NOTE: SovereignReasoning now communicates exclusively through SocketConnector
 # The socket path is managed by SocketConnector internally
 const DEFAULT_SOCKET_PATH = SocketConnector.SOCKET_PATH
-const ALT_SOCKET_PATH = "/run/itheris/itheris.sock"
+const ALT_SOCKET_PATH = "/home/badra/.itheris/run/itheris.sock"
 
 # Default timeout for reasoning requests (seconds)
 const DEFAULT_TIMEOUT = 30.0

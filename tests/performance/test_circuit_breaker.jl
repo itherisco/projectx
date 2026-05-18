@@ -10,7 +10,7 @@ using Dates
 push!(LOAD_PATH, joinpath(@__DIR__, ".."))
 
 # Import Resilience module which includes CircuitBreaker
-include(joinpath(@__DIR__, "../../adaptive-kernel/resilience/Resilience.jl"))
+include(joinpath(@__DIR__, "..", "..", "adaptive-kernel", "resilience", "Resilience.jl"))
 using ..Resilience
 
 # Get references to the circuit breaker components

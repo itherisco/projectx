@@ -24,15 +24,11 @@ readonly SOCKET_PATH="${ITHERIS_SOCKET_PATH}"
 readonly VERSION="2.0.0"
 
 # Add bundled runtime tools to PATH if installed
-if [ -d "/opt/itheris/.cargo" ]; then
-    export CARGO_HOME="/opt/itheris/.cargo"
-    export RUSTUP_HOME="/opt/itheris/.rustup"
-fi
+# Note: The bundled toolchain (1.75.0) lacks edition2024 support required by modern deps.
+# Only use bundled cargo if user's system doesn't have cargo available.
+# The itheris_env_defaults.sh already handles CARGO_HOME setup with proper checks.
 if [ -d "/opt/itheris/bin" ]; then
     export PATH="/opt/itheris/bin:$PATH"
-fi
-if [ -d "/opt/itheris/.cargo/bin" ]; then
-    export PATH="/opt/itheris/.cargo/bin:$PATH"
 fi
 
 # Add Juliaup to PATH if installed (for daemon-spawned Julia brain)
@@ -52,6 +48,8 @@ fi
 DURATION=""
 MONITOR_DASHBOARD=false
 MEMORY_LIMIT=""
+TIMEOUT_SECONDS=""
+DAEMON_MODE=false
 
 # Timeouts (seconds)
 readonly DAEMON_STARTUP_TIMEOUT=30
@@ -222,6 +220,9 @@ setup_environment() {
     export ITHERIS_SOCKET_PATH="${SOCKET_PATH}"
     export ITHERIS_ACTIONS_SOCKET_PATH="${ITHERIS_ACTIONS_SOCKET_PATH}"
     export ITHERIS_BRIDGE_SOCKET_PATH="${ITHERIS_BRIDGE_SOCKET_PATH}"
+    # Ensure daemon's config uses user-writable runtime directory
+    export RUNTIME_DIRECTORY="${ITHERIS_RUN_DIR}"
+    export ITHERIS_RUN_DIR="${ITHERIS_RUN_DIR}"
     export ITHERIS_STRICT_HTTP_PORT="${ITHERIS_STRICT_HTTP_PORT:-1}"
     export ITHERIS_STRICT_SCOPE="${ITHERIS_STRICT_SCOPE:-1}"
     export ITHERIS_STRICT_CONFIRMATION="${ITHERIS_STRICT_CONFIRMATION:-1}"
@@ -478,11 +479,24 @@ main() {
     echo "  tail -f /home/badra/.itheris/logs/*.log"
     echo ""
     
-    # Launch TUI (or skip if requested)
-    if [ "${1:-}" = "--no-tui" ]; then
+# Launch TUI (or skip if requested)
+    if [ "${SKIP_TUI:-false}" = "true" ]; then
         log_info "TUI launch skipped by user request"
-        # Keep script running to maintain child processes
-        wait
+        # Daemon mode - print instructions and exit gracefully
+        if [ "${DAEMON_MODE:-false}" = "true" ]; then
+            log_info "Daemon mode active - processes will continue in background"
+            log_info "PID: $DAEMON_PID"
+            log_info "To stop: kill $DAEMON_PID"
+            exit 0
+        fi
+        # Legacy behavior: keep script alive to maintain child process group
+        if [ -n "${TIMEOUT_SECONDS:-}" ]; then
+            log_info "Timeout set: ${TIMEOUT_SECONDS}s - script will exit after timeout"
+            sleep "${TIMEOUT_SECONDS}"
+            shutdown_system
+        else
+            wait
+        fi
     else
         launch_tui
     fi
@@ -508,6 +522,14 @@ parse_args() {
                 SKIP_TUI=true
                 shift
                 ;;
+            --timeout)
+                TIMEOUT_SECONDS="$2"
+                shift 2
+                ;;
+            --daemon)
+                DAEMON_MODE=true
+                shift
+                ;;
             --help|-h)
                 show_help
                 exit 0
@@ -528,7 +550,9 @@ show_help() {
     echo "  --duration DURATION       Run for specified duration (e.g., 48h, 30m)"
     echo "  --monitor-dashboard       Monitor consciousness dashboard during run"
     echo "  --memory-limit LIMIT      Set memory limit (e.g., 4G, 512M)"
-    echo "  --no-tui                  Skip TUI launch"
+    echo "  --no-tui                  Skip TUI launch (background daemon mode)"
+    echo "  --timeout SECONDS         Exit after specified seconds (for --no-tui mode)"
+    echo "  --daemon                  Run as detached daemon (exit immediately after startup)"
     echo "  --help                    Show this help message"
     echo ""
     echo "Environment variables:"
@@ -695,10 +719,8 @@ if [ -n "${DASHBOARD_PID:-}" ]; then
     wait $DASHBOARD_PID 2>/dev/null || true
 fi
 
-# Only shutdown if not running in daemon mode
-if [ "${SKIP_TUI:-false}" != "true" ]; then
-    shutdown_system
-else
-    # Keep script alive to maintain daemon process
-    wait
+# In daemon mode, exit cleanly after confirming daemon startup
+if [ "${DAEMON_MODE:-false}" = "true" ]; then
+    log_info "Daemon started successfully (PID: ${DAEMON_PID:-unknown})"
+    exit 0
 fi

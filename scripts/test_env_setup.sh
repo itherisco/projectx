@@ -9,7 +9,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-# Source the .env file if it exists
+# Source the .env file if it exists (preferred for consistent secrets)
 if [ -f "${PROJECT_ROOT}/.env" ]; then
     echo "Loading environment variables from .env"
     set -a
@@ -22,9 +22,17 @@ if [ -f "${SCRIPT_DIR}/itheris_env_defaults.sh" ]; then
     source "${SCRIPT_DIR}/itheris_env_defaults.sh"
 fi
 
-# Ensure required environment variables are set
-export JARVIS_KERNEL_SECRET="${JARVIS_KERNEL_SECRET:-2ab141c3f7a9aabc70b2490c390519dc28b08439966d065f651bc907da9e6c25}"
-export JARVIS_FLOW_INTEGRITY_SECRET="${JARVIS_FLOW_INTEGRITY_SECRET:-itheris_demo_key_1774970277}"
+# Generate secure test secrets if not already set
+# Using openssl for cryptographic randomness
+if [ -z "${JARVIS_KERNEL_SECRET:-}" ]; then
+    export JARVIS_KERNEL_SECRET=$(openssl rand -hex 32 2>/dev/null || echo "test-kernel-secret-$(date +%s)-$$")
+    echo "Generated JARVIS_KERNEL_SECRET for testing"
+fi
+
+if [ -z "${JARVIS_FLOW_INTEGRITY_SECRET:-}" ]; then
+    export JARVIS_FLOW_INTEGRITY_SECRET=$(openssl rand -hex 32 2>/dev/null || echo "test-flow-secret-$(date +%s)-$$")
+    echo "Generated JARVIS_FLOW_INTEGRITY_SECRET for testing"
+fi
 
 # Set Julia environment
 export JULIA_DEPOT_PATH="${JULIA_DEPOT_PATH:-/home/badra/.julia}"

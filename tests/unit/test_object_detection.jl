@@ -10,10 +10,13 @@ Usage:
     julia test_object_detection.jl
 """
 
-# Add adaptive-kernel to path
-push!(LOAD_PATH, joinpath(@__DIR__, "..", "adaptive-kernel"))
+# Add adaptive-kernel to load path using absolute path resolution
+# @__DIR__ returns the directory of this test file
+push!(LOAD_PATH, joinpath(@__DIR__, "..", "..", "adaptive-kernel"))
 
-include(joinpath(@__DIR__, "..", "adaptive-kernel", "sensory", "VisionPerception.jl"))
+# Include VisionPerception module using safer path construction
+VisionPerceptionPath = joinpath(@__DIR__, "..", "..", "adaptive-kernel", "sensory", "VisionPerception.jl")
+include(VisionPerceptionPath)
 using .VisionPerception
 
 println("="^60)

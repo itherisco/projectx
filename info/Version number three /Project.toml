@@ -1,8 +1,0 @@
-[deps]
-Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
-JSON = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
-StatsBase = "2913bbd2-ae8a-5f71-8c99-4fb6c76f3a91"
-ZMQ = "c2297ded-f4af-51ae-bb23-16f91089e4e1"
-
-[compat]
-julia = "1"

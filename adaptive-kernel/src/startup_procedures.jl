@@ -220,10 +220,16 @@ Profiles:
 """
 function validate_provider_configuration(; profile::String=get(ENV, "ITHERIS_DEPLOYMENT_PROFILE", "dev"))::Bool
     normalized_profile = lowercase(strip(profile))
-    allowed_profiles = Set(["dev", "stage", "prod"])
+    allowed_profiles = Set(["dev", "stage", "prod", "supernano"])
     if !(normalized_profile in allowed_profiles)
         @error "Invalid ITHERIS_DEPLOYMENT_PROFILE" profile=normalized_profile allowed=collect(allowed_profiles)
         return false
+    end
+
+    # Skip provider validation for supernano profile (local-only execution)
+    if normalized_profile == "supernano"
+        @info "Provider validation skipped for supernano profile (local-only execution)"
+        return true
     end
 
     missing = String[]

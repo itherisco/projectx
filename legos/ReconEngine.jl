@@ -41,7 +41,7 @@ const REASONING_GATE_PATH = joinpath(dirname(@__FILE__), "ReasoningGate.jl")
 # Configuration
 const DEFAULT_TIMEOUT = 5  # seconds
 const DEFAULT_JOURNAL_PATH = "./memories.jsonl"
-const SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", "/run/itheris/itheris.sock")
+const SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", "/home/badra/.itheris/run/itheris.sock")
 
 # Try to load GoalJournal for asset persistence
 GOAL_JOURNAL_AVAILABLE = false

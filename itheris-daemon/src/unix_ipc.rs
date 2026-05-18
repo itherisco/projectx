@@ -13,7 +13,7 @@
 //! Responses are: {"success": true/false, "data": "...", "error": "..."}
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, atomic::{AtomicU32, Ordering}};
 use std::os::unix::net::{UnixListener as StdUnixListener, UnixStream as StdUnixStream};
 use std::io::{Write as StdWrite, BufRead, BufReader};
 use serde::{Deserialize, Serialize};
@@ -287,6 +287,16 @@ fn process_command(cmd: ItherisCommand, plugin_mgr: &mut PluginManager) -> Ither
         }
         ItherisCommand::Heartbeat { energy, cycle } => {
             log::info!("💓 Heartbeat received from Julia: energy={}, cycle={}", energy, cycle);
+
+            // Test: Send a command back every 3 heartbeats
+            // Use atomic counter for thread-safe access without unsafe
+            static COUNTER: AtomicU32 = AtomicU32::new(0);
+            let count = COUNTER.fetch_add(1, Ordering::Relaxed) + 1;
+            if count % 3 == 0 {
+                log::info!("🧠 Sending test command to Julia brain");
+                return ItherisResponse::success(r#"{"type":"HIPPOCAMPUS_SYNC","payload":{"test":true}}"#.to_string());
+            }
+
             ItherisResponse::success(format!("{{\"energy\": {}, \"cycle\": {}}}", energy, cycle))
         }
     }

@@ -15,6 +15,12 @@ using Parameters
 # ============================================================================
 
 """
+    DECISION_HISTORY_MAX - Maximum number of decisions to retain in history
+    Default: 50 (configurable via MetacognitiveConfig.decision_history_window)
+"""
+const DECISION_HISTORY_MAX = 50
+
+"""
     MetacognitiveConfig - Configuration for the metacognitive veto gate
 """
 @with_kw mutable struct MetacognitiveConfig
@@ -23,6 +29,77 @@ using Parameters
     causal_coherence_min::Float32 = 0.55f0
     decision_history_window::Int = 50
     diagnostic_sleep_enabled::Bool = true
+end
+
+# ============================================================================
+# CIRCULAR BUFFER FOR DECISION HISTORY - Better cache locality
+# ============================================================================
+
+"""
+    DecisionRecord - Struct for storing decision history entries
+    Replaces Dict{String, Any} for better cache locality and type stability
+"""
+struct DecisionRecord
+    predicted_confidence::Float32
+    actual_correct::Bool
+    timestamp::UInt64  # Unix timestamp nanoseconds as UInt64 for compact storage
+end
+
+"""
+    CircularBuffer{T} - Fixed-size circular buffer for efficient append/overwrite
+"""
+mutable struct CircularBuffer{T}
+    buffer::Vector{T}
+    head::Int
+    count::Int
+    mask::Int  # Bitmask for efficient modulo when size is power of 2
+    
+    function CircularBuffer{T}(capacity::Int) where T
+        # Round up to next power of 2 for efficient masking
+        cap = 1
+        while cap < capacity
+            cap *= 2
+        end
+        mask = cap - 1
+        new{T}(Vector{T}(undef, cap), 1, 0, mask)
+    end
+end
+
+function Base.length(cb::CircularBuffer)
+    return cb.count
+end
+
+function Base.isempty(cb::CircularBuffer)
+    return cb.count == 0
+end
+
+function Base.push!(cb::CircularBuffer{T}, item::T) where T
+    @inbounds cb.buffer[cb.head] = item
+    cb.head = (cb.head + 1) & cb.mask
+    if cb.count < length(cb.buffer)
+        cb.count += 1
+    end
+    return cb
+end
+
+function Base.getindex(cb::CircularBuffer, i::Int)
+    # Index 1 is oldest, index count is newest
+    # head points to next write position (1-indexed)
+    # Physical slot = ((head - count) + i - 1) mod capacity, adjusted for 1-indexing
+    phys_idx = ((cb.head - cb.count + i - 2) % length(cb.buffer)) + 1
+    @inbounds return cb.buffer[phys_idx]
+end
+
+function Base.iterate(cb::CircularBuffer, state=1)
+    state > cb.count && return nothing
+    return (cb[state], state + 1)
+end
+
+function recent_view(cb::CircularBuffer, n::Int)
+    # Strict boundary: return empty iterator if n <= 0
+    n <= 0 && return (cb[i] for i in 1:0)
+    start = max(1, cb.count - n + 1)
+    return (cb[i] for i in start:cb.count)
 end
 
 # ============================================================================
@@ -86,14 +163,14 @@ end
 """
 mutable struct MetacognitiveState
     config::MetacognitiveConfig
-    decision_history::Vector{Dict{String, Any}}
+    decision_history::CircularBuffer{DecisionRecord}
     last_check_time::DateTime
     in_diagnostic_sleep::Bool
     
     function MetacognitiveState(config::MetacognitiveConfig = MetacognitiveConfig())
         new(
             config,
-            Dict{String, Any}[],
+            CircularBuffer{DecisionRecord}(DECISION_HISTORY_MAX),
             DateTime(1),
             false
         )
@@ -106,47 +183,70 @@ end
 
 """
     check_mcai - Check if system's self-model predicts its own behaviour
+    
+    Optimized O(n) implementation using CircularBuffer with strict sliding window
+    retention policy. Enforces minimum 5 items for statistical significance.
 """
 function check_mcai(
-    decision_history::Vector{Dict{String, Any}},
+    decision_history::CircularBuffer{DecisionRecord},
     config::MetacognitiveConfig
 )::Float32
     
     window = config.decision_history_window
-    recent = decision_history[max(1, end-window+1):end]
+    n_total = min(length(decision_history), window)
     
-    isempty(recent) && return 0.8f0
+    # Strict boundary: empty history returns default (Step 1 fix)
+    isempty(decision_history) && return 0.8f0
     
-    # Extract predicted confidence and actual correctness
-    predicted = Float32[]
-    actual = Float32[]
+    # Strict boundary: less than 5 items returns default (Test Case 2 boundary fix)
+    n_total < 5 && return 0.5f0
     
-    for d in recent
-        if haskey(d, "predicted_confidence")
-            push!(predicted, Float32(d["predicted_confidence"]))
-        end
-        if haskey(d, "actual_correct")
-            push!(actual, d["actual_correct"] ? 1.0f0 : 0.0f0)
-        end
+    # Pre-allocate arrays for O(n) batch processing
+    predicted = Vector{Float32}(undef, n_total)
+    actual = Vector{Float32}(undef, n_total)
+    
+    # Single pass extraction using @inbounds (O(n) - no accumulation trap)
+    idx = 1
+    @inbounds for rec in recent_view(decision_history, n_total)
+        predicted[idx] = rec.predicted_confidence
+        actual[idx] = rec.actual_correct ? 1.0f0 : 0.0f0
+        idx += 1
     end
     
-    # Need both prediction and outcome data
-    length(predicted) < 5 && return 0.5f0
+    # Sliding window enforcement: use only up to window items
+    n = n_total
     
-    n = length(predicted)
-    mean_p = mean(predicted)
-    mean_a = mean(actual)
+    # Compute means using single-pass sum (O(n))
+    sum_p = 0.0f0
+    sum_a = 0.0f0
+    @inbounds for i in 1:n
+        sum_p += predicted[i]
+        sum_a += actual[i]
+    end
+    mean_p = sum_p / n
+    mean_a = sum_a / n
     
-    # Pearson correlation
-    num = sum((predicted .- mean_p) .* (actual .- mean_a))
-    den = sqrt(sum((predicted .- mean_p).^2) * sum((actual .- mean_a).^2))
+    # Compute covariance and variances using single-pass accumulation (O(n))
+    cov_sum = 0.0f0
+    var_p_sum = 0.0f0
+    var_a_sum = 0.0f0
+    
+    @inbounds for i in 1:n
+        diff_p = predicted[i] - mean_p
+        diff_a = actual[i] - mean_a
+        cov_sum += diff_p * diff_a
+        var_p_sum += diff_p * diff_p
+        var_a_sum += diff_a * diff_a
+    end
+    
+    den = sqrt(var_p_sum * var_a_sum)
     
     if den < 1f-6
         return 0.5f0
     end
     
     # Normalize to [0, 1]
-    correlation = clamp(num / den, -1.0f0, 1.0f0)
+    correlation = clamp(cov_sum / den, -1.0f0, 1.0f0)
     mcai = correlation * 0.5f0 + 0.5f0
     
     return mcai
@@ -160,17 +260,12 @@ function record_decision!(
     predicted_confidence::Float32,
     actual_correct::Bool
 )
-    push!(state.decision_history, Dict(
-        "predicted_confidence" => predicted_confidence,
-        "actual_correct" => actual_correct,
-        "timestamp" => now()
-    ))
-    
-    # Keep only recent history
-    window = state.config.decision_history_window * 2
-    if length(state.decision_history) > window
-        state.decision_history = state.decision_history[end-window+1:end]
-    end
+    record = DecisionRecord(
+        predicted_confidence,
+        actual_correct,
+        reinterpret(UInt64, now().instant)
+    )
+    push!(state.decision_history, record)
 end
 
 # ============================================================================
@@ -434,6 +529,9 @@ end
 # ============================================================================
 
 export
+    DECISION_HISTORY_MAX,
+    DecisionRecord,
+    CircularBuffer,
     MetacognitiveConfig,
     MetacognitiveState,
     MetacognitiveVeto,

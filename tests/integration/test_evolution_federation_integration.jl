@@ -26,17 +26,17 @@ println("="^70)
 # Load required modules
 @testset "Module Loading" begin
     println("\n[TEST 1] Loading EvolutionFederationBridge...")
-    include(joinpath(@__DIR__, "..", "adaptive-kernel", "integration", "EvolutionFederationBridge.jl"))
+    include(joinpath(@__DIR__, "..", "..", "adaptive-kernel", "integration", "EvolutionFederationBridge.jl"))
     using .EvolutionFederationBridge
     println("  ✓ EvolutionFederationBridge loaded")
     
     println("\n[TEST 2] Loading EvolutionAgent...")
-    include(joinpath(@__DIR__, "..", "adaptive-kernel", "evolution", "EvolutionAgent.jl"))
+    include(joinpath(@__DIR__, "..", "..", "adaptive-kernel", "evolution", "EvolutionAgent.jl"))
     using .EvolutionAgent
     println("  ✓ EvolutionAgent loaded")
     
     println("\n[TEST 3] Loading FederatedIntelligence...")
-    include(joinpath(@__DIR__, "..", "adaptive-kernel", "cognition", "oneiric", "FederatedIntelligence.jl"))
+    include(joinpath(@__DIR__, "..", "..", "adaptive-kernel", "cognition", "oneiric", "FederatedIntelligence.jl"))
     using .FederatedIntelligence
     println("  ✓ FederatedIntelligence loaded")
 end

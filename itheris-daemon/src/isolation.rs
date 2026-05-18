@@ -41,12 +41,17 @@ const SYS_MUNMAP: u32 = 215;
 // ============================================================================
 
 const SECCOMP_SET_MODE_STRICT: u32 = 0;
+#[allow(dead_code)]
 const SECCOMP_SET_MODE_FILTER: u32 = 1;
+#[allow(dead_code)]
 const SECCOMP_GET_ACTION_AVAIL: u32 = 2;
+#[allow(dead_code)]
 const SECCOMP_FILTER_FLAG_TSYNC: u32 = 1;
 
 // BPF opcodes
+#[allow(dead_code)]
 const BPF_LD: u32 = 0x00;
+#[allow(dead_code)]
 const BPF_JMP: u32 = 0x05;
 const BPF_RET: u32 = 0x06;
 const BPF_ALU: u32 = 0x04;

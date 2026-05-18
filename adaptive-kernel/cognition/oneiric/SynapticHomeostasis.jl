@@ -4,6 +4,7 @@
 module SynapticHomeostasis
 
 using Dates
+using Random
 using UUIDs
 using Statistics
 using LinearAlgebra

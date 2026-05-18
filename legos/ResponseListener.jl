@@ -33,7 +33,7 @@ using .SelfCorrection
 """
 Feedback Socket path - the Unix Domain Socket for receiving Warden's verdicts
 """
-const FEEDBACK_SOCKET = "/run/itheris/itheris.sock"
+const FEEDBACK_SOCKET = get(ENV, "ITHERIS_SOCKET_PATH", "/home/badra/.itheris/run/itheris.sock")
 
 """
 Fallback socket path (home directory variant)

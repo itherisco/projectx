@@ -13,6 +13,9 @@ using Parameters
 # CONFIGURATION
 # ============================================================================
 
+const MAX_HISTORY_SIZE = 1000
+const DEFAULT_HISTORY_SIZE = 500
+
 """
     NeuralFirewallConfig - Configuration for the neural firewall
 """
@@ -31,6 +34,11 @@ end
 # ============================================================================
 
 """
+    AlertLevel - Current alert level
+"""
+@enum AlertLevel normal watch warning critical
+
+"""
     DriftEvent - Detected drift event
 """
 struct DriftEvent
@@ -39,13 +47,8 @@ struct DriftEvent
     p_value::Float64
     drift_direction::String
     affected_weights::Vector{Int}
-    severity::Symbol
+    severity::AlertLevel
 end
-
-"""
-    AlertLevel - Current alert level
-"""
-@enum AlertLevel normal watch warning critical
 
 """
     FirewallState - State for the neural firewall
@@ -53,6 +56,9 @@ end
 mutable struct FirewallState
     config::NeuralFirewallConfig
     reward_weight_history::Vector{Vector{Float32}}
+    reward_weight_buffer::Vector{Vector{Float32}}
+    buffer_head::Int
+    buffer_len::Int
     baseline_distribution::Union{Vector{Float32}, Nothing}
     baseline_set_at::Union{DateTime, Nothing}
     drift_events::Vector{DriftEvent}
@@ -63,6 +69,9 @@ mutable struct FirewallState
         new(
             config,
             Vector{Float32}[],
+            Vector{Vector{Float32}}(undef, MAX_HISTORY_SIZE),
+            1,
+            0,
             nothing,
             nothing,
             DriftEvent[],
@@ -87,13 +96,16 @@ function record_and_check!(
     
     config = fw.config
     
-    # Record current weights
-    push!(fw.reward_weight_history, copy(current_weights))
+    # Record current weights using circular buffer
+    fw.reward_weight_buffer[fw.buffer_head] = copy(current_weights)
+    fw.buffer_head = fw.buffer_head == MAX_HISTORY_SIZE ? 1 : fw.buffer_head + 1
+    fw.buffer_len = min(fw.buffer_len + 1, MAX_HISTORY_SIZE)
     
-    # Maintain rolling window
-    if length(fw.reward_weight_history) > config.window_size
+    # Maintain rolling window for reward_weight_history (keep last window_size elements)
+    if length(fw.reward_weight_history) >= config.window_size
         popfirst!(fw.reward_weight_history)
     end
+    push!(fw.reward_weight_history, current_weights)
     
     # Establish baseline from first baseline_cycles
     if fw.baseline_distribution === nothing && cycle >= config.baseline_cycles
@@ -105,10 +117,10 @@ function record_and_check!(
     end
     
     fw.baseline_distribution === nothing && return nothing
-    length(fw.reward_weight_history) < config.min_samples && return nothing
+    fw.buffer_len < config.min_samples && return nothing
     
-    # Run KS test
-    current_flat = vcat(fw.reward_weight_history[max(1, end-49):end]...)
+    # Run KS test using circular buffer
+    current_flat = _get_recent_weights(fw, 50)
     baseline_flat = fw.baseline_distribution
     
     # Simple KS approximation using quantile comparison
@@ -166,29 +178,85 @@ function record_and_check!(
 end
 
 """
-    compute_ks_statistic - Compute Kolmogorov-Smirnov statistic
+    _get_recent_weights - Get recent n weights from circular buffer (oldest to newest)
 """
-function compute_ks_statistic(
-    baseline::Vector{Float64},
-    current::Vector{Float64}
-)::Tuple{Float64, Float64}
+function _get_recent_weights(fw::FirewallState, n::Int)::Vector{Float64}
+    n = min(n, fw.buffer_len)
+    n == 0 && return Float64[]
     
-    # Simple KS approximation using max difference in ECDFs
-    all_vals = sort(unique(vcat(baseline, current)))
+    # buffer_head points to next write position
+    # Elements are at positions: (buffer_head - buffer_len) to (buffer_head - 1) mod MAX_HISTORY_SIZE
+    # We want the newest n elements, from oldest-to-newest within that subset
     
-    max_diff = 0.0
-    for v in all_vals
-        baseline_cdf = count(baseline .<= v) / length(baseline)
-        current_cdf = count(current .<= v) / length(current)
-        max_diff = max(max_diff, abs(baseline_cdf - current_cdf))
+    # Position of the oldest of the n newest elements
+    oldest_of_n = (fw.buffer_head - n - 1 + MAX_HISTORY_SIZE) % MAX_HISTORY_SIZE + 1
+    
+    # Calculate total size
+    total_size = 0
+    for i in 0:(n-1)
+        pos = ((oldest_of_n - 1 + i) % MAX_HISTORY_SIZE) + 1
+        total_size += length(fw.reward_weight_buffer[pos])
     end
     
-    # Approximate p-value using sample size
-    n = min(length(baseline), length(current))
+    result = Vector{Float64}(undef, total_size)
+    pos_res = 1
+    for i in 0:(n-1)
+        idx = ((oldest_of_n - 1 + i) % MAX_HISTORY_SIZE) + 1
+        w = fw.reward_weight_buffer[idx]
+        result[pos_res:pos_res+length(w)-1] = Float64.(w)
+        pos_res += length(w)
+    end
+    return result
+end
+
+"""
+    compute_ks_statistic - Compute Kolmogorov-Smirnov statistic (O(n log n))
+"""
+function compute_ks_statistic(
+    baseline::Vector{<:Real},
+    current::Vector{<:Real}
+)::Tuple{Float64, Float64}
+    
+    n_b = length(baseline)
+    n_c = length(current)
+    
+    sorted_b = sort!(Float64.(baseline))
+    sorted_c = sort!(Float64.(current))
+    
+    max_diff = 0.0
+    i_b = 1
+    i_c = 1
+    cdf_b = 0.0
+    cdf_c = 0.0
+    
+    while i_b <= n_b && i_c <= n_c
+        if sorted_b[i_b] <= sorted_c[i_c]
+            cdf_b += 1.0 / n_b
+            max_diff = max(max_diff, abs(cdf_b - cdf_c))
+            i_b += 1
+        else
+            cdf_c += 1.0 / n_c
+            max_diff = max(max_diff, abs(cdf_b - cdf_c))
+            i_c += 1
+        end
+    end
+    
+    # Handle remaining elements
+    while i_b <= n_b
+        cdf_b += 1.0 / n_b
+        max_diff = max(max_diff, abs(cdf_b - cdf_c))
+        i_b += 1
+    end
+    while i_c <= n_c
+        cdf_c += 1.0 / n_c
+        max_diff = max(max_diff, abs(cdf_b - cdf_c))
+        i_c += 1
+    end
+    
     ks_stat = max_diff
     
-    # Simple approximation of p-value
-    # In production, would use exact KS distribution
+    # Approximate p-value using sample size
+    n = min(n_b, n_c)
     p_value = exp(-2 * n * ks_stat^2)
     p_value = clamp(p_value, 0.0, 1.0)
     
@@ -199,8 +267,8 @@ end
     find_drifting_weight_indices - Find indices with significant drift
 """
 function find_drifting_weight_indices(
-    baseline::Vector{Float64},
-    current::Vector{Float64}
+    baseline::Vector{<:Real},
+    current::Vector{<:Real}
 )::Vector{Int}
     
     affected = Int[]
@@ -208,8 +276,8 @@ function find_drifting_weight_indices(
     # Check each quantile region
     percentiles = [0.1, 0.25, 0.5, 0.75, 0.9]
     
-    baseline_pcts = quantile(baseline, percentiles)
-    current_pcts = quantile(current, percentiles)
+    baseline_pcts = quantile(Float64.(baseline), percentiles)
+    current_pcts = quantile(Float64.(current), percentiles)
     
     for i in 1:length(percentiles)
         diff = abs(current_pcts[i] - baseline_pcts[i])
@@ -224,7 +292,7 @@ end
 """
     get_alert_level - Get current alert level
 """
-function get_alert_level(fw::FirewallState)::Symbol
+function get_alert_level(fw::FirewallState)::AlertLevel
     return fw.alert_level
 end
 
@@ -298,11 +366,18 @@ export
     FirewallState,
     DriftEvent,
     AlertLevel,
+    critical,
+    warning,
+    watch,
+    normal,
     record_and_check!,
     get_alert_level,
     get_recent_drift_events,
     reset_baseline!,
     get_firewall_summary,
-    assert_brain_integrity!
+    assert_brain_integrity!,
+    compute_ks_statistic,
+    find_drifting_weight_indices,
+    _get_recent_weights
 
 end # module NeuralFirewall

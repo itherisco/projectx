@@ -2,12 +2,14 @@
 //!
 //! This module provides an async Unix Domain Socket server that listens for
 //! requests from the Julia brain and TUI. It implements the "Warden" pattern.
+//!
+//! Socket paths are derived from ITHERIS_SOCKET_PATH environment variable,
+//! providing a single source of truth for all socket configuration.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::OnceLock;
 use std::time::Duration;
-use std::time::Instant;
 use std::time::Instant;
 use tokio::net::{UnixListener, UnixStream};
 use tokio::io::{AsyncWriteExt, BufReader, AsyncBufReadExt};
@@ -19,15 +21,56 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::kernel::{ItherisDaemonKernel, KernelAction, ActionType, RiskLevel};
 
-/// Default IPC Server socket path
-pub const DEFAULT_IPC_SOCKET_PATH: &str = "/tmp/itheris.sock";
+/// Get the base directory for sockets from ITHERIS_SOCKET_PATH
+/// Returns ~/.itheris/run if not set, or the directory containing the socket
+fn get_socket_base_dir() -> String {
+    std::env::var("ITHERIS_SOCKET_PATH")
+        .ok()
+        .and_then(|path| std::path::Path::new(&path).parent().map(|p| p.to_string_lossy().to_string()))
+        .unwrap_or_else(|| {
+            // Default to user-writable path
+            dirs::home_dir()
+                .map(|h| h.join(".itheris").join("run").to_string_lossy().to_string())
+                .unwrap_or_else(|| "/tmp/itheris".to_string())
+        })
+}
 
-/// IPC socket path, overridable via ITHERIS_SOCKET_PATH.
+/// Socket path for the main IPC socket (actions channel)
 pub fn ipc_socket_path() -> String {
-    std::env::var("ITHERIS_SOCKET_PATH").unwrap_or_else(|_| {
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
-        format!("{}/.itheris/run/itheris.sock", home)
-    })
+    let base = get_socket_base_dir();
+    format!("{}/itheris.sock", base)
+}
+
+/// Multiplexed socket paths (Option A architecture) - derived from ITHERIS_SOCKET_PATH
+pub fn socket_path_actions() -> String {
+    let base = get_socket_base_dir();
+    format!("{}/itheris_actions.sock", base)
+}
+
+pub fn socket_path_bridge() -> String {
+    let base = get_socket_base_dir();
+    format!("{}/itheris_bridge.sock", base)
+}
+
+pub fn socket_path_sensor() -> String {
+    let base = get_socket_base_dir();
+    format!("{}/itheris_sensor.sock", base)
+}
+
+/// Legacy canonical socket path (for backward compatibility)
+pub fn default_ipc_socket_path() -> String {
+    let base = get_socket_base_dir();
+    format!("{}/itheris.sock", base)
+}
+
+/// Return all multiplexed socket paths for cleanup
+pub fn all_socket_paths() -> Vec<String> {
+    vec![
+        ipc_socket_path(),
+        socket_path_actions(),
+        socket_path_bridge(),
+        socket_path_sensor(), // Include for cleanup even though server doesn't bind to it
+    ]
 }
 
 /// Connection read timeout: 10 seconds
@@ -65,6 +108,71 @@ pub fn broadcast_alert(category: &str, message: &str) {
     });
     if let Ok(json_str) = serde_json::to_string(&flattened) {
         let _ = tx.send(json_str);
+    }
+}
+
+/// Memory pressure states for Julia GC coordination
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MemoryPressureState {
+    CompactionCooldown,
+    AllClear,
+}
+
+/// Broadcast memory pressure state to Julia brain via bridge socket
+pub async fn broadcast_memory_pressure(state: MemoryPressureState) {
+    let state_str = match state {
+        MemoryPressureState::CompactionCooldown => "COMPACTION_COOLDOWN",
+        MemoryPressureState::AllClear => "ALL_CLEAR",
+    };
+    
+    let msg = serde_json::json!({
+        "intent": "system_event",
+        "type": "MEMORY_PRESSURE",
+        "state": state_str,
+        "timestamp": chrono::Utc::now().to_rfc3339()
+    });
+    
+    if let Ok(msg_str) = serde_json::to_string(&msg) {
+        let mut bridge = get_julia_bridge().lock().await;
+        if let Some(ref mut writer) = *bridge {
+            let _ = writer.write_all(format!("{}\n", msg_str).as_bytes()).await;
+            log::info!("📡 Sent MEMORY_PRESSURE:{} to Julia brain", state_str);
+        }
+    }
+}
+
+/// Memory telemetry monitor using sysinfo
+/// Periodically checks memory pressure and broadcasts to Julia when thresholds crossed
+pub async fn start_memory_telemetry() {
+    let mut sys = sysinfo::System::new();
+    let pressure_threshold = 0.85_f64; // 85% memory pressure threshold
+    let cooldown_threshold = 0.70_f64; // Return to normal below 70%
+    let mut in_cooldown = false;
+    
+    log::info!("🧠 Memory telemetry started (pressure threshold: {:.0}%)", pressure_threshold * 100.0);
+    
+    let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(5));
+    
+    loop {
+        interval.tick().await;
+        
+        sys.refresh_memory();
+        let used_mem = sys.used_memory() as f64;
+        let total_mem = sys.total_memory() as f64;
+        
+        if total_mem > 0.0 {
+            let load_ratio = used_mem / total_mem;
+            
+            if !in_cooldown && load_ratio > pressure_threshold {
+                log::warn!("🚨 Memory pressure detected: {:.1}% - triggering COMPACTION_COOLDOWN", load_ratio * 100.0);
+                broadcast_memory_pressure(MemoryPressureState::CompactionCooldown).await;
+                in_cooldown = true;
+            } else if in_cooldown && load_ratio < cooldown_threshold {
+                log::info!("✅ Memory pressure relieved: {:.1}% - triggering ALL_CLEAR", load_ratio * 100.0);
+                broadcast_memory_pressure(MemoryPressureState::AllClear).await;
+                in_cooldown = false;
+            }
+        }
     }
 }
 
@@ -184,7 +292,7 @@ async fn handle_request(
     let intent_lower = request.intent.to_lowercase();
     
     // Relay user messages and perception updates to Julia Brain
-    if intent_lower == "user_message" || intent_lower == "perception_update" {
+    if intent_lower == "user_message" || intent_lower == "perception_update" || intent_lower == "ambient_perception" {
         let mut bridge = get_julia_bridge().lock().await;
         if let Some(ref mut julia_writer) = *bridge {
             let relay_msg = serde_json::json!({
@@ -257,16 +365,13 @@ async fn handle_connection(
 
                             // Identification logic: connections from "julia_brain" own the bridge
                             if request.requested_by == "julia_brain" {
-                                // This connection is the brain. We don't want to close it,
-                                // but we need its writer to be globally accessible for relaying.
-                                // We'll move the writer to JULIA_BRIDGE and use a dummy task to keep reading.
-                                // NOTE: This is a simplified architecture for the mission.
-                                // In a multi-client Warden, we'd use a routing table.
+                                // This connection is the brain. We need its writer to be globally accessible
+                                // for relaying messages from other clients.
                                 let mut bridge = get_julia_bridge().lock().await;
                                 if bridge.is_none() {
-                                    // Move writer to global bridge
+                                    // Move writer to global bridge - this is now the julia_brain connection
                                     *bridge = Some(writer);
-                                    // Current task now only reads from julia_brain
+                                    // Current task now only reads from julia_brain and writes responses via bridge
                                     loop {
                                         line.clear();
                                         if let Ok(Ok(n)) = timeout(READ_TIMEOUT, reader.read_line(&mut line)).await {
@@ -275,8 +380,9 @@ async fn handle_connection(
                                             if let Ok(request) = serde_json::from_str::<BrainRequest>(trimmed) {
                                                 TOTAL_REQUESTS.fetch_add(1, Ordering::Relaxed);
                                                 let start = Instant::now();
-                            let response = handle_request(request, kernel.clone()).await;
+                                                let response = handle_request(request, kernel.clone()).await;
                                                 if let Ok(resp_json) = serde_json::to_string(&response) {
+                                                    // Write via bridge to the julia_brain connection
                                                     let mut bridge_lock = get_julia_bridge().lock().await;
                                                     if let Some(ref mut julia_writer) = *bridge_lock {
                                                         let _ = julia_writer.write_all(format!("{}\n", resp_json).as_bytes()).await;
@@ -289,8 +395,13 @@ async fn handle_connection(
                                             break;
                                         }
                                     }
-                                    break;
+                                    // Clean up bridge when julia_brain disconnects
+                                    let mut bridge_lock = get_julia_bridge().lock().await;
+                                    bridge_lock.take();
                                 }
+                                // If bridge is already taken, this is a stale/different brain connection
+                                // Exit the connection handler
+                                break;
                             }
 
                             let start = Instant::now();
@@ -331,34 +442,52 @@ pub fn get_connection_stats() -> (u64, u64) {
     (active, total)
 }
 
-pub async fn start_ipc_server(kernel: Arc<ItherisDaemonKernel>) -> Result<(), String> {
-    let socket_path_value = ipc_socket_path();
-    let socket_path = PathBuf::from(&socket_path_value);
-
-    if let Some(parent) = socket_path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+/// Clean up all multiplexed socket files
+fn cleanup_all_sockets() {
+    use std::fs;
+    for sock_path in all_socket_paths() {
+        let path = std::path::Path::new(&sock_path);
+        if path.exists() {
+            if let Err(e) = fs::remove_file(path) {
+                log::warn!("⚠️ Failed to clean up socket {}: {}", sock_path, e);
+            } else {
+                log::info!("🧹 Cleaned up IPC socket: {}", sock_path);
+            }
+        }
     }
-    if socket_path.exists() {
-        let _ = std::fs::remove_file(&socket_path);
+}
+
+/// Create and bind a Unix socket listener with proper permissions
+async fn create_socket_listener(socket_path: &str, kernel: Arc<ItherisDaemonKernel>, gate: Arc<Semaphore>) {
+    let path = PathBuf::from(socket_path);
+    
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if path.exists() {
+        let _ = std::fs::remove_file(&path);
     }
 
-    let listener = UnixListener::bind(&socket_path).map_err(|e| e.to_string())?;
+    let listener = match UnixListener::bind(&path) {
+        Ok(l) => l,
+        Err(e) => {
+            log::error!("Failed to bind socket {}: {}", socket_path, e);
+            return;
+        }
+    };
 
-    // GAP A5: Strict permissions on UDS (0600)
+    // Strict permissions on UDS (0600)
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        if let Ok(metadata) = std::fs::metadata(&socket_path) {
+        if let Ok(metadata) = std::fs::metadata(&path) {
             let mut perms = metadata.permissions();
             perms.set_mode(0o600);
-            let _ = std::fs::set_permissions(&socket_path, perms);
+            let _ = std::fs::set_permissions(&path, perms);
         }
     }
 
-    log::info!("🛡️ Warden IPC Server listening on {}", socket_path_value);
-
-    let max_connections = 128;
-    let gate = Arc::new(Semaphore::new(max_connections));
+    log::info!("🛡️ Warden IPC Server listening on {}", socket_path);
 
     loop {
         match listener.accept().await {
@@ -370,7 +499,33 @@ pub async fn start_ipc_server(kernel: Arc<ItherisDaemonKernel>) -> Result<(), St
                     handle_connection(stream, kernel).await;
                 });
             }
-            Err(e) => log::error!("Accept error: {}", e),
+            Err(e) => log::error!("Accept error on {}: {}", socket_path, e),
         }
     }
+}
+
+/// Start multiplexed IPC servers for Actions, Bridge, and Sensor sockets
+/// Note: Sensor socket is excluded from server binding - it's used for
+/// unidirectional telemetry streaming FROM ambient sensor TO Julia client.
+pub async fn start_ipc_server(kernel: Arc<ItherisDaemonKernel>) -> Result<(), String> {
+    // Clean up any existing sockets first
+    cleanup_all_sockets();
+
+    let max_connections = 128;
+    let gate = Arc::new(Semaphore::new(max_connections));
+
+    // Spawn handlers for Actions and Bridge sockets only
+    // Sensor socket is excluded - ambient sensor writes to it, Julia reads from it
+    let server_sockets = vec![ipc_socket_path(), socket_path_actions(), socket_path_bridge()];
+
+    for sock_path in server_sockets {
+        let kernel_clone = kernel.clone();
+        let gate_clone = gate.clone();
+        tokio::spawn(async move {
+            create_socket_listener(&sock_path, kernel_clone, gate_clone).await;
+        });
+    }
+
+    log::info!("✅ All multiplexed IPC sockets initialized");
+    Ok(())
 }

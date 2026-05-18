@@ -1,8 +1,7 @@
 //! # Sensor Ingestion Socket (Gap C2)
 //!
 //! This module implements the sensor ingestion Unix socket for receiving
-//! sensor data from external sources. It creates `/run/itheris/itheris_sensor.sock`
-//! and handles JSON-based sensor data protocol.
+//! sensor data from external sources. Socket path is derived from ITHERIS_SOCKET_PATH.
 //!
 //! ## Protocol
 //!
@@ -37,8 +36,11 @@ use log;
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
-/// Socket path constant
-pub const SENSOR_SOCKET_PATH: &str = "/home/badra/.itheris/run/itheris_sensor.sock";
+/// Get sensor socket path from environment or derive from ITHERIS_SOCKET_PATH
+pub fn sensor_socket_path() -> String {
+    std::env::var("ITHERIS_SENSOR_SOCKET_PATH")
+        .unwrap_or_else(|_| crate::ipc_server::socket_path_sensor())
+}
 
 /// Maximum buffer size for incoming sensor data
 const MAX_BUFFER_SIZE: usize = 8192;
@@ -368,7 +370,7 @@ impl SensorIngestion {
     /// Create a new sensor ingestion handler
     pub fn new() -> Self {
         SensorIngestion {
-            socket_path: SENSOR_SOCKET_PATH.to_string(),
+            socket_path: sensor_socket_path(),
             running: Arc::new(Mutex::new(false)),
             validated_tx: None,
             rate_limiter: Arc::new(Mutex::new(RateLimiter::new(RATE_LIMIT_PER_SECOND))),
@@ -547,7 +549,7 @@ impl SensorIngestion {
 
         log::info!(
             "Sensor ingestion socket listening at {}",
-            SENSOR_SOCKET_PATH
+            self.socket_path
         );
 
         // Set up SIGINT handler for graceful shutdown
@@ -584,7 +586,7 @@ impl SensorIngestion {
         }
 
         // Clean up socket file
-        let _ = std::fs::remove_file(SENSOR_SOCKET_PATH);
+        let _ = std::fs::remove_file(&self.socket_path);
 
         Ok(())
     }
@@ -609,11 +611,11 @@ impl Default for SensorIngestion {
 
 /// Create the sensor socket (blocking function as per implementation requirements)
 pub fn create_sensor_socket() -> Result<UnixListener, SensorIngestionError> {
-    let socket_path = SENSOR_SOCKET_PATH;
+    let socket_path = sensor_socket_path();
 
     // Remove existing socket
-    if Path::new(socket_path).exists() {
-        std::fs::remove_file(socket_path).map_err(|e| {
+    if Path::new(&socket_path).exists() {
+        std::fs::remove_file(&socket_path).map_err(|e| {
             SensorIngestionError::SocketCreationFailed(format!(
                 "Failed to remove existing socket: {}",
                 e
@@ -621,7 +623,7 @@ pub fn create_sensor_socket() -> Result<UnixListener, SensorIngestionError> {
         })?;
     }
 
-    let listener = UnixListener::bind(socket_path).map_err(|e| {
+    let listener = UnixListener::bind(&socket_path).map_err(|e| {
         SensorIngestionError::SocketBindFailed(format!("Failed to bind socket: {}", e))
     })?;
 
@@ -633,10 +635,10 @@ pub fn create_sensor_socket() -> Result<UnixListener, SensorIngestionError> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        if let Ok(metadata) = std::fs::metadata(socket_path) {
+        if let Ok(metadata) = std::fs::metadata(&socket_path) {
             let mut perms = metadata.permissions();
             perms.set_mode(0o660);
-            let _ = std::fs::set_permissions(socket_path, perms);
+            let _ = std::fs::set_permissions(&socket_path, perms);
         }
     }
 

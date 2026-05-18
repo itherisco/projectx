@@ -37,7 +37,8 @@
 //! | safe_http_request | adaptive-kernel/capabilities/safe_http_request.jl | safe_http.rs | ✅ Complete |
 
 // Public exports
-pub mod config; // Centralized configuration management
+pub mod config; // Legacy configuration
+pub mod config_manager; // Unified ConfigManager with fail-fast validation
 pub mod secrets;
 pub mod jwt_auth;
 pub mod flow_integrity;
@@ -73,6 +74,8 @@ pub mod file_reader; // File reading utility through kernel approval system
 pub mod health; // Health check system for production observability
 pub mod shutdown; // Graceful shutdown handling for SIGTERM/SIGINT
 pub mod config_validate; // Configuration validation at startup
+pub mod ambient_sensor; // Ambient environmental sensing for autonomy
+pub mod sensor_server; // Sensor broadcast server for Julia telemetry
 pub mod llm_client; // LLM client for chat responses (Groq API)
 pub mod chat_session; // Chat session management and conversation history
 pub mod user_store; // User database with SQLite backend
@@ -131,7 +134,7 @@ pub use sensor_ingestion::{
     ValidatedSensorData,
     SensorValidationError,
     SensorIngestionError,
-    SENSOR_SOCKET_PATH,
+    sensor_socket_path,
     create_sensor_socket,
     parse_sensor_data,
     to_sensor_event,

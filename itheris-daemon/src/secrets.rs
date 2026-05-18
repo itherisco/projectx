@@ -33,6 +33,11 @@ use std::sync::RwLock;
 use std::time::{Duration, Instant};
 use thiserror::Error;
 
+#[cfg(feature = "observability")]
+use tracing::{info, warn, error, debug};
+#[cfg(not(feature = "observability"))]
+use log::{info, warn, error, debug};
+
 // Type aliases
 type HmacSha256 = Hmac<Sha256>;
 
@@ -323,7 +328,12 @@ impl SecretsManager {
             salt_b64: BASE64.encode(&salt),
             created_at: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
+                .unwrap_or_else(|_| {
+                    // Fall back to monotonic runtime duration if system clock is invalid
+                    // This can happen due to clock drift or time synchronization issues
+                    warn!("System time error during token creation - using fallback monotonic time");
+                    Duration::from_secs(0)
+                })
                 .as_secs(),
             version: 1,
         };

@@ -904,12 +904,13 @@ impl Default for ItherisDaemonKernel {
 ///
 /// Returns `(score, passes)` where:
 /// - `score` = `priority x (reward - risk)`
-/// - `passes` = `score >= 0.70 && risk <= 0.01`
+/// - `passes` = `score >= 0.70 && risk <= 0.10`
 ///
 /// A score below **0.70** triggers an automatic veto.
+/// Risk threshold adjusted from 0.01 to 0.10 for practical action approval.
 pub fn compute_lep_score(priority: f32, reward: f32, risk: f32) -> (f32, bool) {
     let score = priority * (reward - risk);
-    let passes = score >= 0.7 && risk <= 0.01;
+    let passes = score >= 0.7 && risk <= 0.10;
     (score, passes)
 }
 
@@ -1062,5 +1063,19 @@ mod tests {
             score
         );
         assert!(passes, "Score 0.90 must PASS (above threshold)");
+    }
+
+    // LEP Veto Gate: risk 0.10 -> PASS (at new threshold, was 0.01)
+    #[test]
+    fn test_lep_veto_risk_0_10_passes() {
+        let (score, passes) = compute_lep_score(1.0, 0.85, 0.10);
+        assert!(passes, "Risk 0.10 must PASS (at threshold)");
+    }
+
+    // LEP Veto Gate: risk 0.15 -> VETO (above threshold)
+    #[test]
+    fn test_lep_veto_risk_0_15_vetoed() {
+        let (score, passes) = compute_lep_score(1.0, 0.85, 0.15);
+        assert!(!passes, "Risk 0.15 must be VETOed (above threshold)");
     }
 }

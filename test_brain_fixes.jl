@@ -2,7 +2,7 @@
 # Test script for Julia brain instability fixes
 
 # Include the Core.jl module directly
-include("adaptive-kernel/brain/itheris_core/Core.jl")
+include(joinpath(@__DIR__, "adaptive-kernel", "brain", "itheris_core", "itheris_core_v2.jl"))
 
 using .ITHERISCore
 using Test

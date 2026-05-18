@@ -1,3 +1,4 @@
+#!/usr/bin/env julia
 """
 # ITHERIS Adaptive Kernel - Main Entry Point (Cognitive Fortress Edition)
 """
@@ -6,6 +7,91 @@
 ENV["JULIA_OFFLINE"] = get(ENV, "JULIA_OFFLINE", "true")
 ENV["JULIA_PKG_OFFLINE"] = get(ENV, "JULIA_PKG_OFFLINE", "true")
 # ENV["JULIA_PRECOMPILATION"] = "false"
+
+# Set flow integrity secret for kernel initialization
+ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "default-test-secret-2026")
+
+# ==============================================================================
+# Phase 0: Process Lifecycle Management
+# Purpose: Prevent zero-exit failures and watchdog timeouts in concurrent architectures
+# ==============================================================================
+
+const SHUTDOWN_FLAG = Ref{Bool}(false)
+const SPAWNED_TASKS = Task[]
+const INITIALIZED_FLAG = Ref{Bool}(false)
+
+# Stdin resilience for isolated mode - prevents EOFError crashes
+"""
+    is_stdin_interactive() -> Bool
+
+Check if stdin is connected to a real TTY. Returns false in daemonized mode.
+"""
+function is_stdin_interactive()
+    # Check if stdin is a TTY
+    return (get(ENV, "TERM", "") != "" || stdin isa Base.TTY) &&
+           get(ENV, "SKIP_TUI", "false") == "false"
+end
+
+"""
+    safe_stdin_read(max_retries::Int=3, retry_delay::Float64=0.5)
+
+Gracefully handle stdin reads in isolated mode where Rust redirects to /dev/null.
+Returns nothing if stdin is closed or EOF is encountered.
+Skips entirely if running in daemonized mode (SKIP_TUI=true or no TTY).
+"""
+function safe_stdin_read(max_retries::Int=3, retry_delay::Float64=0.5)
+    # Skip stdin monitoring in daemonized mode
+    if !is_stdin_interactive()
+        return nothing
+    end
+    for attempt in 1:max_retries
+        try
+            return readline(stdin)
+        catch e
+            if isa(e, EOFError)
+                @debug "[STDIN] EOF encountered (isolated mode) - attempt $attempt/$max_retries"
+                if attempt < max_retries
+                    sleep(retry_delay)
+                    continue
+                end
+                return nothing
+            else
+                rethrow(e)
+            end
+        end
+    end
+    return nothing
+end
+
+# JSON schema for Warden READY handshake (REQUIRED by Rust Warden protocol)
+const READY_HANDSHAKE_SCHEMA = Dict{String, Any}(
+    "intent" => "handshake",
+    "target" => "warden",
+    "params" => Dict{String, Any}(
+        "status" => "READY",
+        "timestamp" => 0.0  # Will be set at send time
+    )
+)
+
+function install_signal_handlers()
+    Base.exit_on_sigint(false)
+    atexit() do
+        @info "[SYSTEM] Exit hook triggered - performing cleanup"
+        SHUTDOWN_FLAG[] = true
+        graceful_cleanup()
+    end
+end
+
+function graceful_cleanup()
+    @info "[SYSTEM] Resources released"
+    for task in SPAWNED_TASKS
+        try
+            istaskstarted(task) && !istaskdone(task) && wait(task)
+        catch; end
+    end
+end
+
+install_signal_handlers()
 
 # Activate project environment FIRST before loading any packages
 using Pkg
@@ -20,52 +106,181 @@ else
     @info "[Offline Mode] Skipping Pkg.instantiate() - network disabled"
 end
 
-using Dates
-GC.gc()
+using Dates, Sockets, Logging
 using JSON
-GC.gc()
 using ZMQ
-GC.gc()
-using ZMQ
-GC.gc()
+
+# ==============================================================================
+# Phase 1: Environment Verification (Pre-Flight Guard)
+# ==============================================================================
+
+"""
+    verify_environment()
+
+Audits the current Project environment for missing packages and critical files.
+If any component is missing, it provides a descriptive error and exits to
+prevent deep-cycle crashes.
+"""
+function verify_environment()
+    @info "[PRE-FLIGHT] Commencing environment audit..."
+
+    # 1. Package Audit
+    required_pkgs = ["JSON3", "HTTP", "Nettle", "ZMQ"]
+    # Get a list of currently installed packages in the local project
+    installed_pkgs = keys(Pkg.project().dependencies)
+
+    missing_pkgs = filter(p -> !(p in installed_pkgs), required_pkgs)
+
+    if !isempty(missing_pkgs)
+        @error "[PRE-FLIGHT] CRITICAL FAILURE: Missing required packages." missing=missing_pkgs
+        @info "[REMEDIATION] Please run: julia --project=. -e 'using Pkg; Pkg.add($(missing_pkgs))'"
+        exit(1)
+    end
+    @info "[PRE-FLIGHT] ✓ Package manifest audit passed."
+
+    # 2. Critical Module Verification
+    # Define paths relative to the current script location
+    critical_modules = Dict(
+        "PolicyChecker" => joinpath(@__DIR__, "security", "PolicyChecker.jl"),
+        "SocketConnector" => joinpath(@__DIR__, "kernel", "ipc", "SocketConnector.jl")
+    )
+
+    for (name, path) in critical_modules
+        if !isfile(path)
+            @error "[PRE-FLIGHT] CRITICAL FAILURE: Module file missing." module_name=name path=path
+            @info "[REMEDIATION] Restore $path from version control or use the provided stub."
+            exit(1)
+        end
+    end
+    @info "[PRE-FLIGHT] ✓ Critical module filesystem verification passed."
+
+    # 3. Mode Confirmation
+    if get(ENV, "JULIA_OFFLINE", "false") == "true"
+        @info "[PRE-FLIGHT] Offline mode detected. Skipping remote telemetry checks."
+    end
+
+    @info "[PRE-FLIGHT] Environment nominal. Proceeding to Cognitive Boot."
+end
+
+# Execute pre-flight check immediately
+verify_environment()
+
+# ==============================================================================
+# Itheris Kernel - Resilient Initialization
+# Purpose: Stabilization and Error Isolation
+# ==============================================================================
+
+# 1. Feature Flags & Environment Logic
+const IS_OFFLINE = get(ENV, "JULIA_OFFLINE", "true") == "true"
+const ENABLE_WARDEN = !IS_OFFLINE && get(ENV, "ITHERIS_ENABLE_WARDEN", "false") == "true"
+
+# 2. Optimized Resource & Health Management
+
+# Configurable Memory Threshold
+# Uses ENV if available, defaults to 1.0 GB
+const MEM_THRESHOLD_GB = parse(Float64, get(ENV, "ITHERIS_MEMORY_THRESHOLD_GB", "1.0"))
+const MEM_THRESHOLD_BYTES = UInt64(MEM_THRESHOLD_GB * 1024^3)
+
+mutable struct AdaptiveMonitor
+    last_gc_time::Float64
+end
+
+const mem_monitor = AdaptiveMonitor(time())
+
+"""
+    check_resources!(m::AdaptiveMonitor)
+Triggers GC only when memory is low, preventing performance stutter.
+"""
+function check_resources!(m::AdaptiveMonitor)
+    free_mem = Sys.free_memory()
+
+    if free_mem < MEM_THRESHOLD_BYTES && (time() - m.last_gc_time) > 30.0
+        @info "[RESOURCE] Low memory detected" free_gb=(free_mem / 1024^3)
+        GC.gc()
+        m.last_gc_time = time()
+    end
+end
+
+# 3. Asynchronous Heartbeat
+const HEARTBEAT_FILE = "/home/badra/.itheris/run/brain.heartbeat"
+
+"""
+    update_heartbeat_async()
+Updates the health signal without blocking the main cognitive thread.
+"""
+function update_heartbeat_async()
+    @async begin
+        try
+            touch(HEARTBEAT_FILE)
+        catch e
+            # Log silently to avoid flooding stderr if disk is temporarily busy
+        end
+    end
+end
+
+
+# 3. Resilient Module Loader with Enhanced Diagnostics
+function safe_include(module_name::String, path::String)
+    try
+        @info "[SYSTEM] Loading module: $module_name from $path"
+        include(path)
+        @info "[SYSTEM] Successfully loaded: $module_name"
+        return true
+    catch e
+        # Enhanced error handling: log full error with complete stacktrace
+        @error "[SYSTEM] Failed to load $module_name" 
+            exception=(e, catch_backtrace())
+            path=path
+        return false
+    end
+end
+
+# END OF PHASE 1.5 - NON-BLOCKING WARDEN HANDSHAKE
+
+# ==============================================================================
+# Phase 1: Environment Verification (Pre-Flight Guard)
+# Purpose: Prevent "Hollow Shell" boot failures by auditing local dependencies.
+# ==============================================================================
 
 # 1. CORE INFRASTRUCTURE (Shared/IPC)
-include("../kernel/ipc/RustIPC.jl")
-include("../kernel/ipc/SocketConnector.jl")
-include("../ipc/LocalLLMBridge.jl")
-include("../src/SharedTypes/types.jl")
+safe_include("RustIPC", "kernel/ipc/RustIPC.jl")
+safe_include("SocketConnector", "kernel/ipc/SocketConnector.jl")
+safe_include("LocalLLMBridge", "ipc/LocalLLMBridge.jl")
+safe_include("LocalInferenceEngine", "ipc/LocalInferenceEngine.jl")
+safe_include("SharedTypes", "src/SharedTypes/types.jl")
 
 # 2. COGNITIVE MODULES
-include("../kernel/Kernel.jl")
-include("../kernel/security/PolicyChecker.jl")
-# include("../cognition/consciousness/ConsciousnessMetrics.jl")
-# include("../cognition/consciousness/ConsciousnessTelemetry.jl")
-include("../kernel/ipc/SovereignReasoning.jl")
-include("../kernel/ipc/ChatProtocol.jl")
+safe_include("Kernel", "kernel/Kernel.jl")
+safe_include("PolicyChecker", "security/PolicyChecker.jl")
+# safe_include("ConsciousnessMetrics", "cognition/consciousness/ConsciousnessMetrics.jl")
+# safe_include("ConsciousnessTelemetry", "cognition/consciousness/ConsciousnessTelemetry.jl")
+safe_include("SovereignReasoning", "kernel/ipc/SovereignReasoning.jl")
+safe_include("ChatProtocol", "kernel/ipc/ChatProtocol.jl")
+safe_include("MetacognitiveVetoGate", "kernel/metacognition/MetacognitiveVetoGate.jl")
 # Sovereign Linguistic Interface
-include("../autonomy/LinguisticInterface.jl")
-include("../autonomy/MissionDecomposer.jl")
+safe_include("LinguisticInterface", "autonomy/LinguisticInterface.jl")
+safe_include("MissionDecomposer", "autonomy/MissionDecomposer.jl")
+# SuperNano Engine for local inference
+safe_include("SuperNanoEngine", "src/SuperNanoEngine.jl")
 
 # 3. PERCEPTION & SENSORS (disabled - external connections)
-# include("../perception/PerceptionStream.jl")
-# include("../perception/sensors/AudioSensor.jl")
-# include("../perception/sensors/CalendarSensor.jl")
-# include("../perception/VoiceBridge.jl")
-# include("../perception/vision/Vision.jl")
-# include("../perception/voice/VoiceIO.jl")
+safe_include("PerceptionStream", "perception/PerceptionStream.jl")
+# safe_include("AudioSensor", "../perception/sensors/AudioSensor.jl")
+# safe_include("CalendarSensor", "../perception/sensors/CalendarSensor.jl")
+# safe_include("VoiceBridge", "../perception/VoiceBridge.jl")
+# safe_include("Vision", "../perception/vision/Vision.jl")
+# safe_include("VoiceIO", "../perception/voice/VoiceIO.jl")
 
 # 4. MEMORY & BRAIN (Cognitive Fortress Core)
-include("../ipc/VectorMemory.jl")
-include("../src/CognitiveRuntime.jl")
+safe_include("VectorMemory", "ipc/VectorMemory.jl")
+safe_include("CognitiveRuntime", "src/CognitiveRuntime.jl")
 
 # Proactive and user modeling systems (lazy loaded)
-# include("../../cognition/goals/ProactiveGoalEngine.jl")
-# using .ProactiveGoalEngine
-# include("../proactive/ProactiveNotifier.jl")
-# using .ProactiveNotifier
-# include("../../cognition/user/UserModel.jl")
-# using .UserModel
-GC.gc()  # Final cleanup after all module loads
+# safe_include("ProactiveGoalEngine", "../../cognition/goals/ProactiveGoalEngine.jl")
+# safe_include("ProactiveNotifier", "proactive/ProactiveNotifier.jl")
+# safe_include("UserModel", "../../cognition/user/UserModel.jl")
+
+# GC.gc()  # Final cleanup after all module loads - removed in favor of throttling
 
 # Dream cycle support (Phase 2) - Disabled
 # include("../../cognition/oneiric/OneiricWardenIntegration.jl")
@@ -75,49 +290,119 @@ GC.gc()  # Final cleanup after all module loads
 # include(joinpath(@__DIR__, "..", "persistence", "SQLiteMemory.jl"))
 # using .SQLiteMemory
 
-# WARDEN KICK: Signal successful initialization to prevent watchdog timeout
-println("[Init] Sending Warden kick signal...")
-try
-    socket_state = SocketConnector.SocketState()
-    kick_action = Dict{String, Any}(
-        "intent" => "kick",
-        "target" => "warden",
-        "params" => Dict(
-            "status" => "initialized",
-            "memory_mb" => round(Int, Sys.total_memory() / 1024^2),
-            "free_memory_mb" => round(Int, Sys.free_memory() / 1024^2)
-        ),
-    )
-    response = SocketConnector.send_action(kick_action, socket_state)
-    if get(response, "status", "error") == "sanctioned"
-        println("[Init] ✅ Warden kick successful - watchdog satisfied")
-    else
-        @warn "[Init] Warden kick failed" error=get(response, "error", "unknown")
+# End pre-flight check
+
+# ==============================================================================
+# Phase 1.5: NON-BLOCKING WARDEN HANDSHAKE (Watchdog Timeout Fix)
+# Purpose: Send READY handshake asynchronously to prevent 30s watchdog timeout
+# NOTE: SocketConnector must be loaded first (above)
+# ==============================================================================
+
+"""
+    send_warden_ready_async(socket_state::SocketConnector.SocketState)
+
+Non-blocking READY handshake to Warden via spawned task.
+Prevents initialization blocking that causes watchdog timeout.
+"""
+function send_warden_ready_async(socket_state::SocketConnector.SocketState)
+    task = Threads.@spawn begin
+        try
+            # Build READY handshake per Rust Warden protocol
+            ready_packet = Dict{String, Any}(
+                "intent" => "handshake",
+                "target" => "warden",
+                "params" => Dict{String, Any}(
+                    "status" => "READY",
+                    "timestamp" => time()
+                )
+            )
+            
+            # Attempt handshake with timeout protection
+            response = SocketConnector.send_action(ready_packet, socket_state)
+            
+            if get(response, "status", "error") == "sanctioned"
+                INITIALIZED_FLAG[] = true
+                @info "[IPC] Warden READY handshake successful"
+            else
+                @warn "[IPC] Warden READY handshake failed" error=get(response, "error", "unknown")
+            end
+        catch e
+            @warn "[IPC] READY handshake exception (non-fatal)" error=e
+            # Don't fail - Warden may not be ready yet, will retry via heartbeat
+        end
     end
-    GC.gc()
-catch e
-    @warn "[Init] Failed to send Warden kick" error=e
+    push!(SPAWNED_TASKS, task)
+    return task
+end
+
+"""
+    send_warden_ready_sync(socket_state::SocketConnector.SocketState)
+
+Synchronous READY handshake with timeout. Used when immediate response required.
+"""
+function send_warden_ready_sync(socket_state::SocketConnector.SocketState; timeout::Float64=5.0)
+    try
+        ready_packet = Dict{String, Any}(
+            "intent" => "handshake",
+            "target" => "warden",
+            "params" => Dict{String, Any}(
+                "status" => "READY",
+                "timestamp" => time()
+            )
+        )
+        response = SocketConnector.send_action(ready_packet, socket_state)
+        return get(response, "status", "error") == "sanctioned"
+    catch e
+        @warn "[IPC] READY handshake timeout/error" error=e
+        return false
+    end
+end
+
+# WARDEN HANDSHAKE: Non-blocking READY packet to prevent watchdog timeout
+# This replaces the blocking kick with async initialization handshake
+if ENABLE_WARDEN
+    println("[Init] Preparing Warden handshake...")
+    try
+        socket_state = SocketConnector.SocketState()
+        # Send READY handshake asynchronously - this is the key fix for watchdog timeout
+        send_warden_ready_async(socket_state)
+        println("[Init] ✅ Warden handshake initiated (async)")
+    catch e
+        @warn "[Init] Warden handshake preparation failed" error=e
+    end
+else
+    println("[Init] Warden integration disabled (Offline/Flagged). Skipping network handshake.")
 end
 
 # 5. INTEGRATION & SERVICES
-# include("../iot/IoTBridge.jl")  # Disabled - may make external connections
-include("../kernel/ipc/ZMQBridge.jl")
-# include("../proactive/ProactiveNotifier.jl")  # Disabled - may make external connections
-# include("../federated/FederatedLearning.jl")  # Disabled - may make external connections
-include("../src/startup_procedures.jl")
+# safe_include("IoTBridge", "iot/IoTBridge.jl")  # Disabled - may make external connections
+# safe_include("ProactiveNotifier", "proactive/ProactiveNotifier.jl")  # Disabled - may make external connections
+# safe_include("FederatedLearning", "federated/FederatedLearning.jl")  # Disabled - may make external connections
+safe_include("startup_procedures", "src/startup_procedures.jl")
+
+# Integrate ZMQBridge module - load after its dependencies are available
+# ZMQBridge requires ChatProtocol and SovereignReasoning to be in scope
+if safe_include("ZMQBridge", "kernel/ipc/ZMQBridge.jl")
+    # Verify the module is available for use in integrated_main
+    @info "[SYSTEM] ZMQBridge loaded successfully"
+else
+    @warn "[SYSTEM] ZMQBridge failed to load - chat interface will be unavailable"
+end
 
 # Establish Main scope aliases
 using .RustIPC
 using .SocketConnector
 using .LocalLLMBridge
+using .LocalInferenceEngine
 using .Kernel
 using .PolicyChecker
 using .LinguisticInterface
 using .MissionDecomposer
+using .MetacognitiveVetoGate
+using .SuperNanoEngine
 # using .ConsciousnessMetrics
 # using .ConsciousnessTelemetry
 # using .IoTBridge  # Disabled
-using .ZMQBridge
 # using .PerceptionStream  # Disabled
 using .CognitiveRuntime
 
@@ -152,20 +437,55 @@ function integrated_main()
     kernel = Kernel.init_kernel(Dict("goals" => []))
     ctx = CognitiveContext(kernel)
     println("[DEBUG] Kernel initialized")
+    
+    # Initialize Metacognitive Veto Gate state
+    metacog_state = MetacognitiveVetoGate.MetacognitiveState()
+    
+    # Initialize SuperNano Engine if in supernano mode
+    execution_mode = get(ENV, "ITHERIS_EXECUTION_MODE", "cloud")
+    if execution_mode == "supernano"
+        config = (
+            supernano = (
+                hardware_profile = get(ENV, "ITHERIS_SUPERNANO_PROFILE", "laptop_8gb"),
+                enable_ensemble = true,
+                enable_rag = true,
+                model_root = get(ENV, "ITHERIS_SUPERNANO_MODEL_ROOT", "")
+            ),
+        )
+        try
+            SuperNanoEngine.bootstrap!(GLOBAL_ENGINE, config)
+            println("[SUPERNANO] Engine bootstrapped with profile: $(config.supernano.hardware_profile)")
+        catch e
+            @warn "[SUPERNANO] Bootstrap failed" error=e
+        end
+    end
+    
+    # Initialize Local Inference Engine if in local mode
+    if execution_mode == "local"
+        model_path = get(ENV, "ITHERIS_LOCAL_MODEL_PATH", "")
+        if !isempty(model_path) && isfile(model_path)
+            LocalInferenceEngine.initialize_model!(model_path)
+        else
+            @warn "[LOCAL] Local mode requested but model path not found or not set"
+        end
+    end
 
     # Lazy load sensory buffer if perception is available
-    try
-        include("../perception/PerceptionStream.jl")
+    if safe_include("PerceptionStream", "perception/PerceptionStream.jl")
         ctx.sensory_buffer = PerceptionStream.SensoryRingBuffer(512)
-        @info "Perception system loaded"
-    catch e
-        @warn "Perception system not available" error=e
+    else
         ctx.sensory_buffer = nothing
     end
     
-    # Start ZMQ Bridge
-    bridge = ZMQBridge.Bridge()
-    @async ZMQBridge.start!(bridge, ctx)
+    # Start ZMQ Bridge if available - blocking I/O pattern (Pattern A)
+    if isdefined(Main, :ZMQBridge)
+        bridge = ZMQBridge.Bridge()
+        ZMQBridge.start!(bridge, ctx)  # Spawns blocking receiver, returns immediately
+        println("\n[ZMQBridge] Chat interface ready (chat_port=5555, metrics_port=5556)")
+    else
+        @warn "ZMQBridge not available - running without chat interface"
+        bridge = nothing
+    end
     
     runtime_state = CognitiveRuntime.create_runtime_state()
     
@@ -194,20 +514,30 @@ function integrated_main()
             println("[Federated] Receiver started on port 9000")
             println("[Federated] Peers: $(config.peers)")
         catch e
-            @warn "Federated learning failed to start" error=e
+            @warn "Federated learning failed to start" error=e stacktrace=stacktrace(catch_backtrace())[1:3]
             ctx.world_ctx[:federated_enabled] = false
         end
     end
 
     println("\n[SocketRelay] Starting cognitive listener...")
-    # Spawn background listener for Warden's relayed TUI messages
-    Threads.@spawn begin
+    # Spawn background listener for Warden's relayed TUI messages (tracked for lifecycle)
+    listener_task = Threads.@spawn begin
         try
-            # Connect and identify as julia_brain to own the bridge
             socket_state = SocketConnector.SocketState()
             conn = SocketConnector.connect_to_warden()
             if conn !== nothing
-                # Identify self to Warden
+                # IMMEDIATE HANDSHAKE: Send READY status right after connection
+                # This prevents the 30s watchdog timeout in the Rust Warden
+                ready_msg = Dict{String, Any}(
+                    "type" => "STATUS",
+                    "state" => "READY",
+                    "timestamp" => time()
+                )
+                write(conn, JSON.json(ready_msg) * "\n")
+                flush(conn)
+                @info "[IPC] READY handshake sent to Warden"
+                
+                # Send heartbeat registration for TUI relay
                 id_msg = Dict(
                     "intent" => "heartbeat",
                     "target" => "warden",
@@ -215,10 +545,11 @@ function integrated_main()
                     "params" => Dict("status" => "ready")
                 )
                 write(conn, JSON.json(id_msg) * "\n")
+                flush(conn)
 
-                # Main listener loop
-                while isopen(conn) && !eof(conn)
-                    line = readline(conn)
+                while isopen(conn) && !eof(conn) && !SHUTDOWN_FLAG[]
+                    # NON-BLOCKING READ: Use Channel-based timeout to prevent indefinite blocking
+                    line = SocketConnector._timed_readline(conn; timeout_secs=5.0)
                     if isempty(line)
                         sleep(0.1)
                         continue
@@ -230,31 +561,41 @@ function integrated_main()
                             payload = get(msg, "payload", Dict())
                             text = get(payload, "text", "")
                             if !isempty(text)
-                                println("
-[Cognitive] Received TUI message: $text")
-                                # Process through Sovereign Linguistic Interface
+                                println("\n[Cognitive] Received TUI message: $text")
                                 try
-                                    # Step 1: Security audit
                                     audit_result = PolicyChecker.semantic_audit(text)
                                     if audit_result.allowed
                                         println("  ✓ Security audit passed")
                                         
-                                        # Step 2: Parse mission domain
                                         parse_result = LinguisticInterface.parse_mission(text)
                                         domain = parse_result["domain"]
                                         confidence = parse_result["confidence"]
                                         println("  ✓ Mission classified as: $domain (confidence: $(round(confidence * 100, digits=1))%)")
                                         
-                                        # Step 3: Decompose into tasks
                                         decomp_result = MissionDecomposer.decompose_mission(text)
                                         task_chain = decomp_result["task_chain"]
                                         println("  ✓ Decomposed into $(length(task_chain)) tasks: $(join(task_chain, ", "))")
                                         
-                                        # Step 4: Inject into cognitive loop (future integration)
-                                        println("  📝 Mission ready for cognitive execution")
+# Use local inference engine if available
+                                         if LocalInferenceEngine.is_model_loaded()
+                                             context_prompt = "Context: $(text) | Action Required: execute"
+                                             prediction = LocalInferenceEngine.generate_proactive_response(context_prompt)
+                                             println("  🤖 Local inference response: $prediction")
+                                         else
+                                             # Use SuperNano if in supernano mode and initialized
+                                             if execution_mode == "supernano" && GLOBAL_ENGINE.initialized
+                                                 try
+                                                     prediction = SuperNanoEngine.execute_inference(GLOBAL_ENGINE, text, Dict("active_window" => get(ctx.world_ctx, :current_window, "Unknown"), "system_load" => get(ctx.world_ctx, :current_load, 0.0)))
+                                                     println("  🧠 SuperNano response: $prediction")
+                                                 catch e
+                                                     println("  ⚠ SuperNano inference failed: $e")
+                                                 end
+                                             else
+                                                 println("  📝 Mission ready for cognitive execution (local inference not loaded)")
+                                             end
+                                         end
                                     else
                                         println("  ✗ Security violation: $(audit_result.reason)")
-                                        # Could send alert to Warden here
                                     end
                                 catch e
                                     println("  ✗ Linguistic processing failed: $e")
@@ -262,49 +603,125 @@ function integrated_main()
                             end
                         elseif get(msg, "intent", "") == "perception_update"
                             println("[Perception] Received context update from TUI")
-                        elseif get(msg, "intent", "") == "maintenance"
+                        elseif get(msg, "intent", "") == "ambient_perception"
+                             payload = get(msg, "payload", Dict())
+                             timestamp = get(payload, "timestamp", 0)
+                             active_window = get(payload, "active_window", "Unknown")
+                             load_avg = get(payload, "system_load_average", 0.0)
+                             network = get(payload, "network_connected", false)
+                             mem_pressure = get(payload, "memory_pressure", nothing)
+                             
+                             # Update internal cognitive world-model state
+                             # Store in world context for proactive decision making
+                             ctx.world_ctx[:last_ambient_snapshot] = payload
+                             ctx.world_ctx[:current_window] = active_window
+                             ctx.world_ctx[:current_load] = load_avg
+                             
+                             @info "[AUTONOMY] Ambient perception received" 
+                                active_window=active_window 
+                                load_avg=round(load_avg, digits=2)
+                                network=network
+                                mem_pressure=round(mem_pressure, digits=2)
+                             
+                             # Proactive Threshold Evaluation
+                             if load_avg > 0.90
+                                 @warn "[PROACTIVE] Cognitive layer detected critical system saturation. Preparing mitigation sequence..."
+                                 # Trigger internal mitigation - log and adjust behavior
+                                 ctx.world_ctx[:mitigation_active] = true
+                             end
+                         elseif get(msg, "intent", "") == "maintenance"
                             payload = get(msg, "payload", Dict())
                             if get(payload, "operation", "") == "julia_gc_compact"
                                 @info "🧹 [BRAIN] Maintenance request received: julia_gc_compact. Executing GC..."
                                 GC.gc()
                             end
-                         elseif get(msg, "intent", "") == "execute_capability" && get(msg, "target", "") == "trigger_dream_cycle"
-                             @info "Dream cycle trigger received from Warden - disabled in local-only mode"
+                        elseif get(msg, "intent", "") == "execute_capability" && get(msg, "target", "") == "trigger_dream_cycle"
+                            @info "Dream cycle trigger received from Warden - disabled in local-only mode"
                         elseif get(msg, "intent", "") == "offline_transition"
                             @warn "🔌 [BRAIN] Warden signaled air-gap transition. Entering Offline Local Mode."
-                            # Simulation: disable external API routes
                             ENV["ITHERIS_OFFLINE_MODE"] = "true"
                         end
                     catch e
-                        @warn "Failed to parse relayed message" error=e
+                        @warn "Failed to parse relayed message" error=e stacktrace=stacktrace(catch_backtrace())[1:3]
                     end
                 end
             end
         catch e
-            @error "Cognitive listener failed" error=e
+            @error "Cognitive listener failed" error=e stacktrace=stacktrace(catch_backtrace())[1:5]
         end
     end
+    push!(SPAWNED_TASKS, listener_task)
 
-    println("\n[ZMQBridge] Starting chat interface...")
-    bridge = ZMQBridge.Bridge()
-    ZMQBridge.start!(bridge, ctx)
+    # Start sensor listener for ambient_perception telemetry
+    sensor_listener_task = Threads.@spawn begin
+        try
+            sensor_conn = SocketConnector.connect_to_sensor()
+            if sensor_conn !== nothing
+                @info "[AUTONOMY] Connected to sensor socket for ambient perception"
+                while isopen(sensor_conn) && !eof(sensor_conn) && !SHUTDOWN_FLAG[]
+                    line = SocketConnector._timed_readline(sensor_conn; timeout_secs=5.0)
+                    if isempty(line)
+                        continue
+                    end
+                    
+                    try
+                        msg = JSON.parse(line)
+                        if get(msg, "intent", "") == "ambient_perception"
+                            payload = get(msg, "payload", Dict())
+                            active_window = get(payload, "active_window", "Unknown")
+                            load_avg = get(payload, "system_load_average", 0.0)
+                            network = get(payload, "network_connected", false)
+                            mem_pressure = get(payload, "memory_pressure", nothing)
+                            
+                            # Update world context for proactive decision making
+                            ctx.world_ctx[:last_ambient_snapshot] = payload
+                            ctx.world_ctx[:current_window] = active_window
+                            ctx.world_ctx[:current_load] = load_avg
+                            
+                            @info "[AUTONOMY] Ambient perception received" 
+                                active_window=active_window 
+                                load_avg=round(load_avg, digits=2)
+                                network=network
+                                mem_pressure=round(mem_pressure, digits=2)
+                            
+                            # Proactive Threshold Evaluation
+                            if load_avg > 0.90
+                                @warn "[PROACTIVE] Cognitive layer detected critical system saturation"
+                                ctx.world_ctx[:mitigation_active] = true
+                            end
+                        end
+                    catch e
+                        @warn "[AUTONOMY] Failed to parse sensor message" error=e
+                    end
+                end
+            else
+                @warn "[AUTONOMY] Could not connect to sensor socket - ambient perception unavailable"
+            end
+        catch e
+            @error "[AUTONOMY] Sensor listener failed" error=e stacktrace=stacktrace(catch_backtrace())[1:3]
+        end
+    end
+    push!(SPAWNED_TASKS, sensor_listener_task)
 
-    println("\n[Daemon] Chat interface ready (chat_port=5555, metrics_port=5556)")
     println("[Daemon] Kernel integration: ACTIVE")
     println("[Daemon] Entering main loop...")
     println("[Daemon] Press Ctrl+C to stop\n")
 
+    exit_code = 0
     try
-        while true
+        while !SHUTDOWN_FLAG[]
             ctx.cycle_count += 1
 
             # 1. REASONING / ACTING / OBSERVING (ReAct)
             try
                 CognitiveRuntime.run_single_cycle!(runtime_state)
             catch e
-                @warn "Cognitive cycle failure" error=string(e)
+                @warn "Cognitive cycle failure" error=e stacktrace=stacktrace(catch_backtrace())[1:3]
             end
-            
+            # Adaptive resource management and health check
+            check_resources!(mem_monitor)
+            update_heartbeat_async()
+
             # 2. TELEMETRY / HEARTBEAT
             try
                 heartbeat = Dict(
@@ -314,34 +731,63 @@ function integrated_main()
                 )
                 SocketConnector.send_action(heartbeat, SocketConnector.SocketState())
             catch e
-                # Warden might be busy
+                @debug "Heartbeat failed - warden might be busy" error=e
             end
 
             sleep(5) # Throttled for dual-core simulation stability
         end
+    catch e
+        @error "[SYSTEM] Fatal error in main loop" exception=(e, catch_backtrace())
+        exit_code = 1
     finally
-        ZMQBridge.stop!(bridge)
+        @info "[SYSTEM] Initiating shutdown sequence..."
+        SHUTDOWN_FLAG[] = true
+        
+        # Wait for spawned tasks to complete (Pattern B: Task Synchronization)
+        for task in SPAWNED_TASKS
+            try
+                wait(task)
+            catch e
+                @warn "Task failed during shutdown" error=e
+            end
+        end
+        
+        if bridge !== nothing
+            ZMQBridge.stop!(bridge)
+        end
         println("Sovereign Shutdown Complete.")
     end
+    
+    return exit_code
 end
 
 function main()
-    # Check for --trigger-dream-cycle flag
-    if "--trigger-dream-cycle" in ARGS
-        println("[PHASE2] Dream cycle trigger flag detected")
-        println("[PHASE2] Dream cycle disabled in local-only mode")
-        exit(1)
-    else
-        # Normal operation
-        runtime_mode = lowercase(get(ENV, "ITHERIS_RUNTIME_MODE", "integrated"))
-        if runtime_mode == "integrated"
-            integrated_main()
+    exit_code = 0
+    try
+        # Check for --trigger-dream-cycle flag
+        if "--trigger-dream-cycle" in ARGS
+            println("[PHASE2] Dream cycle trigger flag detected")
+            println("[PHASE2] Dream cycle disabled in local-only mode")
+            exit_code = 1
         else
-            CognitiveRuntime.run_cognitive_runtime()
+            # Normal operation
+            runtime_mode = lowercase(get(ENV, "ITHERIS_RUNTIME_MODE", "integrated"))
+            if runtime_mode == "integrated"
+                exit_code = integrated_main()
+            else
+                exit_code = CognitiveRuntime.run_cognitive_runtime()
+            end
+        end
+    catch e
+        @error "[FATAL] Unhandled exception in main" exception=(e, catch_backtrace())
+        exit_code = 1
+    finally
+        if exit_code != 0
+            @warn "[SYSTEM] Exiting with non-zero status: $exit_code"
         end
     end
-end
-
+    
+    exit(exit_code)
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__

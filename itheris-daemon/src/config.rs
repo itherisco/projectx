@@ -1,36 +1,34 @@
 //! # ITHERIS Configuration Module
 //!
 //! Centralized configuration management with environment variable support.
-//! All paths are configurable via environment variables to avoid hardcoding.
+//! Socket paths are synchronized across Rust and Julia - set ITHERIS_SOCKET_PATH to control all derived paths.
 //!
 //! ## Environment Variables
 //!
-//! - `ITHERIS_SOCKET_PATH` - Main IPC socket path (default: /run/itheris/itheris.sock)
-//! - `ITHERIS_ACTIONS_SOCKET_PATH` - Action listener socket (default: /run/itheris/itheris_actions.sock)
-//! - `ITHERIS_BRIDGE_SOCKET_PATH` - Bridge protocol socket (default: /run/itheris/itheris_bridge.sock)
-//! - `ITHERIS_SENSOR_SOCKET_PATH` - Sensor ingestion socket (default: /run/itheris/itheris_sensor.sock)
+//! - `ITHERIS_SOCKET_PATH` - Main IPC socket path (default: ~/.itheris/run/itheris.sock)
+//! - `ITHERIS_ACTIONS_SOCKET_PATH` - Action listener socket (default: derived from ITHERIS_SOCKET_PATH)
+//! - `ITHERIS_BRIDGE_SOCKET_PATH` - Bridge protocol socket (default: derived from ITHERIS_SOCKET_PATH)
+//! - `ITHERIS_SENSOR_SOCKET_PATH` - Sensor ingestion socket (default: derived from ITHERIS_SOCKET_PATH)
 //! - `ITHERIS_DATA_DIR` - Data directory (default: ~/.itheris)
 //! - `ITHERIS_LOG_DIR` - Log directory (default: /var/log/itheris)
-//! - `ITHERIS_RUNTIME_DIR` - Runtime directory for sockets (default: /run/itheris)
-//!
 
 use std::path::PathBuf;
 
 /// Itheris configuration with environment variable support
 pub struct ItherisConfig {
-    /// Main IPC socket path
+    /// Main IPC socket path (used by Julia SocketConnector.jl)
     pub socket_path: String,
-    /// Action listener socket path
+    /// Action listener socket path (Julia: SOCKET_PATH_ACTIONS)
     pub actions_socket_path: String,
-    /// Bridge protocol socket path
+    /// Bridge protocol socket path (Julia: SOCKET_PATH_BRIDGE)
     pub bridge_socket_path: String,
-    /// Sensor ingestion socket path
+    /// Sensor ingestion socket path (Julia: SOCKET_PATH_SENSOR)
     pub sensor_socket_path: String,
     /// Data directory for persistent storage
     pub data_dir: PathBuf,
     /// Log directory
     pub log_dir: PathBuf,
-    /// Runtime directory for sockets
+    /// Runtime directory for sockets (derived from ITHERIS_SOCKET_PATH)
     pub runtime_dir: PathBuf,
 }
 
@@ -41,33 +39,29 @@ impl Default for ItherisConfig {
 }
 
 impl ItherisConfig {
-    /// Load configuration from environment variables with sensible defaults
+    /// Load configuration from environment variables.
+    /// Socket paths are derived from ITHERIS_SOCKET_PATH directory.
     pub fn from_env() -> Self {
-        // Get home directory for default paths
+        // Get socket path from environment (single source of truth)
+        let socket_path = std::env::var("ITHERIS_SOCKET_PATH")
+            .unwrap_or_else(|_| {
+                let home = std::env::var("HOME")
+                    .or_else(|_| std::env::var("USERPROFILE"))
+                    .unwrap_or_else(|_| "/tmp".to_string());
+                format!("{}/.itheris/run/itheris.sock", home)
+            });
+        
+        // Derive base directory from socket path
+        let runtime_dir = std::path::Path::new(&socket_path)
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| PathBuf::from("/tmp/itheris"));
+        
+        // Data directory (persistent storage) - can be overridden via env
         let home = std::env::var("HOME")
             .or_else(|_| std::env::var("USERPROFILE"))
             .unwrap_or_else(|_| ".".to_string());
         
-        // Runtime directory (systemd sets this to /run/itheris when RuntimeDirectory=itheris)
-        // Fall back to user-writable path if /run/itheris is not accessible
-        let runtime_dir = std::env::var("RUNTIME_DIRECTORY")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| {
-                // Check if /run/itheris is writable (requires root or systemd)
-                let system_runtime = PathBuf::from("/run/itheris");
-                if std::fs::create_dir_all(&system_runtime).is_ok() {
-                    system_runtime
-                } else {
-                    // Fall back to user-local runtime directory
-                    let mut user_runtime = PathBuf::from(&home);
-                    user_runtime.push(".itheris");
-                    user_runtime.push("run");
-                    let _ = std::fs::create_dir_all(&user_runtime);
-                    user_runtime
-                }
-            });
-        
-        // Data directory (persistent storage)
         let data_dir = std::env::var("ITHERIS_DATA_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|_| {
@@ -81,12 +75,7 @@ impl ItherisConfig {
             .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from("/var/log/itheris"));
         
-        // Socket paths - prefer runtime directory for system sockets
-        let socket_path = std::env::var("ITHERIS_SOCKET_PATH")
-            .unwrap_or_else(|_| {
-                runtime_dir.join("itheris.sock").to_string_lossy().to_string()
-            });
-        
+        // Action/Bridge/Sensor paths - can be individually overridden or derived from runtime_dir
         let actions_socket_path = std::env::var("ITHERIS_ACTIONS_SOCKET_PATH")
             .unwrap_or_else(|_| {
                 runtime_dir.join("itheris_actions.sock").to_string_lossy().to_string()
@@ -99,7 +88,6 @@ impl ItherisConfig {
         
         let sensor_socket_path = std::env::var("ITHERIS_SENSOR_SOCKET_PATH")
             .unwrap_or_else(|_| {
-                // Sensor socket can be in runtime dir or data dir
                 runtime_dir.join("itheris_sensor.sock").to_string_lossy().to_string()
             });
         
@@ -150,31 +138,63 @@ pub fn config() -> ItherisConfig {
 }
 
 #[cfg(test)]
+#[serial_test::serial]
 mod tests {
     use super::*;
     
+    // Helper to clear socket env vars before each test
+    fn clear_socket_env_vars() {
+        std::env::remove_var("ITHERIS_SOCKET_PATH");
+        std::env::remove_var("ITHERIS_ACTIONS_SOCKET_PATH");
+        std::env::remove_var("ITHERIS_BRIDGE_SOCKET_PATH");
+        std::env::remove_var("ITHERIS_SENSOR_SOCKET_PATH");
+    }
+    
     #[test]
     fn test_default_config() {
+        clear_socket_env_vars();
         let config = ItherisConfig::default();
         
-        // Socket paths should be in runtime directory
-        assert!(config.socket_path.contains("itheris.sock"));
-        assert!(config.actions_socket_path.contains("itheris_actions.sock"));
-        
-        // Data dir should be under home
-        assert!(config.data_dir.to_string_lossy().contains(".itheris") || 
-                config.data_dir.to_string_lossy().contains("itheris"));
+        // Socket paths should be derived from HOME/.itheris/run
+        assert!(config.socket_path.contains("itheris.sock"),
+                "Expected socket_path to contain 'itheris.sock', got {}", config.socket_path);
+        assert!(config.actions_socket_path.contains("itheris_actions.sock"),
+                "Expected actions_socket_path to contain 'itheris_actions.sock', got {}", config.actions_socket_path);
+        assert!(config.bridge_socket_path.contains("itheris_bridge.sock"),
+                "Expected bridge_socket_path to contain 'itheris_bridge.sock', got {}", config.bridge_socket_path);
+        assert!(config.sensor_socket_path.contains("itheris_sensor.sock"),
+                "Expected sensor_socket_path to contain 'itheris_sensor.sock', got {}", config.sensor_socket_path);
     }
     
     #[test]
     fn test_env_override() {
+        clear_socket_env_vars();
         // Set environment variable
         std::env::set_var("ITHERIS_SOCKET_PATH", "/tmp/test.sock");
         
         let config = ItherisConfig::from_env();
         assert_eq!(config.socket_path, "/tmp/test.sock");
+        assert_eq!(config.actions_socket_path, "/tmp/itheris_actions.sock");
         
-        // Clean up
+        // Clean up - restore default behavior
+        std::env::remove_var("ITHERIS_SOCKET_PATH");
+    }
+    
+    #[test]
+    fn test_path_derivation() {
+        clear_socket_env_vars();
+        
+        // When ITHERIS_SOCKET_PATH is set, other paths should derive from same directory
+        std::env::set_var("ITHERIS_SOCKET_PATH", "/custom/path/itheris.sock");
+        
+        let config = ItherisConfig::from_env();
+        
+        assert_eq!(config.socket_path, "/custom/path/itheris.sock");
+        assert_eq!(config.actions_socket_path, "/custom/path/itheris_actions.sock");
+        assert_eq!(config.bridge_socket_path, "/custom/path/itheris_bridge.sock");
+        assert_eq!(config.sensor_socket_path, "/custom/path/itheris_sensor.sock");
+        assert_eq!(config.runtime_dir, PathBuf::from("/custom/path"));
+        
         std::env::remove_var("ITHERIS_SOCKET_PATH");
     }
 }

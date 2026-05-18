@@ -30,6 +30,8 @@ use serde::{Deserialize, Serialize};
 /// Validation severity levels
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ValidationSeverity {
+    /// Info - informational message
+    Info,
     /// Warning - non-blocking
     Warning,
     /// Error - blocks startup
@@ -70,6 +72,7 @@ impl ValidationResult {
 
     pub fn add_issue(&mut self, issue: ValidationIssue) {
         match issue.severity {
+            ValidationSeverity::Info => {} // Info doesn't affect validity
             ValidationSeverity::Warning => self.warnings += 1,
             ValidationSeverity::Error => {
                 self.errors += 1;
@@ -200,26 +203,14 @@ impl ConfigValidator {
             message: "System configured for local-only operation".to_string(),
             suggestion: Some("External LLM support available via Ollama if configured".to_string()),
         });
-            } else {
-                // Development - warn but don't fail
-                if std::env::var(key).is_err() {
-                    result.add_issue(ValidationIssue {
-                        severity: ValidationSeverity::Warning,
-                        category: "api_keys".to_string(),
-                        message: format!("{} is not set", description),
-                        suggestion: Some(format!("Set {} for full functionality", key)),
-                    });
-                }
-            }
-        }
     }
 
     /// Validate socket paths
     async fn validate_socket_paths(&self, result: &mut ValidationResult) {
         let socket_paths = vec![
-            ("ITHERIS_SOCKET_PATH", "/run/itheris/itheris.sock"),
-            ("ITHERIS_ACTIONS_SOCKET_PATH", "/run/itheris/itheris_actions.sock"),
-            ("ITHERIS_BRIDGE_SOCKET_PATH", "/run/itheris/itheris_bridge.sock"),
+            ("ITHERIS_SOCKET_PATH", "/home/badra/.itheris/run/itheris.sock"),
+            ("ITHERIS_ACTIONS_SOCKET_PATH", "/home/badra/.itheris/run/itheris_actions.sock"),
+            ("ITHERIS_BRIDGE_SOCKET_PATH", "/home/badra/.itheris/run/itheris_bridge.sock"),
         ];
 
         for (env_var, default) in socket_paths {
@@ -448,8 +439,9 @@ impl ConfigValidator {
         println!("\n📋 Configuration Validation Report");
         println!("==================================");
 
-        for issue in &result.issues {
+for issue in &result.issues {
             let icon = match issue.severity {
+                ValidationSeverity::Info => "ℹ️",
                 ValidationSeverity::Warning => "⚠️",
                 ValidationSeverity::Error => "❌",
                 ValidationSeverity::Critical => "🚨",
@@ -459,16 +451,13 @@ impl ConfigValidator {
                 icon,
                 issue.category.to_uppercase(),
                 match issue.severity {
+                    ValidationSeverity::Info => "INFO",
                     ValidationSeverity::Warning => "WARNING",
                     ValidationSeverity::Error => "ERROR",
                     ValidationSeverity::Critical => "CRITICAL",
                 },
                 issue.message
             );
-
-            if let Some(suggestion) = &issue.suggestion {
-                println!("   💡 {}", suggestion);
-            }
         }
 
         println!("\nSummary: {} warnings, {} errors, {} critical",

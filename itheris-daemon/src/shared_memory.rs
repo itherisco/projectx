@@ -18,7 +18,10 @@ use serde::{Serialize, Deserialize};
 /// Shared memory path
 pub const SHM_PATH: &str = "/dev/shm/itheris_ipc";
 /// Shared memory size: 64MB (lock-free ring buffer for high-performance IPC)
+/// CRITICAL: Must match Julia's SHM_SIZE exactly for memory geometry parity
 pub const SHM_SIZE: usize = 0x0400_0000;
+/// Runtime assertion to verify size at compile time
+const _: () = assert!(SHM_SIZE == 0x0400_0000, "SHM_SIZE mismatch - must be 64MB for Rust-Julia parity");
 /// Number of ring buffer entries
 pub const RING_BUFFER_ENTRIES: usize = 1024;
 /// Maximum payload size per entry
@@ -176,6 +179,276 @@ pub struct RingBuffer {
     head: AtomicUsize,
     tail: AtomicUsize,
     size: usize,
+}
+
+// ============================================================================
+// Shared Memory Ring Buffer Layout (Cross-Process Atomic Compatible)
+// ============================================================================
+// This layout maps the ring buffer directly onto /dev/shm/itheris_ipc
+// Both Julia and Rust use these exact byte offsets for cross-process sync
+
+/// FFI-message entry for lock-free ring buffer
+/// CRITICAL: repr(C) with explicit alignment for cross-process memory sharing
+/// Total size: 4240 bytes
+#[repr(C, align(8))]
+pub struct IPCEntry {
+    pub magic: u32,          // 0x00 - "ITHR" (0x49544852)
+    pub version: u16,        // 0x04 - Protocol version (0x0001)
+    pub entry_type: u8,      // 0x06 - Entry type
+    pub flags: u8,           // 0x07 - Flags
+    pub length: u32,         // 0x08 - Payload length (max 4096)
+    pub identity: [u8; 32],  // 0x0C - Cryptographic identity
+    pub message_hash: [u8; 32], // 0x2C - SHA-256 hash of payload
+    pub signature: [u8; 64], // 0x4C - Ed25519/HMAC signature
+    pub payload: [u8; 4096], // 0x94 - Variable length payload
+    pub checksum: u32,       // 0x1094 - CRC32
+}
+
+// Compile-time assertion for struct layout validation
+const _: () = assert!(std::mem::size_of::<IPCEntry>() == 4240, "IPCEntry must be 4240 bytes");
+const _: () = assert!(std::mem::align_of::<IPCEntry>() == 8, "IPCEntry must be 8-byte aligned");
+
+// Byte offset constants for cross-process field access
+impl IPCEntry {
+    pub const SIZE: usize = 4240;
+    pub const OFFSET_MAGIC: usize = 0;
+    pub const OFFSET_VERSION: usize = 4;
+    pub const OFFSET_TYPE: usize = 6;
+    pub const OFFSET_LENGTH: usize = 8;
+    pub const OFFSET_IDENTITY: usize = 12;
+    pub const OFFSET_HASH: usize = 44;
+    pub const OFFSET_SIGNATURE: usize = 76;
+    pub const OFFSET_PAYLOAD: usize = 140;
+    pub const OFFSET_CHECKSUM: usize = 4236;
+}
+
+/// Shared memory ring buffer header - maps to shared memory at offset 0
+#[repr(C)]
+pub struct ShmRingBufferHeader {
+    pub magic: u32,          // 0x00 - "ITHR" (0x49544852)
+    pub version: u16,        // 0x04 - Protocol version (0x0001)
+    pub padding: u16,        // 0x06 - Alignment padding
+    pub head: AtomicUsize,   // 0x08 - Producer cursor (Julia→Rust)
+    pub tail: AtomicUsize,   // 0x10 - Consumer cursor (Julia→Rust)
+    pub occupied: [AtomicBool; RING_BUFFER_ENTRIES], // 0x18 - Per-slot claim flags
+}
+
+impl ShmRingBufferHeader {
+    pub const MAGIC: u32 = IPC_MAGIC;
+    pub const VERSION: u16 = IPC_VERSION;
+    pub const SIZE: usize = std::mem::size_of::<Self>();
+    
+    /// Get the occupied flag pointer for a specific slot (for atomic CAS)
+    pub fn occupied_ptr(&self, slot: usize) -> *mut AtomicBool {
+        &self.occupied[slot % RING_BUFFER_ENTRIES] as *const _ as *mut _
+    }
+}
+
+/// Shared memory ring buffer - operates on mapped shared memory
+pub struct ShmRingBuffer {
+    header: &'static ShmRingBufferHeader,
+    payload_base: *mut u8,
+}
+
+impl ShmRingBuffer {
+    /// Safety: ptr must point to valid shared memory region of SHM_SIZE bytes
+    pub unsafe fn from_raw_ptr(ptr: *mut u8) -> IPCResult<Self> {
+        let header = &*(ptr as *const ShmRingBufferHeader);
+        
+        // Validate magic to catch misaligned memory or missing initialization
+        if header.magic != ShmRingBufferHeader::MAGIC {
+            // Initialize fresh shared memory
+            std::ptr::write(ptr as *mut u32, IPC_MAGIC);
+            std::ptr::write((ptr as *mut u16).add(2), IPC_VERSION);
+            std::ptr::write((ptr as *mut u16).add(3), 0); // padding
+        }
+        
+        let header_size = ShmRingBufferHeader::SIZE;
+        let payload_base = ptr.add(header_size);
+        
+        Ok(ShmRingBuffer { header, payload_base })
+    }
+    
+    /// Push a message to shared memory ring buffer
+    /// Uses CAS (Compare-And-Swap) for atomic slot reservation to prevent race conditions
+    pub fn push(&self, message: &IPCMessage) -> IPCResult<()> {
+        let head = self.header.head.load(Ordering::Acquire);
+        let tail = self.header.tail.load(Ordering::Acquire);
+        
+        // Check for buffer full
+        if head - tail >= RING_BUFFER_ENTRIES {
+            return Err(IPCError::BufferFull);
+        }
+        
+        let slot = head % RING_BUFFER_ENTRIES;
+        
+        // CAS loop: Atomically claim the slot if not already occupied
+        // This prevents race conditions where multiple producers could
+        // both think a slot is free and collide
+        loop {
+            // Load current occupied state
+            let occupied = self.header.occupied[slot].load(Ordering::Acquire);
+            
+            if occupied {
+                // Slot is taken - buffer is full (another producer claimed it)
+                return Err(IPCError::BufferFull);
+            }
+            
+            // Try to atomically claim the slot: false -> true
+            match self.header.occupied[slot].compare_exchange(
+                false,  // expected current value
+                true,   // new value to set
+                Ordering::AcqRel,  // success ordering
+                Ordering::Acquire  // failure ordering
+            ) {
+                Ok(_) => break, // Successfully claimed the slot
+                Err(_) => {
+                    // Another thread modified it - retry
+                    std::hint::spin_loop();
+                    continue;
+                }
+            }
+        }
+        
+        // Calculate payload position (after header, each slot is IPCEntry::SIZE)
+        let payload_ptr = unsafe {
+            self.payload_base.add(slot * IPCEntry::SIZE)
+        };
+        
+        // Write message to shared memory using IPCEntry layout for parity with Julia
+        unsafe {
+            // Write length as little-endian u32 at offset 8
+            let len_bytes = (message.payload.len() as u32).to_le_bytes();
+            std::ptr::copy_nonoverlapping(len_bytes.as_ptr(), payload_ptr.add(8), 4);
+            
+            // Write payload data at offset 140 (IPCEntry::OFFSET_PAYLOAD)
+            let payload_offset = IPCEntry::OFFSET_PAYLOAD;
+            let max_payload = MAX_PAYLOAD_SIZE.min(4096); // Use the smaller of the two
+            if !message.payload.is_empty() {
+                std::ptr::copy_nonoverlapping(
+                    message.payload.as_ptr(),
+                    payload_ptr.add(payload_offset),
+                    message.payload.len().min(max_payload)
+                );
+            }
+        }
+        
+        // Advance head with Release ordering to signal new data
+        // Use CAS to ensure we don't lose updates from other producers
+        loop {
+            let current_head = self.header.head.load(Ordering::Acquire);
+            if current_head != head {
+                // Head changed - another producer modified it.
+                // Release our claimed slot since the head position has moved.
+                // The caller should retry with the new head value.
+                self.header.occupied[slot].store(false, Ordering::Release);
+                return Err(IPCError::BufferFull);
+            }
+            match self.header.head.compare_exchange(
+                head,
+                head + 1,
+                Ordering::Release,
+                Ordering::Acquire
+            ) {
+                Ok(_) => break,
+                Err(_) => std::hint::spin_loop(),
+            }
+        }
+        
+        Ok(())
+    }
+    
+    /// Pop a message from shared memory ring buffer
+    /// Uses CAS for atomic slot release to prevent race conditions
+    pub fn pop(&self) -> IPCResult<IPCMessage> {
+        let head = self.header.head.load(Ordering::Acquire);
+        let tail = self.header.tail.load(Ordering::Acquire);
+        
+        if head == tail {
+            return Err(IPCError::BufferEmpty);
+        }
+        
+        let slot = tail % RING_BUFFER_ENTRIES;
+        
+        // Wait for slot to be occupied with timeout to prevent infinite spin
+        let mut spin_count = 0u64;
+        while !self.header.occupied[slot].load(Ordering::Acquire) {
+            std::hint::spin_loop();
+            spin_count += 1;
+            if spin_count > 1_000_000 {
+                return Err(IPCError::BufferEmpty); // Timeout
+            }
+        }
+        
+        // Read message from shared memory using IPCEntry layout
+        let payload_ptr = unsafe {
+            self.payload_base.add(slot * IPCEntry::SIZE)
+        };
+        
+        // Read length from offset 8
+        let mut len_buf = [0u8; 4];
+        unsafe {
+            std::ptr::copy_nonoverlapping(payload_ptr.add(8), len_buf.as_mut_ptr(), 4);
+        }
+        let payload_len = u32::from_le_bytes(len_buf) as usize;
+        
+        // Read payload from offset IPCEntry::OFFSET_PAYLOAD (140)
+        let max_payload = MAX_PAYLOAD_SIZE.min(4096);
+        let safe_len = payload_len.min(max_payload);
+        let mut payload = vec![0u8; safe_len];
+        unsafe {
+            std::ptr::copy_nonoverlapping(payload_ptr.add(IPCEntry::OFFSET_PAYLOAD), payload.as_mut_ptr(), safe_len);
+        }
+        
+        // Free slot using CAS to ensure atomicity
+        loop {
+            let occupied = self.header.occupied[slot].load(Ordering::Acquire);
+            if !occupied {
+                // Already freed by another consumer
+                break;
+            }
+            match self.header.occupied[slot].compare_exchange(
+                true,
+                false,
+                Ordering::AcqRel,
+                Ordering::Acquire
+            ) {
+                Ok(_) => break,
+                Err(_) => std::hint::spin_loop(),
+            }
+        }
+        
+        // Advance tail using CAS
+        loop {
+            let current_tail = self.header.tail.load(Ordering::Acquire);
+            if current_tail != tail {
+                return Err(IPCError::BufferEmpty); // Tail changed, retry
+            }
+            match self.header.tail.compare_exchange(
+                tail,
+                tail + 1,
+                Ordering::Release,
+                Ordering::Acquire
+            ) {
+                Ok(_) => break,
+                Err(_) => std::hint::spin_loop(),
+            }
+        }
+        
+        // Reconstruct message header
+        let header = IPCMessageHeader {
+            magic: IPC_MAGIC,
+            version: IPC_VERSION,
+            entry_type: IPCEntryType::ThoughtCycle as u8,
+            flags: 0,
+            sequence: 0,
+            timestamp: 0,
+            payload_size: safe_len as u32,
+            checksum: 0,
+        };
+        
+        Ok(IPCMessage { header, payload })
+    }
 }
 
 impl RingBuffer {

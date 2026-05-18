@@ -20,6 +20,14 @@ mutable struct CircuitBreaker
     last_state_change::DateTime
     
     function CircuitBreaker(name::String; threshold::Int=5, timeout::Int=60)
+        # Validate threshold - must be at least 1
+        if threshold < 1
+            throw(ArgumentError("threshold must be >= 1, got $threshold"))
+        end
+        # Validate timeout - must be non-negative
+        if timeout < 0
+            throw(ArgumentError("timeout must be >= 0, got $timeout"))
+        end
         new(name, CLOSED, 0, 0, now(), threshold, timeout, now())
     end
 end
@@ -123,6 +131,65 @@ function is_available(breaker::CircuitBreaker)::Bool
         return elapsed > breaker.timeout
     end
     return true
+end
+
+# ============================================================================
+# Metrics Export for Circuit Breaker
+# ============================================================================
+
+"""
+    CircuitBreakerMetrics - Metrics snapshot for a circuit breaker
+"""
+struct CircuitBreakerMetrics
+    name::String
+    state::Symbol
+    failure_count::Int
+    success_count::Int
+    threshold::Int
+    timeout::Int
+    last_failure_time::DateTime
+    last_state_change::DateTime
+    is_available::Bool
+end
+
+"""
+    export_metrics(breaker::CircuitBreaker)::Dict{String, Any}
+Export circuit breaker metrics as a dictionary for monitoring systems
+"""
+function export_metrics(breaker::CircuitBreaker)::Dict{String, Any}
+    state_symbol = breaker.state == CLOSED ? :closed : (breaker.state == OPEN ? :open : :half_open)
+    
+    Dict{String, Any}(
+        "name" => breaker.name,
+        "state" => state_symbol,
+        "failure_count" => breaker.failure_count,
+        "success_count" => breaker.success_count,
+        "threshold" => breaker.threshold,
+        "timeout" => breaker.timeout,
+        "last_failure_time" => breaker.last_failure_time,
+        "last_state_change" => breaker.last_state_change,
+        "is_available" => is_available(breaker)
+    )
+end
+
+"""
+    export_metrics(breaker::CircuitBreaker)::CircuitBreakerMetrics
+Export circuit breaker metrics as a structured snapshot
+"""
+function metrics(breaker::CircuitBreaker)::CircuitBreakerMetrics
+    state_symbol = breaker.state == CLOSED ? :closed : (breaker.state == OPEN ? :open : :half_open)
+    
+    CircuitBreakerMetrics(
+        breaker.name,
+        state_symbol,
+        breaker.failure_count,
+        breaker.success_count,
+        breaker.threshold,
+        breaker.timeout,
+        breaker.last_failure_time,
+        breaker.last_state_change,
+        is_available(breaker)
+    )
 end
 
 # ============================================================================
@@ -253,8 +320,8 @@ end
 # Export all public functions
 # ============================================================================
 
-export CircuitBreaker, CircuitState, CircuitBreakerRegistry, CircuitBreakerOpenError,
-       call, reset!, get_state, is_available,
+export CircuitBreaker, CircuitBreakerMetrics, CircuitState, CircuitBreakerRegistry, CircuitBreakerOpenError,
+       call, reset!, get_state, is_available, metrics, export_metrics,
        get_breaker, with_circuit, is_breaker_available, get_breaker_state,
        get_all_breaker_states, reset_breaker!, reset_all_breakers!,
        create_standard_breakers,

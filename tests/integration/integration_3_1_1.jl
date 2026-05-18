@@ -5,7 +5,7 @@ using UUIDs
 using JSON3
 using SHA
 
-include(joinpath(@__DIR__, "..", "adaptive-kernel", "ipc", "ItherisBridge.jl"))
+include(joinpath(@__DIR__, "..", "..", "adaptive-kernel", "ipc", "ItherisBridge.jl"))
 using .ItherisBridge
 
 const SOCKET_PATH = "/run/itheris/itheris.sock"

@@ -1,6 +1,0 @@
-{
-    "monitor": ["echo", "Monitoring system..."],
-    "optimize": ["echo", "Optimizing system... (simulation)"],
-    "alert": ["echo", "ALERT:", "High-severity", "event", "detected."],
-    "mitigate": ["echo", "Mitigating threat... (simulation)"]
-}

@@ -5,7 +5,7 @@ using Test
 @testset "Capability Interface Tests" begin
     
     @testset "observe_cpu capability" begin
-        include("../capabilities/observe_cpu.jl")
+        include("../../adaptive-kernel/capabilities/observe_cpu.jl")
         
         meta = ObserveCPU.meta()
         @test meta["id"] == "observe_cpu"
@@ -22,7 +22,7 @@ using Test
     end
     
     @testset "safe_shell capability whitelist" begin
-        include("../capabilities/safe_shell.jl")
+        include("../../adaptive-kernel/capabilities/safe_shell.jl")
         
         meta = SafeShell.meta()
         @test meta["id"] == "safe_shell"

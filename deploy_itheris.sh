@@ -16,12 +16,19 @@
 
 set -euo pipefail
 
+# =============================================================================
+# CRITICAL SECURITY CHECK - Fail-Closed Posture
+# =============================================================================
+if [ -z "${GROQ_API_KEY:-}" ]; then
+    echo "[-] CRITICAL SECURITY ERROR: GROQ_API_KEY is unbound." >&2
+    echo "[-] This system requires GROQ_API_KEY to be set in the environment." >&2
+    exit 1
+fi
+
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SOCKET_DIR="/home/badra/.itheris/run"
+SOCKET_DIR="/tmp/itheris"
 LOG_DIR="/home/badra/.itheris/logs"
 DAEMON_PID_FILE="$LOG_DIR/daemon.pid"
-
-GROQ_API_KEY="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"
 
 GREEN='\033[0;32m'
 BLUE='\033[0;34m'
@@ -74,8 +81,7 @@ do_start() {
         return 0
     fi
     
-    # Start daemon with GROQ API key
-    export GROQ_API_KEY="$GROQ_API_KEY"
+    # Start daemon with GROQ API key from environment (already validated at script start)
     log_info "Starting Warden daemon..."
     exec ./itheris-daemon/target/release/itheris-daemon > "$LOG_DIR/daemon.log" 2>&1 &
     DAEMON_PID=$!

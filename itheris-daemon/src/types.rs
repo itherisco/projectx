@@ -32,6 +32,26 @@ pub struct BrainOutput {
     pub timestamp: i64,
 }
 
+/// Thought from Julia ITHERIS Core v2
+/// Mirrors: Thought struct from itheris_core_v2.jl
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Thought {
+    /// Action index (0-3 for monitor/optimize/alert/mitigate)
+    pub action: i32,
+    /// Action probabilities
+    pub probs: Vec<f32>,
+    /// Value estimate
+    pub value: f32,
+    /// Confidence score [0, 1]
+    pub confidence: f64,
+    /// Predicted next state
+    pub prediction: Vec<f32>,
+    /// Perception hash for deduplication
+    pub perception_hash: u64,
+    /// Cycle count
+    pub cycle: i32,
+}
+
 impl BrainOutput {
     /// Create a new BrainOutput from raw values
     pub fn new(
@@ -192,6 +212,7 @@ pub enum IpcMessageType {
     Heartbeat = 4,
     Panic = 5,
     Shutdown = 6,
+    Thought = 7,
 }
 
 impl IpcMessage {
@@ -228,6 +249,20 @@ impl IpcMessage {
     /// Deserialize a CapabilityRequest from IPC message
     pub fn to_capability_request(&self) -> Option<CapabilityRequest> {
         if self.msg_type != IpcMessageType::CapabilityRequest {
+            return None;
+        }
+        serde_json::from_slice(&self.payload).ok()
+    }
+    
+    /// Serialize a Thought to IPC message
+    pub fn from_thought(thought: &Thought) -> Self {
+        let payload = serde_json::to_vec(thought).unwrap_or_default();
+        IpcMessage::new(IpcMessageType::Thought, payload)
+    }
+    
+    /// Deserialize a Thought from IPC message
+    pub fn to_thought(&self) -> Option<Thought> {
+        if self.msg_type != IpcMessageType::Thought {
             return None;
         }
         serde_json::from_slice(&self.payload).ok()
@@ -283,5 +318,44 @@ mod tests {
         
         assert!(recovered.is_some());
         assert_eq!(recovered.unwrap().capability_id, "test_cap");
+    }
+    
+    #[test]
+    fn test_thought_creation() {
+        let thought = Thought {
+            action: 2,
+            probs: vec![0.1, 0.2, 0.5, 0.2],
+            value: 0.8,
+            confidence: 0.9,
+            prediction: vec![0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0],
+            perception_hash: 12345,
+            cycle: 100,
+        };
+        
+        assert_eq!(thought.action, 2);
+        assert_eq!(thought.probs.len(), 4);
+        assert!((thought.value - 0.8).abs() < 0.001);
+    }
+    
+    #[test]
+    fn test_thought_ipc_roundtrip() {
+        let thought = Thought {
+            action: 1,
+            probs: vec![0.25, 0.25, 0.25, 0.25],
+            value: 0.6,
+            confidence: 0.75,
+            prediction: vec![0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5],
+            perception_hash: 54321,
+            cycle: 200,
+        };
+        
+        let msg = IpcMessage::from_thought(&thought);
+        let recovered = msg.to_thought();
+        
+        assert!(recovered.is_some());
+        let recovered_thought = recovered.unwrap();
+        assert_eq!(recovered_thought.action, 1);
+        assert_eq!(recovered_thought.probs.len(), 4);
+        assert_eq!(recovered_thought.cycle, 200);
     }
 }

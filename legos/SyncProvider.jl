@@ -44,7 +44,7 @@ const DB_PATH = joinpath(homedir(), ".itheris", "db", "vdb.db")
 const MIN_DB_SIZE = 100_000_000
 
 # Socket path for Warden communication
-const WARDEN_SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", "/run/itheris/itheris.sock")
+const WARDEN_SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", "/home/badra/.itheris/run/itheris.sock")
 
 # Command socket path for receiving commands from Rust TUI
 const COMMAND_SOCKET_PATH = "/home/badra/.itheris/run/itheris_actions.sock"

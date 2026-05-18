@@ -1,14 +1,13 @@
 # SocketConnector.jl - Unix Domain Socket Client for Rust Warden Communication
 #
-# This module provides a sovereign communication channel to the Rust Warden
-# via Unix Domain Socket at /run/itheris/itheris.sock
+# REFACTOR: Option A - Multiplexed Socket Architecture
+# The Julia client now connects to three distinct sockets:
+#   - itheris_actions.sock   - Action proposals requiring Warden sanction
+#   - itheris_bridge.sock    - TUI and reasoning log communication
+#   - itheris_sensor.sock    - Real-time telemetry subscription
 #
 # SECURITY: All socket communication goes through this connector - no direct
 # network or socket operations are allowed in Julia Brain
-#
-# ## Itheris Bridge Protocol (BrainRequest -> WardenResponse)
-# - Client sends: {"intent": "string", "target": "string", "params": object}
-# - Server responds: {"status": "sanctioned|vetoed|error", "result": object, "error": string}
 
 module SocketConnector
 
@@ -18,6 +17,16 @@ using UUIDs
 using Dates
 using DataFrames
 using SQLite
+using ZMQ
+
+# Import SharedTypes for IPCDomain (must be imported before OnlineLearning which may use it)
+include(joinpath(@__DIR__, "..", "..", "src", "SharedTypes", "types.jl"))
+using .SharedTypes: IPCDomain, ACTION_DOMAIN, BRIDGE_DOMAIN, SENSOR_DOMAIN, IntegrationActionProposal
+
+# Aliases for backward compatibility
+const DOMAIN_ACTION = ACTION_DOMAIN
+const DOMAIN_BRIDGE = BRIDGE_DOMAIN
+const DOMAIN_SENSOR = SENSOR_DOMAIN
 
 # Import OnlineLearning for continuous learning (Gap 4)
 include(joinpath(@__DIR__, "..", "..", "cognition", "learning", "OnlineLearning.jl"))
@@ -33,7 +42,36 @@ using .SQLiteMemory
 # Configuration
 # ============================================================================
 
-const SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", "/tmp/itheris.sock")
+# ── Socket paths derived from ITHERIS_SOCKET_PATH (single source of truth) ───
+# ITHERIS_SOCKET_PATH points to the main socket file; other sockets derive from its directory
+# Example: ITHERIS_SOCKET_PATH=/home/user/.itheris/run/itheris.sock
+#          => ACTIONS=/home/user/.itheris/run/itheris_actions.sock
+
+# Base directory derived from ITHERIS_SOCKET_PATH environment variable
+# If not set, defaults to ~/.itheris/run for backward compatibility
+const SOCKET_BASE_DIR = let
+    path = get(ENV, "ITHERIS_SOCKET_PATH", "")
+    if isempty(path)
+        # Default to user-writable path when env var not set
+        joinpath(homedir(), ".itheris", "run")
+    else
+        # Extract directory from the socket path using splitdir
+        # splitdir returns (dir, file), so [1] is the directory
+        splitdir(path)[1]
+    end
+end
+
+# Default socket path for backward compatibility (legacy monolithic socket)
+const DEFAULT_SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", joinpath(homedir(), ".itheris", "run", "itheris.sock"))
+
+# Legacy monolithic socket path (DEPRECATED - kept for backward compatibility)
+const SOCKET_PATH = joinpath(SOCKET_BASE_DIR, "itheris.sock")
+
+# Multiplexed socket paths - derived dynamically from SOCKET_BASE_DIR
+# These are the three specialized sockets used by the Rust Warden daemon
+const SOCKET_PATH_ACTIONS = joinpath(SOCKET_BASE_DIR, "itheris_actions.sock")
+const SOCKET_PATH_BRIDGE  = joinpath(SOCKET_BASE_DIR, "itheris_bridge.sock")
+const SOCKET_PATH_SENSOR  = joinpath(SOCKET_BASE_DIR, "itheris_sensor.sock")
 
 # ── IPC timeout & hibernation constants ------------------------------------
 "Max seconds to wait for a Warden response before declaring timeout."
@@ -116,6 +154,133 @@ end
 
 SocketState() = SocketState(STATE_RUNNING, 0, 5, nothing, nothing)
 
+# ============================================================================
+# GC Throttle State (for SuperNanoEngine integration)
+# ============================================================================
+
+"""
+GC Throttle State for hardware-level self-preservation.
+Used by SuperNanoEngine for memory pressure management.
+"""
+mutable struct GCThrottleState
+    last_gc_time::Float64
+    gc_counter::Int
+    low_memory_threshold::UInt64
+    aggressive_threshold::UInt64
+    gc_enabled::Bool
+end
+
+GCThrottleState() = GCThrottleState(0.0, 0, UInt64(512 * 1024^2), UInt64(256 * 1024^2), true)
+
+"""
+    is_gc_enabled(state::GCThrottleState) -> Bool
+
+Check if GC throttling is enabled for hardware watchdog gate.
+"""
+is_gc_enabled(state::GCThrottleState) = state.gc_enabled
+
+"""
+    set_gc_enabled!(state::GCThrottleState, enabled::Bool) -> Bool
+
+Enable or disable GC throttling.
+"""
+function set_gc_enabled!(state::GCThrottleState, enabled::Bool)
+    state.gc_enabled = enabled
+    return enabled
+end
+
+# ============================================================================
+# Multiplexed Connection - Production-Grade Multi-Socket Architecture
+# ============================================================================
+
+"""
+    MultiplexedConnection
+
+Holds separate ZMQ sockets for each IPC domain.
+Prevents telemetry bursts from blocking critical system actions.
+"""
+struct MultiplexedConnection
+    actions::ZMQ.Socket
+    bridge::ZMQ.Socket
+    sensor::ZMQ.Socket
+    is_active::Bool
+end
+
+"""
+    init_multiplexed(base_path::String = SOCKET_BASE_DIR) -> MultiplexedConnection
+
+Initialize connections to the specialized Rust IPC sockets (Option A architecture).
+Uses ZMQ for cross-platform socket compatibility.
+
+# Socket Types:
+- Actions: REQ/REP pattern for discrete commands requiring sanction
+- Bridge: PAIR pattern for TUI and reasoning logs
+- Sensor: SUB pattern for real-time telemetry broadcast
+
+# Arguments
+- `base_path::String`: Base directory for socket files (defaults to SOCKET_BASE_DIR)
+
+# Returns
+- `MultiplexedConnection`: Connection object with three ZMQ sockets
+"""
+function init_multiplexed(base_path::String = SOCKET_BASE_DIR)
+    ctx = Context()
+    
+    # Use the defined socket path constants for consistency
+    path_actions = "ipc://$(SOCKET_PATH_ACTIONS)"
+    path_bridge  = "ipc://$(SOCKET_PATH_BRIDGE)"
+    path_sensor  = "ipc://$(SOCKET_PATH_SENSOR)"
+
+    # Socket Initialization with appropriate patterns
+    s_actions = Socket(ctx, REQ)
+    s_bridge  = Socket(ctx, PAIR)
+    s_sensor  = Socket(ctx, SUB)
+
+    try
+        connect(s_actions, path_actions)
+        connect(s_bridge, path_bridge)
+        connect(s_sensor, path_sensor)
+        
+        # Subscribe to all sensor topics
+        subscribe(s_sensor, "") 
+        
+        @info "[OptionA] Multiplexed IPC sockets connected successfully" actions=SOCKET_PATH_ACTIONS bridge=SOCKET_PATH_BRIDGE sensor=SOCKET_PATH_SENSOR
+        
+        return MultiplexedConnection(s_actions, s_bridge, s_sensor, true)
+    catch e
+        @error "[OptionA] Failed to initialize multiplexed sockets" error=e actions=SOCKET_PATH_ACTIONS bridge=SOCKET_PATH_BRIDGE sensor=SOCKET_PATH_SENSOR
+        return MultiplexedConnection(s_actions, s_bridge, s_sensor, false)
+    end
+end
+
+"""
+    dispatch_to_warden(conn::MultiplexedConnection, proposal::IntegrationActionProposal)
+
+Route an action proposal to the correct socket based on its domain.
+"""
+function dispatch_to_warden(conn::MultiplexedConnection, proposal::IntegrationActionProposal)
+    payload = JSON3.write(Dict(
+        "intent" => "execute_capability",
+        "target" => proposal.capability_id,
+        "params" => Dict("reasoning" => proposal.reasoning),
+        "confidence" => proposal.confidence,
+        "risk" => proposal.risk
+    ))
+    
+    try
+        if proposal.domain == DOMAIN_ACTION
+            ZMQ.send(conn.actions, payload)
+        elseif proposal.domain == DOMAIN_BRIDGE
+            ZMQ.send(conn.bridge, proposal.reasoning)
+        else
+            # Sensors are handled via async listener, not direct dispatch
+            @warn "[Multiplexed] Attempted to dispatch to SENSOR domain - use async listener instead"
+        end
+    catch e
+        @error "[Multiplexed] Dispatch failed" error=e domain=proposal.domain
+    end
+end
+
 """
     transition_state!(socket_state::SocketState, new_state::FailShutState)
 
@@ -185,9 +350,9 @@ function enter_sovereign_hibernation!(socket_state::SocketState)
         @info "😴 [SovereignHibernation] Warden unreachable — polling in $(HIBERNATION_POLL_SECS)s..."
         sleep(HIBERNATION_POLL_SECS)
 
-        # Probe for socket reappearance
-        if ispath(SOCKET_PATH)
-            @info "🌅 [SovereignHibernation] Warden socket detected — resuming cognitive loop"
+        # Probe for Actions socket reappearance (primary IPC channel)
+        if ispath(SOCKET_PATH_ACTIONS)
+            @info "🌅 [SovereignHibernation] Warden Actions socket detected — resuming cognitive loop"
             socket_state.reconnect_attempts = 0
             transition_state!(socket_state, STATE_RECONNECTING)
             break
@@ -234,24 +399,82 @@ end
 """
     connect_to_warden()::Union{IO, Nothing}
 
-Connect to the Rust Warden Unix Domain Socket
-Uses direct socket connection to the Unix socket at SOCKET_PATH
+Connect to the Rust Warden via the Actions socket (Option A).
+This is the primary communication channel for action proposals requiring sanction.
+Uses multiplexed socket: itheris_actions.sock
 """
 function connect_to_warden()::Union{IO, Nothing}
-    # First check if socket exists
-    if !ispath(SOCKET_PATH)
-        @error "Warden socket not found at $(SOCKET_PATH)"
+    # Check if Actions socket exists (primary IPC channel)
+    if !ispath(SOCKET_PATH_ACTIONS)
+        @error "Warden Actions socket not found at $(SOCKET_PATH_ACTIONS) - ensure Rust daemon is running with multiplexed sockets"
         return nothing
     end
 
     try
-        # Connect to Unix domain socket
-        socket = Sockets.connect(SOCKET_PATH)
+        # Connect to Unix domain socket (Actions channel)
+        socket = Sockets.connect(SOCKET_PATH_ACTIONS)
+        @debug "Connected to Warden Actions socket at $(SOCKET_PATH_ACTIONS)"
         return socket
     catch e
-        @error "Failed to connect to Warden socket: $e"
+        @error "Failed to connect to Warden Actions socket: $e"
         return nothing
     end
+end
+
+"""
+    connect_to_bridge()::Union{IO, Nothing}
+
+Connect to the Bridge socket for TUI and reasoning logs.
+Uses multiplexed socket: itheris_bridge.sock
+"""
+function connect_to_bridge()::Union{IO, Nothing}
+    if !ispath(SOCKET_PATH_BRIDGE)
+        @error "Bridge socket not found at $(SOCKET_PATH_BRIDGE)"
+        return nothing
+    end
+    try
+        socket = Sockets.connect(SOCKET_PATH_BRIDGE)
+        return socket
+    catch e
+        @error "Failed to connect to Bridge socket: $e"
+        return nothing
+    end
+end
+
+"""
+    connect_to_sensor()::Union{IO, Nothing}
+
+Connect to the Sensor socket for real-time telemetry subscription.
+Uses multiplexed socket: itheris_sensor.sock
+"""
+function connect_to_sensor()::Union{IO, Nothing}
+    if !ispath(SOCKET_PATH_SENSOR)
+        @error "Sensor socket not found at $(SOCKET_PATH_SENSOR)"
+        return nothing
+    end
+    try
+        socket = Sockets.connect(SOCKET_PATH_SENSOR)
+        return socket
+    catch e
+        @error "Failed to connect to Sensor socket: $e"
+        return nothing
+    end
+end
+
+# FIX (Anomaly 4): Reconnection logic with exponential backoff
+function connect_with_retry(socket_path; max_retries=5)
+    attempt = 0
+    while attempt < max_retries
+        try
+            return connect(socket_path)
+        catch e
+            attempt += 1
+            wait_time = 2^attempt
+            @warn "IPC connection failed. Retrying in $wait_time seconds..." attempt=attempt
+            sleep(wait_time)
+        end
+    end
+    error("Could not establish IPC link after $max_retries attempts.")
 end
 
 """
@@ -338,11 +561,11 @@ function send_action(action::Dict{String, Any}, socket_state::SocketState)::Dict
          #  Parse response using JSON3
          response = JSON3.parse(response_line)
 
-         #  Convert JSON3.Object to Dict for compatibility
+          # Convert JSON3.Object to Dict for compatibility
         success = haskey(response, :success) ? Bool(response[:success]) :
                   haskey(response, "success") ? Bool(response["success"]) :
                   (haskey(response, :status) ? string(response[:status]) == "sanctioned" :
-                  haskey(response, "status") ? string(response["status"]) == "sanctioned" : false)
+                   haskey(response, "status") ? string(response["status"]) == "sanctioned" : false)
 
         result_data = haskey(response, :data) ? response[:data] :
                       haskey(response, "data") ? response["data"] :
@@ -679,8 +902,77 @@ end
 # Exports
 # ============================================================================
 
+"""
+    listen_to_daemon(socket_path::String=SOCKET_PATH_ACTIONS; max_retries::Int=6)
+  
+    Attempts to connect to the Unix Domain Socket with exponential backoff.
+    This prevents the Julia process from failing if the Rust daemon is slightly delayed.
+    Increased retries to allow more time for daemon socket initialization.
+    
+    # Arguments
+    - `socket_path::String`: Socket path to connect to (defaults to Actions socket)
+    - `max_retries::Int`: Maximum connection attempts
+    
+    Note: Default points to SOCKET_PATH_ACTIONS for Option A multiplexed architecture.
+    """
+function listen_to_daemon(socket_path::String=SOCKET_PATH_ACTIONS; max_retries::Int=6)
+    retries = 0
+    backoff_seconds = 1.0
+    
+    # Ensure directory exists for socket path
+    socket_dir = dirname(socket_path)
+    if !isdir(socket_dir)
+        @info "[IPC] Creating directory for socket path: $socket_dir"
+        mkpath(socket_dir)
+    end
+  
+    while retries < max_retries
+        @info "[IPC] Connecting to socket at $socket_path (Attempt $(retries + 1)/$max_retries)..."
+
+        if issocket(socket_path)
+            try
+                conn = connect(socket_path)
+                @info "[IPC] Connection established successfully."
+                return conn
+            catch e
+                @warn "[IPC] Socket exists but connection failed." exception=e
+            end
+        else
+            @warn "[IPC] Socket file not found yet. Waiting for daemon..."
+        end
+
+        # Exponential backoff: sleep for 1s, 2s, 4s, etc.
+        sleep(backoff_seconds)
+        retries += 1
+        backoff_seconds *= 2.0
+    end
+  
+    @error "[IPC] Failed to connect to daemon after $max_retries attempts."
+    return nothing
+end
+
+"""
+    read_packet(conn::IO)
+
+Reads a single frame of data from the socket.
+Assumes a basic protocol (e.g., newline-delimited JSON or raw bytes).
+"""
+function read_packet(conn::IO)
+    if !isopen(conn) || eof(conn)
+        return nothing
+    end
+
+    # Reading a line of JSON/text is common for IPC
+    # Replace with 'read(conn, packet_size)' if using raw binary structs
+    return readline(conn)
+end
+
 export
+    SOCKET_BASE_DIR,
     SOCKET_PATH,
+    SOCKET_PATH_ACTIONS,
+    SOCKET_PATH_BRIDGE,
+    SOCKET_PATH_SENSOR,
     ThoughtBuffer,
     enqueue_thought!,
     dequeue_action,
@@ -695,6 +987,8 @@ export
     send_action,
     translate_thought_to_action,
     process_thought_buffer,
+    listen_to_daemon,
+    read_packet,
     # Lego execution
     execute_lego,
     network_scan,
@@ -702,6 +996,22 @@ export
     web_scrape,
     read_file,
     list_legos,
-    get_free_memory
+    get_free_memory,
+    # Multiplexed socket exports (Option A)
+    MultiplexedConnection,
+    init_multiplexed,
+    dispatch_to_warden,
+    connect_to_warden,
+    connect_to_bridge,
+    connect_to_sensor,
+    # IPC Domain exports
+    IPCDomain,
+    ACTION_DOMAIN,
+    BRIDGE_DOMAIN,
+    SENSOR_DOMAIN,
+    # GC Throttle exports
+    GCThrottleState,
+    is_gc_enabled,
+    set_gc_enabled!
 
 end  # module

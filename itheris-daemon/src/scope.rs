@@ -363,15 +363,16 @@ impl ScopeEnforcer {
 
     /// Initialize the HTTP client for safe requests
     /// This should be called after construction to set up the HTTP client
-    pub fn init_http_client(&mut self) {
+    pub fn init_http_client(&mut self) -> Result<(), ScopeError> {
         // Create a default HTTP client with security features
         let client = Client::builder()
             .timeout(std::time::Duration::from_secs(30))
             .danger_accept_invalid_certs(false) // Always verify TLS
             .build()
-            .expect("Failed to create HTTP client");
+            .map_err(|e| ScopeError::ConfigParseError(format!("Failed to create HTTP client: {}", e)))?;
 
         self.http_client = Some(Arc::new(client));
+        Ok(())
     }
 
     /// Check if a URL is allowed based on scope rules

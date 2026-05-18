@@ -89,14 +89,14 @@ audit_all_decisions = true
 
 [sockets]
 # Unix Domain Socket for action proposals (Mouth - sending to Warden)
-action_socket = "/run/itheris/itheris_actions.sock"
+action_socket = "/home/badra/.itheris/run/itheris_actions.sock"
 
 # Unix Domain Socket for feedback responses (Ears - receiving from Warden)
-feedback_socket = "/run/itheris/itheris.sock"
+feedback_socket = "/home/badra/.itheris/run/itheris.sock"
 
-# Fallback paths (home directory variant)
+# Fallback paths (canonical location)
 action_socket_fallback = "/home/badra/.itheris/run/itheris_actions.sock"
-feedback_socket_fallback = "/run/itheris/itheris.sock"
+feedback_socket_fallback = "/home/badra/.itheris/run/itheris.sock"
 
 # Socket connection settings
 socket_timeout = 30.0

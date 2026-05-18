@@ -283,17 +283,17 @@ end # module SelfCorrection
 # ============================================================================
 
 """
-    emit_stability_pulse()
+     emit_stability_pulse()
 
-Emit a STABILITY pulse to the TUI for the Cognitive Stability Gauge.
+ Emit a STABILITY pulse to the TUI for the Cognitive Stability Gauge.
 This sends the current risk_aversion value so the TUI can display it.
 
 # Note
-This requires the socket at /run/itheris/itheris.sock to be available.
+This requires the socket at /home/badra/.itheris/run/itheris.sock to be available.
 """
 function emit_stability_pulse()
     try
-        socket_path = get(ENV, "ITHERIS_SOCKET_PATH", "/run/itheris/itheris.sock")
+        socket_path = get(ENV, "ITHERIS_SOCKET_PATH", "/home/badra/.itheris/run/itheris.sock")
         if isfile(socket_path)
             # Format: STABILITY:risk_aversion (e.g., STABILITY:0.35)
             stability_msg = "STABILITY:$(global_state.risk_aversion)"

@@ -4,6 +4,33 @@
 using JSON
 using Dates
 
+# ============================================================================
+# Load environment variables from .env file if it exists
+# This must happen BEFORE any kernel modules are loaded
+# ============================================================================
+if isfile(".env")
+    env_content = read(".env", String)
+    for line in split(env_content, '\n')
+        line = strip(line)
+        if startswith(line, "export ")
+            line = line[8:end]  # Remove "export " prefix
+        end
+        if contains(line, '=') && !startswith(line, "#")
+            key, value = split(line, '=', limit=2)
+            key = strip(key)
+            value = strip(value)
+            # Remove quotes if present
+            if startswith(value, "\"") && endswith(value, "\"")
+                value = value[2:end-1]
+            elseif startswith(value, "'") && endswith(value, "'")
+                value = value[2:end-1]
+            end
+            ENV[key] = value
+        end
+    end
+    println("✓ Loaded environment from .env")
+end
+
 include("kernel/Kernel.jl")
 include("persistence/Persistence.jl")
 include("kernel/ipc/RustIPC.jl")
@@ -106,20 +133,20 @@ function validate_native_ipc()
     return true
 end
 
-# Set flow integrity secret from environment or use a default (for development)
-# This must be set BEFORE FlowIntegrityGate is created
+# Set flow integrity secret from environment
+# SECURITY: Fail closed if not set - no fallback to insecure defaults
 if !haskey(ENV, "JARVIS_FLOW_INTEGRITY_SECRET")
-    # Generate a default secret for development - in production this MUST be set externally
-    default_secret = "dev-secret-$(gethostname())-$(time())"
-    ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = default_secret
-    println("WARNING: Using default flow integrity secret (production should set JARVIS_FLOW_INTEGRITY_SECRET)")
+    error("SECURITY CRITICAL: JARVIS_FLOW_INTEGRITY_SECRET not set. " *
+          "Run 'bash scripts/setup_api_keys.sh' to generate secure secrets, " *
+          "or manually set the environment variable to a cryptographically secure random value (32+ bytes).")
 end
 
-# Also set kernel secret for AuthToken signing
+# Verify kernel secret is set for AuthToken signing
+# SECURITY: Fail closed if not set - no fallback to insecure defaults
 if !haskey(ENV, "JARVIS_KERNEL_SECRET")
-    default_kernel_secret = "dev-kernel-$(gethostname())-$(time())"
-    ENV["JARVIS_KERNEL_SECRET"] = default_kernel_secret
-    println("WARNING: Using default kernel secret (production should set JARVIS_KERNEL_SECRET)")
+    error("SECURITY CRITICAL: JARVIS_KERNEL_SECRET not set. " *
+          "Run 'bash scripts/setup_api_keys.sh' to generate secure secrets, " *
+          "or manually set the environment variable to a cryptographically secure random value (32+ bytes).")
 end
 
 # Initialize persistence

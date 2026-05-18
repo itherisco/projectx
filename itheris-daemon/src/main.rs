@@ -11,6 +11,17 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+// ============================================================================
+// GLOBAL SPAWN LOCK - Enforces singularity of Julia Cortex process
+// ============================================================================
+// A global async mutex that prevents process race conditions when multiple
+// "restart" signals arrive simultaneously. Even if the daemon receives five
+// concurrent signals, only one will execute the spawn command.
+use once_cell::sync::Lazy;
+use tokio::sync::Mutex as TokioMutex;
+
+static CORTEX_SPAWN_LOCK: Lazy<Arc<TokioMutex<()>>> = Lazy::new(|| Arc::new(TokioMutex::new(())));
+
 // Observability imports
 #[cfg(feature = "observability")]
 use {
@@ -24,11 +35,6 @@ use {
 #[cfg(not(feature = "observability"))]
 use log::{info, warn, error, debug};
 
-fn get_default_socket_path() -> String {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
-    format!("{}/.itheris/run/itheris.sock", home)
-}
-
 /// Flag to track if we're in shutdown
 static SHUTDOWN_FLAG: AtomicBool = AtomicBool::new(false);
 
@@ -37,20 +43,24 @@ pub fn is_shutting_down() -> bool {
     SHUTDOWN_FLAG.load(Ordering::SeqCst)
 }
 
-/// Delete the Unix socket file on crash or exit
-fn cleanup_socket() {
-    use std::fs;
+/// Get default socket path from environment or fallback
+fn get_default_socket_path() -> String {
+    itheris::ipc_server::ipc_socket_path()
+}
 
-    let socket_path_value = std::env::var("ITHERIS_SOCKET_PATH")
-        .unwrap_or_else(|_| get_default_socket_path());
-    let socket_path = std::path::Path::new(&socket_path_value);
-    if socket_path.exists() {
-        match fs::remove_file(socket_path) {
-            Ok(_) => {
-                 info!("🧹 Cleaned up IPC socket: {}", socket_path_value);
-            }
-            Err(e) => {
-                 warn!("⚠️ Failed to clean up IPC socket: {}", e);
+/// Delete all Unix socket files on crash or exit
+fn cleanup_sockets() {
+    use std::fs;
+    for socket_path in itheris::ipc_server::all_socket_paths() {
+        let path = std::path::Path::new(&socket_path);
+        if path.exists() {
+            match fs::remove_file(path) {
+                Ok(_) => {
+                     info!("🧹 Cleaned up IPC socket: {}", socket_path);
+                }
+                Err(e) => {
+                     warn!("⚠️ Failed to clean up IPC socket {}: {}", socket_path, e);
+                }
             }
         }
     }
@@ -72,18 +82,18 @@ fn setup_signal_handlers() {
             }
         }
 
-        SHUTDOWN_FLAG.store(true, Ordering::SeqCst);
-        cleanup_socket();
-    });
-}
+SHUTDOWN_FLAG.store(true, Ordering::SeqCst);
+         cleanup_sockets();
+     });
+ }
 
-/// Signal handler - cleans up socket and sets shutdown flag
+/// Signal handler - cleans up sockets and sets shutdown flag
 /// Note: Available for future signal_hook integration; currently registered via libc::signal
 #[allow(dead_code)]
 unsafe extern "C" fn signal_handler(signum: libc::c_int) {
      warn!("⚠️ Received signal {} - initiating graceful shutdown", signum);
     SHUTDOWN_FLAG.store(true, Ordering::SeqCst);
-    cleanup_socket();
+    cleanup_sockets();
 }
 
 // ============================================================================
@@ -104,7 +114,7 @@ use secure_boot::{BootStageResult, SecureBootManager};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::net::SocketAddr;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 use tokio::sync::RwLock;
@@ -160,16 +170,44 @@ pub struct DaemonConfig {
 impl Default for DaemonConfig {
     fn default() -> Self {
         // Use environment variables if set, otherwise use sensible defaults
-        // Try project-root relative paths first, fall back to sibling directories
+        // Always resolve to absolute path for Julia project resolution
         let adaptive_kernel_path = std::env::var("ITHERIS_KERNEL_PATH")
             .unwrap_or_else(|_| {
                 // Check if running from project root or from itheris-daemon directory
+                // Resolve to absolute path to ensure Julia finds Project.toml
+                let cwd = match std::env::current_dir() {
+                    Ok(path) => path,
+                    Err(e) => {
+                        warn!("Failed to get current directory: {}", e);
+                        std::path::PathBuf::from(".")
+                    }
+                };
                 if std::path::Path::new("./adaptive-kernel").exists() {
-                    "./adaptive-kernel".to_string()
+                    cwd.join("adaptive-kernel").to_string_lossy().to_string()
                 } else if std::path::Path::new("../adaptive-kernel").exists() {
-                    "../adaptive-kernel".to_string()
+                    match cwd.join("../adaptive-kernel").canonicalize() {
+                        Ok(resolved) => {
+                            info!("Resolved adaptive-kernel path to: {}", resolved.display());
+                            resolved.to_string_lossy().to_string()
+                        }
+                        Err(e) => {
+                            warn!("Failed to canonicalize ../adaptive-kernel: {}", e);
+                            cwd.join("../adaptive-kernel").to_string_lossy().to_string()
+                        }
+                    }
                 } else {
-                    "./adaptive-kernel".to_string() // Default assumption
+                    // Default: assume project root is at /path/to/projectx
+                    let default_path = cwd.join("adaptive-kernel");
+                    match default_path.canonicalize() {
+                        Ok(resolved) => {
+                            info!("Resolved default adaptive-kernel path to: {}", resolved.display());
+                            resolved.to_string_lossy().to_string()
+                        }
+                        Err(e) => {
+                            warn!("Failed to canonicalize adaptive-kernel path: {}. Using fallback.", e);
+                            default_path.to_string_lossy().to_string()
+                        }
+                    }
                 }
             });
 
@@ -268,6 +306,15 @@ impl ItherisDaemon {
         // Set start time
         *self.start_time.write().await = Some(Utc::now());
 
+        // Load and validate unified configuration (fail-fast)
+        let master_config = itheris::config_manager::ConfigManager::load_from_default_location()
+            .map_err(|e| {
+                error!("❌ Configuration validation failed: {}", e);
+                format!("Configuration validation failed: {}", e)
+            })?;
+        info!("✅ Configuration loaded: version {}, environment {}", 
+              master_config.system.version, master_config.system.environment);
+
         // Execute secure boot sequence
         self.set_state(DaemonState::SecureBoot).await;
 
@@ -339,11 +386,34 @@ impl ItherisDaemon {
 
         // Start the IPC server for Julia brain communication
         let kernel_clone = self.kernel.clone();
+        let socket_path = itheris::ipc_server::ipc_socket_path();
         tokio::spawn(async move {
             if let Err(e) = itheris::ipc_server::start_ipc_server(kernel_clone).await {
-                error!("IPC server error: {}", e);
+                error!("IPC server error on {}: {}", socket_path, e);
+            } else {
+                info!("IPC server started on {}", socket_path);
             }
         });
+
+// Start memory telemetry for Julia GC coordination
+         tokio::spawn(async move {
+             itheris::ipc_server::start_memory_telemetry().await;
+         });
+
+         // Start sensor server for Julia telemetry subscription
+         tokio::spawn(async move {
+             itheris::sensor_server::start_sensor_server().await;
+         });
+         info!("✅ Sensor server started - telemetry endpoint online");
+
+         // Start ambient environmental sensing for autonomy
+        let sensor_socket_path = itheris::ipc_server::socket_path_sensor();
+        let sensor_writer = Arc::new(itheris::ambient_sensor::SocketTelemetryWriter::new(&sensor_socket_path));
+        let ambient_manager = itheris::ambient_sensor::AmbientSensorManager::new(sensor_writer);
+        tokio::spawn(async move {
+            ambient_manager.start().await;
+        });
+        info!("✅ Ambient sensor pipeline started - autonomy sensing online");
 
     // Start legacy Unix Socket IPC Server only when explicitly enabled.
     let enable_legacy_ipc = std::env::var("ITHERIS_ENABLE_LEGACY_IPC")
@@ -371,8 +441,13 @@ impl ItherisDaemon {
     /// Base delay in seconds between retry attempts (exponential backoff)
     const BASE_RETRY_DELAY_SECS: u64 = 2;
 
-    /// Spawn Julia brain subprocess with retry limiting and output capture
+/// Spawn Julia brain subprocess with retry limiting and output capture
+    /// GUARANTEED SINGLETON: Uses global CORTEX_SPAWN_LOCK to prevent race conditions
     async fn spawn_julia_brain(&self) -> Result<(), String> {
+        // Acquire GLOBAL lock to prevent concurrent Julia spawns (race condition protection)
+        // Multiple signal handlers may fire simultaneously - only one should proceed
+        let _spawn_lock = CORTEX_SPAWN_LOCK.lock().await;
+        
         // Check retry count to prevent infinite spawn loops
         let retries = *self.julia_spawn_retries.read().await;
         if retries >= Self::MAX_SPAWN_RETRIES {
@@ -390,26 +465,32 @@ impl ItherisDaemon {
 
          info!("🧠 Spawning Julia brain... (attempt {}/{})", retries + 1, Self::MAX_SPAWN_RETRIES);
 
-        let kernel_path = &self.config.adaptive_kernel_path;
+        // ============================================================================
+        // CANONICAL KERNEL PATH - Dynamic resolution with environment override
+        // ============================================================================
+        // Dynamically resolve the path to the Julia brain with environment variable override.
+        // This eliminates hardcoded absolute paths that guarantee failure on folder changes.
+        let brain_path = std::env::var("ITHERIS_CORTEX_PATH").unwrap_or_else(|_| {
+            // Fallback: Assume we are running from the project root and point to adaptive-kernel
+            let current_dir = std::env::current_dir().expect("CRITICAL: Failed to determine current working directory");
+            let default_path = current_dir.join("adaptive-kernel");
+            default_path.to_string_lossy().into_owned()
+        });
 
-        // Try both possible paths for run.jl
-        let primary_path = format!("{}/src/run.jl", kernel_path);
-        let alt_path = format!("{}/run.jl", kernel_path);
+        // The canonical run.jl path - canonical entry point
+        let canonical_run_path = format!("{}/run.jl", brain_path);
 
-        // Select the path that exists
-        let run_path = if Path::new(&primary_path).exists() {
-             info!("   Using primary path: {}", primary_path);
-            primary_path
-        } else if Path::new(&alt_path).exists() {
-            info!("   Using alternative path: {}", alt_path);
-            alt_path
-        } else {
-            error!("   ❌ Julia brain not found at either:");
-            error!("      - {}", primary_path);
-            error!("      - {}", alt_path);
-            error!("      Current dir: {:?}", std::env::current_dir());
-            return Err(format!("Julia brain not found. Check ITHERIS_KERNEL_PATH env var"));
-        };
+        // C4 Pre-Flight Check: Verify the file actually exists before attempting to spawn
+        if !std::path::Path::new(&canonical_run_path).exists() {
+            return Err(format!(
+                "CRITICAL STARTUP FAILURE (C4): Julia Cortex entry point not found at '{}'. \
+                 Please verify your directory structure or set the ITHERIS_CORTEX_PATH environment variable.",
+                canonical_run_path
+            ));
+        }
+        info!("[BOOT] Engaging Julia Cortex at verified path: {}", canonical_run_path);
+
+        let canonical_kernel_path = brain_path.clone();
 
         // Setup log file paths for Julia output capture
         let log_dir = std::env::var("ITHERIS_LOG_DIR")
@@ -430,7 +511,7 @@ impl ItherisDaemon {
             .open(&stderr_log)
             .ok();
 
-        // Spawn Julia with proper working directory
+        // Spawn Julia with canonical kernel path - no fallback directories
         let mut cmd = Command::new(&self.config.julia_path);
         // ── Memory guardrail: cap the Julia GC heap at 1 GB ──────────────
         // Optimized for 4GB RAM Debian environment with ZRAM. Prevents
@@ -442,19 +523,20 @@ impl ItherisDaemon {
             .arg("--threads=2")          // 2 GC/worker threads on i3 dual-core
             .env("JULIA_NUM_THREADS", "2") // Prevent context-switching overhead
             .env("JULIA_GC_HEAP_SIZE_HINT", "1G") // Conservative GC triggers for 4GB RAM
+            .env("ITHERIS_DAEMON_MODE", "true") // Signal to Julia that it's daemon-managed
             // NOTE: --project enabled to use project environment for dependency resolution
-            .arg("--project=".to_string() + kernel_path)
+            .arg("--project=".to_string() + &canonical_kernel_path) // Use canonical absolute path
             .env("JULIA_DEPOT_PATH", format!("{}/.julia", std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string())))
             ;
 
         // Operation Cognitive Fortress: Load static binary image if present
-        let sysimage_path = format!("{}/itheris_ultra.so", self.config.adaptive_kernel_path);
-        if Path::new(&sysimage_path).exists() {
+        let sysimage_path = format!("{}/itheris_ultra.so", canonical_kernel_path);
+        if std::path::Path::new(&sysimage_path).exists() {
             info!("🚀 Loading ITHERIS Ultra system image: {}", sysimage_path);
             cmd.arg("-J").arg(sysimage_path);
         }
-        cmd.arg(&run_path)
-            .current_dir(kernel_path);
+        cmd.arg("run.jl")  // Canonical entry point - no path scanning
+            .current_dir(&canonical_kernel_path);
 
         // Redirect stdout/stderr to files if available, otherwise pipe them
         if let Some(f) = stdout_file { cmd.stdout(f); } else { cmd.stdout(Stdio::piped()); }
@@ -505,14 +587,14 @@ impl ItherisDaemon {
         // No embedded runtime to stop - it's handled by the subprocess
         info!("   ✓ Julia brain process management via IPC");
 
-        // Set warden unhealthy
-        self.kernel.set_warden_status(false).await;
+// Set warden unhealthy
+         self.kernel.set_warden_status(false).await;
 
-        // CRITICAL: Clean up IPC socket on shutdown
-        cleanup_socket();
+         // CRITICAL: Clean up IPC sockets on shutdown
+         cleanup_sockets();
 
-        info!("✅ Daemon stopped");
-    }
+         info!("✅ Daemon stopped");
+     }
 
     /// Monitor system memory usage and log warnings when pressure is high
     async fn check_memory_usage(&self) {
@@ -542,8 +624,8 @@ impl ItherisDaemon {
                             let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - High Memory Pressure ({:.1}%) detected. Triggering GC.", chrono::Utc::now().to_rfc3339(), usage_percent);
                             let _ = writer.flush();
                         }
-                        if hardware::memory::MemoryMonitor::check_swap_pressure() {
-                            warn!("🚨 High swap usage (>10%) detected! Triggering Julia GC compaction.");
+                        if hardware::memory::MemoryMonitor::check_memory_pressure() {
+                            warn!("🚨 Low available RAM (<500MB) detected! Triggering Julia GC compaction.");
                             let kernel = self.kernel.clone();
                             tokio::spawn(async move {
                                 let action = KernelAction {
@@ -564,8 +646,8 @@ impl ItherisDaemon {
                                   usage_percent, mem_available);
                     }
 
-                    if hardware::memory::MemoryMonitor::check_swap_pressure() {
-                        warn!("🚨 High swap usage (>10%) detected! Triggering Julia GC compaction.");
+                    if hardware::memory::MemoryMonitor::check_memory_pressure() {
+                        warn!("🚨 Low available RAM (<500MB) detected! Triggering Julia GC compaction.");
                         let kernel = self.kernel.clone();
                         tokio::spawn(async move {
                             let action = KernelAction {
@@ -587,8 +669,8 @@ impl ItherisDaemon {
                 debug!("Failed to read memory info: {}", e);
             }
         }
-        if tokio::task::spawn_blocking(|| hardware::memory::MemoryMonitor::check_swap_pressure()).await.unwrap_or(false) {
-            warn!("🚨 High swap usage (>10%) detected! Triggering Julia GC compaction.");
+        if tokio::task::spawn_blocking(|| hardware::memory::MemoryMonitor::check_memory_pressure()).await.unwrap_or(false) {
+            warn!("🚨 Low available RAM (<500MB) detected! Triggering Julia GC compaction.");
             let kernel = self.kernel.clone();
             tokio::spawn(async move {
                 let action = KernelAction {
@@ -1835,10 +1917,7 @@ async fn async_main() -> Result<(), String> {
     // Start Action Listener
     let grpc_state_for_actions = grpc_state.clone();
     let actions_socket = std::env::var("ITHERIS_ACTIONS_SOCKET_PATH")
-        .unwrap_or_else(|_| {
-            let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-            format!("{}/.itheris/run/itheris_actions.sock", home)
-        });
+        .unwrap_or_else(|_| "/tmp/itheris/itheris_actions.sock".to_string());
     tokio::spawn(async move {
         start_action_listener(&actions_socket, grpc_state_for_actions).await;
     });
@@ -1849,10 +1928,7 @@ async fn async_main() -> Result<(), String> {
     let legos_path = std::path::PathBuf::from("./legos");
     let bridge_state = BridgeProtocolState::new(legos_path, grpc_state_for_bridge);
     let bridge_socket = std::env::var("ITHERIS_BRIDGE_SOCKET_PATH")
-        .unwrap_or_else(|_| {
-            let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-            format!("{}/.itheris/run/itheris_bridge.sock", home)
-        });
+        .unwrap_or_else(|_| "/tmp/itheris/itheris_bridge.sock".to_string());
     let bridge_socket_log = bridge_socket.clone();
     tokio::spawn(async move {
         start_bridge_server(&bridge_socket, bridge_state).await;
@@ -1863,6 +1939,20 @@ async fn async_main() -> Result<(), String> {
     tokio::spawn(async move {
         start_chronos_loop().await;
     });
+
+    // Wait for IPC socket to be ready before spawning Julia brain
+    // This ensures the Julia brain can connect to the Warden IPC server
+    let ipc_socket_path = itheris::ipc_server::ipc_socket_path();
+    let mut socket_wait_secs = 0;
+    while !std::path::Path::new(&ipc_socket_path).exists() && socket_wait_secs < 30 {
+        tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
+        socket_wait_secs += 1;
+    }
+    if std::path::Path::new(&ipc_socket_path).exists() {
+        info!("✅ IPC socket ready at {}", ipc_socket_path);
+    } else {
+        warn!("⚠️ IPC socket not ready after 3s - Julia may fail to connect");
+    }
 
     // Spawn Julia brain subprocess (if not already running)
     if let Err(e) = daemon.spawn_julia_brain().await {

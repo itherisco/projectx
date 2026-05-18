@@ -33,7 +33,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 # Socket paths
-SOCKET_DIR="/home/badra/.itheris/run"
+SOCKET_DIR="/tmp/itheris"
 SOCKET_PATH="${ITHERIS_SOCKET_PATH:-${SOCKET_DIR}/itheris.sock}"
 SHM_PATH="${ITHERIS_SHM_PATH:-/dev/shm/itheris_ipc}"
 
@@ -117,14 +117,24 @@ setup_environment() {
     export ITHERIS_KERNEL_PATH="${PROJECT_ROOT}/adaptive-kernel"
     export JULIA_PROJECT="${JULIA_PROJECT}"
     
-    # Set flow integrity secret if not set
-    if [ -z "${JARVIS_FLOW_INTEGRITY_SECRET:-}" ]; then
-        export JARVIS_FLOW_INTEGRITY_SECRET="itheris_demo_key_$(date +%s)"
+    # Load .env if it exists
+    if [ -f "${PROJECT_ROOT}/.env" ]; then
+        set -a
+        source "${PROJECT_ROOT}/.env"
+        set +a
+        log_info "✓ Loaded environment from .env"
     fi
     
-    # Set kernel secret if not set
+    # Generate secure secrets if not set (for development/testing only)
+    # In production, these should be pre-configured via .env
+    if [ -z "${JARVIS_FLOW_INTEGRITY_SECRET:-}" ]; then
+        export JARVIS_FLOW_INTEGRITY_SECRET=$(openssl rand -hex 32 2>/dev/null || echo "fallback-secret-$$")
+        log_warn "⚠ Generated ephemeral JARVIS_FLOW_INTEGRITY_SECRET"
+    fi
+    
     if [ -z "${JARVIS_KERNEL_SECRET:-}" ]; then
-        export JARVIS_KERNEL_SECRET="dev-kernel-$(date +%s)_$$"
+        export JARVIS_KERNEL_SECRET=$(openssl rand -hex 32 2>/dev/null || echo "fallback-secret-$$")
+        log_warn "⚠ Generated ephemeral JARVIS_KERNEL_SECRET"
     fi
     
     log_info "Environment configured:"

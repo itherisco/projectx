@@ -1,8 +1,11 @@
 module ZMQBridge
 
 using ZMQ, JSON3, Dates, UUIDs
-using ..ChatProtocol
-using ..SovereignReasoning
+
+# Use absolute imports from Main module scope (fixes relative import failure)
+# These modules are loaded via safe_include() into Main, not as submodules
+using Main.ChatProtocol
+using Main.SovereignReasoning
 
 # ConsciousnessTelemetry is included at top level in run.jl
 # Try to import it, but make it optional to prevent crashes
@@ -13,9 +16,11 @@ catch
     false
 end
 
-# Include required modules before using them
+# Access SHUTDOWN_FLAG from parent Main module
+const SHUTDOWN_FLAG = getfield(Main, :SHUTDOWN_FLAG)
 
-using Main.IoTBridge
+# Include required modules before using them
+# using Main.IoTBridge  # Temporarily disabled for testing
 
 
 using Main.LocalLLMBridge
@@ -56,12 +61,14 @@ function start!(bridge::Bridge, cognitive_ctx)
     Threads.@spawn begin
         while bridge.running
             try
-                # PAIR socket: receive single frame directly (no identity/delimiter frames)
+                if SHUTDOWN_FLAG[]
+                    @info "[ZMQ] Shutdown flag received"
+                    bridge.running = false
+                    break
+                end
                 raw      = ZMQ.recv(bridge.router)
                 
-                # Debug output
                 println("[ZMQ] raw_len=$(length(raw))")
-                # Convert Message to Vector{UInt8} before parsing
                 raw_bytes = Vector{UInt8}(raw)
                 msg = ChatProtocol.parse_inbound(raw_bytes)
                 msg === nothing && (println("[ZMQ] Failed to parse message"); continue)
@@ -82,8 +89,12 @@ function start!(bridge::Bridge, cognitive_ctx)
     Threads.@spawn begin
         while bridge.running
             try
-                # Check attention and speak if low (proactive output)
-                IoTBridge.check_attention_and_speak!()
+                if SHUTDOWN_FLAG[]
+                    @info "[ZMQ] Metrics loop shutdown"
+                    bridge.running = false
+                    break
+                end
+                # IoTBridge.check_attention_and_speak!()  # Temporarily disabled
                 
                 publish_metrics!(bridge, cognitive_ctx)
             catch e

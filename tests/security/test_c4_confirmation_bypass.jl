@@ -17,7 +17,7 @@ using JSON
 @enum RiskLevel READ_ONLY LOW MEDIUM HIGH CRITICAL
 
 # Include the secure confirmation gate
-include(joinpath(@__DIR__, "../../adaptive-kernel/kernel/trust/SecureConfirmationGate.jl"))
+include(joinpath(@__DIR__, "..", "..", "adaptive-kernel", "kernel", "trust", "SecureConfirmationGate.jl"))
 using .SecureConfirmationGate
 
 println("\n" * "="^70)

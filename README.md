@@ -116,6 +116,50 @@ Release sign-off requires all of the following:
 
 ## Architecture
 
+### Multiplexed IPC Socket Architecture (Option A)
+
+The ITHERIS system uses a three-channel IPC socket architecture to separate concerns and prevent contention:
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                        THREE-CHANNEL IPC ARCHITECTURE                          │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  ┌─────────────────────┐  ┌─────────────────────┐  ┌─────────────────────┐  │
+│  │ itheris_actions.sock │  │ itheris_bridge.sock  │  │ itheris_sensor.sock  │  │
+│  │   (REQ/REP Pattern)  │  │   (PAIR Pattern)    │  │   (SUB Pattern)    │  │
+│  ├─────────────────────┤  ├─────────────────────┤  ├─────────────────────┤  │
+│  │ Purpose: Action      │  │ Purpose: TUI &     │  │ Purpose: Real-time  │  │
+│  │ proposals requiring  │  │ reasoning logs,    │  │ telemetry broadcast│  │
+│  │ Warden sanction      │  │ status messages    │  │ (cognitive metrics)│  │
+│  │                      │  │                    │  │                     │  │
+│  │ Priority: Critical   │  │ Priority: High     │  │ Priority: Low       │  │
+│  │ Blocking: Yes        │  │ Blocking: No       │  │ Blocking: No        │  │
+│  └──────────┬──────────┘  └──────────┬──────────┘  └──────────┬──────────┘  │
+│             │                        │                        │            │
+│             ▼                        ▼                        ▼            │
+│                 ┌──────────────────────────────────────────────────────┐   │
+│                 │              Rust Warden Daemon                    │   │
+│                 │        (Security Sovereignty Layer)                │   │
+│                 └──────────────────────────────────────────────────────┘   │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Socket Specifications:**
+
+| Socket | Pattern | Purpose | Data Flow |
+|--------|---------|---------|-----------|
+| `itheris_actions.sock` | REQ/REP | Action proposals requiring Warden sanctioned/unsanctioned decisions | Julia → Warden (proposals), Warden → Julia (responses) |
+| `itheris_bridge.sock` | PAIR | TUI display, reasoning logs, status messages | Bidirectional, low-latency |
+| `itheris_sensor.sock` | SUB | Real-time telemetry broadcasting (cognitive metrics, memory stats) | Warden → Julia (broadcast only) |
+
+**Key Benefits:**
+- **Isolation**: Telemetry bursts cannot block critical action processing
+- **Scalability**: Each channel can use optimal socket patterns
+- **Observability**: Clear separation of concerns for debugging
+- **Reliability**: Failure in one channel doesn't affect others
+
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                           PROJECT JARVIS ARCHITECTURE                        │
@@ -147,6 +191,60 @@ Release sign-off requires all of the following:
 │                                                                              │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
+
+## Performance Tuning
+
+### Hardware Optimization for ITHERIS
+
+For optimal performance on resource-constrained systems, ITHERIS implements hardware-aware memory management and recommends zram compression.
+
+#### Recommended Configuration for i3/i5 Systems (< 8GB RAM)
+
+```bash
+# Enable zram with zstd compression (doubles effective RAM)
+sudo apt install zram-tools
+sudo systemctl enable zramswap
+sudo systemctl start zramswap
+
+# Configure zram for maximum compression
+echo "zstd" | sudo tee /sys/block/zram0/comp_algorithm
+echo "lz4" | sudo tee /sys/block/zram0/comp_algorithm  # Alternative: faster but less compression
+
+# Verify zram is active
+cat /proc/swaps | grep zram
+```
+
+#### Environment Variables
+
+```bash
+# Memory thresholds (auto-detected for zram systems)
+export ITHERIS_SWAP_THRESHOLD=80    # 80% for zram, 10% for traditional swap
+export ITHERIS_MEM_THRESHOLD=95     # General memory threshold
+export JULIA_MEMORY_LIMIT=4GiB      # Increased for JIT/AOT compilation
+
+# Performance optimizations
+export JULIA_NUM_THREADS=$(nproc)   # Use all CPU cores
+export OPENBLAS_NUM_THREADS=1       # Prevent thread contention
+```
+
+#### Memory Management Features
+
+- **Hardware-Aware Monitoring**: Automatically detects zram vs traditional swap
+- **Adaptive Thresholds**: Higher thresholds for compressed RAM systems
+- **GC Cooldown Timer**: Prevents compaction storms (120s minimum between GC triggers)
+- **Startup Buffer**: Ignores memory spikes during first 60 seconds of Julia compilation
+- **Zram Compatibility**: Treats compressed RAM as available memory, not disk swap
+
+#### Troubleshooting Memory Issues
+
+If experiencing "Compaction Storm" (repeated GC messages):
+
+1. Verify zram is active: `cat /proc/swaps | grep zram`
+2. Check compression ratios: `cat /sys/block/zram0/mm_stat`
+3. Monitor cooldown: Check logs for "cooldown" messages
+4. Adjust thresholds if needed (see TROUBLESHOOTING.md)
+
+For detailed memory troubleshooting, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 ## Development Status
 

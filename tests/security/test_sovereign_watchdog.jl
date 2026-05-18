@@ -19,10 +19,10 @@ push!(LOAD_PATH, joinpath(@__DIR__, "..", "adaptive-kernel"))
 include(joinpath(@__DIR__, "../../adaptive-kernel/autonomy/AutonomyTypes.jl"))
 using .AutonomyTypes
 
-include(joinpath(@__DIR__, "..", "adaptive-kernel", "autonomy", "SovereignWatchdog.jl"))
+include(joinpath(@__DIR__, "..", "..", "adaptive-kernel", "autonomy", "SovereignWatchdog.jl"))
 using .SovereignWatchdog
 
-include(joinpath(@__DIR__, "..", "adaptive-kernel", "autonomy", "HardwareSelfCorrection.jl"))
+include(joinpath(@__DIR__, "..", "..", "adaptive-kernel", "autonomy", "HardwareSelfCorrection.jl"))
 using .HardwareSelfCorrection
 
 # =============================================================================

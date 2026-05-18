@@ -458,15 +458,26 @@ impl FlowIntegrityGate {
     /// Deserialize token from Julia
     pub fn deserialize_token(&self, data: &str) -> Result<FlowToken, FlowIntegrityError> {
         let decrypted_json = if let Ok(combined) = hex::decode(data) {
-            if combined.len() >= 12 && self.secret_key.is_some() {
-                let key = self.secret_key.unwrap();
-                let cipher = Aes256Gcm::new_from_slice(&key).unwrap();
-                let (nonce_bytes, ciphertext) = combined.split_at(12);
-                let nonce = aes_gcm::Nonce::from_slice(nonce_bytes);
+            if combined.len() >= 12 {
+                if let Some(key) = self.secret_key {
+                    let cipher = Aes256Gcm::new_from_slice(&key)
+                        .map_err(|e| FlowIntegrityError::VerificationFailed(format!("Invalid key: {}", e)))?;
+                    let (nonce_bytes, ciphertext) = combined.split_at(12);
+                    let nonce = aes_gcm::Nonce::from_slice(nonce_bytes);
 
-                match cipher.decrypt(nonce, ciphertext) {
-                    Ok(plaintext) => String::from_utf8(plaintext).unwrap_or_else(|_| data.to_string()),
-                    Err(_) => data.to_string(),
+                    match cipher.decrypt(nonce, ciphertext) {
+                        Ok(plaintext) => String::from_utf8(plaintext)
+                            .map_err(|e| FlowIntegrityError::VerificationFailed(format!("Invalid UTF-8: {}", e)))?,
+                        Err(_) => {
+                            // Decryption failed - return Unauthorized status
+                            return Err(FlowIntegrityError::VerificationFailed(
+                                "Token decryption failed - invalid or tampered token".to_string()
+                            ));
+                        }
+                    }
+                } else {
+                    // No secret key available - return Unauthorized status
+                    return Err(FlowIntegrityError::SecretNotSet);
                 }
             } else {
                 data.to_string()

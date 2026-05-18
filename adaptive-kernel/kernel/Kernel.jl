@@ -30,7 +30,7 @@ using .SysObserver
 # Import RustIPC for Julia-Rust interprocess communication
 include(joinpath(@__DIR__, "ipc", "RustIPC.jl"))
 # Exclude ThoughtCycle to avoid conflict with SharedTypes.ThoughtCycle
-using .RustIPC: init, KernelConnection, KernelResponse, submit_thought, health_check
+using .RustIPC: init_kernel_connection, KernelConnection, KernelResponse, submit_thought, health_check
 
 # Import SovereignReasoning for LLM reasoning via Unix Domain Socket
 include(joinpath(@__DIR__, "ipc", "SovereignReasoning.jl"))
@@ -521,7 +521,7 @@ function init_kernel(config::Dict)::KernelState
     kernel.system_observer = system_observer
     
     # Initialize RustIPC connection to brain process
-    kernel.ipc_connection = RustIPC.init()
+    kernel.ipc_connection = init_kernel_connection()
 
     if kernel.ipc_connection !== nothing
         @info "RustIPC connection established to Itheris kernel"

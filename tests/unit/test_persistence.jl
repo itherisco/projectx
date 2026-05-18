@@ -11,13 +11,13 @@ println("Timestamp: $(now())")
 println("="^70 * "\n")
 
 # Add paths
-push!(LOAD_PATH, joinpath(dirname(@__FILE__), "..", "adaptive-kernel", "persistence"))
+push!(LOAD_PATH, joinpath(dirname(@__FILE__), "..", "..", "adaptive-kernel", "persistence"))
 
 # Test GoalJournal
 println("--- Testing GoalJournal ---\n")
 
 try
-    include(joinpath(dirname(@__FILE__), "..", "adaptive-kernel", "persistence", "GoalJournal.jl"))
+    include(joinpath(dirname(@__FILE__), "..", "..", "adaptive-kernel", "persistence", "GoalJournal.jl"))
     using .GoalJournal
     
     # Clear any existing journal
@@ -80,7 +80,7 @@ try
     # SQLite may not be installed, so wrap in try-catch
     using SQLite
     
-    include(joinpath(dirname(@__FILE__), "..", "adaptive-kernel", "persistence", "SQLiteMemory.jl"))
+    include(joinpath(dirname(@__FILE__), "..", "..", "adaptive-kernel", "persistence", "SQLiteMemory.jl"))
     using .SQLiteMemory
     
     # Use test database

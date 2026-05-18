@@ -10,7 +10,7 @@ println("="^70)
 println("EXTENDED TRAINING - 100 Episodes")
 println("="^70)
 
-include(joinpath(@__DIR__, "..", "adaptive-kernel", "training", "UnifiedTrainingPipeline.jl"))
+include(joinpath(@__DIR__, "..", "..", "adaptive-kernel", "training", "UnifiedTrainingPipeline.jl"))
 using .UnifiedTrainingPipeline
 
 # Initialize trainer

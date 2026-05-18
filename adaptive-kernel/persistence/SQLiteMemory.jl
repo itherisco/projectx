@@ -16,6 +16,7 @@ using SQLite
 using Dates
 using JSON3
 using Random
+import DBInterface: prepare, execute, close!
 
 # DBInterface is re-exported by SQLite.jl
 const DBI = SQLite.DBInterface
@@ -229,19 +230,20 @@ function recallExperiences(prompt_query::String; limit::Int=10, db_path::String=
     # Use LIKE for simple pattern matching
     pattern = "%" * prompt_query * "%"
     
-    # Execute query - note we need to use string concatenation for SQLite LIKE to work properly
-    # The ? parameter binding doesn't always work correctly with LIKE patterns
-    query = """
+    # Execute query with prepared statement for proper parameter binding
+    stmt = prepare(db, """
         SELECT * FROM experiences 
-        WHERE prompt LIKE '$pattern' OR action LIKE '$pattern' OR result LIKE '$pattern'
+        WHERE prompt LIKE ? OR action LIKE ? OR result LIKE ?
         ORDER BY timestamp DESC
-        LIMIT $limit
-    """
-    result = DBI.execute(db, query)
+        LIMIT ?
+    """)
+    result = execute(stmt, (pattern, pattern, pattern, limit))
+    
+    # Collect all rows into an array first (avoids forward-only iterator issues)
+    row_data = collect(result)
     
     experiences = Experience[]
-    rows = collect(result)
-    for row in rows
+    for row in row_data
         metadata_str = ismissing(row.metadata) ? "{}" : row.metadata
         metadata = JSON3.read(metadata_str, Dict{String, Any})
         exp = Experience(
@@ -271,23 +273,61 @@ function getRecentExperiences(limit::Int=50;
     db = init_memory_db(db_path)
     
     if category === nothing
-        result = DBI.execute(db, """
+        stmt = prepare(db, """
             SELECT * FROM experiences 
             ORDER BY timestamp DESC
             LIMIT ?
-        """, (limit,))
+        """)
+        result = execute(stmt, (limit,))
     else
-        result = DBI.execute(db, """
+        stmt = prepare(db, """
             SELECT * FROM experiences 
             WHERE category = ?
             ORDER BY timestamp DESC
             LIMIT ?
-        """, (category, limit))
+        """)
+        result = execute(stmt, (category, limit))
     end
     
+    # Collect rows immediately to avoid forward-only iterator issues
+    row_data = collect(result)
+    
     experiences = Experience[]
-    rows = collect(result)
-    for row in rows
+    for row in row_data
+        metadata_str = ismissing(row.metadata) ? "{}" : row.metadata
+        metadata = JSON3.read(metadata_str, Dict{String, Any})
+        exp = Experience(
+            row.id,
+            DateTime(row.timestamp),
+            row.prompt,
+            row.action,
+            row.result,
+            row.success == 1,
+            metadata,
+            row.category
+        )
+        push!(experiences, exp)
+    end
+    
+    return experiences
+end
+
+"""
+    getAllExperiences(; db_path::String=DEFAULT_DB_PATH)::Vector{Experience}
+
+Get all experiences from the database (use with caution for memory reasons).
+"""
+function getAllExperiences(; db_path::String=DEFAULT_DB_PATH)::Vector{Experience}
+    db = init_memory_db(db_path)
+    
+    stmt = prepare(db, "SELECT * FROM experiences ORDER BY timestamp DESC")
+    result = execute(stmt)
+    
+    # Collect rows immediately to avoid forward-only iterator issues
+    row_data = collect(result)
+    
+    experiences = Experience[]
+    for row in row_data
         metadata_str = ismissing(row.metadata) ? "{}" : row.metadata
         metadata = JSON3.read(metadata_str, Dict{String, Any})
         exp = Experience(
@@ -346,7 +386,9 @@ function getExperienceStats(; db_path::String=DEFAULT_DB_PATH)
     categories = Dict{String, Int}()
     rows = collect(result)
     for row in rows
-        categories[row.category] = row.count
+        if !ismissing(row.category)
+            categories[row.category] = row.count
+        end
     end
     
     return Dict(
@@ -561,16 +603,18 @@ Get all restricted zone targets.
 """
 function getRestrictedZones(; db_path::String=DEFAULT_DB_PATH)
     db = init_memory_db(db_path)
-
-    result = DBI.execute(db, """
+    
+    stmt = prepare(db, """
         SELECT target FROM restricted_zones ORDER BY veto_count DESC, timestamp DESC
     """)
-
+    result = execute(stmt)
+    
     zones = String[]
-    for row in result
+    rows = collect(result)
+    for row in rows
         push!(zones, row.target)
     end
-
+    
     return zones
 end
 
@@ -644,14 +688,16 @@ Get all known devices.
 """
 function getKnownDevices(; db_path::String=DEFAULT_DB_PATH)
     db = init_memory_db(db_path)
-
-    result = DBI.execute(db, """
+    
+    stmt = prepare(db, """
         SELECT ip, vendor, hostname, discovered_at FROM known_devices
         ORDER BY discovered_at DESC
     """)
-
+    result = execute(stmt)
+    
     devices = Dict[]
-    for row in result
+    rows = collect(result)
+    for row in rows
         push!(devices, Dict(
             "ip" => row.ip,
             "vendor" => row.vendor,
@@ -659,7 +705,7 @@ function getKnownDevices(; db_path::String=DEFAULT_DB_PATH)
             "discovered_at" => row.discovered_at
         ))
     end
-
+    
     return devices
 end
 
@@ -709,7 +755,8 @@ function getKnowledgeEntries(; category::Union{String,Nothing}=nothing, limit::I
     end
 
     entries = Dict[]
-    for row in result
+    rows = collect(result)
+    for row in rows
         data = JSON3.read(row.data, Dict)
         push!(entries, Dict(
             "timestamp" => row.timestamp,
@@ -740,7 +787,8 @@ function getKnowledgeBaseStats(; db_path::String=DEFAULT_DB_PATH)
     """)
 
     categories = Dict{String, Int}()
-    for row in result
+    rows = collect(result)
+    for row in rows
         categories[row.category] = row.count
     end
 
@@ -777,6 +825,7 @@ export
     saveExperience,
     recallExperiences,
     getRecentExperiences,
+    getAllExperiences,
     getExperienceStats,
     saveLearning,
     findLearnings,

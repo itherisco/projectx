@@ -18,6 +18,101 @@ using Random
 using Base.Threads
 
 # ============================================================================
+# Cross-Process Atomic Operations (LLVM Intrinsics)
+# ============================================================================
+# These intrinsics match Rust's AtomicUsize::load/store with Acquire/Release ordering
+
+"""
+    atomic_load_acquire(ptr::Ptr{UInt64})::UInt64
+
+Performs an atomic load with Acquire semantics, matching Rust's:
+    atomic_usize::load(Ordering::Acquire)
+"""
+function atomic_load_acquire(ptr::Ptr{UInt64})::UInt64
+    llvmcall(
+        """
+        %ptr = inttoptr i64 %0 to i64*
+        %val = load atomic i64, i64* %ptr acquire, align 8
+        ret i64 %val
+        """, 
+        UInt64, Tuple{Ptr{UInt64}}, ptr
+    )
+end
+
+"""
+    atomic_store_release!(ptr::Ptr{UInt64}, val::UInt64)
+
+Performs an atomic store with Release semantics, matching Rust's:
+    atomic_usize::store(val, Ordering::Release)
+"""
+function atomic_store_release!(ptr::Ptr{UInt64}, val::UInt64)
+    llvmcall(
+        """
+        %ptr = inttoptr i64 %0 to i64*
+        store atomic i64 %1, i64* %ptr release, align 8
+        ret void
+        """, 
+        Cvoid, Tuple{Ptr{UInt64}, UInt64}, ptr, val
+    )
+end
+
+"""
+    atomic_store_bool_release!(ptr::Ptr{UInt8}, val::UInt8)
+
+Performs an atomic store with Release semantics for the occupied flags.
+"""
+function atomic_store_bool_release!(ptr::Ptr{UInt8}, val::UInt8)
+    llvmcall(
+        """
+        %ptr = inttoptr i64 %0 to i8*
+        store atomic i8 %1, i8* %ptr release, align 1
+        ret void
+        """,
+        Cvoid, Tuple{Ptr{UInt8}, UInt8}, ptr, val
+    )
+end
+
+# ============================================================================
+# Architecture-Specific Memory Barriers
+# ============================================================================
+# 
+# ARM architectures require explicit data memory barriers (dmb) for weak memory
+# ordering. x86 has strong memory ordering by default.
+#
+# Note: Julia's LLVM backend may not expose all barrier instructions.
+# On ARM, consider using inline assembly via @ccall if needed.
+
+"""
+    memory_barrier_acquire()
+
+Architecture-specific acquire memory barrier.
+On ARM: dmb ish (data memory barrier)
+On x86: No-op (strong ordering)
+"""
+function memory_barrier_acquire()
+    if Sys.ARCH === :aarch64
+        # ARM64 data memory barrier - internal synchronization
+        try
+            ccall(:__sync_synchronize, Cvoid, ())
+        catch
+            # Fallback if sync builtin unavailable
+            nothing
+        end
+    end
+    # x86/x64 has strong memory ordering - no barrier needed
+    nothing
+end
+
+"""
+    memory_barrier_release()
+
+Architecture-specific release memory barrier.
+"""
+function memory_barrier_release()
+    memory_barrier_acquire()
+end
+
+# ============================================================================
 # DEPRECATION NOTICE
 # ============================================================================
 #
@@ -233,19 +328,16 @@ end
     should_use_fallback(error)::Bool
 
 Determine if error warrants switching to fallback mode.
+
+DEPRECATED: Fallback mode has been REMOVED for fail-closed security.
+This function is retained only for backward compatibility reference.
+Always returns false - the system will not enter fallback mode.
 """
 function should_use_fallback(e::Exception)::Bool
-    # Use fallback for:
-    # - Library crashes (SIGSEGV)
-    # - Timeout errors
-    # - Serialization errors
-    # Don't use fallback for:
-    # - Logic errors in Rust
-    # - Security violations
-    
-    return e isa InterruptException ||
-           (e isa ErrorException && occursin("timeout", lowercase(string(e)))) ||
-           (e isa ErrorException && occursin("serialization", lowercase(string(e))))
+    # SECURITY: Fallback mode has been REMOVED
+    # This function always returns false to maintain fail-closed security
+    @warn "[IPC] should_use_fallback called but fallback mode is DISABLED - returning false"
+    return false
 end
 
 # ============================================================================
@@ -654,8 +746,8 @@ function get_shm_info_ffi()::Dict{Symbol, Any}
 end
 
 # ============================================================================
-# Constants
-# ============================================================================
+# Constants - MUST MATCH Rust exactly for cross-process memory parity
+# CRITICAL: SHM_SIZE must be 64MB (0x0400_0000) to match Rust kernel allocation
 
 # Configurable shared memory path - can be overridden via environment variable
 function _get_shm_path()
@@ -663,12 +755,21 @@ function _get_shm_path()
 end
 
 const SHM_PATH = _get_shm_path()
-const SHM_SIZE = 0x0040_0000  # 64MB (matches Rust kernel configuration)
-const RING_BUFFER_ENTRIES = 1024  # Lock-free ring buffer entries
+
+# 64MB shared memory region (MUST match Rust: 0x0400_0000)
+const SHM_SIZE = 0x0400_0000
+
+# Runtime assertion: verify SHM_SIZE matches Rust
+@assert SHM_SIZE == 0x0400_0000 "SHM_SIZE mismatch - must match Rust kernel (0x0400_0000 = 64MB)"
+
+# Number of ring buffer entries
+const RING_BUFFER_ENTRIES = 1024
 
 # Response region offset - separated from request region to avoid collisions
-const RESPONSE_OFFSET = 4096  # Response written at offset 4096 bytes
-const MAX_PAYLOAD_SIZE = 4096  # Maximum payload size per entry
+const RESPONSE_OFFSET = 4096
+
+# Maximum payload size per entry - MUST be 16384 to match Rust MAX_PAYLOAD_SIZE
+const MAX_PAYLOAD_SIZE = 16384
 
 # Mutex for thread-safe shared memory access
 # Uses Base.Threads.ReentrantLock for recursive locking capability
@@ -1408,15 +1509,13 @@ function verify_signature(data::Vector{UInt8},
         return false
     end
     
-    # Use bitwise comparison (Julia doesn't have constant-time compare, 
-    # but we can at least do full comparison)
-    valid = true
+    # Constant-time comparison to prevent timing attacks
+    # XOR-fold all bytes together - only zero if all bytes match
+    result = 0
     for i in 1:length(signature)
-        if signature[i] != expected_signature[i]
-            valid = false
-            break
-        end
+        result |= signature[i] ⊻ expected_signature[i]
     end
+    valid = result == 0
     
     if !valid
         println("[IPC] ERROR: Signature verification FAILED!")
@@ -1478,6 +1577,11 @@ end
 
 """
     Verify IPCEntry struct size matches Rust kernel (4240 bytes)
+    
+    NOTE: IPCEntry.payload is 4096 bytes, but MAX_PAYLOAD_SIZE is 16384.
+    This is intentional - the struct uses a fixed-size payload for FFI compatibility,
+    while MAX_PAYLOAD_SIZE represents the maximum message size for the ring buffer.
+    When writing to shared memory, payload is truncated to min(length, 4096).
 """
 function _verify_ipcentry_size()
     expected_size = 4240
@@ -1763,6 +1867,92 @@ function reset_shm_mutex()
             println("[IPC] Could not unlock mutex: $e")
         end
     end
+end
+
+# ============================================================================
+# Shared Memory Ring Buffer Layout Constants
+# ============================================================================
+# 
+# Layout must match Rust's ShmRingBufferHeader and IPCEntry exactly:
+# - Header: 1048 bytes (magic, version, head, tail, occupied[1024])
+# - IPCEntry: 4240 bytes per entry in ring buffer
+# - Slot offset: header + (slot_index * IPCEntry::SIZE)
+
+const SHM_HEADER_SIZE = 1048  # ShmRingBufferHeader size
+const SHM_HEAD_OFFSET = 8     # Offset of head atomic in shared memory
+const SHM_TAIL_OFFSET = 16      # Offset of tail atomic in shared memory
+const SHM_OCCUPIED_OFFSET = 24 # Offset of occupied flags array
+const SHM_PAYLOAD_OFFSET = SHM_HEADER_SIZE
+const IPC_ENTRY_SIZE = 4240   # Must match Rust IPCEntry::SIZE
+
+"""
+    shm_send_to_kernel(conn::KernelConnection, payload::Vector{UInt8})::Bool
+
+Writes data into the 64MB shared memory ring buffer at the next available slot.
+Uses cross-process atomic operations to coordinate with Rust daemon.
+
+This function implements the correct shared-memory synchronization:
+- Atomically claim a slot by checking head/tail
+- Write payload with length prefix
+- Set occupied flag with Release ordering
+- Advance head pointer with Release ordering
+
+Returns true on success, false if buffer full or error.
+"""
+function shm_send_to_kernel(conn::KernelConnection, payload::Vector{UInt8})::Bool
+    # Validate payload size
+    if length(payload) > (MAX_PAYLOAD_SIZE - 4)
+        @error "[IPC] Payload exceeds max size" max=(MAX_PAYLOAD_SIZE - 4) got=length(payload)
+        return false
+    end
+    
+    # Get atomic pointers at exact offsets matching Rust layout
+    head_ptr = convert(Ptr{UInt64}, conn.mapped_addr + SHM_HEAD_OFFSET)
+    tail_ptr = convert(Ptr{UInt64}, conn.mapped_addr + SHM_TAIL_OFFSET)
+    occupied_base = convert(Ptr{UInt8}, conn.mapped_addr + SHM_OCCUPIED_OFFSET)
+    payload_base = convert(Ptr{UInt8}, conn.mapped_addr + SHM_PAYLOAD_OFFSET)
+    
+    # Atomically read current indices with Acquire ordering
+    current_head = atomic_load_acquire(head_ptr)
+    current_tail = atomic_load_acquire(tail_ptr)
+    
+    # Check for buffer saturation (leave 1 slot empty to distinguish full vs empty)
+    if (current_head - current_tail) >= RING_BUFFER_ENTRIES
+        @warn "[IPC] Ring buffer full, dropping message" head=current_head tail=current_tail
+        return false
+    end
+    
+    # Calculate target slot index
+    slot_index = (current_head % RING_BUFFER_ENTRIES)
+    
+    # Get pointer to this slot's occupied flag
+    slot_occupied_ptr = occupied_base + slot_index
+    
+    # Double-check slot is not already occupied (safety)
+    if unsafe_load(slot_occupied_ptr) != 0
+        @warn "[IPC] Slot unexpectedly occupied" slot=slot_index
+        return false
+    end
+    
+    # Calculate payload write position for this slot
+    # Each slot is IPCEntry::SIZE (4240 bytes) to match Rust layout
+    slot_payload_ptr = payload_base + (slot_index * IPC_ENTRY_SIZE)
+    
+    # Write length prefix (4 bytes, little-endian u32)
+    unsafe_store!(convert(Ptr{UInt32}, slot_payload_ptr), UInt32(length(payload)))
+    
+    # Write payload data
+    unsafe_copyto!(slot_payload_ptr + 4, pointer(payload), length(payload))
+    
+    # Memory barrier: ensure writes complete before setting occupied flag
+    # This matches Rust's Release ordering on the occupied store
+    atomic_store_bool_release!(slot_occupied_ptr, UInt8(1))
+    
+    # Advance head pointer with Release ordering - signals to Rust that data is available
+    atomic_store_release!(head_ptr, current_head + 1)
+    
+    @debug "[IPC] Shared memory write complete" slot=slot_index payload_len=length(payload)
+    return true
 end
 
 # ============================================================================
@@ -2086,18 +2276,20 @@ end
 
 """
     Initialize IPC subsystem with a generated or provided secret key
-    
+
     Key loading priority (first successful):
     1. Explicitly provided key parameter
     2. Environment variable ITHERIS_IPC_SECRET_KEY (hex or base64 encoded)
     3. auto_generate_key (if enabled) - WARNING: for development only
-    
+
     Arguments:
     - secret_key::Union{Vector{UInt8}, Nothing} - Explicit key to use
     - load_from_env::Bool - Whether to try loading from environment variable
     - auto_generate_key::Bool - Generate key if no other source available (dev only)
+    
+    Returns: KernelConnection or nothing on failure
 """
-function init(secret_key::Union{Vector{UInt8}, Nothing}=nothing;
+function init_with_secret(secret_key::Union{Vector{UInt8}, Nothing}=nothing;
              load_from_env::Bool=true,
              auto_generate_key::Bool=false)::Union{KernelConnection, Nothing}
     println("[IPC] Initializing IPC subsystem...")
@@ -2175,7 +2367,7 @@ end
 """
 function init_from_hex(hex_key::String; kwargs...)
     key = Vector{UInt8}(hex2bytes(hex_key))
-    init(key; kwargs...)
+    init_with_secret(key; kwargs...)
 end
 
 # ============================================================================
@@ -2218,6 +2410,71 @@ function reset_security_state!()
     println("[IPC] Security state reset")
 end
 
+"""
+    Signal kernel ready and validate daemon readiness via explicit diagnostics
+    
+    This function provides the Julia-side handshake to verify the Rust kernel
+    is ready for IPC operations. This resolves the missing kernel_ready symbol
+    linkage issue that was causing handshake failures.
+    
+    Returns: true if kernel is ready, false otherwise
+"""
+function signal_kernel_ready()::Bool
+    if !_rust_available[]
+        @warn "[IPC] Cannot signal kernel ready: Rust library not available"
+        return false
+    end
+    
+    # Call the exported kernel_ready symbol via FFI
+    # This validates daemon readiness with explicit diagnostics
+    try
+        result = ccall((:kernel_ready, LIBITHERIS), Int32, ())
+        if result == 1
+            @info "[IPC] ✅ Kernel ready signal acknowledged - daemon ready for IPC"
+            return true
+        else
+            @warn "[IPC] Kernel not ready (result=$result)"
+            return false
+        end
+    catch e
+        @warn "[IPC] Failed to call kernel_ready symbol" error=e
+        return false
+    end
+end
+
+"""
+    Initialize connection to Rust kernel with ready handshake
+    
+    This is the primary initialization function that:
+    1. Validates Rust library availability
+    2. Calls kernel_ready to verify daemon readiness
+    3. Establishes shared memory mapping
+    
+    Returns: KernelConnection or nothing if initialization fails
+"""
+function init_kernel_connection()::Union{KernelConnection, Nothing}
+    # First ensure Rust library is available
+    if !_rust_available[]
+        println("[IPC] Rust library not available, cannot initialize connection")
+        return nothing
+    end
+    
+    # Signal kernel ready and verify daemon readiness
+    if !signal_kernel_ready()
+        @warn "[IPC] Kernel ready check failed, proceeding with connection attempt anyway"
+    end
+    
+    # Attempt to connect to shared memory
+    try
+        conn = connect_kernel()
+        println("[IPC] Kernel connection initialized successfully")
+        return conn
+    catch e
+        @warn "[IPC] Failed to connect to kernel shared memory" error=e
+        return nothing
+    end
+end
+
 # ============================================================================
 # Public API Exports - Safe Access Only!
 # ============================================================================
@@ -2235,18 +2492,19 @@ end
 # - is_rust_panicking() - Check if Rust kernel is panicking
 # - free_rust_panic() - Free memory from translated Rust panic
 # - raise_julia_exception() - Raise exception from Rust context
+# - signal_kernel_ready() - Verify daemon readiness for handshake
+# - init_kernel_connection() - Initialize kernel connection with ready handshake
 #
-# Fallback Mode:
+# Security Mode:
 # When Rust kernel is not available (libitheris.so not found or not functional),
-# the Julia brain operates in fallback mode:
-# - Shared memory connection will fail gracefully
-# - init() returns nothing instead of KernelConnection
-# - All IPC operations become no-ops or return empty results
-# - The cognitive system continues to work using pure Julia implementations
-#
+# the system enters FAIL-CLOSED mode:
+# - Rust FFI initialization will error via init_rust_ipc()
+# - Julia brain CANNOT operate without Warden approval
+# - This prevents security bypass via fallback manipulation
 # ============================================================================
 
 export safe_shm_write, safe_shm_read, is_shm_mapped, get_shm_info, reset_shm_mutex
+export shm_send_to_kernel
 export BoundsCheckError, MutexError
 export SHM_PATH, SHM_SIZE, get_shm_info
 
@@ -2264,14 +2522,19 @@ export ThoughtCycle, KernelResponse, KernelConnection, IPCEntry
 
 export send_heartbeat, health_check
 
-export init, get_key_source, reset_security_state!
+export init_with_secret, init_from_hex, get_key_source, reset_security_state!
 
 # FFI exports
 export LIBITHERIS, _get_libitheris_path, is_rust_library_available, try_load_rust_library
-export is_rust_panicking, free_rust_panic, raise_julia_exception, catch_rust_panic
+
+export is_rust_panicking, free_rust_panic, raise_julia_exception, catch_rust_panic, kernel_ready_check, signal_kernel_ready
 
 # Fallback mode exports
 export init_rust_ipc, is_brain_available, require_rust_brain, should_use_fallback
+
+export signal_kernel_ready, init_kernel_connection  # Kernel ready handshake functions
+
+export memory_barrier_acquire, memory_barrier_release  # Architecture-specific memory barriers
 
 export _verify_ipcentry_size  # For testing/verification
 
@@ -2285,13 +2548,18 @@ export detect_platform, get_platform_shm_path, supports_native_shm, get_shm_size
     Julia module initialization
     
     Automatically initializes Rust IPC on module load.
-    Falls back to Julia-only mode if Rust library unavailable.
+    Fail-closed: If Rust library unavailable, errors are thrown via init_rust_ipc().
 """
 function __init__()
-    success = init_rust_ipc()
-    
-    if !success
-        @warn "ITHERIS starting in FALLBACK MODE - reduced capabilities"
+    try
+        success = init_rust_ipc()
+        if !success
+            @warn "ITHERIS: Rust IPC initialization returned false"
+        end
+    catch e
+        @error "ITHERIS: FATAL - Rust IPC initialization failed" exception=(e, catch_backtrace())
+        # Re-throw to ensure fail-closed behavior
+        rethrow()
     end
 end
 

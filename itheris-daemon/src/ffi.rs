@@ -17,9 +17,9 @@ use ed25519_dalek::{
     Signer, SigningKey, Verifier, VerifyingKey, Signature, SIGNATURE_LENGTH, SECRET_KEY_LENGTH,
 };
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::Mutex;
 use std::ffi::CString;
 use once_cell::sync::Lazy;
+use parking_lot::Mutex;
 use rand_core::RngCore;
 
 /// Kernel initialization state
@@ -35,6 +35,7 @@ static PANIC_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
 static MESSAGE_COUNTER: AtomicU32 = AtomicU32::new(0);
 
 /// Global message buffer for FFI
+/// Using parking_lot::Mutex for better deadlock characteristics in FFI context
 static LAST_MESSAGE: Lazy<Mutex<Option<IPCMessage>>> = Lazy::new(|| Mutex::new(None));
 
 /// Kernel status enum for FFI
@@ -201,6 +202,32 @@ pub extern "C" fn set_panic_state(panic: i32) {
     }
 }
 
+/// Check if the kernel is ready to accept messages (C ABI)
+///
+/// This function provides explicit feedback for the Julia handshake,
+/// ensuring daemon readiness for IPC operations.
+///
+/// Returns:
+/// - 1 if kernel is initialized and running
+/// - 0 otherwise
+#[no_mangle]
+pub extern "C" fn kernel_ready() -> i32 {
+    let ready = KERNEL_INITIALIZED.load(Ordering::Acquire) && 
+                KERNEL_RUNNING.load(Ordering::Acquire) &&
+                !PANIC_IN_PROGRESS.load(Ordering::Acquire);
+    
+    if ready {
+        log::debug!("[FFI] kernel_ready: daemon ready for IPC");
+        1
+    } else {
+        log::debug!("[FFI] kernel_ready: daemon not ready (init={}, running={}, panic={})",
+                    KERNEL_INITIALIZED.load(Ordering::Acquire),
+                    KERNEL_RUNNING.load(Ordering::Acquire),
+                    PANIC_IN_PROGRESS.load(Ordering::Acquire));
+        0
+    }
+}
+
 /// Send a message to the kernel (C ABI)
 ///
 /// Arguments:
@@ -257,9 +284,8 @@ pub extern "C" fn send_message(
     let message = IPCMessage::new(entry_type, payload_vec);
     
     // Store in global buffer for later retrieval
-    if let Ok(mut guard) = LAST_MESSAGE.lock() {
-        *guard = Some(message);
-    }
+    // Note: parking_lot::Mutex::lock() returns guard directly (no Result, no poison)
+    *LAST_MESSAGE.lock() = Some(message);
     
     // Update counter
     MESSAGE_COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -298,12 +324,10 @@ pub extern "C" fn recv_message(
     }
     
     // Get last message (in real implementation, this would be from ring buffer)
-    let message = match LAST_MESSAGE.lock() {
-        Ok(guard) => match guard.as_ref() {
-            Some(msg) => msg.clone(),
-            None => return -1,
-        },
-        Err(_) => return -1,
+    // Note: parking_lot::Mutex::lock() returns guard directly (no Result, no poison)
+    let message = match LAST_MESSAGE.lock().as_ref() {
+        Some(msg) => msg.clone(),
+        None => return -1,
     };
     
     // Check buffer size
@@ -401,19 +425,19 @@ pub extern "C" fn recv_message_nb(
 /// Free translated panic message (C ABI)
 ///
 /// This is called from Julia after using a Rust-allocated string
-/// to avoid memory leaks.
+/// to avoid memory leaks. Uses CString::from_raw to properly reclaim ownership.
 #[no_mangle]
 pub extern "C" fn free_translated_panic(ptr: *mut std::ffi::c_void) {
     if ptr.is_null() {
         return;
     }
     
-    // In a real implementation, we would free the allocated string
-    // For now, this is a placeholder
-    log::debug!("[FFI] Freeing translated panic at {:?}", ptr);
-    
-    // Note: In actual implementation, we would need to track allocations
-    // and free them appropriately. This is a simplified version.
+    // Reclaim ownership using CString::from_raw
+    // This properly drops the CString and frees the underlying memory
+    unsafe {
+        let _ = CString::from_raw(ptr as *mut std::ffi::c_char);
+    }
+    log::debug!("[FFI] Freed translated panic at {:?}", ptr);
 }
 
 /// Raise a Julia exception from Rust context (C ABI)
@@ -483,13 +507,17 @@ pub extern "C" fn get_shm_info(
 /// Returns kernel to uninitialized state
 #[no_mangle]
 pub extern "C" fn kernel_reset() -> i32 {
+    // Reset in consistent order: panic → running → initialized
+    PANIC_IN_PROGRESS.store(false, Ordering::Release);
     KERNEL_RUNNING.store(false, Ordering::Release);
     KERNEL_INITIALIZED.store(false, Ordering::Release);
-    PANIC_IN_PROGRESS.store(false, Ordering::Release);
     MESSAGE_COUNTER.store(0, Ordering::Relaxed);
     
-    if let Ok(mut guard) = LAST_MESSAGE.lock() {
-        *guard = None;
+    *LAST_MESSAGE.lock() = None;
+    
+    // Also clear brick registry for test isolation
+    if let Some(mut registry) = BRICK_REGISTRY.try_lock() {
+        registry.clear();
     }
     
     log::info!("[FFI] Kernel reset");
@@ -1044,7 +1072,7 @@ pub extern "C" fn register_lego_brick(
             return -2;
         }
         
-        let mut registry = BRICK_REGISTRY.lock().expect("CRITICAL: Brick registry Mutex poisoned");
+        let mut registry = BRICK_REGISTRY.lock();
         
         if registry.contains_key(bid) {
             log::warn!("[FFI] register_lego_brick: brick {} already registered", bid);
@@ -1079,7 +1107,7 @@ pub extern "C" fn lookup_lego_brick(brick_id: *const std::ffi::c_char) -> i32 {
     let brick_id_str = unsafe { CStr::from_ptr(brick_id) };
     
     if let Ok(bid) = brick_id_str.to_str() {
-        let registry = BRICK_REGISTRY.lock().expect("CRITICAL: Brick registry Mutex poisoned");
+        let registry = BRICK_REGISTRY.lock();
         if registry.contains_key(bid) {
             log::debug!("[FFI] lookup_lego_brick: found brick {}", bid);
             return 1;
@@ -1114,7 +1142,7 @@ pub extern "C" fn get_brick_device_type(
     let brick_id_str = unsafe { CStr::from_ptr(brick_id) };
     
     if let Ok(bid) = brick_id_str.to_str() {
-        let registry = BRICK_REGISTRY.lock().expect("CRITICAL: Brick registry Mutex poisoned");
+        let registry = BRICK_REGISTRY.lock();
         if let Some(brick) = registry.get(bid) {
             let dtype_bytes = brick.device_type.as_bytes();
             unsafe {
@@ -1155,7 +1183,7 @@ pub extern "C" fn add_brick_capability(
     let capability_str = unsafe { CStr::from_ptr(capability) };
     
     if let (Ok(bid), Ok(cap)) = (brick_id_str.to_str(), capability_str.to_str()) {
-        let mut registry = BRICK_REGISTRY.lock().expect("CRITICAL: Brick registry Mutex poisoned");
+        let mut registry = BRICK_REGISTRY.lock();
         if let Some(brick) = registry.get_mut(bid) {
             brick.add_capability(cap.to_string());
             log::info!("[FFI] add_brick_capability: added {} to brick {}", cap, bid);
@@ -1187,7 +1215,7 @@ pub extern "C" fn update_brick_last_seen(brick_id: *const std::ffi::c_char) -> i
     let brick_id_str = unsafe { CStr::from_ptr(brick_id) };
     
     if let Ok(bid) = brick_id_str.to_str() {
-        let mut registry = BRICK_REGISTRY.lock().expect("CRITICAL: Brick registry Mutex poisoned");
+        let mut registry = BRICK_REGISTRY.lock();
         if let Some(brick) = registry.get_mut(bid) {
             brick.update_last_seen();
             return 0;
@@ -1218,7 +1246,7 @@ pub extern "C" fn unregister_lego_brick(brick_id: *const std::ffi::c_char) -> i3
     let brick_id_str = unsafe { CStr::from_ptr(brick_id) };
     
     if let Ok(bid) = brick_id_str.to_str() {
-        let mut registry = BRICK_REGISTRY.lock().expect("CRITICAL: Brick registry Mutex poisoned");
+        let mut registry = BRICK_REGISTRY.lock();
         if registry.remove(bid).is_some() {
             log::info!("[FFI] unregister_lego_brick: unregistered brick {}", bid);
             return 0;
@@ -1235,14 +1263,14 @@ pub extern "C" fn unregister_lego_brick(brick_id: *const std::ffi::c_char) -> i3
 /// * Number of registered bricks
 #[no_mangle]
 pub extern "C" fn get_registered_brick_count() -> usize {
-    let registry = BRICK_REGISTRY.lock().expect("CRITICAL: Brick registry Mutex poisoned");
+    let registry = BRICK_REGISTRY.lock();
     registry.len()
 }
 
 /// Clear all registered bricks
 #[no_mangle]
 pub extern "C" fn clear_brick_registry() {
-    let mut registry = BRICK_REGISTRY.lock().expect("CRITICAL: Brick registry Mutex poisoned");
+    let mut registry = BRICK_REGISTRY.lock();
     registry.clear();
     log::info!("[FFI] clear_brick_registry: cleared all bricks");
 }
@@ -1250,21 +1278,27 @@ pub extern "C" fn clear_brick_registry() {
 #[cfg(test)]
 mod brick_registry_tests {
     use super::*;
+    use std::ffi::CString;
+    
+    /// Helper macro for creating CStr pointers in tests
+    macro_rules! c {
+        ($s:expr) => { CString::new($s).unwrap() };
+    }
     
     #[test]
     fn test_register_brick() {
         clear_brick_registry();
         
         let result = register_lego_brick(
-            c"test_brick_001".as_ptr(),
-            c"thermometer".as_ptr(),
+            c!("test_brick_001").as_ptr(),
+            c!("thermometer").as_ptr(),
         );
         assert_eq!(result, 0);
         
         // Try to register same brick again
         let result2 = register_lego_brick(
-            c"test_brick_001".as_ptr(),
-            c"thermometer".as_ptr(),
+            c!("test_brick_001").as_ptr(),
+            c!("thermometer").as_ptr(),
         );
         assert_eq!(result2, -3); // Already registered
     }
@@ -1274,16 +1308,16 @@ mod brick_registry_tests {
         clear_brick_registry();
         
         // Initially not found
-        assert_eq!(lookup_lego_brick(c"test_brick_001".as_ptr()), 0);
+        assert_eq!(lookup_lego_brick(c!("test_brick_001").as_ptr()), 0);
         
         // Register
         register_lego_brick(
-            c"test_brick_001".as_ptr(),
-            c"thermometer".as_ptr(),
+            c!("test_brick_001").as_ptr(),
+            c!("thermometer").as_ptr(),
         );
         
         // Should be found now
-        assert_eq!(lookup_lego_brick(c"test_brick_001".as_ptr()), 1);
+        assert_eq!(lookup_lego_brick(c!("test_brick_001").as_ptr()), 1);
     }
     
     #[test]
@@ -1292,16 +1326,16 @@ mod brick_registry_tests {
         
         // Register
         register_lego_brick(
-            c"test_brick_001".as_ptr(),
-            c"thermometer".as_ptr(),
+            c!("test_brick_001").as_ptr(),
+            c!("thermometer").as_ptr(),
         );
         
         // Unregister
-        let result = unregister_lego_brick(c"test_brick_001".as_ptr());
+        let result = unregister_lego_brick(c!("test_brick_001").as_ptr());
         assert_eq!(result, 0);
         
         // Should not be found
-        assert_eq!(lookup_lego_brick(c"test_brick_001".as_ptr()), 0);
+        assert_eq!(lookup_lego_brick(c!("test_brick_001").as_ptr()), 0);
     }
     
     #[test]
@@ -1310,27 +1344,27 @@ mod brick_registry_tests {
         
         // Register brick
         register_lego_brick(
-            c"test_brick_001".as_ptr(),
-            c"sensor".as_ptr(),
+            c!("test_brick_001").as_ptr(),
+            c!("sensor").as_ptr(),
         );
         
         // Add capabilities
         let result = add_brick_capability(
-            c"test_brick_001".as_ptr(),
-            c"temperature".as_ptr(),
+            c!("test_brick_001").as_ptr(),
+            c!("temperature").as_ptr(),
         );
         assert_eq!(result, 0);
         
         let result2 = add_brick_capability(
-            c"test_brick_001".as_ptr(),
-            c"humidity".as_ptr(),
+            c!("test_brick_001").as_ptr(),
+            c!("humidity").as_ptr(),
         );
         assert_eq!(result2, 0);
         
         // Try to add duplicate
         let result3 = add_brick_capability(
-            c"test_brick_001".as_ptr(),
-            c"temperature".as_ptr(),
+            c!("test_brick_001").as_ptr(),
+            c!("temperature").as_ptr(),
         );
         assert_eq!(result3, 0); // Should still succeed, just doesn't add duplicate
     }
@@ -1341,10 +1375,10 @@ mod brick_registry_tests {
         
         assert_eq!(get_registered_brick_count(), 0);
         
-        register_lego_brick(c"brick1".as_ptr(), c"sensor".as_ptr());
+        register_lego_brick(c!("brick1").as_ptr(), c!("sensor").as_ptr());
         assert_eq!(get_registered_brick_count(), 1);
         
-        register_lego_brick(c"brick2".as_ptr(), c"actuator".as_ptr());
+        register_lego_brick(c!("brick2").as_ptr(), c!("actuator").as_ptr());
         assert_eq!(get_registered_brick_count(), 2);
         
         clear_brick_registry();
@@ -2190,18 +2224,25 @@ mod tests {
     
     #[test]
     fn test_kernel_init() {
-        // Reset state
+        // Reset state to ensure clean initial state
         let _ = kernel_reset();
         
-        // Should succeed
+        // Should succeed on first initialization
         let result = kernel_init();
-        assert_eq!(result, 0);
+        assert_eq!(result, 0, "First kernel_init() should return 0 (success)");
         
         // Should fail if already initialized
         let result = kernel_init();
-        assert_eq!(result, -1);
+        assert_eq!(result, -1, "Second kernel_init() should return -1 (already initialized)");
         
-        // Cleanup
+        // Cleanup - reset to uninitialized state
+        let _ = kernel_reset();
+        
+        // Verify state is reset - should succeed again after reset
+        let result = kernel_init();
+        assert_eq!(result, 0, "kernel_init() after reset should return 0 (success)");
+        
+        // Final cleanup
         let _ = kernel_reset();
     }
     
@@ -2257,9 +2298,9 @@ mod tests {
         // Test payload
         let payload: [u8; 5] = [1, 2, 3, 4, 5];
         
-        // Send message
+        // Send message - should succeed with return code 0
         let result = send_message(0, payload.as_ptr(), payload.len());
-        assert_eq!(result, 0);
+        assert_eq!(result, 0, "send_message should return 0 on success");
         
         // Receive message
         let mut msg_type: u8 = 0;
@@ -2273,10 +2314,10 @@ mod tests {
             &mut actual_size,
         );
         
-        assert_eq!(result, 0);
-        assert_eq!(msg_type, 0);
-        assert_eq!(actual_size, 5);
-        assert_eq!(&recv_payload[..5], &payload);
+        assert_eq!(result, 0, "recv_message should return 0 on success");
+        assert_eq!(msg_type, 0, "Message type should be 0 (ThoughtCycle)");
+        assert_eq!(actual_size, 5, "Received payload size should be 5");
+        assert_eq!(&recv_payload[..5], &payload, "Received payload should match sent payload");
         
         // Cleanup
         let _ = kernel_reset();

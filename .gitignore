@@ -77,3 +77,16 @@ assets/checkpoints/*.json
 *.bak
 *.backup
 *.orig
+
+# Package formats and binary distributions
+*.deb
+*.rpm
+*.whl
+*.tar.gz
+*.zip
+*.dmg
+*.msi
+
+# Serialized Julia states
+*.jls
+*.ji

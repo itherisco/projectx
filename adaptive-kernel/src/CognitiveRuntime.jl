@@ -99,7 +99,7 @@ function _save_brain_buffer!(brain::Brain.JarvisBrain)
     end
 end
 
-function _build_perception(kernel::Kernel.KernelState)::Vector{Float32}
+function _build_perception(kernel::Kernel.KernelState)::Dict{String, Any}
     obs = kernel.world.observations
     confidence = Float32(get(kernel.self_metrics, "confidence", 0.8f0))
     energy = Float32(get(kernel.self_metrics, "energy", 1.0f0))
@@ -107,37 +107,55 @@ function _build_perception(kernel::Kernel.KernelState)::Vector{Float32}
     threats = severity > 0.8f0 ? 1.0f0 : 0.0f0
     uptime_hours = Float32(time() / 3600.0)
     user_activity = 0.5f0
-    return Float32[
-        obs.cpu_load,
-        obs.memory_usage,
-        obs.disk_io,
-        obs.network_latency,
-        severity,
-        threats,
-        Float32(obs.file_count),
-        Float32(obs.process_count),
-        energy,
-        confidence,
-        uptime_hours,
-        user_activity,
-    ]
+    return Dict{String, Any}(
+        "cpu_load" => Float32(obs.cpu_load),
+        "memory_usage" => Float32(obs.memory_usage),
+        "disk_io" => Float32(obs.disk_io),
+        "network_latency" => Float32(obs.network_latency),
+        "overall_severity" => severity,
+        "threats" => threats,
+        "file_count" => obs.file_count,
+        "process_count" => obs.process_count,
+        "energy_level" => energy,
+        "confidence" => confidence,
+        "system_uptime_hours" => uptime_hours,
+        "user_activity_level" => user_activity,
+        "goal_context" => zeros(Float32, 8),
+        "recent_rewards" => zeros(Float32, 10),
+        "time_budget_ms" => 100.0f0
+    )
 end
 
-function _brain_candidates(brain_output::Main.SharedTypes.BrainOutput)::Vector{Dict{String, Any}}
+function _brain_candidates(brain_output)::Vector{Dict{String, Any}}
     out = Dict{String, Any}[]
-    rank_conf = brain_output.confidence
-    for (i, action) in enumerate(brain_output.proposed_actions)
-        capability = get(BRAIN_ACTION_MAP, action, action)
-        template = get(CAPABILITY_CANDIDATES, capability, CAPABILITY_CANDIDATES["log_status"])
-        conf = clamp(rank_conf - Float32((i - 1) * 0.1), 0.1f0, 1.0f0)
-        push!(out, Dict(
-            "id" => template["id"],
-            "risk" => template["risk"],
-            "cost" => template["cost"],
-            "confidence" => conf,
-        ))
+    
+    # BrainOutput from original Brain.jl has `thought` field with action as Int
+    # Map to action strings
+    action_names = ["analyze", "optimize", "protect", "explore"]
+    
+    # Extract action from brain_output.thought.action
+    action_idx = 1
+    confidence = 0.5f0
+    if hasproperty(brain_output, :thought) && brain_output.thought !== nothing
+        # Thought has action as Int (1-4)
+        action_idx = clamp(brain_output.thought.action, 1, length(action_names))
+        confidence = max(0.1f0, min(0.95f0, brain_output.thought.probs !== nothing && !isempty(brain_output.thought.probs) ? 
+            Float32(maximum(brain_output.thought.probs)) : 0.5f0))
+    else
+        confidence = Float32(get(brain_output, :confidence, 0.5f0))
     end
-    isempty(out) && push!(out, CAPABILITY_CANDIDATES["log_status"])
+    
+    action = action_names[action_idx]
+    capability = get(BRAIN_ACTION_MAP, action, action)
+    template = get(CAPABILITY_CANDIDATES, capability, CAPABILITY_CANDIDATES["log_status"])
+    conf = clamp(confidence, 0.1f0, 1.0f0)
+    
+    push!(out, Dict(
+        "id" => template["id"],
+        "risk" => template["risk"],
+        "cost" => template["cost"],
+        "confidence" => conf,
+    ))
     return out
 end
 

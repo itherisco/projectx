@@ -2,6 +2,7 @@ using SQLite
 using Dates
 using UUIDs
 using JSON3
+import DBInterface: prepare, execute, close!, close
 
 println("Testing SQLite persistence...")
 
@@ -42,8 +43,8 @@ SQLite.execute(db, """
 println("✓ Experience written")
 
 # Read it back
-stmt = SQLite.prepare(db, "SELECT id, experience_type, content, timestamp, source, tags, confidence FROM experiences WHERE id = ?")
-result = SQLite.execute(stmt, (test_id,))
+stmt = prepare(db, "SELECT id, experience_type, content, timestamp, source, tags, confidence FROM experiences WHERE id = ?")
+result = execute(stmt, (test_id,))
 
 found = false
 read_id = ""
@@ -81,6 +82,6 @@ else
     println("✓ Direct database test passed")
 end
 
-SQLite.finalize!(stmt)
-SQLite.close(db)
+close!(stmt)
+close(db)
 println("✓ Test completed successfully")

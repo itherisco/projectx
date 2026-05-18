@@ -6,7 +6,8 @@ module SharedTypes
 using Dates
 using UUIDs
 
-export ActionProposal, Goal, GoalState, Thought, ReflectionEvent, IntentVector, ThoughtCycle, ThoughtCycleType, ThoughtContext,
+export ActionProposal, Goal, GoalState, Thought, ReflectionEvent, IntentVector, ThoughtCycle, ThoughtCycleType, ThoughtContext, IPCDomain,
+       ACTION_DOMAIN, BRIDGE_DOMAIN, SENSOR_DOMAIN,
        add_intent!, update_alignment!, get_alignment_penalty, update_goal_progress!, get_risk_value,
        # Brain types
        BrainHealth, BrainInput, BrainOutput, BrainConfig,
@@ -330,6 +331,16 @@ end
     THOUGHT_ANALYSIS
 end
 
+# ============================================================================
+# IPC DOMAIN ENUM - For Multiplexed Socket Routing
+# ============================================================================
+
+@enum IPCDomain begin
+    ACTION_DOMAIN  # Discrete commands requiring sanctioned approval
+    BRIDGE_DOMAIN  # TUI and direct text-based reasoning logs
+    SENSOR_DOMAIN  # Real-time telemetry subscription
+end
+
 """
     ThoughtContext - Typed context for thought cycles (replaces Dict{String, Any})
 """
@@ -384,6 +395,8 @@ end
     IntegrationActionProposal - Universal action proposal format
     Used as the canonical format for all three brains to communicate.
     Combines fields from both JarvisTypes.ActionProposal and SharedTypes.ActionProposal.
+    
+    Added `domain` field for multiplexed socket routing (Phase 3).
 """
 struct IntegrationActionProposal
     id::UUID
@@ -395,6 +408,7 @@ struct IntegrationActionProposal
     reasoning::String
     impact_estimate::Float32
     timestamp::DateTime
+    domain::IPCDomain          # Multiplexed socket routing domain
 end
 
 # Constructor with auto-generated UUID and validation
@@ -405,7 +419,8 @@ function IntegrationActionProposal(
     reward::Float32,
     risk::Float32;
     reasoning::String = "",
-    impact::Float32 = 0.5f0
+    impact::Float32 = 0.5f0,
+    domain::IPCDomain = ACTION_DOMAIN  # Default to action domain
 )::IntegrationActionProposal
     # Validate all Float32 fields - SECURITY FIX for Vulnerability #1 & #2
     _validate_float32_bounds(confidence, "confidence", 0.0f0, 1.0f0)
@@ -423,7 +438,8 @@ function IntegrationActionProposal(
         risk,
         reasoning,
         impact,
-        now()
+        now(),
+        domain
     )
 end
 
@@ -534,11 +550,19 @@ mutable struct BrainConfig
     gamma::Float32
     deterministic::Bool
     max_cycles::Int
+    confidence_threshold::Float32
+    advisory_mode::Bool
+    execution_bypass_blocked::Bool
+    fallback_to_heuristic::Bool
+    enable_training::Bool
 end
 
-BrainConfig() = BrainConfig(0.01f0, 0.95f0, false, 1000)
+BrainConfig() = BrainConfig(0.01f0, 0.95f0, false, 1000, 0.5f0, true, true, false, true)
 
 # Export Integration types
 export IntegrationActionProposal, IntegrationWorldState
+
+# Export enum value aliases
+export ACTION_DOMAIN, BRIDGE_DOMAIN, SENSOR_DOMAIN
 
 end # module SharedTypes
