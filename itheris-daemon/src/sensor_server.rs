@@ -63,29 +63,41 @@ async fn handle_sensor_client(stream: UnixStream) {
 }
 
 /// Create socket directory if needed and bind listener
-fn create_sensor_listener(socket_path: &str) -> UnixListener {
+fn create_sensor_listener(socket_path: &str) -> std::io::Result<UnixListener> {
     let path = PathBuf::from(socket_path);
-    
+
     if let Some(parent) = path.parent() {
-        // Try to create the directory first
-        let _ = std::fs::create_dir_all(parent);
-        if !parent.exists() {
-            log::error!("Sensor directory does not exist: {}", parent.display());
-        }
+        std::fs::create_dir_all(parent).map_err(|e| {
+            std::io::Error::new(
+                e.kind(),
+                format!("Failed to create sensor directory {}: {}", parent.display(), e),
+            )
+        })?;
     }
-    
+
     if path.exists() {
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).map_err(|e| {
+            std::io::Error::new(
+                e.kind(),
+                format!("Failed to remove existing socket {}: {}", path.display(), e),
+            )
+        })?;
     }
-    
-    UnixListener::bind(&path).expect("Failed to bind sensor socket")
+
+    UnixListener::bind(&path)
 }
 
 /// Start the sensor server that Julia connects to
 pub async fn start_sensor_server() {
     let socket_path = crate::ipc_server::socket_path_sensor();
-    
-    let listener = create_sensor_listener(&socket_path);
+
+    let listener = match create_sensor_listener(&socket_path) {
+        Ok(l) => l,
+        Err(e) => {
+            log::error!("Failed to create sensor listener: {}", e);
+            return;
+        }
+    };
     log::info!("📡 Sensor server listening on {}", socket_path);
     
     loop {

@@ -452,7 +452,6 @@ main() {
     echo "════════════════════════════════════════════════════════════════════════════"
 
     # Run startup sequence
-    cleanup_zombified_processes
     check_prerequisites
     log_marker "prerequisites_ok"
     setup_environment

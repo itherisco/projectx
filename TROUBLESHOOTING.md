@@ -68,3 +68,60 @@ tail -f ~/.itheris/logs/warden.log
 # Check zram compression ratios
 cat /sys/block/zram0/mm_stat 2>/dev/null || echo "zram stats not available"
 ```
+
+---
+
+## Socket Binding Failures
+
+### Problem
+The system fails to start properly or socket binding errors occur during startup.
+
+### Root Cause
+Socket binding failures typically occur when:
+- Another process is already bound to the socket path
+- The socket directory does not exist or has permission issues
+- Previous daemon instance did not clean up sockets properly
+
+### Solution
+1. **Check for existing processes using the socket:**
+   ```bash
+   lsof /run/itheris/itheris.sock 2>/dev/null || echo "No process found"
+   ```
+
+2. **Verify socket directory exists:**
+   ```bash
+   ls -la /run/itheris/
+   ```
+
+3. **Clean up stale sockets before restart:**
+   ```bash
+   rm -f /run/itheris/*.sock
+   ```
+
+4. **Ensure proper permissions:**
+   ```bash
+   sudo chown -R $(whoami) /run/itheris
+   ```
+
+5. **Check sensor_server.rs error handling** - Directory creation errors are now properly propagated instead of being silently ignored.
+
+---
+
+## Cleaned Process Errors
+
+### Problem
+The cleanup_zombified_processes function unexpectedly terminates valid processes (e.g., VS Code Julia server) during system startup.
+
+### Root Cause
+A duplicate call to `cleanup_zombified_processes` in `run_itheris.sh` was killing non-zombie processes. The function was being called twice - once correctly and once in a redundant cleanup step.
+
+### Solution
+- The duplicate call has been removed from `run_itheris.sh`
+- Verify cleanup is only called once during the startup sequence
+- Check for orphaned processes with:
+  ```bash
+  ps aux | grep -E "(julia|itheris)" | grep -v grep
+  ```
+
+### Prevention
+Monitor the startup script for duplicate cleanup calls. The cleanup function should only execute once after the main daemon process has started.

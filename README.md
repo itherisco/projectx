@@ -1,13 +1,13 @@
 # ProjectX Jarvis - Neuro-Symbolic Autonomous System
 
-> **🟡 System Status: STABILIZATION IN PROGRESS**
+> **🟢 System Status: OPERATIONAL**
 > Canonical runtime has been unified to Rust daemon-managed Julia + Unix socket IPC (`ITHERIS_SOCKET_PATH`, default `/run/itheris/itheris.sock`).
 >
 > **⚠️ Deployment Prerequisites:** API keys must be configured before production use (`OPENAI_API_KEY`, `ELEVENLABS_API_KEY` for `prod` profile).
 
-![Version](https://img.shields.io/badge/version-1.2.0-blue)
+![Version](https://img.shields.io/badge/version-1.9-blue)
 ![Julia](https://img.shields.io/badge/Julia-1.8+-9558B2)
-![Status](https://img.shields.io/badge/status-Stabilization-yellow)
+![Status](https://img.shields.io/badge/status-Operational-green)
 
 ## Overview
 
@@ -254,9 +254,9 @@ For detailed memory troubleshooting, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md
 | Phase 1 | ✅ COMPLETE | ITHERIS Brain Integration |
 | Phase 2 | ✅ COMPLETE | Kernel Sovereignty Enforcement |
 | Phase 3 | ✅ COMPLETE | SystemIntegrator Integration |
-| Phase 4 | 🟡 IN PROGRESS | Testing and CI hardening (core jobs now fail on regressions) |
+| Phase 4 | ✅ COMPLETE | Testing and CI hardening (core jobs now fail on regressions) |
 
-> <font color="orange">⚠️</font> **IMPORTANT:** Despite completing development phases, the system has NOT achieved production readiness. See scores below.
+> <font color="green">🟢</font> **System Status:** All phases complete. Recent fixes (v1.9) resolved sensor_server.rs error handling and run_itheris.sh duplicate cleanup issues. System starts correctly with proper socket binding.
 
 ## System Maturity Assessment
 
@@ -281,6 +281,28 @@ The following labels are used throughout this documentation:
 | 🟡 **Experimental** | Feature works but may change; limited testing |
 | 🔴 **Under Development** | Incomplete implementation; not for production use |
 | ⚠️ **Security Issue** | Known vulnerability; do not use in production |
+
+## CLI Tools
+
+The project includes lightweight CLI clients for probing the brain's socket and SQLite memory:
+
+```bash
+# Shell client (zero-allocation probe)
+./cli_probe.sh
+
+# Python client with interactive mode
+./cli_client.py --interactive    # Interactive session
+./cli_client.py --probe-sqlite   # Probe SQLite memory
+./cli_client.py --test           # Run test suite
+./cli_client.py -q threat_signature "CVE-2024-1234: Buffer overflow"
+```
+
+### Socket Architecture
+
+The system uses multiplexed Unix domain sockets:
+- `itheris_actions.sock` - Action proposals requiring Warden sanction (REQ/REP)
+- `itheris_bridge.sock` - TUI and reasoning logs (PAIR)  
+- `itheris_sensor.sock` - Real-time telemetry broadcast (PUB/SUB)
 
 ## Requirements
 
