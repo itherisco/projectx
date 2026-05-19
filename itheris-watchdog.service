@@ -1,115 +1,14 @@
 [Unit]
-Description=Itheris Sovereign Watchdog - Hardware Deployment Verification
-Documentation=https://github.com/itheris/projectx/docs/SOVEREIGN_WATCHDOG.md
-After=itheris-daemon.service network.target
-Wants=itheris-daemon.service
+Description=ITHERIS Sovereign Watchdog Service
+After=network.target
 
 [Service]
 Type=simple
 User=badra
-Group=badra
-WorkingDirectory=/home/badra/projectx
-
-# Environment
-Environment="JULIA_PROJECT=/home/badra/projectx/adaptive-kernel"
-Environment="JULIA_NUM_THREADS=2"
-Environment="ITHERIS_WATCHDOG_LOG_LEVEL=info"
-Environment="ITHERIS_AUDIT_DIR=/home/badra/.itheris/audit"
-Environment="PAGER=cat"
-
-# Main watchdog process
-ExecStart=/usr/local/bin/julia --project=/home/badra/projectx/adaptive-kernel -e '
-    using SovereignWatchdog
-    using HardwareSelfCorrection
-    
-    # Initialize systems
-    @info "Starting Sovereign Watchdog Service..."
-    
-    # Create watchdog configuration
-    config = WatchdogConfig()
-    config.test_duration_hours = 48  # Max test duration
-    config.enable_self_correction = true
-    config.enable_emergency_shutdown = true
-    config.audit_log_path = "/home/badra/.itheris/audit/sovereign_audit.jsonl"
-    config.metrics_interval_seconds = 5
-    
-    # Initialize recovery engine
-    recovery_config = SelfCorrectionConfig()
-    recovery_config.enable_auto_throttle = true
-    recovery_config.enable_emergency_checkpoint = true
-    recovery_config.checkpoint_interval_minutes = 5
-    
-    engine = initialize_recovery_engine(recovery_config)
-    
-    # Start sovereign test
-    @info "Initiating 48-hour Sovereign Autonomy test..."
-    @info "Test will validate hardware deployment without human intervention"
-    
-    try
-        test = run_sovereign_test(
-            hours=48,
-            enable_correction=true
-        )
-        
-        # Save results
-        save_test_results(test, "/home/badra/.itheris/test_results.json")
-        
-        @info "Sovereign test completed successfully"
-        
-    catch e
-        @error "Sovereign test failed: $e"
-        # Create checkpoint before exit
-        create_emergency_checkpoint(engine)
-        rethrow(e)
-    end
-'
-
-# Restart policy
-Restart=on-failure
-RestartSec=60
-StartLimitInterval=300
-StartLimitBurst=3
-
-# Resource limits (for 4GB system safety)
-CPUQuota=80%
-MemoryMax=1G
-MemorySwapMax=0
-TasksMax=50
-
-# Security hardening
-NoNewPrivileges=true
-ProtectSystem=strict
-ProtectHome=read-only
-ReadWritePaths=/home/badra/.itheris /tmp
-ProtectKernelTunables=true
-ProtectKernelModules=true
-ProtectControlGroups=true
-RestrictSUIDSGID=true
-LockPersonality=true
-RestrictRealtime=true
-RestrictNamespaces=true
-PrivateTmp=true
-PrivateDevices=false  # Need GPIO access
-ProtectClock=true
-ProtectHostname=true
-ProtectProc=invisible
-RemoveIPC=true
-
-# Capability bounding (minimal required)
-AmbientCapabilities=CAP_SYS_NICE
-CapabilityBoundingSet=CAP_SYS_NICE
-
-# System call filtering
-SystemCallFilter=@system-service
-SystemCallErrorNumber=EPERM
-SystemCallArchitectures=native
-
-# Logging
-StandardOutput=journal
-StandardError=journal
-SyslogIdentifier=itheris-watchdog
-LogRateLimitIntervalSec=30
-LogRateLimitBurst=100
+WorkingDirectory=/home/badra/Documents/alpha/projectx
+ExecStart=/usr/local/bin/julia --project=/home/badra/Documents/alpha/projectx/adaptive-kernel -e 'using SovereignWatchdog; run_sovereign_test(hours=48)'
+Restart=always
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target

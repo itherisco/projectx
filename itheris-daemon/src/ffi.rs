@@ -549,7 +549,9 @@ use std::path::Path;
 const ALLOWED_WRITE_PATHS: &[&str] = &[
     "sandbox",
     "sandbox/output.txt",
-    "/tmp/itheris",
+    "/run/itheris",
+    "/run/itheris/sandbox",
+    "/tmp/itheris",  // Legacy compatibility
     "/tmp/itheris/sandbox",
 ];
 

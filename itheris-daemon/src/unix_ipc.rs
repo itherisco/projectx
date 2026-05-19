@@ -22,7 +22,8 @@ use libloading::{Library, Symbol};
 use std::time::Duration;
 /// Legacy Berth-compatible IPC socket path.
 /// Canonical Julia<->Warden runtime traffic uses ipc_server.rs and ITHERIS_SOCKET_PATH.
-pub const WARDEN_SOCKET_PATH: &str = "/tmp/itheris_legacy.sock";
+/// This path is kept for backward compatibility with legacy scripts.
+pub const WARDEN_SOCKET_PATH: &str = "/run/itheris/itheris_legacy.sock";
 
 /// Workspace directory for dynamically generated scripts
 pub const WORKSPACE_DIR: &str = "./workspace";

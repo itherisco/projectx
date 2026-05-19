@@ -1,18 +1,19 @@
 #!/bin/bash
 # Shared runtime defaults for canonical ITHERIS startup.
-# Canonical location: /tmp/itheris for synchronized Julia-Rust IPC
+# Canonical location: /run/itheris for synchronized Julia-Rust IPC (per SOP)
 
 set -euo pipefail
 
-# Ensure runtime directory is writable by current user
-export ITHERIS_HOME="${ITHERIS_HOME:-/tmp/itheris}"
+# Canonical IPC directory - /run is the standard for system-wide IPC per FHS
+export ITHERIS_HOME="${ITHERIS_HOME:-/run/itheris}"
 export ITHERIS_RUN_DIR="${ITHERIS_RUN_DIR:-${ITHERIS_HOME}}"
-export ITHERIS_LOG_DIR="${ITHERIS_LOG_DIR:-${ITHERIS_HOME}/logs}"
-export ITHERIS_DATA_DIR="${ITHERIS_DATA_DIR:-${ITHERIS_HOME}/data}"
+export ITHERIS_LOG_DIR="${ITHERIS_LOG_DIR:-${HOME}/.itheris/logs}"
+export ITHERIS_DATA_DIR="${ITHERIS_DATA_DIR:-${HOME}/.itheris/data}"
 
 # Create and verify directories are writable
 mkdir -p "${ITHERIS_RUN_DIR}" "${ITHERIS_LOG_DIR}" "${ITHERIS_DATA_DIR}" 2>/dev/null || true
 
+# Socket paths - all derived from canonical /run/itheris base per SOP
 export ITHERIS_SOCKET_PATH="${ITHERIS_SOCKET_PATH:-${ITHERIS_RUN_DIR}/itheris.sock}"
 export ITHERIS_ACTIONS_SOCKET_PATH="${ITHERIS_ACTIONS_SOCKET_PATH:-${ITHERIS_RUN_DIR}/itheris_actions.sock}"
 export ITHERIS_BRIDGE_SOCKET_PATH="${ITHERIS_BRIDGE_SOCKET_PATH:-${ITHERIS_RUN_DIR}/itheris_bridge.sock}"

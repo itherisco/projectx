@@ -222,7 +222,7 @@ impl Default for DaemonConfig {
             .unwrap_or(9090);
 
         DaemonConfig {
-            julia_path: std::env::var("JULIA_PATH").unwrap_or_else(|_| "julia".to_string()),
+            julia_path: std::env::var("JULIA_PATH").unwrap_or_else(|_| "/home/badra/.juliaup/bin/julia".to_string()),
             adaptive_kernel_path,
             health_check_interval_secs: 30,
             watchdog_timeout_secs: 120,
@@ -466,16 +466,12 @@ impl ItherisDaemon {
          info!("🧠 Spawning Julia brain... (attempt {}/{})", retries + 1, Self::MAX_SPAWN_RETRIES);
 
         // ============================================================================
-        // CANONICAL KERNEL PATH - Dynamic resolution with environment override
+        // CANONICAL KERNEL PATH - Use config with robust path resolution
         // ============================================================================
-        // Dynamically resolve the path to the Julia brain with environment variable override.
-        // This eliminates hardcoded absolute paths that guarantee failure on folder changes.
-        let brain_path = std::env::var("ITHERIS_CORTEX_PATH").unwrap_or_else(|_| {
-            // Fallback: Assume we are running from the project root and point to adaptive-kernel
-            let current_dir = std::env::current_dir().expect("CRITICAL: Failed to determine current working directory");
-            let default_path = current_dir.join("adaptive-kernel");
-            default_path.to_string_lossy().into_owned()
-        });
+        // Use the adaptive_kernel_path from config, which has robust fallback logic that
+        // handles both running from project root and from the itheris-daemon subdirectory.
+        // The config already checks: ./adaptive-kernel, ../adaptive-kernel, and environment vars.
+        let brain_path = self.config.adaptive_kernel_path.clone();
 
         // The canonical run.jl path - canonical entry point
         let canonical_run_path = format!("{}/run.jl", brain_path);
@@ -484,7 +480,7 @@ impl ItherisDaemon {
         if !std::path::Path::new(&canonical_run_path).exists() {
             return Err(format!(
                 "CRITICAL STARTUP FAILURE (C4): Julia Cortex entry point not found at '{}'. \
-                 Please verify your directory structure or set the ITHERIS_CORTEX_PATH environment variable.",
+                 Please verify your directory structure or set the ITHERIS_KERNEL_PATH environment variable.",
                 canonical_run_path
             ));
         }
@@ -494,7 +490,7 @@ impl ItherisDaemon {
 
         // Setup log file paths for Julia output capture
         let log_dir = std::env::var("ITHERIS_LOG_DIR")
-            .unwrap_or_else(|_| "/tmp/itheris/logs".to_string());
+            .unwrap_or_else(|_| "/home/badra/.itheris/logs".to_string());
         let _ = std::fs::create_dir_all(&log_dir);
         let stdout_log = format!("{}/julia_stdout.log", log_dir);
         let stderr_log = format!("{}/julia_stderr.log", log_dir);
@@ -759,9 +755,9 @@ impl ItherisDaemon {
                                     *julia_process = None;
                                     drop(julia_process);
 
-                                    // Log hint to check Julia output
-                                    let log_dir = std::env::var("ITHERIS_LOG_DIR")
-                                        .unwrap_or_else(|_| "/tmp/itheris/logs".to_string());
+// Log hint to check Julia output
+                                     let log_dir = std::env::var("ITHERIS_LOG_DIR")
+                                         .unwrap_or_else(|_| "/home/badra/.itheris/logs".to_string());
                                     info!("   📋 Check Julia logs for error details:");
                                     info!("      - {}/julia_stdout.log", log_dir);
                                     info!("      - {}/julia_stderr.log", log_dir);
@@ -1917,7 +1913,7 @@ async fn async_main() -> Result<(), String> {
     // Start Action Listener
     let grpc_state_for_actions = grpc_state.clone();
     let actions_socket = std::env::var("ITHERIS_ACTIONS_SOCKET_PATH")
-        .unwrap_or_else(|_| "/tmp/itheris/itheris_actions.sock".to_string());
+        .unwrap_or_else(|_| "/run/itheris/itheris_actions.sock".to_string());
     tokio::spawn(async move {
         start_action_listener(&actions_socket, grpc_state_for_actions).await;
     });
@@ -1928,7 +1924,7 @@ async fn async_main() -> Result<(), String> {
     let legos_path = std::path::PathBuf::from("./legos");
     let bridge_state = BridgeProtocolState::new(legos_path, grpc_state_for_bridge);
     let bridge_socket = std::env::var("ITHERIS_BRIDGE_SOCKET_PATH")
-        .unwrap_or_else(|_| "/tmp/itheris/itheris_bridge.sock".to_string());
+        .unwrap_or_else(|_| "/run/itheris/itheris_bridge.sock".to_string());
     let bridge_socket_log = bridge_socket.clone();
     tokio::spawn(async move {
         start_bridge_server(&bridge_socket, bridge_state).await;

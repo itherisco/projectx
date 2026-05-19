@@ -22,16 +22,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::kernel::{ItherisDaemonKernel, KernelAction, ActionType, RiskLevel};
 
 /// Get the base directory for sockets from ITHERIS_SOCKET_PATH
-/// Returns ~/.itheris/run if not set, or the directory containing the socket
+/// Returns /run/itheris if not set (canonical default per SOP), or the directory containing the socket
 fn get_socket_base_dir() -> String {
     std::env::var("ITHERIS_SOCKET_PATH")
         .ok()
         .and_then(|path| std::path::Path::new(&path).parent().map(|p| p.to_string_lossy().to_string()))
         .unwrap_or_else(|| {
-            // Default to user-writable path
-            dirs::home_dir()
-                .map(|h| h.join(".itheris").join("run").to_string_lossy().to_string())
-                .unwrap_or_else(|| "/tmp/itheris".to_string())
+            // Canonical default: /run/itheris (per SOP for system-wide IPC)
+            "/run/itheris".to_string()
         })
 }
 
@@ -255,6 +253,7 @@ impl WardenResponse {
 fn intent_to_action_type(intent: &str, target: &str) -> Option<ActionType> {
     match intent.to_lowercase().as_str() {
         "heartbeat" => None,
+        "training_telemetry" => Some(ActionType::ModifyState),
         "execute_capability" | "execute" => Some(ActionType::Execute),
         "write_file" | "write" => Some(ActionType::WriteFile),
         "read_file" | "read" => Some(ActionType::ReadFile),
@@ -309,6 +308,26 @@ async fn handle_request(
     if intent_lower == "heartbeat" {
         kernel.record_julia_heartbeat().await;
         return WardenResponse::sanctioned(serde_json::json!({"message": "heartbeat_received"}));
+    }
+
+    // Log training telemetry from Julia brain (no action needed, just acknowledgment)
+    // Input validation to prevent log injection or memory exhaustion from malformed data
+    if intent_lower == "training_telemetry" {
+        if let Some(ref params) = request.params {
+            // Validate epoch is within reasonable bounds (prevent overflow/injection)
+            let epoch = params.get("epoch").and_then(|v| v.as_u64()).unwrap_or(0);
+            if epoch > 100_000 { return WardenResponse::vetoed("Invalid epoch value"); }
+            
+            // Validate loss is within reasonable bounds (prevent NaN/Inf display issues)
+            let loss = params.get("loss").and_then(|v| v.as_f64());
+            if let Some(l) = loss {
+                if !l.is_finite() { return WardenResponse::vetoed("Invalid loss value (NaN/Inf)"); }
+            }
+            
+            log::info!("🧠 Training telemetry received - epoch: {}, loss: {:?}",
+                epoch, loss);
+        }
+        return WardenResponse::sanctioned(serde_json::json!({"status": "logged"}));
     }
 
     let action_type = match intent_to_action_type(&request.intent, &request.target) {
@@ -458,12 +477,35 @@ fn cleanup_all_sockets() {
 }
 
 /// Create and bind a Unix socket listener with proper permissions
+/// Includes directory existence check with backoff retry
 async fn create_socket_listener(socket_path: &str, kernel: Arc<ItherisDaemonKernel>, gate: Arc<Semaphore>) {
     let path = PathBuf::from(socket_path);
     
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+    // Wait for parent directory to exist (with backoff) - ensure IPC directory is ready
+    let parent = match path.parent() {
+        Some(p) => p.to_path_buf(),
+        None => {
+            log::error!("Invalid socket path (no parent directory): {}", socket_path);
+            return;
+        }
+    };
+    
+    // Retry directory creation with exponential backoff
+    let mut retries = 0;
+    let max_retries = 5;
+    while !parent.exists() && retries < max_retries {
+        log::warn!("Waiting for IPC directory {} (attempt {}/{})...", 
+                   parent.display(), retries + 1, max_retries);
+        std::thread::sleep(std::time::Duration::from_millis(100 * (1 << retries)));
+        let _ = std::fs::create_dir_all(&parent);
+        retries += 1;
     }
+    
+    if !parent.exists() {
+        log::error!("IPC directory does not exist after retries: {}", parent.display());
+        return;
+    }
+    
     if path.exists() {
         let _ = std::fs::remove_file(&path);
     }

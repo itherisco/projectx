@@ -33,7 +33,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 # Socket paths
-SOCKET_DIR="/tmp/itheris"
+SOCKET_DIR="/run/itheris"
 SOCKET_PATH="${ITHERIS_SOCKET_PATH:-${SOCKET_DIR}/itheris.sock}"
 SHM_PATH="${ITHERIS_SHM_PATH:-/dev/shm/itheris_ipc}"
 
@@ -106,8 +106,9 @@ check_dependencies() {
 setup_environment() {
     print_header "Setting Up Environment"
     
-    # Create required directories
+    # Create required directories with canonical /run/itheris path
     mkdir -p "${SOCKET_DIR}"
+    chmod 750 "${SOCKET_DIR}" 2>/dev/null || true
     mkdir -p "/home/badra/.itheris/logs"
     mkdir -p "/home/badra/.itheris/data"
     

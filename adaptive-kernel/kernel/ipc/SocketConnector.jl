@@ -17,7 +17,6 @@ using UUIDs
 using Dates
 using DataFrames
 using SQLite
-using ZMQ
 
 # Import SharedTypes for IPCDomain (must be imported before OnlineLearning which may use it)
 include(joinpath(@__DIR__, "..", "..", "src", "SharedTypes", "types.jl"))
@@ -44,25 +43,33 @@ using .SQLiteMemory
 
 # ── Socket paths derived from ITHERIS_SOCKET_PATH (single source of truth) ───
 # ITHERIS_SOCKET_PATH points to the main socket file; other sockets derive from its directory
-# Example: ITHERIS_SOCKET_PATH=/home/user/.itheris/run/itheris.sock
-#          => ACTIONS=/home/user/.itheris/run/itheris_actions.sock
+# Example: ITHERIS_SOCKET_PATH=/run/itheris/itheris.sock
+#          => ACTIONS=/run/itheris/itheris_actions.sock
 
 # Base directory derived from ITHERIS_SOCKET_PATH environment variable
-# If not set, defaults to ~/.itheris/run for backward compatibility
+# Canonical default: /run/itheris per SOP for system-wide IPC (FHS compliant)
 const SOCKET_BASE_DIR = let
     path = get(ENV, "ITHERIS_SOCKET_PATH", "")
-    if isempty(path)
-        # Default to user-writable path when env var not set
-        joinpath(homedir(), ".itheris", "run")
+    if isempty(path) || isempty(strip(path))
+        # Validate: don't use empty path - canonical default is /run/itheris per SOP
+        @debug "ITHERIS_SOCKET_PATH not set or empty, using canonical default: /run/itheris"
+        "/run/itheris"
     else
         # Extract directory from the socket path using splitdir
         # splitdir returns (dir, file), so [1] is the directory
-        splitdir(path)[1]
+        # Validate we get a proper directory, not empty
+        extracted_dir = splitdir(path)[1]
+        if isempty(extracted_dir) || extracted_dir == path
+            @debug "Invalid ITHERIS_SOCKET_PATH format, using canonical default: /run/itheris"
+            "/run/itheris"
+        else
+            extracted_dir
+        end
     end
 end
 
 # Default socket path for backward compatibility (legacy monolithic socket)
-const DEFAULT_SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", joinpath(homedir(), ".itheris", "run", "itheris.sock"))
+const DEFAULT_SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", joinpath("/run/itheris", "itheris.sock"))
 
 # Legacy monolithic socket path (DEPRECATED - kept for backward compatibility)
 const SOCKET_PATH = joinpath(SOCKET_BASE_DIR, "itheris.sock")
@@ -71,7 +78,14 @@ const SOCKET_PATH = joinpath(SOCKET_BASE_DIR, "itheris.sock")
 # These are the three specialized sockets used by the Rust Warden daemon
 const SOCKET_PATH_ACTIONS = joinpath(SOCKET_BASE_DIR, "itheris_actions.sock")
 const SOCKET_PATH_BRIDGE  = joinpath(SOCKET_BASE_DIR, "itheris_bridge.sock")
-const SOCKET_PATH_SENSOR  = joinpath(SOCKET_BASE_DIR, "itheris_sensor.sock")
+
+# ── Sensor Socket Architecture ───────────────────────────────────────────────
+# itheris_sensor.sock is a telemetry broadcast socket:
+#   - Rust daemon runs a server on this socket (sensor_server.rs)
+#   - Ambient sensor pushes telemetry data via broadcast channel
+#   - Julia Brain connects to this socket to RECEIVE telemetry (read-only client)
+#   - The server binds and broadcasts; Julia connects to receive
+const SOCKET_PATH_SENSOR = joinpath(SOCKET_BASE_DIR, "itheris_sensor.sock")
 
 # ── IPC timeout & hibernation constants ------------------------------------
 "Max seconds to wait for a Warden response before declaring timeout."
@@ -196,67 +210,120 @@ end
 """
     MultiplexedConnection
 
-Holds separate ZMQ sockets for each IPC domain.
+Holds separate Unix domain sockets for each IPC domain.
 Prevents telemetry bursts from blocking critical system actions.
 """
-struct MultiplexedConnection
-    actions::ZMQ.Socket
-    bridge::ZMQ.Socket
-    sensor::ZMQ.Socket
+mutable struct MultiplexedConnection
+    actions::Union{IO, Nothing}
+    bridge::Union{IO, Nothing}
+    sensor::Union{IO, Nothing}
+    sensor_task::Union{Task, Nothing}
+    sensor_stop::Channel{Bool}  # Stop signal for graceful shutdown
     is_active::Bool
+    sensor_callback::Function
 end
 
+# Default sensor callback (no-op)
+noop_sensor_callback(_msg) = nothing
+
 """
-    init_multiplexed(base_path::String = SOCKET_BASE_DIR) -> MultiplexedConnection
+    init_multiplexed(base_path::String = SOCKET_BASE_DIR; sensor_callback = noop_sensor_callback) -> MultiplexedConnection
 
 Initialize connections to the specialized Rust IPC sockets (Option A architecture).
-Uses ZMQ for cross-platform socket compatibility.
+Uses raw POSIX Unix domain sockets for zero-overhead communication.
 
 # Socket Types:
-- Actions: REQ/REP pattern for discrete commands requiring sanction
-- Bridge: PAIR pattern for TUI and reasoning logs
-- Sensor: SUB pattern for real-time telemetry broadcast
+- Actions: REQ/REP pattern for discrete commands requiring sanction (newline-delimited JSON)
+- Bridge: Dedicated stream for TUI and reasoning logs
+- Sensor: Stream reader for real-time telemetry broadcast
 
 # Arguments
 - `base_path::String`: Base directory for socket files (defaults to SOCKET_BASE_DIR)
+- `sensor_callback`: Function to call when sensor telemetry arrives
 
 # Returns
-- `MultiplexedConnection`: Connection object with three ZMQ sockets
+- `MultiplexedConnection`: Connection object with three raw Unix sockets
 """
-function init_multiplexed(base_path::String = SOCKET_BASE_DIR)
-    ctx = Context()
-    
+function init_multiplexed(base_path::String = SOCKET_BASE_DIR; sensor_callback = noop_sensor_callback)
     # Use the defined socket path constants for consistency
-    path_actions = "ipc://$(SOCKET_PATH_ACTIONS)"
-    path_bridge  = "ipc://$(SOCKET_PATH_BRIDGE)"
-    path_sensor  = "ipc://$(SOCKET_PATH_SENSOR)"
+    path_actions = SOCKET_PATH_ACTIONS
+    path_bridge  = SOCKET_PATH_BRIDGE
+    path_sensor  = SOCKET_PATH_SENSOR
 
-    # Socket Initialization with appropriate patterns
-    s_actions = Socket(ctx, REQ)
-    s_bridge  = Socket(ctx, PAIR)
-    s_sensor  = Socket(ctx, SUB)
+    # Initialize socket handles
+    s_actions = nothing
+    s_bridge = nothing
+    s_sensor = nothing
+    sensor_task = nothing
+    sensor_stop = Channel{Bool}(1)
+
+    # Check if socket files exist before attempting connection
+    if !ispath(path_actions)
+        @error "[Multiplexed] Actions socket not found at $path_actions"
+        return MultiplexedConnection(nothing, nothing, nothing, nothing, sensor_stop, false, sensor_callback)
+    end
 
     try
-        connect(s_actions, path_actions)
-        connect(s_bridge, path_bridge)
-        connect(s_sensor, path_sensor)
-        
-        # Subscribe to all sensor topics
-        subscribe(s_sensor, "") 
-        
-        @info "[OptionA] Multiplexed IPC sockets connected successfully" actions=SOCKET_PATH_ACTIONS bridge=SOCKET_PATH_BRIDGE sensor=SOCKET_PATH_SENSOR
-        
-        return MultiplexedConnection(s_actions, s_bridge, s_sensor, true)
+        # Connect to Unix domain sockets using raw POSIX streams
+        s_actions = Sockets.connect(path_actions)
+        @debug "[Multiplexed] Connected to Actions socket at $path_actions"
     catch e
-        @error "[OptionA] Failed to initialize multiplexed sockets" error=e actions=SOCKET_PATH_ACTIONS bridge=SOCKET_PATH_BRIDGE sensor=SOCKET_PATH_SENSOR
-        return MultiplexedConnection(s_actions, s_bridge, s_sensor, false)
+        @error "[Multiplexed] Failed to connect to Actions socket: $e"
+        return MultiplexedConnection(nothing, nothing, nothing, nothing, sensor_stop, false, sensor_callback)
     end
+
+    try
+        s_bridge = Sockets.connect(path_bridge)
+        @debug "[Multiplexed] Connected to Bridge socket at $path_bridge"
+    catch e
+        @warn "[Multiplexed] Failed to connect to Bridge socket: $e - continuing without bridge"
+    end
+
+    try
+        s_sensor = Sockets.connect(path_sensor)
+        @debug "[Multiplexed] Connected to Sensor socket at $path_sensor"
+
+        # Start async task to handle sensor telemetry with stop signal
+        sensor_task = @async begin
+            try
+                while isopen(s_sensor)
+                    # Check for stop signal periodically
+                    if isready(sensor_stop)
+                        take!(sensor_stop)
+                        break
+                    end
+                    msg = readline(s_sensor)
+                    if isempty(msg)
+                        continue
+                    end
+                    # Call the callback with received telemetry
+                    try
+                        sensor_callback(msg)
+                    catch cb_err
+                        @warn "[Multiplexed] Sensor callback error: $cb_err"
+                    end
+                end
+            catch e
+                @warn "[Multiplexed] Sensor stream error: $e"
+            finally
+                # Ensure socket is closed
+                try close(s_sensor) catch; end
+            end
+        end
+    catch e
+        @warn "[Multiplexed] Failed to connect to Sensor socket: $e - continuing without sensor"
+    end
+
+    @info "[OptionA] Multiplexed IPC sockets initialized" actions=path_actions bridge=path_bridge sensor=path_sensor
+
+    return MultiplexedConnection(s_actions, s_bridge, s_sensor, sensor_task, sensor_stop, true, sensor_callback)
 end
 
 """
     dispatch_to_warden(conn::MultiplexedConnection, proposal::IntegrationActionProposal)
 
 Route an action proposal to the correct socket based on its domain.
+Uses newline-delimited JSON over raw POSIX sockets.
 """
 function dispatch_to_warden(conn::MultiplexedConnection, proposal::IntegrationActionProposal)
     payload = JSON3.write(Dict(
@@ -269,16 +336,77 @@ function dispatch_to_warden(conn::MultiplexedConnection, proposal::IntegrationAc
     
     try
         if proposal.domain == DOMAIN_ACTION
-            ZMQ.send(conn.actions, payload)
+            if conn.actions !== nothing && isopen(conn.actions)
+                write(conn.actions, payload * "\n")
+                flush(conn.actions)
+                return true
+            else
+                @error "[Multiplexed] Actions socket not available"
+                return false
+            end
         elseif proposal.domain == DOMAIN_BRIDGE
-            ZMQ.send(conn.bridge, proposal.reasoning)
+            if conn.bridge !== nothing && isopen(conn.bridge)
+                write(conn.bridge, proposal.reasoning * "\n")
+                flush(conn.bridge)
+                return true
+            else
+                @warn "[Multiplexed] Bridge socket not available, skipping dispatch"
+                return false
+            end
         else
-            # Sensors are handled via async listener, not direct dispatch
-            @warn "[Multiplexed] Attempted to dispatch to SENSOR domain - use async listener instead"
+            # Sensors are handled via async listener with callback
+            @warn "[Multiplexed] Attempted to dispatch to SENSOR domain - use sensor_callback in init instead"
+            return false
         end
     catch e
         @error "[Multiplexed] Dispatch failed" error=e domain=proposal.domain
+        return false
     end
+end
+
+"""
+    close_multiplexed(conn::MultiplexedConnection)
+
+Gracefully close all socket connections and stop the sensor task.
+"""
+function close_multiplexed(conn::MultiplexedConnection)
+    # Signal sensor task to stop
+    try
+        if conn.sensor_stop !== nothing
+            put!(conn.sensor_stop, true)
+        end
+    catch; end
+    
+    # Close sensor socket
+    try
+        if conn.sensor !== nothing
+            close(conn.sensor)
+        end
+    catch; end
+    
+    # Wait for sensor task to finish (with timeout)
+    try
+        if conn.sensor_task !== nothing && !istaskdone(conn.sensor_task)
+            wait(conn.sensor_task)
+        end
+    catch; end
+    
+    # Close bridge socket
+    try
+        if conn.bridge !== nothing
+            close(conn.bridge)
+        end
+    catch; end
+    
+    # Close actions socket
+    try
+        if conn.actions !== nothing
+            close(conn.actions)
+        end
+    catch; end
+    
+    conn.is_active = false
+    @info "[Multiplexed] All connections closed"
 end
 
 """

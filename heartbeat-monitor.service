@@ -1,33 +1,14 @@
 [Unit]
-Description=Itheris System Health Monitor
-Documentation=https://github.com/itheris/itheris
-After=network.target itheris-daemon.service
-Requires=itheris-daemon.service
+Description=ITHERIS System Health Monitor
+After=network.target
 
 [Service]
 Type=simple
 User=badra
-Group=badra
-WorkingDirectory=/home/badra/projectx
-ExecStart=/usr/bin/julia -e 'include("adaptive-kernel/proactive/SystemHealthMonitor.jl"); SystemHealthMonitor.monitor_loop(60)'
+WorkingDirectory=/home/badra/Documents/alpha/projectx
+ExecStart=/usr/local/bin/julia -e 'include("adaptive-kernel/proactive/SystemHealthMonitor.jl"); SystemHealthMonitor.monitor_loop(60)'
 Restart=always
-RestartSec=10
-
-# Security hardening
-NoNewPrivileges=true
-ProtectSystem=strict
-ProtectHome=true
-PrivateTmp=true
-ReadWritePaths=/var/log/heartbeat-monitor
-
-# Resource limits
-LimitNOFILE=65536
-LimitNPROC=4096
-
-# Logging
-StandardOutput=journal
-StandardError=journal
-SyslogIdentifier=heartbeat-monitor
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target

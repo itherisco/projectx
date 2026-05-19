@@ -340,6 +340,7 @@ mutable struct BrainCore
     context_state::Vector{Float32}
     latent_belief::Vector{Float32}
     last_hidden::Vector{Float32}
+    last_h1::Vector{Float32}
     recurrence_buffer::Vector{Float32}
     belief_inertia::Float32
     memory::Memory
@@ -451,6 +452,7 @@ function initialize_brain(input_size::Int=10, hidden_size::Int=64)::BrainCore
         zeros(Float32, hidden_size),
         zeros(Float32, hidden_size),
         zeros(Float32, hidden_size),
+        zeros(Float32, hidden_size),
         zeros(Float32, recurrence_input_size),
         0.97f0,
         memory,
@@ -547,6 +549,7 @@ function infer(brain::BrainCore, perception::Dict{String, Any})::Thought
     brain.recurrence_buffer[input_size+1:end] .= brain.context_state
 
     h1 = forward_pass(brain.layers[1], brain.recurrence_buffer)
+    brain.last_h1 .= h1
 
     brain.context_state .= 0.8f0 .* brain.context_state .+ 0.2f0 .* h1
     brain.context_state .= clamp.(brain.context_state, -1f0, 1f0)

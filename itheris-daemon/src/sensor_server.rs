@@ -2,11 +2,17 @@
 //!
 //! Runs a Unix socket server that Julia connects to as a client.
 //! Ambient sensor pushes telemetry via broadcast channel.
+//!
+//! ## Socket Architecture
+//!   - Server binds to itheris_sensor.sock
+//!   - Julia Brain connects as a client to receive telemetry
+//!   - Telemetry is broadcast to all connected Julia clients via channel
 
 use std::path::PathBuf;
 use tokio::net::{UnixListener, UnixStream};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::broadcast;
+use std::time::Duration;
 
 /// Global broadcast sender for sensor telemetry
 static SENSOR_BROADCAST: std::sync::OnceLock<broadcast::Sender<String>> = std::sync::OnceLock::new();
@@ -61,7 +67,11 @@ fn create_sensor_listener(socket_path: &str) -> UnixListener {
     let path = PathBuf::from(socket_path);
     
     if let Some(parent) = path.parent() {
+        // Try to create the directory first
         let _ = std::fs::create_dir_all(parent);
+        if !parent.exists() {
+            log::error!("Sensor directory does not exist: {}", parent.display());
+        }
     }
     
     if path.exists() {

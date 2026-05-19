@@ -26,7 +26,7 @@ if [ -z "${GROQ_API_KEY:-}" ]; then
 fi
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SOCKET_DIR="/tmp/itheris"
+SOCKET_DIR="/run/itheris"
 LOG_DIR="/home/badra/.itheris/logs"
 DAEMON_PID_FILE="$LOG_DIR/daemon.pid"
 
@@ -42,8 +42,11 @@ log_warn() { echo -e "${YELLOW}[WARN]${NC} $*"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $*"; }
 
 setup_dirs() {
+    # Create /run/itheris with proper permissions for IPC sockets
+    # This directory is the canonical location per SOP
     mkdir -p "$SOCKET_DIR" "$LOG_DIR"
-    chmod 700 "$SOCKET_DIR"
+    chmod 750 "$SOCKET_DIR"
+    chown badra:badra "$SOCKET_DIR" 2>/dev/null || true
 }
 
 cleanup_sockets() {

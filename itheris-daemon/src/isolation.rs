@@ -2112,9 +2112,8 @@ fn check_in_container() -> bool {
     // Multiple detection methods
     let container_indicators = [
         "/.dockerenv",      // Docker
-        "/run/secrets",     // Docker/K8s
+        "/run/secrets",    // Docker/K8s
         "/var/run/secrets", // K8s
-        "/proc/1/cgroup",   // Check cgroup for container patterns
     ];
 
     for indicator in container_indicators {

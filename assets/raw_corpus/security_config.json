@@ -1,0 +1,28 @@
+{
+  "security_controls": [
+    {
+      "control_type": "firewall",
+      "description": "Network perimeter defense system",
+      "implementation": "Configure deny-by-default rules",
+      "mitigates": ["unauthorized_access", "port_scanning"]
+    },
+    {
+      "control_type": "endpoint_detection",
+      "description": "Process monitoring and threat detection",
+      "implementation": "Deploy EDR agents on all endpoints",
+      "mitigates": ["malware_execution", "lateral_movement"]
+    },
+    {
+      "control_type": "multi_factor_authentication",
+      "description": "Strong authentication requirement",
+      "implementation": "Require MFA for all user accounts",
+      "mitigates": ["credential_theft", "account_takeover"]
+    }
+  ],
+  "vulnerability_assessment": {
+    "critical_patches": 12,
+    "high_severity": 24,
+    "medium_severity": 56,
+    "last_scanned": "2026-05-15"
+  }
+}

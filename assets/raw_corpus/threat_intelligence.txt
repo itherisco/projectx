@@ -1,0 +1,17 @@
+Threat Intelligence Brief - Q2 2026
+
+Executive Summary
+This briefing covers observed threat actor activities targeting the financial services sector. Ransomware-as-a-Service (RaaS) operations have increased by 45% compared to Q1. LockBit and BlackCat variants are the most prevalent.
+
+Tactics Techniques and Procedures (TTPs)
+- Initial Access: Spear-phishing emails with weaponized documents
+- Execution: PowerShell scripts for download and execution
+- Persistence: Scheduled tasks and registry run keys
+- Defense Evasion: Living-off-the-land binaries (LOLBINS)
+- Credential Access: LSASS memory dumping using mimikatz
+- Discovery: Network scanning with built-in Windows tools
+- Lateral Movement: SMB and WMI for internal propagation
+- Collection: Automated data staging to staging directories
+- Command and Control: HTTPS traffic to legitimate-looking domains
+- Exfiltration: Cloud storage services for data theft
+- Impact: File encryption and deletion of backup files

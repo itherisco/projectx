@@ -79,7 +79,16 @@ impl ConfigManager {
             .map_err(|e| format!("CRITICAL: Configuration schema validation failed: {}", e))?;
 
         // Skip provider validation when execution_mode is "supernano"
+        // Also skip groq_api_key validation when hardware_profile is "local" or "airgapped"
+        let is_airgapped_local = config.system.supernano
+            .as_ref()
+            .map(|sn| sn.hardware_profile == "local" || sn.hardware_profile == "airgapped")
+            .unwrap_or(false);
+
         if config.system.execution_mode != "supernano" {
+            // Check if hardware_profile is local or airgapped for groq_api_key bypass
+            let skip_groq_validation = is_airgapped_local;
+
             // 1. Comprehensive Template Credential Validation for all providers
             let provider_keys: &[&str] = &[
                 &config.llm_providers.groq_api_key,
@@ -90,6 +99,9 @@ impl ConfigManager {
             let provider_names = ["groq_api_key", "openai_api_key", "elevenlabs_api_key"];
 
             for (i, (key, template)) in provider_keys.iter().zip(provider_templates.iter()).enumerate() {
+                if skip_groq_validation && i == 0 {
+                    continue;
+                }
                 if key.is_empty() || *key == *template {
                     return Err(format!(
                         "CRITICAL: {} is unconfigured, empty, or using baseline template values.",

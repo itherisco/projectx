@@ -5,12 +5,12 @@
 //!
 //! ## Environment Variables
 //!
-//! - `ITHERIS_SOCKET_PATH` - Main IPC socket path (default: ~/.itheris/run/itheris.sock)
+//! - `ITHERIS_SOCKET_PATH` - Main IPC socket path (default: /run/itheris/itheris.sock)
 //! - `ITHERIS_ACTIONS_SOCKET_PATH` - Action listener socket (default: derived from ITHERIS_SOCKET_PATH)
 //! - `ITHERIS_BRIDGE_SOCKET_PATH` - Bridge protocol socket (default: derived from ITHERIS_SOCKET_PATH)
 //! - `ITHERIS_SENSOR_SOCKET_PATH` - Sensor ingestion socket (default: derived from ITHERIS_SOCKET_PATH)
 //! - `ITHERIS_DATA_DIR` - Data directory (default: ~/.itheris)
-//! - `ITHERIS_LOG_DIR` - Log directory (default: /var/log/itheris)
+//! - `ITHERIS_LOG_DIR` - Log directory (default: ~/.itheris/logs)
 
 use std::path::PathBuf;
 
@@ -55,7 +55,7 @@ impl ItherisConfig {
         let runtime_dir = std::path::Path::new(&socket_path)
             .parent()
             .map(|p| p.to_path_buf())
-            .unwrap_or_else(|| PathBuf::from("/tmp/itheris"));
+            .unwrap_or_else(|| PathBuf::from("/run/itheris"));
         
         // Data directory (persistent storage) - can be overridden via env
         let home = std::env::var("HOME")
@@ -70,10 +70,14 @@ impl ItherisConfig {
                 path
             });
         
-        // Log directory
+        // Log directory - default to user-writable location
         let log_dir = std::env::var("ITHERIS_LOG_DIR")
             .map(PathBuf::from)
-            .unwrap_or_else(|_| PathBuf::from("/var/log/itheris"));
+            .unwrap_or_else(|_| {
+                let mut path = PathBuf::from(&home);
+                path.push(".itheris/logs");
+                path
+            });
         
         // Action/Bridge/Sensor paths - can be individually overridden or derived from runtime_dir
         let actions_socket_path = std::env::var("ITHERIS_ACTIONS_SOCKET_PATH")
