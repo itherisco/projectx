@@ -227,8 +227,13 @@ impl ScopeEnforcer {
         let allowed_networks = parse_cidr_networks(&config.allowed.ip_ranges)
             .map_err(|e| ScopeError::ConfigParseError(e))?;
 
-        // Create HTTP client for safe requests (will be initialized later if needed)
-        let http_client = None;
+        // Create HTTP client for safe requests - auto-initialized for immediate use
+        let http_client = Client::builder()
+            .timeout(std::time::Duration::from_secs(30))
+            .danger_accept_invalid_certs(false) // Always verify TLS
+            .build()
+            .map(Arc::new)
+            .ok();
 
         Ok(Self {
             config,
@@ -609,7 +614,19 @@ pub fn strict_fetch(url: &str) -> Result<String, String> {
         "github.com",
     ];
 
-    let is_allowed = allowed_domains.iter().any(|&domain| url.contains(domain));
+    // Parse URL and check exact hostname match to prevent subdomain spoofing
+    let parsed_url = match url.parse::<url::Url>() {
+        Ok(u) => u,
+        Err(_) => {
+            return Err(format!(
+                "❌ SECURITY VETO: Invalid URL format: {}",
+                url
+            ));
+        }
+    };
+
+    let hostname = parsed_url.host_str().unwrap_or("");
+    let is_allowed = allowed_domains.iter().any(|&domain| hostname == domain);
 
     if !is_allowed {
         return Err(format!(

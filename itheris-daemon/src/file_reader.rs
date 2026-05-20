@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
+use log::debug;
 use crate::kernel::{ItherisDaemonKernel, KernelAction, ActionType};
 
 /// File reading utility that works through the ITHERIS kernel approval system
@@ -25,7 +26,8 @@ impl FileReader {
     pub async fn read_file(&self, path: &str) -> Result<String, String> {
         // Validate path is within allowed directories
         if !self.is_path_allowed(path).await {
-            return Err(format!("Path not allowed: {}", path));
+            debug!("Path not allowed for reading: {}", path);
+            return Err("Path not allowed".to_string());
         }
 
         // Create kernel action for file reading
@@ -43,13 +45,17 @@ impl FileReader {
         let approval = self.kernel.approve(action).await;
 
         if !approval.approved {
-            return Err(format!("File read denied: {}", approval.reason));
+            debug!("File read denied: {}", approval.reason);
+            return Err("File read denied".to_string());
         }
 
         // Attempt to read the file
         let path_buf = PathBuf::from(path);
         fs::read_to_string(&path_buf)
-            .map_err(|e| format!("Failed to read file {}: {}", path, e))
+            .map_err(|e| {
+                debug!("Failed to read file {}: {}", path, e);
+                "Failed to read file".to_string()
+            })
     }
 
     /// Check if a path is allowed for reading

@@ -25,6 +25,14 @@ const SHUTDOWN_FLAG = getfield(Main, :SHUTDOWN_FLAG)
 
 using Main.LocalLLMBridge
 
+# Try to import SuperNanoEngine, make it optional
+const _has_supernano = try
+    using Main.SuperNanoEngine
+    true
+catch
+    false
+end
+
 # Import Kernel for sovereignty decisions
 
 using Main.Kernel
@@ -32,10 +40,11 @@ using Main.Kernel
 # Configurable ZMQ ports via environment variables (defaults: 5555, 5556)
 const CHAT_PORT    = parse(Int, get(ENV, "ITHERIS_ZMQ_CHAT_PORT", "5555"))
 const METRICS_PORT = parse(Int, get(ENV, "ITHERIS_ZMQ_METRICS_PORT", "5556"))
+const ZMQ_MAX_RETRIES = 5
 
 mutable struct Bridge
     ctx::ZMQ.Context
-    router::ZMQ.Socket  # Changed from ROUTER to PAIR for simple framing
+    router::ZMQ.Socket
     publisher::ZMQ.Socket
     running::Bool
     approval_channel::Channel{Tuple{String,Bool}}
@@ -43,19 +52,52 @@ end
 
 function Bridge()
     ctx = ZMQ.Context()
-    # Use PAIR socket for simple bidirectional communication
-    # PAIR avoids DEALER/ROUTER identity frame complexity
-    router    = ZMQ.Socket(ctx, ZMQ.PAIR)
+    # Use DEALER socket for better multi-client support (replaces PAIR)
+    # Note: setcurve_server! not available in all ZMQ.jl versions
+    router    = ZMQ.Socket(ctx, ZMQ.DEALER)
     publisher = ZMQ.Socket(ctx, ZMQ.PUB)
     Bridge(ctx, router, publisher, false,
            Channel{Tuple{String,Bool}}(32))
 end
 
 function start!(bridge::Bridge, cognitive_ctx)
-    ZMQ.bind(bridge.router,    "tcp://127.0.0.1:$CHAT_PORT")
-    ZMQ.bind(bridge.publisher, "tcp://127.0.0.1:$METRICS_PORT")
+    # Try to bind with retry on port conflicts
+    chat_bound = false
+    metrics_bound = false
+    
+    for attempt in 1:ZMQ_MAX_RETRIES
+        try
+            if !chat_bound
+                ZMQ.bind(bridge.router, "tcp://127.0.0.1:$CHAT_PORT")
+                chat_bound = true
+            end
+        catch e
+            if attempt < ZMQ_MAX_RETRIES
+                @warn "[ZMQ] Chat port $CHAT_PORT in use, retrying..." error=e
+                sleep(0.5)
+            else
+                rethrow(e)
+            end
+        end
+    end
+    
+    for attempt in 1:ZMQ_MAX_RETRIES
+        try
+            if !metrics_bound
+                ZMQ.bind(bridge.publisher, "tcp://127.0.0.1:$METRICS_PORT")
+                metrics_bound = true
+            end
+        catch e
+            if attempt < ZMQ_MAX_RETRIES
+                @warn "[ZMQ] Metrics port $METRICS_PORT in use, retrying..." error=e
+                sleep(0.5)
+            else
+                rethrow(e)
+            end
+        end
+    end
+    
     bridge.running = true
-
     @info "ZMQ bridge online" chat=CHAT_PORT metrics=METRICS_PORT
 
     Threads.@spawn begin
@@ -148,7 +190,14 @@ function handle_message!(bridge::Bridge, msg::ChatProtocol.ChatMessage,
              cognitive_ctx.kernel_state : nothing
     
     try
-        if LocalLLMBridge.is_available()
+        # Check if SuperNanoEngine is available and initialized
+        if _has_supernano && SuperNanoEngine.GLOBAL_ENGINE.initialized
+            content = SuperNanoEngine.execute_inference(
+                SuperNanoEngine.GLOBAL_ENGINE,
+                msg.content,
+                Dict{Symbol,Any}()
+            )
+        elseif LocalLLMBridge.is_available()
             # Prefer sovereign routed reasoning path; only allow local fallback when explicitly enabled.
             warden_reply = SovereignReasoning.ask_warden_blocking(msg.content)
             if warden_reply !== nothing
@@ -166,7 +215,7 @@ function handle_message!(bridge::Bridge, msg::ChatProtocol.ChatMessage,
                 risk_score = 0.7f0
             end
         else
-            content = "[ITHERIS] Ollama not available. Please start Ollama to enable LLM responses."
+            content = "[ITHERIS] SuperNano not initialized and Ollama not available. Please start SuperNano or Ollama to enable LLM responses."
             kernel_decision = "DENIED"
             risk_score = 0.5f0
         end

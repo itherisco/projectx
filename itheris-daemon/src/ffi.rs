@@ -574,14 +574,32 @@ fn is_path_allowed(path: &str) -> bool {
         log::warn!("[FFI] write_file: path traversal attempt detected: {}", path);
         return false;
     }
-    
-    // Check against allowlist
+
+    // Use canonical path comparison to prevent prefix-based attacks
+    // e.g., /run/itheris_evil should NOT match /run/itheris
+    let canonical_path = match std::fs::canonicalize(Path::new(path)) {
+        Ok(p) => p,
+        Err(_) => {
+            log::warn!("[FFI] write_file: path does not exist for canonicalization: {}", path);
+            return false;
+        }
+    };
+
+    let canonical_str = canonical_path.to_string_lossy();
+
+    // Check against allowlist using exact canonical path matching
     for allowed in ALLOWED_WRITE_PATHS {
-        if path.starts_with(allowed) || path.contains(allowed) {
+        let allowed_canonical = match std::fs::canonicalize(Path::new(allowed)) {
+            Ok(p) => p,
+            Err(_) => continue,
+        };
+        let allowed_str = allowed_canonical.to_string_lossy();
+
+        if canonical_str == allowed_str || canonical_str.starts_with(&format!("{}/", allowed_str)) {
             return true;
         }
     }
-    
+
     log::warn!("[FFI] write_file: path not in allowlist: {}", path);
     false
 }

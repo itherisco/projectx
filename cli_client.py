@@ -3,7 +3,7 @@
 CLI Client for Itheris Brain - Connects directly to socket and probes SQLite memory.
 
 Architecture:
-- Unix Domain Socket: /run/itheris/itheris_actions.sock (multiplexed actions socket)
+- Unix Domain Socket: /home/badra/.itheris/run/itheris_actions.sock (multiplexed actions socket)
 - SQLite Memory: ~/.itheris/data/itheris_memory.db
 """
 
@@ -17,8 +17,11 @@ from datetime import datetime
 from pathlib import Path
 
 # Configuration
-SOCKET_BASE = os.environ.get("ITHERIS_SOCKET_BASE", "/run/itheris")
+SOCKET_BASE = os.environ.get("ITHERIS_SOCKET_BASE", "/home/badra/.itheris/run")
 SOCKET_PATH = os.path.join(SOCKET_BASE, "itheris_actions.sock")
+# Fallback to canonical socket path if actions socket not found
+if not os.path.exists(SOCKET_PATH):
+    SOCKET_PATH = "/tmp/itheris/itheris.sock"
 SQLITE_PATH = Path.home() / ".itheris" / "data" / "itheris_memory.db"
 
 
@@ -33,17 +36,22 @@ def connect_socket(socket_path=SOCKET_PATH, timeout=5.0):
     return sock
 
 
-def send_query(sock, intent, target="", params=None, auth_token=None):
-    """Send a JSON query to the Warden and receive response."""
-    payload = {
-        "intent": intent,
-        "target": target,
-        "params": params or {}
-    }
-    if auth_token:
-        payload["auth_token"] = auth_token
+def send_query(sock, action, payload, speak=False, flow_token=None):
+    """Send a JSON query to the Warden and receive response.
     
-    sock.sendall((json.dumps(payload) + "\n").encode())
+    Payload structure must match StrictActionPayload schema (expected by action_listener):
+    {"action": "string", "payload": "string", "speak": bool, "flow_token": optional, "requested_by": "string"}
+    """
+    message = {
+        "action": action,
+        "payload": payload if isinstance(payload, str) else json.dumps(payload),
+        "speak": speak,
+        "requested_by": "test_user",
+    }
+    if flow_token is not None:
+        message["flow_token"] = flow_token
+    
+    sock.sendall((json.dumps(message) + "\n").encode())
     response = sock.recv(65536).decode()
     return json.loads(response)
 
@@ -104,14 +112,16 @@ def cyber_threat_query(threat_type, descriptor, sock):
     
     query_info = cyber_queries.get(threat_type, cyber_queries["threat_signature"])
     
-    # Use training_telemetry to log threat data (it's a sanctioned intent for local sessions)
-    response = send_query(
-        sock, 
-        "training_telemetry", 
-        "cybersecurity",
-        {"type": threat_type, "descriptor": descriptor, "epoch": 1, "loss": 0.0001},
-        auth_token="sanctioned_local_session"
-    )
+    # Construct payload as params object
+    payload = {
+        "threat_type": threat_type,
+        "descriptor": descriptor,
+        "epoch": 1,
+        "loss": 0.0001
+    }
+    
+    # Use LOG action for threat telemetry (sanctioned for local sessions)
+    response = send_query(sock, "LOG", json.dumps(payload))
     
     result = response.get("result") or {}
     return {
@@ -168,7 +178,7 @@ def interactive_mode():
             if not sock:
                 print("Socket not available")
                 continue
-            resp = send_query(sock, "heartbeat", "warden", {}, "sanctioned_local_session")
+            resp = send_query(sock, "LOG", "heartbeat-ping")
             print(f"Heartbeat response: {resp}")
         elif choice == "4":
             run_test_suite(sock)
@@ -193,7 +203,7 @@ def run_test_suite(sock=None):
     if sock:
         print("\n[Test 2] Socket Connectivity:")
         try:
-            resp = send_query(sock, "heartbeat", "warden", {}, "sanctioned_local_session")
+            resp = send_query(sock, "LOG", "heartbeat-ping")
             print(f"  Heartbeat response: {resp}")
         except Exception as e:
             print(f"  Error: {e}")

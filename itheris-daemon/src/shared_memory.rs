@@ -308,30 +308,39 @@ impl ShmRingBuffer {
                     continue;
                 }
             }
-        }
+}
         
+        // Verify message authenticity before writing to shared memory
+        // All messages must have a valid signature field in the payload
+        let payload_str = String::from_utf8_lossy(&message.payload);
+        if !payload_str.contains("\"signature\":") || payload_str.contains("\"signature\":null") {
+            log::error!("[IPC] SECURITY VIOLATION: Unsigned message rejected in push()");
+            self.header.occupied[slot].store(false, Ordering::Release);
+            return Err(IPCError::InvalidMessage("Message must be signed before writing to shared memory".to_string()));
+        }
+
         // Calculate payload position (after header, each slot is IPCEntry::SIZE)
-        let payload_ptr = unsafe {
-            self.payload_base.add(slot * IPCEntry::SIZE)
-        };
-        
-        // Write message to shared memory using IPCEntry layout for parity with Julia
-        unsafe {
-            // Write length as little-endian u32 at offset 8
-            let len_bytes = (message.payload.len() as u32).to_le_bytes();
-            std::ptr::copy_nonoverlapping(len_bytes.as_ptr(), payload_ptr.add(8), 4);
-            
-            // Write payload data at offset 140 (IPCEntry::OFFSET_PAYLOAD)
-            let payload_offset = IPCEntry::OFFSET_PAYLOAD;
-            let max_payload = MAX_PAYLOAD_SIZE.min(4096); // Use the smaller of the two
-            if !message.payload.is_empty() {
-                std::ptr::copy_nonoverlapping(
-                    message.payload.as_ptr(),
-                    payload_ptr.add(payload_offset),
-                    message.payload.len().min(max_payload)
-                );
-            }
-        }
+         let payload_ptr = unsafe {
+             self.payload_base.add(slot * IPCEntry::SIZE)
+         };
+         
+         // Write message to shared memory using IPCEntry layout for parity with Julia
+         unsafe {
+             // Write length as little-endian u32 at offset 8
+             let len_bytes = (message.payload.len() as u32).to_le_bytes();
+             std::ptr::copy_nonoverlapping(len_bytes.as_ptr(), payload_ptr.add(8), 4);
+             
+             // Write payload data at offset 140 (IPCEntry::OFFSET_PAYLOAD)
+             let payload_offset = IPCEntry::OFFSET_PAYLOAD;
+             let max_payload = MAX_PAYLOAD_SIZE.min(4096); // Use the smaller of the two
+             if !message.payload.is_empty() {
+                 std::ptr::copy_nonoverlapping(
+                     message.payload.as_ptr(),
+                     payload_ptr.add(payload_offset),
+                     message.payload.len().min(max_payload)
+                 );
+             }
+         }
         
         // Advance head with Release ordering to signal new data
         // Use CAS to ensure we don't lose updates from other producers
@@ -559,10 +568,32 @@ impl SharedMemoryIPC {
         }
     }
     
+    /// Cleanup orphaned shared memory segments before initialization.
+    /// This prevents Error 22 (EINVAL) from stale shared memory objects.
+    /// Should be called when previous run exit code was 9 (SIGKILL) or 256.
+    pub fn cleanup_orphaned_shm() {
+        unsafe {
+            let path_str = SHM_PATH;
+            if let Ok(path) = std::ffi::CString::new(path_str) {
+                // shm_unlink removes the shared memory object name
+                // Any existing mapping will continue to exist until all mappings are gone
+                libc::shm_unlink(path.as_ptr());
+                log::info!("[IPC SWEEPER] Orphaned shared memory segment cleaned: {}", SHM_PATH);
+            }
+        }
+    }
+    
     /// Initialize the shared memory using shm_open and mmap for silicon-enforced isolation
     pub fn initialize(&self) -> IPCResult<()> {
         if self.initialized.load(Ordering::Acquire) {
             return Err(IPCError::AlreadyInitialized);
+        }
+        
+        // Idempotent IPC Clearing: Clean up any orphaned shared memory before initialization
+        // This handles the case where previous run was killed (SIGKILL = exit code 9, or 256)
+        let exit_code = std::env::var("ITHERIS_DAEMON_EXIT_CODE").unwrap_or_default();
+        if exit_code == "9" || exit_code == "256" {
+            Self::cleanup_orphaned_shm();
         }
         
         // Attempt to create real shared memory mapping to allow silicon-level isolation

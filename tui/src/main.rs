@@ -128,7 +128,7 @@ fn resolve_runtime_paths() -> (String, String) {
     let journal_path = std::env::var("ITHERIS_JOURNAL_PATH")
         .unwrap_or_else(|_| format!("{}/goal_journal.jsonl", data_dir));
     let grpc_addr = std::env::var("ITHERIS_GRPC_ADDR")
-        .unwrap_or_else(|_| "http://127.0.0.1:50051".to_string());
+        .unwrap_or_else(|_| "http://127.0.0.1:9090".to_string());
     (journal_path, grpc_addr)
 }
 

@@ -2443,14 +2443,16 @@ function signal_kernel_ready()::Bool
 end
 
 """
-    Initialize connection to Rust kernel with ready handshake
-    
-    This is the primary initialization function that:
-    1. Validates Rust library availability
-    2. Calls kernel_ready to verify daemon readiness
-    3. Establishes shared memory mapping
-    
-    Returns: KernelConnection or nothing if initialization fails
+    init_kernel_connection()::Union{KernelConnection, Nothing}
+
+Initialize connection to Rust kernel with ready handshake.
+
+This is the primary initialization function that:
+1. Validates Rust library availability
+2. Calls kernel_ready to verify daemon readiness (with retry for synchronization)
+3. Establishes shared memory mapping
+
+Returns: KernelConnection or nothing if initialization fails
 """
 function init_kernel_connection()::Union{KernelConnection, Nothing}
     # First ensure Rust library is available
@@ -2459,9 +2461,23 @@ function init_kernel_connection()::Union{KernelConnection, Nothing}
         return nothing
     end
     
-    # Signal kernel ready and verify daemon readiness
-    if !signal_kernel_ready()
-        @warn "[IPC] Kernel ready check failed, proceeding with connection attempt anyway"
+    # Signal kernel ready and verify daemon readiness with retry
+    # This ensures the Rust daemon is fully bound before Julia attempts communication
+    max_retries = 5
+    ready = false
+    for attempt in 1:max_retries
+        if signal_kernel_ready()
+            ready = true
+            break
+        elseif attempt < max_retries
+            sleep_time = 0.1 * (2 ^ (attempt - 1))  # Exponential backoff: 0.1s, 0.2s, 0.4s...
+            println("[IPC] Waiting for Rust kernel ready (attempt $attempt/$max_retries), sleeping $(sleep_time)s...")
+            sleep(sleep_time)
+        end
+    end
+    
+    if !ready
+        @warn "[IPC] Kernel ready check failed after $max_retries attempts, proceeding with connection attempt anyway"
     end
     
     # Attempt to connect to shared memory

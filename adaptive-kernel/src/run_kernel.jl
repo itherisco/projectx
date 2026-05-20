@@ -167,12 +167,15 @@ else
     println("Native Mode IPC: ENABLED (sub-microsecond latency)")
 end
 
-# Create a simple config
-config = Dict(
+# Create a simple config with handshake-ready keys
+config = Dict{String, Any}(
     "goals" => [
         Dict("id" => "test_goal", "description" => "Test goal", "priority" => 0.8)
     ],
-    "observations" => Dict("test" => 1.0)
+    "observations" => Dict("test" => 1.0),
+    "identities" => ["human_operator"],
+    "security_laws" => ["fail_closed"],
+    "sockets" => ["/run/itheris/itheris_actions.sock"]
 )
 
 # Initialize kernel

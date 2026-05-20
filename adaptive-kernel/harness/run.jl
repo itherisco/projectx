@@ -124,16 +124,20 @@ function run_harness(cycles::Int=20; registry_path::String="registry/capability_
     load_registry(registry_path)
     
     # Initialize kernel
-    kernel_config = Dict(
-        "goals" => [
+    # Ensure all core architectural keys are allocated at boot for Rust Warden handshake
+    kernel_config = Dict{String, Any}(
+        "goals"           => [
             Dict("id" => "nominal_operation", "description" => "Maintain system nominal operation", "priority" => 0.9),
             Dict("id" => "observe", "description" => "Continuous observation of system state", "priority" => 0.8)
         ],
-        "observations" => Dict(
+        "observations"    => Dict(
             "cpu_load" => 0.5,
             "memory_usage" => 4096,
             "disk_io" => 100
-        )
+        ),
+        "identities"      => ["human_operator"],  # Matches Rust Warden's security rules
+        "security_laws"   => ["fail_closed"],      # Enables fail-closed security model
+        "sockets"         => ["/run/itheris/itheris_actions.sock"]  # Unix Domain Socket path
     )
     
     kernel = init_kernel(kernel_config)

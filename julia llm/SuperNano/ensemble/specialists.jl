@@ -1,13 +1,3 @@
-"""
-# Specialist Ensemble for SuperNano
-#
-# 5 domain-specific models working together:
-# - code: Code generation and analysis
-# - shell: Shell command execution
-# - docs: Documentation and technical writing
-# - conversation: General chat and Q&A
-# - reasoning: Logic, math, and complex reasoning
-
 module SpecialistEnsemble
 
 export SpecialistModel, EnsembleRouter, load_specialist, ensemble_generate
@@ -15,9 +5,9 @@ export train_specialist, SpecialistConfig, create_ensemble
 
 using Random, Statistics
 
-# ══════════════════════════════════════════════════════════════════════════════
+# =============================================================================
 # 1. SPECIALIST CONFIGURATION
-# ══════════════════════════════════════════════════════════════════════════════
+# ============================================================================
 
 Base.@kwdef struct SpecialistConfig
     name::Symbol

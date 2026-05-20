@@ -350,10 +350,15 @@ impl Default for SystemMetrics {
 }
 
 impl WardenServiceState {
-    /// Create a new WardenServiceState
+    /// Create a new WardenServiceState with a provided kernel
     pub fn new() -> Self {
+        Self::with_kernel(Arc::new(ItherisDaemonKernel::new()))
+    }
+
+    /// Create a WardenServiceState with an existing kernel (for sharing with daemon)
+    pub fn with_kernel(warden: Arc<ItherisDaemonKernel>) -> Self {
         WardenServiceState {
-            warden: Arc::new(ItherisDaemonKernel::new()),
+            warden,
             decision_subscribers: Arc::new(RwLock::new(Vec::new())),
             containment_status: Arc::new(RwLock::new(ContainmentStatus::Inactive as i32)),
             cognitive_mode: Arc::new(RwLock::new(CognitiveMode::Active as i32)),

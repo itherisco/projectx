@@ -22,9 +22,9 @@ env:
   # Set mode to testing to allow Julia to boot without Rust library for compilation checks
   ITHERIS_MODE: "testing"
   # Secrets for test execution - configure these in GitHub repository settings > Secrets and variables > Actions
-  # Fallback values are used for local/testing environments when secrets are not configured
-  JARVIS_FLOW_INTEGRITY_SECRET: ${{ secrets.JARVIS_FLOW_INTEGRITY_SECRET || 'development_fallback' }}
-  JARVIS_EVENT_LOG_KEY: ${{ secrets.JARVIS_EVENT_LOG_KEY || 'development_fallback' }}
+  # Jobs will fail if these secrets are not configured
+  JARVIS_FLOW_INTEGRITY_SECRET: ${{ secrets.JARVIS_FLOW_INTEGRITY_SECRET }}
+  JARVIS_EVENT_LOG_KEY: ${{ secrets.JARVIS_EVENT_LOG_KEY }}
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -454,10 +454,10 @@ jobs:
         julia --project=. -e '
         using Pkg; Pkg.resolve(); Pkg.instantiate()
         using Test
-        
+
         # Import test infrastructure
-ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "development_fallback")
-         ENV["JARVIS_EVENT_LOG_KEY"] = get(ENV, "JARVIS_EVENT_LOG_KEY", "development_fallback")
+        ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = ENV["JARVIS_FLOW_INTEGRITY_SECRET"]
+        ENV["JARVIS_EVENT_LOG_KEY"] = ENV["JARVIS_EVENT_LOG_KEY"]
         
         println("========================================")
         println("STARTING UNIT TESTS - EVIDENCE COLLECTION")
@@ -542,8 +542,8 @@ ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "
 '
       env:
         JULIA_PROJECT: "@."
-        JARVIS_FLOW_INTEGRITY_SECRET: ${{ secrets.JARVIS_FLOW_INTEGRITY_SECRET || 'development_fallback' }}
-        JARVIS_EVENT_LOG_KEY: ${{ secrets.JARVIS_EVENT_LOG_KEY || 'development_fallback' }}
+        JARVIS_FLOW_INTEGRITY_SECRET: ${{ secrets.JARVIS_FLOW_INTEGRITY_SECRET }}
+        JARVIS_EVENT_LOG_KEY: ${{ secrets.JARVIS_EVENT_LOG_KEY }}
 
     - name: Upload unit test results
       uses: actions/upload-artifact@v4
@@ -553,7 +553,7 @@ ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "
         path: adaptive-kernel/test_results_unit.txt
         retention-days: 30
 
-  # ===== INTEGRATION TESTS =====
+# ===== INTEGRATION TESTS =====
   test-integration:
     name: Integration Tests (Julia v${{ matrix.julia }})
     runs-on: ubuntu-22.04
@@ -563,37 +563,37 @@ ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "
       fail-fast: false
       matrix:
         julia: ['1.10', '1.11', '1.12']
-    
+
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
-    
+
     - name: Setup Julia ${{ matrix.julia }}
       uses: julia-actions/setup-julia@v2
       with:
         version: ${{ matrix.julia }}
-    
+
     - name: Cache Julia packages
       uses: julia-actions/cache@v1
-    
+
     - name: Run integration tests with evidence
       run: |
         cd adaptive-kernel
         julia --project=. -e '
         using Pkg; Pkg.resolve(); Pkg.instantiate()
         using Test
-        
-ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "development_fallback")
-         ENV["JARVIS_EVENT_LOG_KEY"] = get(ENV, "JARVIS_EVENT_LOG_KEY", "development_fallback")
-        
+
+        ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = ENV["JARVIS_FLOW_INTEGRITY_SECRET"]
+        ENV["JARVIS_EVENT_LOG_KEY"] = ENV["JARVIS_EVENT_LOG_KEY"]
+
         println("========================================")
         println("STARTING INTEGRATION TESTS")
         println("========================================")
-        
+
         total_tests = 0
         passed_tests = 0
         failed_tests = 0
-        
+
         # Test: integration_simulation_test.jl
         println("\n>>> EXECUTING: integration_simulation_test.jl")
         try
@@ -687,7 +687,7 @@ ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "
         Pkg.resolve()
         Pkg.instantiate()
 
-        ENV["JARVIS_KERNEL_SECRET"] = get(ENV, "JARVIS_KERNEL_SECRET", "test_kernel_secret_for_ci_only")
+        ENV["JARVIS_KERNEL_SECRET"] = ENV["JARVIS_KERNEL_SECRET"]
         ENV["ITHERIS_STATE_DIR"] = joinpath(pwd(), ".tmp_state")
         ENV["ITHERIS_CHECKPOINT_INTERVAL"] = "1"
 
@@ -736,7 +736,7 @@ ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "
         '
       env:
         JULIA_PROJECT: "@."
-        JARVIS_KERNEL_SECRET: ${{ secrets.JARVIS_KERNEL_SECRET || 'test_kernel_secret_for_ci_only' }}
+        JARVIS_KERNEL_SECRET: ${{ secrets.JARVIS_KERNEL_SECRET }}
 
     - name: Upload cognitive acceptance results
       uses: actions/upload-artifact@v4
@@ -746,43 +746,43 @@ ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "
         path: adaptive-kernel/test_results_cognitive_acceptance.txt
         retention-days: 30
 
-  # ===== STRESS TESTS =====
+# ===== STRESS TESTS =====
   test-stress:
     name: Stress Tests
     runs-on: ubuntu-22.04
     needs: [julia-build]
     timeout-minutes: 45
-    
+
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
-    
+
     - name: Setup Julia
       uses: julia-actions/setup-julia@v2
       with:
         version: '1.10'
-    
+
     - name: Cache Julia packages
       uses: julia-actions/cache@v1
-    
+
     - name: Run stress tests with evidence
       run: |
         cd adaptive-kernel
         julia --project=. -e '
         using Pkg; Pkg.resolve(); Pkg.instantiate()
         using Test
-        
-ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "development_fallback")
-         ENV["JARVIS_EVENT_LOG_KEY"] = get(ENV, "JARVIS_EVENT_LOG_KEY", "development_fallback")
-        
+
+        ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = ENV["JARVIS_FLOW_INTEGRITY_SECRET"]
+        ENV["JARVIS_EVENT_LOG_KEY"] = ENV["JARVIS_EVENT_LOG_KEY"]
+
         println("========================================")
         println("STARTING STRESS TESTS")
         println("========================================")
-        
+
         total_tests = 0
         passed_tests = 0
         failed_tests = 0
-        
+
         println("\n>>> EXECUTING: stress_test.jl")
         try
             include("../tests/performance/stress_test.jl")
@@ -929,43 +929,43 @@ ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "
         path: adaptive-kernel/benchmark_results.txt
         retention-days: 30
 
-  # ===== SECURITY TESTS =====
+# ===== SECURITY TESTS =====
   test-security:
     name: Security Tests
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     needs: [julia-build]
-    
+
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
-    
+
     - name: Setup Julia
       uses: julia-actions/setup-julia@v2
       with:
         version: '1.10'
-    
+
     - name: Cache Julia packages
       uses: julia-actions/cache@v1
-    
+
     - name: Run security tests with evidence
       run: |
         cd adaptive-kernel
         julia --project=. -e '
         using Pkg; Pkg.resolve(); Pkg.instantiate()
         using Test
-        
-ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "development_fallback")
-         ENV["JARVIS_EVENT_LOG_KEY"] = get(ENV, "JARVIS_EVENT_LOG_KEY", "development_fallback")
-        
+
+        ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = ENV["JARVIS_FLOW_INTEGRITY_SECRET"]
+        ENV["JARVIS_EVENT_LOG_KEY"] = ENV["JARVIS_EVENT_LOG_KEY"]
+
         println("========================================")
         println("STARTING SECURITY TESTS")
         println("========================================")
-        
+
         total_tests = 0
         passed_tests = 0
         failed_tests = 0
-        
+
         # Test: test_c1_prompt_injection.jl
         println("\n>>> EXECUTING: test_c1_prompt_injection.jl")
         try

@@ -21,12 +21,55 @@ using Random
 include(joinpath(@__DIR__, "..", "..", "julia llm", "SuperNano", "SuperNano.jl"))
 using .SuperNano
 
+# Import SpecialistEnsemble from the ensemble directory
+include(joinpath(@__DIR__, "..", "..", "julia llm", "SuperNano", "ensemble", "specialists.jl"))
+using .SpecialistEnsemble
+
 # Hardware profile enum for ITHERIS (renamed to avoid conflict with SuperNano.HardwareProfile)
 @enum ItherisHardwareProfile begin
     PI4_4GB
     LAPTOP_8GB
     DESKTOP_16GB
     SERVER_32GB
+end
+
+# ============================================================================
+# Specialist Ensemble (local state tracking)
+# ============================================================================
+
+mutable struct Specialist
+    name::Symbol
+    weight::Float64
+    config
+end
+
+Specialist(name::Symbol, weight::Float64=1.0) = Specialist(name, weight, nothing)
+
+mutable struct SpecialistState
+    specialists::Vector{Specialist}
+    active_specialists::Vector{Symbol}
+    rag_context::Dict
+end
+
+SpecialistState() = SpecialistState(Specialist[], Symbol[], Dict())
+
+function load_specialist!(state::SpecialistState, name::Symbol, weight::Float64=1.0)
+    push!(state.specialists, Specialist(name, weight))
+    if name in state.active_specialists
+        return state
+    end
+    push!(state.active_specialists, name)
+    return state
+end
+
+function get_specialist_weights(state::SpecialistState)
+    weights = Dict(s.name => s.weight for s in state.specialists)
+    return weights
+end
+
+function update_rag_context!(state::SpecialistState, context::Dict)
+    state.rag_context = context
+    return state
 end
 
 # ============================================================================
@@ -40,7 +83,7 @@ mutable struct ModelState
     params
     tokenizer
     specialists::Vector{Symbol}
-    ensemble::Union{Nothing, SpecialistEnsemble}
+    ensemble::Union{Nothing, SpecialistState}
 end
 
 ModelState() = ModelState(false, "", nothing, nothing, nothing, Symbol[], nothing)
@@ -74,45 +117,6 @@ end
 
 InferenceOptions(; use_cot::Bool=true, max_tokens::Int=128, temperature::Float64=0.8) = 
     InferenceOptions(use_cot, max_tokens, temperature)
-
-# ============================================================================
-# Specialist Ensemble
-# ============================================================================
-
-mutable struct Specialist
-    name::Symbol
-    weight::Float64
-    config
-end
-
-Specialist(name::Symbol, weight::Float64=1.0) = Specialist(name, weight, nothing)
-
-mutable struct SpecialistEnsemble
-    specialists::Vector{Specialist}
-    active_specialists::Vector{Symbol}
-    rag_context::Dict
-end
-
-SpecialistEnsemble() = SpecialistEnsemble(Specialist[], Symbol[], Dict())
-
-function load_specialist!(ensemble::SpecialistEnsemble, name::Symbol, weight::Float64=1.0)
-    push!(ensemble.specialists, Specialist(name, weight))
-    if name in ensemble.active_specialists
-        return ensemble
-    end
-    push!(ensemble.active_specialists, name)
-    return ensemble
-end
-
-function get_specialist_weights(ensemble::SpecialistEnsemble)
-    weights = Dict(s.name => s.weight for s in ensemble.specialists)
-    return weights
-end
-
-function update_rag_context!(ensemble::SpecialistEnsemble, context::Dict)
-    ensemble.rag_context = context
-    return ensemble
-end
 
 # ============================================================================
 # Main engine state
@@ -315,7 +319,7 @@ function bootstrap!(engine::EngineState, config::NamedTuple)
     end
     
     # Initialize ensemble
-    engine.model_state.ensemble = SpecialistEnsemble()
+    engine.model_state.ensemble = SpecialistState()
     
     # Load specialists if ensemble enabled
     if engine.enable_ensemble
@@ -551,7 +555,7 @@ export PI4_4GB, LAPTOP_8GB, DESKTOP_16GB, SERVER_32GB
 export check_gc_throttle
 export GCThrottleState, is_gc_enabled, set_gc_enabled!
 export InferenceOptions
-export SpecialistEnsemble, Specialist, load_specialist!, update_rag_context!
+export SpecialistState, Specialist, load_specialist!, update_rag_context!
 export GLOBAL_ENGINE
 
 end # module SuperNanoEngine

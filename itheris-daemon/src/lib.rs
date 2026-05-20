@@ -167,6 +167,9 @@ pub use user_session::{UserSessionManager, UserSession, SessionError};
 // Re-export voice service types
 pub use voice_service::{VoiceService, VoiceConfig, start_voice_service};
 
+// Re-export ZMQ server types for IPC bridge
+pub use zmq_server::{TelemetryPacket, SystemHealth, MetricsMessage};
+
 // Utility functions
 pub async fn is_port_available(port: u16) -> bool {
     match tokio::net::TcpListener::bind(format!("0.0.0.0:{}", port)).await {

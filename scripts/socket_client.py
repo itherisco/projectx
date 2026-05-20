@@ -49,7 +49,11 @@ def send_message(socket_path: str, message: str, timeout: float = 2.0) -> str:
         sock.close()
 
 
-def latency_test(socket_path: str, message: str = '{"intent": "heartbeat", "target": "health"}') -> float:
+def latency_test(socket_path: str, message: str = '{"action": "LOG", "payload": "ping"}') -> float:
+    """
+    Measure latency for a socket request in milliseconds.
+    Uses default socket path if none provided.
+    """
     """
     Measure latency for a socket request in milliseconds.
     
@@ -76,7 +80,7 @@ def concurrent_test(socket_path: str, count: int = 5) -> int:
     
     def single_ping():
         try:
-            send_message(socket_path, '{"intent": "heartbeat", "target": "health"}', timeout=1.0)
+            send_message(socket_path, '{"action": "LOG", "payload": "ping"}', timeout=1.0)
             return True
         except Exception:
             return False

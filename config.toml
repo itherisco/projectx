@@ -1,7 +1,7 @@
 # Brian Configuration Template
 # Copy this file to config.toml and fill in your API keys
 # IMPORTANT: Set API keys via environment variables (do not hardcode)
-# - LLM API key: ITHERIS_GROQ_API_KEY
+# - LLM: Uses local SuperNano model (sovereign LLM, no external API required)
 
 # ============================================================================
 # PATHS CONFIG
@@ -20,7 +20,7 @@ user_model_path = "data/user_profile.json"
 # Evaluation log path for tracking assistant performance
 eval_log_path = "data/eval_log.json"
 
-# Model file paths (for sovereign NanoLLM)
+# Model file paths (for sovereign SuperNano LLM)
 model_path = "julia llm/itheris_cortex.jld2"
 tokenizer_path = "julia llm/SuperNano/tokenizer.json"
 
@@ -155,19 +155,21 @@ retry_count = 3
 kernel_veto_enabled = true
 
 # ============================================================================
-# LLM CONFIG (Brain)
+# LLM CONFIG (Brain) - SuperNano Sovereign LLM
 # ============================================================================
 
 [llm]
-# LLM Provider
-provider = "groq"  # Options: :openai, :anthropic, :local, :groq
+# LLM Provider - SuperNano is the default sovereign local LLM
+# Options: :openai, :anthropic, :local (SuperNano), :groq
+provider = "local"  # Using local SuperNano model for sovereign inference
 
-# Groq API Key (free tier available at console.groq.com)
-# API key - set via ITHERIS_GROQ_API_KEY environment variable (do not hardcode)
-api_key = ""
+# SuperNano model runs locally - no external API key required
+# The system uses the sovereign SuperNano LLM for offline operation
+api_key = ""  # Not required for local inference
 
-# Model to use (llama3.1-8b-instant is fastest, free)
-model = "llama-3.1-8b-instant"  # Options: llama-3.1-8b-instant, llama-3.1-70b-versatile, etc.
+# Model configuration for local SuperNano inference
+# SuperNano models are stored in the julia llm directory
+model = "itheris_cortex"  # Local SuperNano model name
 
 # Temperature (0.0 = deterministic, 1.0 = creative)
 temperature = 0.7
@@ -399,14 +401,15 @@ model_paths = [
 ]
 
 # ============================================================================
-# SOVEREIGN CORTEX CONFIG (v1.3.0)
+# SOVEREIGN CORTEX CONFIG (v1.3.0) - SuperNano Local LLM
 # ============================================================================
 
 [sovereign_cortex]
-# Path to quantized GGUF model
+# Path to quantized GGUF model for local SuperNano inference
 model_path = "/models/llama-3.2-1b-instruct-q4_k_m.gguf"
 
 # Inference parameters (optimized for i3, 4GB RAM)
+# Runs locally using SuperNano - no external API calls
 max_tokens = 128
 context_size = 2048
 threads = 4

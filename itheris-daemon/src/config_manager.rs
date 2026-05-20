@@ -186,6 +186,20 @@ impl MasterConfig {
     pub fn get_supernano_config(&self) -> Option<&SuperNanoConfig> {
         self.system.supernano.as_ref()
     }
+
+    pub fn get_supernano_hardware_profile(&self) -> String {
+        self.system.supernano
+            .as_ref()
+            .map(|sn| sn.hardware_profile.clone())
+            .unwrap_or_else(|| "laptop_8gb".to_string())
+    }
+
+    pub fn get_supernano_model_root(&self) -> String {
+        self.system.supernano
+            .as_ref()
+            .map(|sn| sn.model_root.clone())
+            .unwrap_or_default()
+    }
 }
 
 #[cfg(test)]

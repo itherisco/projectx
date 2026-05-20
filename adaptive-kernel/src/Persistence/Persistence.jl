@@ -9,7 +9,7 @@ using SHA
 using Base64
 using Nettle
 
-export save_event, save_audit_event, load_events, verify_event_chain, init_persistence, get_last_state, set_event_log_file, encrypt_log, decrypt_log, save_encrypted_state, load_encrypted_state
+export save_event, save_audit_event, load_events, verify_event_chain, init_persistence, get_last_state, set_event_log_file, set_state_file, encrypt_log, decrypt_log, save_encrypted_state, load_encrypted_state
 
 const EVENT_LOG_FILE_DEFAULT = "events.log"
 const EVENT_LOG_FILE = Ref(get(ENV, "ADAPTIVE_KERNEL_EVENT_LOG", EVENT_LOG_FILE_DEFAULT))

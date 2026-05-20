@@ -231,6 +231,7 @@ function safe_include(module_name::String, path::String)
         @error "[SYSTEM] Failed to load $module_name" 
             exception=(e, catch_backtrace())
             path=path
+        @show e  # Print the actual error for debugging
         return false
     end
 end
@@ -434,7 +435,12 @@ function integrated_main()
 
     # Initialize Kernel
     println("[DEBUG] Initializing kernel...")
-    kernel = Kernel.init_kernel(Dict("goals" => []))
+    kernel = Kernel.init_kernel(Dict{String, Any}(
+        "goals" => [],
+        "identities" => ["human_operator"],
+        "security_laws" => ["fail_closed"],
+        "sockets" => ["/run/itheris/itheris_actions.sock"]
+    ))
     ctx = CognitiveContext(kernel)
     println("[DEBUG] Kernel initialized")
     
@@ -442,14 +448,17 @@ function integrated_main()
     metacog_state = MetacognitiveVetoGate.MetacognitiveState()
     
     # Initialize SuperNano Engine if in supernano mode
-    execution_mode = get(ENV, "ITHERIS_EXECUTION_MODE", "cloud")
+    execution_mode = get(ENV, "ITHERIS_EXECUTION_MODE", "supernano")
     if execution_mode == "supernano"
+        # Default to the user-writable supernano weights directory
+        default_model_root = homedir() * "/.itheris/supernano/weights"
+        model_root = get(ENV, "ITHERIS_SUPERNANO_MODEL_ROOT", default_model_root)
         config = (
             supernano = (
                 hardware_profile = get(ENV, "ITHERIS_SUPERNANO_PROFILE", "laptop_8gb"),
                 enable_ensemble = true,
                 enable_rag = true,
-                model_root = get(ENV, "ITHERIS_SUPERNANO_MODEL_ROOT", "")
+                model_root = model_root
             ),
         )
         try
@@ -511,12 +520,13 @@ function integrated_main()
             ctx.world_ctx[:federated_config] = config
             ctx.world_ctx[:federated_enabled] = true
             
-            println("[Federated] Receiver started on port 9000")
-            println("[Federated] Peers: $(config.peers)")
-        catch e
-            @warn "Federated learning failed to start" error=e stacktrace=stacktrace(catch_backtrace())[1:3]
-            ctx.world_ctx[:federated_enabled] = false
-        end
+println("[Federated] Receiver started on port 9000")
+            catch e
+                # FIX: Dynamic boundary guard - stack trace may have fewer than 5 elements on early errors
+                st = stacktrace(catch_backtrace())
+                @warn "Federated learning failed to start" error=e stacktrace=st[1:min(5, length(st))]
+                ctx.world_ctx[:federated_enabled] = false
+            end
     end
 
     println("\n[SocketRelay] Starting cognitive listener...")
@@ -642,12 +652,16 @@ function integrated_main()
                             ENV["ITHERIS_OFFLINE_MODE"] = "true"
                         end
                     catch e
-                        @warn "Failed to parse relayed message" error=e stacktrace=stacktrace(catch_backtrace())[1:3]
+                        # FIX: Dynamic boundary guard for stack trace to prevent BoundsError on early failures
+                        st = stacktrace(catch_backtrace())
+                        @warn "Failed to parse relayed message" error=e stacktrace=st[1:min(5, length(st))]
                     end
                 end
             end
         catch e
-            @error "Cognitive listener failed" error=e stacktrace=stacktrace(catch_backtrace())[1:5]
+            # FIX: Dynamic boundary guard for stack trace to prevent BoundsError on early failures
+            st = stacktrace(catch_backtrace())
+            @error "Cognitive listener failed" error=e stacktrace=st[1:min(5, length(st))]
         end
     end
     push!(SPAWNED_TASKS, listener_task)
@@ -696,10 +710,11 @@ function integrated_main()
                 end
             else
                 @warn "[AUTONOMY] Could not connect to sensor socket - ambient perception unavailable"
+end
+            catch e
+                st = stacktrace(catch_backtrace())
+                @error "[AUTONOMY] Sensor listener failed" error=e stacktrace=st[1:min(5, length(st))]
             end
-        catch e
-            @error "[AUTONOMY] Sensor listener failed" error=e stacktrace=stacktrace(catch_backtrace())[1:3]
-        end
     end
     push!(SPAWNED_TASKS, sensor_listener_task)
 
@@ -716,7 +731,8 @@ function integrated_main()
             try
                 CognitiveRuntime.run_single_cycle!(runtime_state)
             catch e
-                @warn "Cognitive cycle failure" error=e stacktrace=stacktrace(catch_backtrace())[1:3]
+                st = stacktrace(catch_backtrace())
+                @warn "Cognitive cycle failure" error=e stacktrace=st[1:min(5, length(st))]
             end
             # Adaptive resource management and health check
             check_resources!(mem_monitor)

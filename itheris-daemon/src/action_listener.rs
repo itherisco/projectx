@@ -336,6 +336,13 @@ struct StrictActionPayload {
     /// Optional flow token for verification
     #[serde(default)]
     flow_token: Option<serde_json::Value>,
+    /// Identity requesting the action
+    #[serde(default = "default_requested_by")]
+    requested_by: String,
+}
+
+fn default_requested_by() -> String {
+    "unknown".to_string()
 }
 
 /// Legacy payload for backward compatibility
@@ -349,6 +356,8 @@ struct ActionPayload {
     speak: bool,
     #[serde(default)]
     flow_token: Option<serde_json::Value>,
+    #[serde(default = "default_requested_by")]
+    requested_by: String,
 }
 
 pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceState>) {
@@ -458,13 +467,14 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                             // Try strict schema first, fall back to legacy with warning
                             let payload = match serde_json::from_str::<StrictActionPayload>(trimmed) {
                                 Ok(strict) => {
-                                    // Convert strict to legacy format for processing
-                                    ActionPayload {
-                                        action_type: Some(strict.action),
-                                        message: Some(strict.payload),
-                                        speak: strict.speak,
-                                        flow_token: strict.flow_token,
-                                    }
+                             // Convert strict to legacy format for processing
+                                     ActionPayload {
+                                         action_type: Some(strict.action),
+                                         message: Some(strict.payload),
+                                         speak: strict.speak,
+                                         flow_token: strict.flow_token,
+                                         requested_by: strict.requested_by,
+                                     }
                                 }
                                 Err(_) => {
                                     // Try legacy format for backward compatibility
@@ -483,46 +493,48 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                                 }
                             };
 
-                            // Handle Option<String> for action_type and message
-                            let action_type_owned = payload.action_type.unwrap_or_default();
-                            let message_owned = payload.message.unwrap_or_default();
-                            
-                            // Use references for zero-allocation (avoid cloning where possible)
-                            let action_type_ref: &str = &action_type_owned;
-                            let message_ref: &str = &message_owned;
+                             // Handle Option<String> for action_type, message, and requested_by
+                             let action_type_owned = payload.action_type.unwrap_or_default();
+                             let message_owned = payload.message.unwrap_or_default();
+                             let requested_by_owned = payload.requested_by;
+                             
+                             // Use references for zero-allocation (avoid cloning where possible)
+                             let action_type_ref: &str = &action_type_owned;
+                             let message_ref: &str = &message_owned;
+                             let requested_by_ref: &str = &requested_by_owned;
 
-                            // MANDATORY SOVEREIGNTY GATE: All actions via socket must be approved by kernel
-                            // Phase 4: Verification of Flow Integrity Tokens
+                             // MANDATORY SOVEREIGNTY GATE: All actions via socket must be approved by kernel
+                             // Phase 4: Verification of Flow Integrity Tokens
 
-                            // Extract and verify flow token if present
-                            let mut token_verified = false;
-                            if let Some(ref token_value) = payload.flow_token {
-                                let token_str = if token_value.is_string() {
-                                    token_value.as_str().unwrap_or("").to_string()
-                                } else {
-                                    token_value.to_string()
-                                };
+                             // Extract and verify flow token if present
+                             let mut token_verified = false;
+                             if let Some(ref token_value) = payload.flow_token {
+                                 let token_str = if token_value.is_string() {
+                                     token_value.as_str().unwrap_or("").to_string()
+                                 } else {
+                                     token_value.to_string()
+                                 };
 
-                                if let Ok(token) = crate::flow_integrity::deserialize_token(&token_str) {
-                                    let (valid, _) = crate::flow_integrity::verify_token(&token, action_type_ref, message_ref);
-                                    token_verified = valid;
-                                }
-                            }
+                                 if let Ok(token) = crate::flow_integrity::deserialize_token(&token_str) {
+                                     let (valid, _) = crate::flow_integrity::verify_token(&token, action_type_ref, message_ref);
+                                     token_verified = valid;
+                                 }
+                             }
 
-                            // DYNAMIC RISK ASSESSMENT - Phase 1B Gap A2 Fix
-                            // Replace hardcoded Medium with dynamic assessment based on action type and target
-                            let action_type_str = match action_type_ref {
-                                "SHELL" => "SHELL",
-                                "WRITE" => "WRITE",
-                                _ => "MODIFY",
-                            };
-                            
-                            // Create caller identity for risk assessment
-                            let caller = CallerIdentity {
-                                source: "JuliaBrain_Socket".to_string(),
-                                trust_level: crate::risk_classifier::TrustLevel::Standard,
-                                is_privileged: false,
-                            };
+                             // DYNAMIC RISK ASSESSMENT - Phase 1B Gap A2 Fix
+                             // Replace hardcoded Medium with dynamic assessment based on action type and target
+                             let action_type_str = match action_type_ref {
+                                 "SHELL" => "SHELL",
+                                 "WRITE" => "WRITE",
+                                 _ => "MODIFY",
+                             };
+                             
+                             // Create caller identity for risk assessment
+                             let caller = CallerIdentity {
+                                 source: requested_by_ref.to_string(),
+                                 trust_level: crate::risk_classifier::TrustLevel::Standard,
+                                 is_privileged: false,
+                             };
                             
                             // Dynamically assess risk based on action type and target
                             let dynamic_risk = assess_action_risk(action_type_str, message_ref, &caller);
@@ -548,19 +560,19 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                                 );
                             }
                             
-                            let action = KernelAction { priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
-                                id: Uuid::new_v4().to_string(),
-                                action_type: match action_type_ref {
-                                    "SHELL" => crate::kernel::ActionType::Execute,
-                                    "WRITE" => crate::kernel::ActionType::WriteFile,
-                                    _ => crate::kernel::ActionType::ModifyState,
-                                },
-                                target: message_owned.clone(), // Clone only when necessary
-                                payload: None,
-                                requested_by: "JuliaBrain_Socket".to_string(),
-                                risk_level: kernel_risk,
-                                timestamp: chrono::Utc::now(),
-                            };
+                             let action = KernelAction { priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
+                                 id: Uuid::new_v4().to_string(),
+                                 action_type: match action_type_ref {
+                                     "SHELL" => crate::kernel::ActionType::Execute,
+                                     "WRITE" => crate::kernel::ActionType::WriteFile,
+                                     _ => crate::kernel::ActionType::ModifyState,
+                                 },
+                                 target: message_owned.clone(), // Clone only when necessary
+                                 payload: None,
+                                 requested_by: requested_by_ref.to_string(),
+                                 risk_level: kernel_risk,
+                                 timestamp: chrono::Utc::now(),
+                             };
                             
                             // Clone needed fields before move
                             let action_id = action.id.clone();

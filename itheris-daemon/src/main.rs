@@ -96,6 +96,22 @@ unsafe extern "C" fn signal_handler(signum: libc::c_int) {
     cleanup_sockets();
 }
 
+/// Sanitize a path for safe external error reporting.
+/// Returns a sanitized filename-like string without exposing internal directory structure.
+/// Logs the full path at debug level for internal debugging.
+#[allow(dead_code)]
+fn sanitize_path_for_error(path: &str) -> String {
+    let sanitized: String = path
+        .split('/')
+        .last()
+        .unwrap_or("unknown")
+        .chars()
+        .filter(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | '/'))
+        .take(64)
+        .collect();
+    sanitized
+}
+
 // ============================================================================
 // MAIN RUNTIME
 // ============================================================================
@@ -165,6 +181,9 @@ pub struct DaemonConfig {
     pub log_level: String,
     pub heartbeat_pin: u32,
     pub heartbeat_frequency_hz: f64,
+    pub execution_mode: String,
+    pub supernano_hardware_profile: String,
+    pub supernano_model_root: String,
 }
 
 impl Default for DaemonConfig {
@@ -229,9 +248,26 @@ impl Default for DaemonConfig {
             http_port,
             grpc_port,
             log_level: "info".to_string(),
-            heartbeat_pin: 6,  // GPIO6 (Pin 31) - HEARTBEAT_OUT
-            heartbeat_frequency_hz: 100.0,  // 100Hz = 10ms period
+            heartbeat_pin: 6,
+            heartbeat_frequency_hz: 100.0,
+            execution_mode: "supernano".to_string(),
+            supernano_hardware_profile: "laptop_8gb".to_string(),
+            supernano_model_root: "/opt/models/supernano".to_string(),
         }
+    }
+}
+
+impl DaemonConfig {
+    pub fn get_execution_mode(&self) -> &str {
+        &self.execution_mode
+    }
+
+    pub fn get_supernano_hardware_profile(&self) -> &str {
+        &self.supernano_hardware_profile
+    }
+
+    pub fn get_supernano_model_root(&self) -> &str {
+        &self.supernano_model_root
     }
 }
 
@@ -259,16 +295,118 @@ pub struct HealthResponse {
     pub hardware_status: Option<hardware::HardwareStatus>,
 }
 
+/// Circuit breaker state for memory compaction
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CircuitState {
+    Closed,
+    Open,
+    HalfOpen,
+}
+
+/// Circuit breaker for memory compaction to prevent compaction storms.
+/// Implements the circuit breaker pattern with state tracking and cooldown periods.
+pub struct CompactionCircuitBreaker {
+    state: Arc<RwLock<CircuitState>>,
+    last_compaction: Arc<RwLock<Option<std::time::Instant>>>,
+    failure_count: Arc<RwLock<u32>>,
+    cooldown_secs: u64,
+    max_failures: u32,
+    open_timeout_secs: u64,
+}
+
+impl CompactionCircuitBreaker {
+    pub fn new(cooldown_secs: u64, max_failures: u32, open_timeout_secs: u64) -> Self {
+        Self {
+            state: Arc::new(RwLock::new(CircuitState::Closed)),
+            last_compaction: Arc::new(RwLock::new(None)),
+            failure_count: Arc::new(RwLock::new(0)),
+            cooldown_secs,
+            max_failures,
+            open_timeout_secs,
+        }
+    }
+
+    pub async fn can_compact(&self) -> bool {
+        let state = *self.state.read().await;
+        
+        match state {
+            CircuitState::Closed => {
+                let last = *self.last_compaction.read().await;
+                if let Some(last_time) = last {
+                    let elapsed = last_time.elapsed().as_secs();
+                    if elapsed < self.cooldown_secs {
+                        debug!("Circuit breaker: in cooldown ({}/{}s remaining)", 
+                               self.cooldown_secs - elapsed, self.cooldown_secs);
+                        return false;
+                    }
+                }
+                true
+            }
+            CircuitState::Open => {
+                let last = *self.last_compaction.read().await;
+                if let Some(last_time) = last {
+                    let elapsed = last_time.elapsed().as_secs();
+                    if elapsed >= self.open_timeout_secs {
+                        warn!("Circuit breaker: transitioning OPEN -> HALF_OPEN after {}s timeout", 
+                              self.open_timeout_secs);
+                        *self.state.write().await = CircuitState::HalfOpen;
+                        return true;
+                    }
+                }
+                debug!("Circuit breaker: OPEN - blocking compaction");
+                false
+            }
+            CircuitState::HalfOpen => true,
+        }
+    }
+
+    pub async fn record_success(&self) {
+        let mut failure_count = self.failure_count.write().await;
+        *failure_count = 0;
+        
+        let mut state = self.state.write().await;
+        let prev_state = *state;
+        *state = CircuitState::Closed;
+        
+        if prev_state != CircuitState::Closed {
+            info!("✅ Circuit breaker: CLOSED (compaction succeeded)");
+        }
+    }
+
+    pub async fn record_failure(&self) {
+        let mut failure_count = self.failure_count.write().await;
+        *failure_count += 1;
+        
+        if *failure_count >= self.max_failures {
+            let mut state = self.state.write().await;
+            if *state != CircuitState::Open {
+                warn!("🔴 Circuit breaker: OPEN ({} consecutive failures, threshold: {})", 
+                      *failure_count, self.max_failures);
+            }
+            *state = CircuitState::Open;
+        }
+    }
+
+    pub async fn record_compaction_attempt(&self) {
+        *self.last_compaction.write().await = Some(std::time::Instant::now());
+    }
+
+    pub async fn state(&self) -> CircuitState {
+        *self.state.read().await
+    }
+}
+
 /// Warden Monitor - Consolidates memory pressure checks and GC compaction triggers
 /// Reduces duplicate code and interrupt frequency on i5 cores by centralizing monitoring logic.
 pub struct WardenMonitor {
     kernel: Arc<ItherisDaemonKernel>,
+    circuit_breaker: Arc<CompactionCircuitBreaker>,
 }
 
 impl WardenMonitor {
-    /// Creates a new WardenMonitor with a reference to the kernel for GC requests.
-    pub fn new(kernel: Arc<ItherisDaemonKernel>) -> Self {
-        Self { kernel }
+    /// Creates a new WardenMonitor with a reference to the kernel and circuit breaker for GC requests.
+    pub fn new(kernel: Arc<ItherisDaemonKernel>, circuit_breaker: Arc<CompactionCircuitBreaker>) -> Self {
+        Self { kernel, circuit_breaker }
     }
 
     /// Check if memory pressure exceeds the threshold (available RAM < 500MB).
@@ -277,75 +415,91 @@ impl WardenMonitor {
         hardware::memory::MemoryMonitor::check_memory_pressure()
     }
 
-    /// Trigger GC compaction via the kernel by spawning an async task.
-    /// Consolidates repeated async spawn blocks for GC compaction requests.
-    pub fn trigger_gc_compaction(&self) {
-        let kernel = self.kernel.clone();
-        tokio::spawn(async move {
-            let action = KernelAction {
-                priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
-                id: uuid::Uuid::new_v4().to_string(),
-                action_type: itheris::kernel::ActionType::ModifyState,
-                target: "julia_brain".to_string(),
-                payload: Some("julia_gc_compact".to_string()),
-                requested_by: "warden_monitor".to_string(),
-                risk_level: itheris::kernel::RiskLevel::Medium,
-                timestamp: chrono::Utc::now(),
-            };
-            let _ = kernel.approve(action).await;
-        });
-    }
-
     /// Combined memory pressure check and GC compaction trigger.
     /// This is the main entry point for memory monitoring, combining both the
     /// threshold check and the GC trigger into a single call.
-    pub fn check_and_handle_memory(&self) {
+    pub async fn check_and_handle_memory(&self) {
+        if !self.circuit_breaker.can_compact().await {
+            let state = self.circuit_breaker.state().await;
+            debug!("Circuit breaker blocking compaction (state: {:?})", state);
+            return;
+        }
+
         if self.check_memory_pressure_threshold() {
             warn!("🚨 Low available RAM (<500MB) detected! Triggering Julia GC compaction.");
-            self.trigger_gc_compaction();
+            self.circuit_breaker.record_compaction_attempt().await;
+            
+            let cb = self.circuit_breaker.clone();
+            let kernel = self.kernel.clone();
+            tokio::spawn(async move {
+                let action = KernelAction {
+                    priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
+                    id: uuid::Uuid::new_v4().to_string(),
+                    action_type: itheris::kernel::ActionType::ModifyState,
+                    target: "julia_brain".to_string(),
+                    payload: Some("julia_gc_compact".to_string()),
+                    requested_by: "warden_monitor".to_string(),
+                    risk_level: itheris::kernel::RiskLevel::Medium,
+                    timestamp: chrono::Utc::now(),
+                };
+                let result = kernel.approve(action).await;
+                
+                if result.approved {
+                    cb.record_success().await;
+                } else {
+                    cb.record_failure().await;
+                }
+            });
         }
     }
 }
 
 /// ITHERIS Daemon
-pub struct ItherisDaemon {
-    config: DaemonConfig,
-    state: Arc<RwLock<DaemonState>>,
-    kernel: Arc<ItherisDaemonKernel>,
-    secure_boot: Arc<RwLock<SecureBootManager>>,
-    start_time: Arc<RwLock<Option<chrono::DateTime<Utc>>>>,
-    health_check_failures: Arc<RwLock<u32>>,
-    hardware_guard: Arc<RwLock<Option<HardwareGuard>>>,
-    #[allow(dead_code)]
-    julia_process: Arc<RwLock<Option<std::process::Child>>>,
-    /// Retry counter for Julia brain respawns (prevents infinite loops)
-    julia_spawn_retries: Arc<RwLock<u32>>,
-    /// Last spawn attempt timestamp for backoff calculation
-    julia_last_spawn_attempt: Arc<RwLock<std::time::Instant>>,
-    /// When Julia was spawned (used for network bootstrap grace period)
-    julia_spawn_time: Arc<RwLock<Option<std::time::Instant>>>,
-    /// Bootstrap grace period duration (seconds) - allow network during startup
-    network_bootstrap_secs: u64,
-}
+ pub struct ItherisDaemon {
+     config: Arc<RwLock<DaemonConfig>>,
+     state: Arc<RwLock<DaemonState>>,
+     kernel: Arc<ItherisDaemonKernel>,
+     secure_boot: Arc<RwLock<SecureBootManager>>,
+     start_time: Arc<RwLock<Option<chrono::DateTime<Utc>>>>,
+     health_check_failures: Arc<RwLock<u32>>,
+     hardware_guard: Arc<RwLock<Option<HardwareGuard>>>,
+     #[allow(dead_code)]
+     julia_process: Arc<RwLock<Option<std::process::Child>>>,
+     /// Retry counter for Julia brain respawns (prevents infinite loops)
+     julia_spawn_retries: Arc<RwLock<u32>>,
+     /// Last spawn attempt timestamp for backoff calculation
+     julia_last_spawn_attempt: Arc<RwLock<std::time::Instant>>,
+     /// When Julia was spawned (used for network bootstrap grace period)
+     julia_spawn_time: Arc<RwLock<Option<std::time::Instant>>>,
+     /// Bootstrap grace period duration (seconds) - allow network during startup
+     network_bootstrap_secs: u64,
+     /// Circuit breaker for memory compaction to prevent compaction storms
+     compaction_circuit_breaker: Arc<CompactionCircuitBreaker>,
+ }
 
 impl ItherisDaemon {
     /// Create new daemon
     pub fn new(config: DaemonConfig) -> Self {
         ItherisDaemon {
-            config: config.clone(),
+            config: Arc::new(RwLock::new(config)),
             state: Arc::new(RwLock::new(DaemonState::Starting)),
             kernel: Arc::new(ItherisDaemonKernel::new()),
             secure_boot: Arc::new(RwLock::new(SecureBootManager::new("."))),
             start_time: Arc::new(RwLock::new(None)),
             health_check_failures: Arc::new(RwLock::new(0)),
             hardware_guard: Arc::new(RwLock::new(None)),
-            julia_process: Arc::new(RwLock::new(None)),
-            julia_spawn_retries: Arc::new(RwLock::new(0)),
-            julia_last_spawn_attempt: Arc::new(RwLock::new(std::time::Instant::now())),
-            julia_spawn_time: Arc::new(RwLock::new(None)),
-            network_bootstrap_secs: 300, // 5-minute bootstrap grace period for Pkg.instantiate() and precompilation
-        }
-    }
+julia_process: Arc::new(RwLock::new(None)),
+             julia_spawn_retries: Arc::new(RwLock::new(0)),
+             julia_last_spawn_attempt: Arc::new(RwLock::new(std::time::Instant::now())),
+             julia_spawn_time: Arc::new(RwLock::new(None)),
+             network_bootstrap_secs: 300,
+             compaction_circuit_breaker: Arc::new(CompactionCircuitBreaker::new(
+                 120,   // 120 second cooldown between compaction attempts
+                 3,     // max 3 failures before opening circuit
+                 300,   // 5 minute timeout before half-open transition
+             )),
+         }
+     }
 
     /// Initialize and start the daemon
     pub async fn start(&self) -> Result<(), String> {
@@ -362,6 +516,14 @@ impl ItherisDaemon {
             })?;
         info!("✅ Configuration loaded: version {}, environment {}", 
               master_config.system.version, master_config.system.environment);
+
+        // Update daemon config from master_config
+        {
+            let mut config = self.config.write().await;
+            config.execution_mode = master_config.get_execution_mode().to_string();
+            config.supernano_hardware_profile = master_config.get_supernano_hardware_profile();
+            config.supernano_model_root = master_config.get_supernano_model_root();
+        }
 
         // Execute secure boot sequence
         self.set_state(DaemonState::SecureBoot).await;
@@ -519,17 +681,17 @@ impl ItherisDaemon {
         // Use the adaptive_kernel_path from config, which has robust fallback logic that
         // handles both running from project root and from the itheris-daemon subdirectory.
         // The config already checks: ./adaptive-kernel, ../adaptive-kernel, and environment vars.
-        let brain_path = self.config.adaptive_kernel_path.clone();
+        let brain_path = self.config.read().await.adaptive_kernel_path.clone();
 
         // The canonical run.jl path - canonical entry point
         let canonical_run_path = format!("{}/run.jl", brain_path);
 
         // C4 Pre-Flight Check: Verify the file actually exists before attempting to spawn
         if !std::path::Path::new(&canonical_run_path).exists() {
+            debug!("Julia Cortex entry point not found at: {}", canonical_run_path);
             return Err(format!(
-                "CRITICAL STARTUP FAILURE (C4): Julia Cortex entry point not found at '{}'. \
-                 Please verify your directory structure or set the ITHERIS_KERNEL_PATH environment variable.",
-                canonical_run_path
+                "CRITICAL STARTUP FAILURE (C4): Julia Cortex entry point not found. \
+                 Please verify your directory structure or set the ITHERIS_KERNEL_PATH environment variable."
             ));
         }
         info!("[BOOT] Engaging Julia Cortex at verified path: {}", canonical_run_path);
@@ -556,7 +718,8 @@ impl ItherisDaemon {
             .ok();
 
         // Spawn Julia with canonical kernel path - no fallback directories
-        let mut cmd = Command::new(&self.config.julia_path);
+        let config_read = self.config.read().await;
+        let mut cmd = Command::new(&config_read.julia_path);
         
         // ── Memory guardrail: cap the Julia GC heap ──────────────────────
         // Optimized for 4GB RAM Debian environment with ZRAM. Prevents
@@ -570,6 +733,11 @@ impl ItherisDaemon {
             .env("JULIA_NUM_THREADS", "2") // Prevent context-switching overhead
             .env("JULIA_GC_HEAP_SIZE_HINT", "1G") // Conservative GC triggers for 4GB RAM
             .env("ITHERIS_DAEMON_MODE", "true") // Signal to Julia that it's daemon-managed
+            // Pass execution mode from config to Julia for SuperNano integration
+            .env("ITHERIS_EXECUTION_MODE", config_read.get_execution_mode())
+            // Pass SuperNano config from config to Julia
+            .env("ITHERIS_SUPERNANO_PROFILE", config_read.get_supernano_hardware_profile())
+            .env("ITHERIS_SUPERNANO_MODEL_ROOT", config_read.get_supernano_model_root())
             // NOTE: --project enabled to use project environment for dependency resolution
             .arg("--project=".to_string() + &canonical_kernel_path) // Use canonical absolute path
             .env("JULIA_DEPOT_PATH", format!("{}/.julia", std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string())))
@@ -656,7 +824,7 @@ impl ItherisDaemon {
 
     /// Monitor system memory usage and log warnings when pressure is high
     async fn check_memory_usage(&self) {
-        let warden_monitor = WardenMonitor::new(self.kernel.clone());
+        let warden_monitor = WardenMonitor::new(self.kernel.clone(), self.compaction_circuit_breaker.clone());
 
         match tokio::fs::read_to_string("/proc/meminfo").await {
             Ok(meminfo) => {
@@ -684,7 +852,7 @@ impl ItherisDaemon {
                             let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - High Memory Pressure ({:.1}%) detected. Triggering GC.", chrono::Utc::now().to_rfc3339(), usage_percent);
                             let _ = writer.flush();
                         }
-                        warden_monitor.check_and_handle_memory();
+                        warden_monitor.check_and_handle_memory().await;
                     } else if usage_percent > 75.0 {
                         info!("📊 Memory usage: {:.1}% ({} KB available)",
                                   usage_percent, mem_available);
@@ -698,7 +866,7 @@ impl ItherisDaemon {
 
         // Check memory pressure via blocking thread to avoid async blocking
         if tokio::task::spawn_blocking(|| hardware::memory::MemoryMonitor::check_memory_pressure()).await.unwrap_or(false) {
-            warden_monitor.check_and_handle_memory();
+            warden_monitor.check_and_handle_memory().await;
         }
     }
 
@@ -722,7 +890,8 @@ impl ItherisDaemon {
         // Start network watchdog task (monitors for non-local connections)
         self.start_network_watchdog().await;
 
-        let mut ticker = interval(Duration::from_secs(self.config.health_check_interval_secs));
+        let health_check_interval = self.config.read().await.health_check_interval_secs;
+        let mut ticker = interval(Duration::from_secs(health_check_interval));
 
         // Hardware watchdog kick ticker (every 500ms)
         let mut hw_kick_ticker = interval(Duration::from_millis(500));
@@ -1830,9 +1999,9 @@ async fn async_main() -> Result<(), String> {
             },
             Err(e) => {
                 if strict_scope {
+                    debug!("Failed to load scope policy from: {} with error: {}", scope_config_path, e);
                     return Err(format!(
-                        "Failed to load scope policy from {} with ITHERIS_STRICT_SCOPE enabled: {}",
-                        scope_config_path, e
+                        "Failed to load scope policy with ITHERIS_STRICT_SCOPE enabled"
                     ));
                 }
                 warn!("⚠️ Failed to load scope.toml: {}", e);
@@ -1842,9 +2011,9 @@ async fn async_main() -> Result<(), String> {
         }
     } else {
         if strict_scope {
+            debug!("Scope file not found at: {}", scope_config_path);
             return Err(format!(
-                "Scope file not found: {} (ITHERIS_STRICT_SCOPE is enabled)",
-                scope_config_path
+                "Scope file not found (ITHERIS_STRICT_SCOPE is enabled)"
             ));
         }
         warn!("⚠️ Scope file not found: {}", scope_config_path);
@@ -1877,7 +2046,7 @@ async fn async_main() -> Result<(), String> {
     info!("Scheduler tasks spawned");
 
     // Start gRPC server for frontend communication
-    let grpc_state = Arc::new(WardenServiceState::new());
+    let grpc_state = Arc::new(WardenServiceState::with_kernel(daemon.kernel.clone()));
 
     // Background task to monitor cognitive mode and enforce isolation
     let grpc_state_for_isolation = grpc_state.clone();

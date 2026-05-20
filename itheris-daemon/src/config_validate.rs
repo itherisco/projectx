@@ -262,7 +262,7 @@ impl ConfigValidator {
             result.add_issue(ValidationIssue {
                 severity: ValidationSeverity::Warning,
                 category: "models".to_string(),
-                message: format!("Sovereign Cortex model not found: {}", model_path),
+                message: "Sovereign Cortex model not found".to_string(),
                 suggestion: Some("Download model or use API-based LLM".to_string()),
             });
         } else {

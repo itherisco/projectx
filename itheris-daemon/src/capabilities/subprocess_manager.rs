@@ -62,24 +62,24 @@ pub struct SubprocessResult {
 pub fn validate_command(cmd: &str) -> Result<(), String> {
     let cmd_trimmed = cmd.trim();
 
-    if cmd_trimmed.is_empty() {
+if cmd_trimmed.is_empty() {
         return Err("Empty command".to_string());
     }
 
     // Check against dangerous patterns first
     for pattern in DANGEROUS_PATTERNS {
         if cmd_trimmed.contains(pattern) {
-            return Err(format!("SECURITY: Blocked dangerous pattern: {}", pattern));
+            return Err("SECURITY: Blocked dangerous pattern".to_string());
         }
     }
 
     // Extract the base command
     let base_cmd = cmd_trimmed.split_whitespace().next()
         .ok_or_else(|| "Empty command".to_string())?;
-
+    
     // Check against allowlist
     if !ALLOWED_COMMANDS.contains(&base_cmd) {
-        return Err(format!("SECURITY: Command '{}' not in allowlist", base_cmd));
+        return Err("SECURITY: Command not in allowlist".to_string());
     }
 
     // Additional shell metacharacter checks

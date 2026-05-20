@@ -4,8 +4,19 @@
 
 set -euo pipefail
 
-# Canonical IPC directory - /run is the standard for system-wide IPC per FHS
-export ITHERIS_HOME="${ITHERIS_HOME:-/run/itheris}"
+# Read socket path from config file if available (for SuperNano mode support)
+CONFIG_PATH="${HOME}/.itheris/itheris-config.json"
+if [ -f "$CONFIG_PATH" ]; then
+    CONFIG_SOCKET=$(python3 -c "import json; print(json.load(open('$CONFIG_PATH'))['ipc']['base_socket_path'])" 2>/dev/null || echo "")
+    if [ -n "$CONFIG_SOCKET" ]; then
+        export ITHERIS_SOCKET_PATH="$CONFIG_SOCKET"
+        export ITHERIS_HOME=$(dirname "$CONFIG_SOCKET")
+        export ITHERIS_RUN_DIR="${ITHERIS_HOME}"
+    fi
+fi
+
+# Canonical IPC directory - fallback to user-writable /tmp/itheris for non-root users
+export ITHERIS_HOME="${ITHERIS_HOME:-${HOME}/.itheris/run}"
 export ITHERIS_RUN_DIR="${ITHERIS_RUN_DIR:-${ITHERIS_HOME}}"
 export ITHERIS_LOG_DIR="${ITHERIS_LOG_DIR:-${HOME}/.itheris/logs}"
 export ITHERIS_DATA_DIR="${ITHERIS_DATA_DIR:-${HOME}/.itheris/data}"
@@ -13,11 +24,13 @@ export ITHERIS_DATA_DIR="${ITHERIS_DATA_DIR:-${HOME}/.itheris/data}"
 # Create and verify directories are writable
 mkdir -p "${ITHERIS_RUN_DIR}" "${ITHERIS_LOG_DIR}" "${ITHERIS_DATA_DIR}" 2>/dev/null || true
 
-# Socket paths - all derived from canonical /run/itheris base per SOP
+# Socket paths - derived from ITHERIS_RUN_DIR (user-writable location)
 export ITHERIS_SOCKET_PATH="${ITHERIS_SOCKET_PATH:-${ITHERIS_RUN_DIR}/itheris.sock}"
 export ITHERIS_ACTIONS_SOCKET_PATH="${ITHERIS_ACTIONS_SOCKET_PATH:-${ITHERIS_RUN_DIR}/itheris_actions.sock}"
 export ITHERIS_BRIDGE_SOCKET_PATH="${ITHERIS_BRIDGE_SOCKET_PATH:-${ITHERIS_RUN_DIR}/itheris_bridge.sock}"
-export ITHERIS_DEPLOYMENT_PROFILE="${ITHERIS_DEPLOYMENT_PROFILE:-dev}"
+export ITHERIS_SENSOR_SOCKET_PATH="${ITHERIS_SENSOR_SOCKET_PATH:-${ITHERIS_RUN_DIR}/itheris_sensor.sock}"
+export ITHERIS_DEPLOYMENT_PROFILE="${ITHERIS_DEPLOYMENT_PROFILE:-supernano}"
+export ITHERIS_EXECUTION_MODE="${ITHERIS_EXECUTION_MODE:-supernano}"
 export ITHERIS_STRICT_CONFIRMATION="${ITHERIS_STRICT_CONFIRMATION:-1}"
 
 if [ -d "/opt/itheris/.cargo" ] && [ -w "/opt/itheris/.cargo" ] && [ -w "/opt/itheris/.cargo/registry" ]; then

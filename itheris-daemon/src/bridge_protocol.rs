@@ -179,7 +179,8 @@ impl BridgeProtocolState {
         manifests.clear();
 
         if !self.legos_dir.exists() {
-            return Err(format!("Legos directory does not exist: {:?}", self.legos_dir));
+            log::debug!("Legos directory does not exist: {:?}", self.legos_dir);
+            return Err("Legos directory does not exist".to_string());
         }
 
         for entry in fs::read_dir(&self.legos_dir).map_err(|e| e.to_string())? {
@@ -194,14 +195,14 @@ impl BridgeProtocolState {
                                 let name = manifest.name.clone();
                                 manifests.insert(name.clone(), manifest);
                                 log::info!("📦 Loaded Lego manifest: {}", name);
-                            }
-                            Err(e) => {
-                                log::warn!("⚠️ Failed to parse {}: {}", path.display(), e);
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        log::warn!("⚠️ Failed to read {}: {}", path.display(), e);
+}
+                             Err(e) => {
+                                 log::debug!("⚠️ Failed to parse {:?}: {}", path.display(), e);
+                             }
+                         }
+                     }
+                     Err(e) => {
+                         log::debug!("⚠️ Failed to read {:?}: {}", path.display(), e);
                     }
                 }
             }

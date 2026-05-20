@@ -185,6 +185,9 @@ function _create_runtime_state()::RuntimeState
     kernel = Kernel.init_kernel(Dict{String, Any}(
         "goals" => [Dict("id" => "runtime", "description" => "Run sovereign cognitive cycles", "priority" => 0.9)],
         "observations" => Dict("cpu_load" => 0.1, "memory_usage" => 0.5, "disk_io" => 0.0, "network_latency" => 0.1),
+        "identities" => ["human_operator"],
+        "security_laws" => ["fail_closed"],
+        "sockets" => ["/run/itheris/itheris_actions.sock"]
     ))
     _load_kernel_state!(kernel)
 

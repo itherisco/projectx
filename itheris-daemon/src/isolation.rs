@@ -672,7 +672,7 @@ impl SeccompFilter {
     /// This filter:
     /// 1. Loads the syscall number
     /// 2. Checks for dangerous syscalls and returns KILL if matched
-    /// 3. Returns ALLOW for all other syscalls
+    /// 3. Returns KILL for all other syscalls (fail-closed)
     fn create_julia_filter() -> Self {
         let mut instructions = Vec::new();
 
@@ -759,12 +759,12 @@ impl SeccompFilter {
         // This is CRITICAL for Gap B4: prevent direct file writes from Julia
         Self::add_block_check(&mut instructions, SYS_OPEN);
 
-        // DEFAULT: Return ALLOW for everything else
+        // DEFAULT: Return KILL for everything else
         instructions.push(SeccompBpfInstruction {
             code: 0x06, // BPF_RET | BPF_K
             jt: 0,
             jf: 0,
-            k: SECCOMP_RET_ALLOW,
+            k: SECCOMP_RET_KILL,
         });
 
         SeccompFilter { instructions }
@@ -1266,26 +1266,20 @@ impl ViolationLogger {
 /// It extracts the syscall number from siginfo_t and logs the violation.
 unsafe extern "C" fn handle_sigsys(
     sig: libc::c_int,
-    info: *mut libc::siginfo_t,
+    _info: *mut libc::siginfo_t,
     _context: *mut libc::c_void,
 ) {
     // Verify this is indeed SIGSYS
     if sig == libc::SIGSYS {
-        // Extract syscall number from siginfo_t
-        // On Linux, si_syscall is stored in sival_int or via _sifields
-        // For SIGSYS, the kernel stores the syscall number in si_call_addr on x86_64
-        // but different architectures store it differently. We use a portable approach.
-        let syscall_num = (*info).si_errno as u32; // si_errno contains syscall number on SIGSYS
-
-        // Store the violation for TUI polling
-        LAST_VIOLATION.store(syscall_num, Ordering::SeqCst);
-
-        let name = ViolationLogger::syscall_name(syscall_num);
+        // Note: Proper syscall extraction requires accessing _sifields._sigsys union
+        // which varies by libc version. For now, indicate violation occurred.
+        // The si_errno field contains SECCOMP_RET_TRAP (0x00050000) but not the syscall.
+        
+        // Store a placeholder violation for TUI polling
+        LAST_VIOLATION.store(0, Ordering::SeqCst);
 
         log::error!(
-            "🚨 WARDEN VETO: Illegal syscall [ID: {}, Name: {}] attempted by Julia Brain.",
-            syscall_num,
-            name
+            "🚨 WARDEN VETO: Illegal syscall detected by Julia Brain (seccomp violation).",
         );
 
         // In a production "Fail-Closed" model, we would terminate here.
@@ -2070,15 +2064,13 @@ pub fn verify_isolation() -> IsolationResult<IsolationStatus> {
     let is_actually_isolated = if in_container {
         is_isolated()
     } else {
-        // Development mode: check if we at least have cgroup isolation
-        // If no cgroup, just report as isolated for development to work
+        // Development mode: still require cgroup isolation for security
         let has_cgroup = check_cgroup_membership();
         if !has_cgroup {
-            log::info!("[ISOLATION] Development mode: not in container, allowing action without container isolation");
+            log::warn!("[ISOLATION] Development mode: starting without cgroup isolation - security degraded (memory limits disabled)");
         }
-        true // In dev mode, assume isolated if no container
+        has_cgroup // Require cgroup even in dev mode for security
     };
-
     let status = IsolationStatus {
         timestamp: Utc::now(),
         is_isolated: is_actually_isolated,
@@ -2783,7 +2775,7 @@ pub fn security_veto(
                 approved: false,
                 trust_level: current_trust_level,
                 required_level: TrustLevel::Level0Lockdown,
-                reason: format!("Access to protected path blocked: {}", path),
+                reason: "Access to protected path blocked".to_string(),
                 required_capabilities: Vec::new(),
             };
         }

@@ -885,6 +885,12 @@ impl ItherisDaemonKernel {
         *self.energy_acc.read().await
     }
 
+    pub fn check_julia_heartbeat_blocking(&self) -> bool {
+        let last = *self.last_julia_heartbeat.blocking_read();
+        let timeout = *self.julia_heartbeat_timeout.blocking_read();
+        chrono::Utc::now().signed_duration_since(last).num_seconds() < timeout as i64
+    }
+
     pub async fn audit_energy_consumption(&self, _ticks: u64) {
         // Reserved for metabolic auditing
     }

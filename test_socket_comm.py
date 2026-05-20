@@ -4,15 +4,15 @@ import json
 import time
 
 ACTION_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"
-FEEDBACK_SOCKET = "/run/itheris/itheris.sock"
+FEEDBACK_SOCKET = "/home/badra/.itheris/run/itheris.sock"
 
 def send_receive_action(action_type, payload, speak=False):
     print(f"Testing: {action_type} -> {payload}")
     
-    # Create legacy action payload
+    # Create strict action payload matching StrictActionPayload schema
     request = {
-        "action_type": action_type,
-        "message": payload,
+        "action": action_type,
+        "payload": payload,
         "speak": speak
     }
     

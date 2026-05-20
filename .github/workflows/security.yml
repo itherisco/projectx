@@ -39,8 +39,9 @@ env:
   # Secrets are configured in GitHub repository settings > Secrets and variables > Actions
   # To use these secrets, configure JARVIS_FLOW_INTEGRITY_SECRET and JARVIS_EVENT_LOG_KEY
   # in your repository's Settings > Secrets and variables > Actions
-  JARVIS_FLOW_INTEGRITY_SECRET: ${{ secrets.JARVIS_FLOW_INTEGRITY_SECRET || 'development_fallback' }}
-  JARVIS_EVENT_LOG_KEY: ${{ secrets.JARVIS_EVENT_LOG_KEY || 'development_fallback' }}
+  # Jobs will fail if these secrets are not configured
+  JARVIS_FLOW_INTEGRITY_SECRET: ${{ secrets.JARVIS_FLOW_INTEGRITY_SECRET }}
+  JARVIS_EVENT_LOG_KEY: ${{ secrets.JARVIS_EVENT_LOG_KEY }}
 
 jobs:
   # ===== DEPENDENCY SCANNING =====

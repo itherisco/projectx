@@ -150,7 +150,7 @@ impl SafeShell {
         for prefix in &blocked_prefixes {
             if path.starts_with(prefix) {
                 return Err(SafeShellError::DirectoryNotAllowed(
-                    format!("Blocked path: {}", path),
+                    "Blocked path: access denied".to_string(),
                 ));
             }
         }
@@ -162,10 +162,9 @@ impl SafeShell {
         });
 
         if !is_allowed {
-            return Err(SafeShellError::DirectoryNotAllowed(format!(
-                "Path not in allowed list: {}",
-                path
-            )));
+            return Err(SafeShellError::DirectoryNotAllowed(
+                "Path not in allowed list".to_string(),
+            ));
         }
 
         Ok(())

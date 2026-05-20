@@ -2,6 +2,12 @@
 //!
 //! SECURITY: All ZMQ chat messages now route through the kernel approval mechanism
 //! for audit consistency and centralized security policy enforcement.
+//!
+//! ## Non-Blocking Async IPC Architecture
+//!
+//! The Rust Warden Daemon broadcasts telemetry on port 5555 (metrics PUB socket)
+//! and accepts commands on port 5556 (chat REP socket). The Python UI connects
+//! via ZMQ SUB/PUB sockets using asyncio for non-blocking communication.
 
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -16,18 +22,20 @@ use crate::llm_client::LLMClient;
 use crate::chat_session::{SessionManager, ChatMessage};
 
 // Read ZMQ ports from environment variables with defaults
+// Telemetry broadcast on 5555 (for GUI SUB socket)
+// Commands received on 5556 (for GUI PUB socket)
 pub fn chat_port() -> u16 {
     std::env::var("ITHERIS_ZMQ_CHAT_PORT")
         .ok()
         .and_then(|p| p.parse().ok())
-        .unwrap_or(5555)
+        .unwrap_or(5556)
 }
 
 pub fn metrics_port() -> u16 {
     std::env::var("ITHERIS_ZMQ_METRICS_PORT")
         .ok()
         .and_then(|p| p.parse().ok())
-        .unwrap_or(5556)
+        .unwrap_or(5555)
 }
 
 fn is_controlled_launch_target(app: &str) -> bool {
@@ -128,6 +136,22 @@ fn handle_controlled_chat_message_with_kernel(
     }
 }
 
+/// System health telemetry for Python UI bridge
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SystemHealth {
+    pub cpu_usage_percent: f32,
+    pub memory_used_percent: f32,
+    pub memory_used_kb: u64,
+    pub memory_total_kb: u64,
+    pub julia_status: String,
+    pub julia_healthy: bool,
+    pub last_log: String,
+    pub kernel_healthy: bool,
+    pub cycle_count: u64,
+    pub trust_level: String,
+    pub alert_level: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MetricsMessage {
     pub r#type: String,
@@ -142,66 +166,115 @@ pub struct MetricsMessage {
     pub alert_level: String,
 }
 
-impl Default for MetricsMessage {
-    fn default() -> Self {
-        Self {
-            r#type: "metrics".to_string(),
-            phi: 0.0,
-            mcai: 0.0,
-            gws: 0.0,
-            wmc: 0.0,
-            bci: 0.0,
-            tcs: 0.0,
-            trust_level: "TRUST_STANDARD".to_string(),
-            cycle_count: 0,
-            alert_level: "normal".to_string(),
-        }
-    }
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TelemetryPacket {
+    pub timestamp: String,
+    pub health: SystemHealth,
+    pub metrics: MetricsMessage,
 }
 
-/// Metrics publisher - broadcasts every 500ms
+/// Dashboard telemetry format - matches itheris_gui.py expected format
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DashboardTelemetry {
+    pub cpu_usage: f32,
+    pub memory_used_pct: f32,
+    pub julia_status: String,
+    pub log_line: String,
+}
+
+/// Metrics publisher - broadcasts every 200ms with enhanced telemetry
+/// Broadcasts in DashboardTelemetry format for itheris_gui.py
 pub fn start_zmq_metrics_publisher(kernel: Arc<ItherisDaemonKernel>) {
     log::info!("Starting ZMQ metrics publisher on port {}", metrics_port());
 
     thread::spawn(move || {
         let ctx = Context::new();
         let publisher = ctx.socket(PUB).expect("Failed to create PUB socket");
-        if let Err(e) = publisher.bind(&format!("tcp://*:{}", metrics_port())) {
+        
+        let _ = publisher.set_linger(0);
+        
+        if publisher.bind(&format!("tcp://*:{}", metrics_port())).is_err() {
             log::error!(
-                "ZMQ metrics publisher disabled: failed to bind to port {}: {}",
-                metrics_port(),
-                e
+                "ZMQ metrics publisher disabled: failed to bind to port {}",
+                metrics_port()
             );
             return;
         }
 
-        log::info!("ZMQ metrics publisher bound to tcp://*:{}", metrics_port());
+        log::info!("ZMQ metrics publisher bound to tcp://*:{}; broadcasting telemetry every 200ms", metrics_port());
 
         loop {
-            thread::sleep(Duration::from_millis(500));
+            thread::sleep(Duration::from_millis(200));
 
             let stats = kernel.get_stats_blocking();
-            let trust = if stats.warden_healthy {
-                "TRUST_STANDARD"
+            let julia_healthy = kernel.check_julia_heartbeat_blocking();
+            
+            // Collect actual system metrics
+            let (cpu_usage, mem_info) = collect_system_metrics();
+            
+            // Calculate memory percentage
+            let memory_pct = if mem_info.1 > 0 {
+                (mem_info.0 as f32 / mem_info.1 as f32) * 100.0
             } else {
-                "TRUST_RESTRICTED"
+                0.0
             };
-            let alert = if stats.warden_healthy {
-                "normal"
-            } else {
-                "WARNING"
+            
+            // Build dashboard telemetry format for itheris_gui.py
+            let dashboard_telemetry = DashboardTelemetry {
+                cpu_usage: cpu_usage,
+                memory_used_pct: memory_pct,
+                julia_status: if julia_healthy { "ACTIVE".to_string() } else { "OFFLINE".to_string() },
+                log_line: format!("[{}] Warden alive. Cycles: {}, Trust: {}", 
+                    chrono::Utc::now().to_rfc3339(),
+                    stats.approved + stats.blocked,
+                    if stats.warden_healthy { "STANDARD" } else { "RESTRICTED" }),
             };
 
-            let payload = format!(
-                r#"{{"type":"metrics","phi":0.75,"mcai":0.15,"gws":0.65,"wmc":0.80,"bci":0.70,"tcs":0.60,"trust_level":"{}","cycle_count":{},"alert_level":"{}"}}"#,
-                trust,
-                stats.approved + stats.blocked,
-                alert
-            );
+            let payload = serde_json::to_string(&dashboard_telemetry).unwrap_or_else(|_| {
+                r#"{"cpu_usage":0,"memory_used_pct":0,"julia_status":"ERROR","log_line":"serialization failed"}"#.to_string()
+            });
 
             let _ = publisher.send(payload.as_bytes(), 0);
         }
     });
+}
+
+/// Collect system CPU and memory metrics
+fn collect_system_metrics() -> (f32, (u64, u64)) {
+    let mut cpu_usage: f32 = 0.0;
+    let mut mem_used_kb: u64 = 0;
+    let mut mem_total_kb: u64 = 0;
+
+    // CPU usage
+    if let Ok(content) = std::fs::read_to_string("/proc/stat") {
+        if let Some(line) = content.lines().next() {
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            if parts.len() > 5 {
+                let user: u64 = parts[1].parse().unwrap_or(0);
+                let nice: u64 = parts[2].parse().unwrap_or(0);
+                let system: u64 = parts[3].parse().unwrap_or(0);
+                let idle: u64 = parts[4].parse().unwrap_or(0);
+                let total = user + nice + system + idle;
+                if total > 0 {
+                    cpu_usage = ((user + system) as f32 / total as f32) * 100.0;
+                }
+            }
+        }
+    }
+
+    // Memory info
+    if let Ok(content) = std::fs::read_to_string("/proc/meminfo") {
+        for line in content.lines() {
+            if line.starts_with("MemTotal:") {
+                mem_total_kb = line.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+            } else if line.starts_with("MemAvailable:") {
+                let available = line.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+                mem_used_kb = mem_total_kb.saturating_sub(available);
+            }
+        }
+    }
+
+    (cpu_usage, (mem_used_kb, mem_total_kb))
 }
 
 /// Chat server using REP pattern - simple request/response
@@ -219,6 +292,9 @@ pub fn start_zmq_chat_server(
 
         // Use REP socket - automatically handles routing responses back to requester
         let chat_socket = ctx.socket(REP).expect("Failed to create REP socket");
+        // SO_REUSEADDR equivalent for ZeroMQ: set linger to 0 for immediate port reclamation
+        let _ = chat_socket.set_linger(0);
+        
         if let Err(e) = chat_socket.bind(&format!("tcp://*:{}", chat_port())) {
             log::error!(
                 "ZMQ chat server disabled: failed to bind to port {}: {}",

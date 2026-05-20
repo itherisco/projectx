@@ -451,9 +451,18 @@ end
     init_kernel(config::Dict)::KernelState
 Initialize kernel with goals and initial world state.
 Config keys: "goals" (Vector of goal dicts with id, description, priority), "observations" (Dict).
+Also validates Rust Warden handshake keys: "identities", "security_laws", "sockets".
 """
 function init_kernel(config::Dict)::KernelState
     @info "Initializing kernel with config keys" keys=keys(config)
+    
+    # Validate handshake-ready configuration keys for Rust Warden
+    required_keys = ["goals", "identities", "security_laws", "sockets"]
+    for key in required_keys
+        if !haskey(config, key)
+            @warn "Missing required config key for Warden handshake" key=key
+        end
+    end
     
     # Handle goals - support both Dict and Goal types
     goals_config = get(config, "goals", nothing)
@@ -2116,7 +2125,7 @@ Save kernel state with encryption for multi-session continuity.
 """
 function save_kernel_state(kernel::KernelState; path::String="")
     if !isempty(path)
-        set_state_file(path)
+        Persistence.set_state_file(path)
     end
     
     state = serialize_kernel_state(kernel)
@@ -2137,7 +2146,7 @@ Load kernel state from encrypted storage. Returns true if state was loaded.
 """
 function load_kernel_state!(kernel::KernelState; path::String="")::Bool
     if !isempty(path)
-        set_state_file(path)
+        Persistence.set_state_file(path)
     end
     
     state = load_encrypted_state()

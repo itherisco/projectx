@@ -18,6 +18,7 @@ use std::os::unix::net::{UnixListener as StdUnixListener, UnixStream as StdUnixS
 use std::io::{Write as StdWrite, BufRead, BufReader};
 use serde::{Deserialize, Serialize};
 use libloading::{Library, Symbol};
+use log::debug;
 
 use std::time::Duration;
 /// Legacy Berth-compatible IPC socket path.
@@ -117,7 +118,7 @@ use std::process::{Command, Stdio};
 
 pub struct Sandbox;
 impl Sandbox {
-    /// Run a script with timeout and resource limits
+/// Run a script with timeout and resource limits
     pub fn run_script(script_path: &str, lang: &str) -> Result<String, String> {
         let path = PathBuf::from(script_path);
         
@@ -125,11 +126,13 @@ impl Sandbox {
         if crate::isolation::is_protected_path(&script_path) {
             // Log the path veto event
             crate::isolation::log_path_veto(&script_path, "Attempted access to protected system directory");
-            return Err(format!("Access to protected path denied: {}", script_path));
+            debug!("Access to protected path denied: {}", script_path);
+            return Err("Access to protected path denied".to_string());
         }
-         
+          
         if !path.exists() {
-            return Err(format!("Script file not found: {}", script_path));
+            debug!("Script file not found: {}", script_path);
+            return Err("Script file not found".to_string());
         }
         
         let cmd = match lang.to_lowercase().as_str() {
