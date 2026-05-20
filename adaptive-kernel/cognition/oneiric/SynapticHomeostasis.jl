@@ -267,8 +267,8 @@ function prune_connections!(
         end
     end
     
-    # Remove pruned connections
-    deleteat!(state.connections, pruned_indices)
+# Remove pruned connections (sort in reverse order for efficient deletion)
+     deleteat!(state.connections, sort(pruned_indices, rev=true))
     
     # Update state
     state.prune_count += length(pruned_indices)

@@ -270,6 +270,9 @@ pub struct SystemConfig {
     pub ipc_max_retries: u32,
     /// IPC retry delay in seconds (default: 2)
     pub ipc_retry_delay: u64,
+    /// CPU affinity mask for process pinning (e.g., "0-1" or "0,2")
+    /// Reduces interrupt frequency on i5 cores by pinning threads to specific cores
+    pub cpu_affinity_mask: Option<String>,
 }
 
 impl Default for SystemConfig {
@@ -280,6 +283,7 @@ impl Default for SystemConfig {
             ipc_handshake_timeout: 30,
             ipc_max_retries: 5,
             ipc_retry_delay: 2,
+            cpu_affinity_mask: None,
         }
     }
 }
@@ -292,6 +296,7 @@ impl SystemConfig {
             ipc_handshake_timeout: env_or("ITHERIS_IPC_HANDSHAKE_TIMEOUT", 30),
             ipc_max_retries: env_or("ITHERIS_IPC_MAX_RETRIES", 5),
             ipc_retry_delay: env_or("ITHERIS_IPC_RETRY_DELAY", 2),
+            cpu_affinity_mask: std::env::var("ITHERIS_CPU_AFFINITY_MASK").ok(),
         }
     }
     
@@ -304,6 +309,9 @@ impl SystemConfig {
                 }
                 if let Some(val) = table.get("startup_timeout").and_then(|v| v.as_integer()) {
                     config.startup_timeout = val as u64;
+                }
+                if let Some(val) = table.get("cpu_affinity_mask").and_then(|v| v.as_str()) {
+                    config.cpu_affinity_mask = Some(val.to_string());
                 }
             }
         }

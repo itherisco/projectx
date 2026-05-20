@@ -35,10 +35,12 @@ env:
   JULIA_PROJECT: "@."
   # Set mode to testing to allow Julia to boot without Rust library for compilation checks
   ITHERIS_MODE: "testing"
-  # Use test secrets - never use real secrets in CI
-  JARVIS_FLOW_INTEGRITY_SECRET: "test_secret_key_for_testing_only_not_for_production"
-  JARVIS_EVENT_LOG_KEY: "dGVzdF9ldmVudF9sb2dfa2V5XzMyX2J5dGVzISEh"
   CARGO_TERM_COLOR: always
+  # Secrets are configured in GitHub repository settings > Secrets and variables > Actions
+  # To use these secrets, configure JARVIS_FLOW_INTEGRITY_SECRET and JARVIS_EVENT_LOG_KEY
+  # in your repository's Settings > Secrets and variables > Actions
+  JARVIS_FLOW_INTEGRITY_SECRET: ${{ secrets.JARVIS_FLOW_INTEGRITY_SECRET || 'development_fallback' }}
+  JARVIS_EVENT_LOG_KEY: ${{ secrets.JARVIS_EVENT_LOG_KEY || 'development_fallback' }}
 
 jobs:
   # ===== DEPENDENCY SCANNING =====

@@ -96,10 +96,10 @@ Trim a `Vector` in-place to at most `max_size` entries, keeping the
 **most recent** (highest-index) elements.  No-op when already within bounds.
 """
 function trim_to_window!(vec::Vector{T}, max_size::Int) where T
-    excess = length(vec) - max_size
-    excess > 0 && deleteat!(vec, 1:excess)
-    nothing
-end
+     excess = length(vec) - max_size
+     excess > 0 && (vec .= vec[(end-max_size+1):end])
+     nothing
+ end
 
 # ── Batch compaction for CognitiveState -----------------------------------
 

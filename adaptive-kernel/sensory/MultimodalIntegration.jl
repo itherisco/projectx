@@ -223,9 +223,10 @@ function process_vision_frame(state::MultimodalState, config::MultimodalConfig;
     
     # Store in history
     push!(state.vision_history, vision_result)
-    if length(state.vision_history) > config.history_size
-        deleteat!(state.vision_history, 1:length(state.vision_history)-config.history_size)
-    end
+# Keep history bounded efficiently
+     if length(state.vision_history) > config.history_size
+         state.vision_history .= state.vision_history[(end-config.history_size+1):end]
+     end
     
     # Get individual modality perception
     modality_perceptions = Dict{Symbol, Vector{Float32}}(
@@ -503,11 +504,11 @@ function get_unified_perception(state::MultimodalState, config::MultimodalConfig
     # Compute novelty
     novelty = _compute_fusion_novelty(fused_12d, state.fusion_history)
     
-    # Update fusion history
-    push!(state.fusion_history, fused_12d)
-    if length(state.fusion_history) > config.history_size
-        deleteat!(state.fusion_history, 1:length(state.fusion_history)-config.history_size)
-    end
+# Update fusion history
+     push!(state.fusion_history, fused_12d)
+     if length(state.fusion_history) > config.history_size
+         state.fusion_history .= state.fusion_history[(end-config.history_size+1):end]
+     end
     
     state.processing_count += 1
     state.last_update = time()

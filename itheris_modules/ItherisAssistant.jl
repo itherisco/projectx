@@ -14,6 +14,11 @@
 #   julia --project=. ItherisAssistant.jl --text      # no microphone
 #   julia --project=. ItherisAssistant.jl --eval-only # run test suite only
 
+# Path Normalization and Module Loading via ItherisLoader
+include(joinpath(@__DIR__, "ItherisLoader.jl"))
+using .ItherisLoader
+
+# Core modules (always loaded)
 include(joinpath(@__DIR__, "SensoryInput.jl"))
 include(joinpath(@__DIR__, "CapabilityConnectors.jl"))
 include(joinpath(@__DIR__, "VoiceLoop.jl"))
@@ -22,14 +27,6 @@ include(joinpath(@__DIR__, "ProactiveGoalEngine.jl"))
 include(joinpath(@__DIR__, "Evaluation.jl"))
 include(joinpath(@__DIR__, "SimpleHelp.jl"))  # Context-aware help system
 
-# Offensive Security Modules (isolated, opt-in only)
-include(joinpath(@__DIR__, "../offensive_security/PortScanner.jl"))
-include(joinpath(@__DIR__, "../offensive_security/SubdomainEnumerator.jl"))
-include(joinpath(@__DIR__, "../offensive_security/WebFuzzer.jl"))
-include(joinpath(@__DIR__, "../offensive_security/ExploitDB.jl"))
-include(joinpath(@__DIR__, "../offensive_security/BugBountyReporter.jl"))
-include(joinpath(@__DIR__, "../offensive_security/CVELookup.jl"))
-
 using .SensoryInput
 using .CapabilityConnectors
 using .VoiceLoop
@@ -37,21 +34,52 @@ using .UserModel
 using .ProactiveGoalEngine
 using .Evaluation
 using .SimpleHelp
-using .PortScanner
-using .SubdomainEnumerator
-using .WebFuzzer
-using .ExploitDB
-using .BugBountyReporter
-using .CVELookup
 using Dates, JSON, JLD2
 
+# Security Validation for offensive security commands
+include(joinpath(@__DIR__, "SecurityValidation.jl"))
+using .SecurityValidation
+
+# Determine if offensive security is enabled based on environment
+const OFFENSIVE_SECURITY_ENABLED = lowercase(get(ENV, "OFFENSIVE_SECURITY_ENABLED", "false")) in ["true", "1", "yes"]
+
+# Offensive Security Modules (isolated, opt-in only) - conditionally included
+if OFFENSIVE_SECURITY_ENABLED
+    # Load modules via ItherisLoader (which includes them and tracks status)
+    load_offensive_security_modules(enabled=true)
+else
+    @info "Offensive security capabilities are disabled. Set OFFENSIVE_SECURITY_ENABLED=true to enable."
+end
+
+# Import offensive security modules if enabled (they're loaded via ItherisLoader)
+if OFFENSIVE_SECURITY_ENABLED
+    try
+        using .PortScanner
+        using .SubdomainEnumerator
+        using .WebFuzzer
+        using .ExploitDB
+        using .BugBountyReporter
+        using .CVELookup
+    catch e
+        @warn "Failed to import offensive security modules: $e"
+    end
+end
+
 # Sovereign AI: NanoLLM Integration
-include(joinpath(@__DIR__, "../julia llm/NanoLLM.jl"))
-using .NanoLLM
+success, _ = load_nano_llm()
+if success
+    using .NanoLLM
+else
+    @warn "NanoLLM module could not be loaded - Sovereign AI features unavailable"
+end
 
 # Warden IPC Integration
-include(joinpath(@__DIR__, "../adaptive-kernel/kernel/ipc/SocketConnector.jl"))
-using .SocketConnector
+success, _ = load_socket_connector()
+if success
+    using .SocketConnector
+else
+    @warn "SocketConnector module could not be loaded - Warden IPC features unavailable"
+end
 
 # ─── Configuration ────────────────────────────────────────────────────────────
 
@@ -65,13 +93,6 @@ function load_config()::Dict
         "brave_search" => get(ENV, "BRAVE_SEARCH_API_KEY",  ""),
     )
 
-    # Offensive security settings (disabled by default for security)
-    offensive_security_enabled = lowercase(get(ENV, "OFFENSIVE_SECURITY_ENABLED", "false")) in ["true", "1", "yes"]
-    
-    if !offensive_security_enabled
-        @info "Offensive security capabilities are disabled by default. Set OFFENSIVE_SECURITY_ENABLED=true to enable."
-    end
-
     Dict(
         "api_keys"        => api_keys,
         "user_model_path" => get(ENV, "USER_MODEL_PATH", "data/user_profile.json"),
@@ -79,9 +100,9 @@ function load_config()::Dict
         "voice_mode"      => !("--text" in ARGS),
         "eval_only"       => "--eval-only" in ARGS,
         "trust_level"     => parse(Int, get(ENV, "TRUST_LEVEL", "3")),
-        "offensive_security_enabled" => offensive_security_enabled,
-        "model_path"      => joinpath(@__DIR__, "../julia llm/itheris_cortex.jld2"),
-        "tokenizer_path"  => joinpath(@__DIR__, "../julia llm/SuperNano/tokenizer.json")
+        "offensive_security_enabled" => OFFENSIVE_SECURITY_ENABLED,
+        "model_path"      => path_normalize("julia llm/itheris_cortex.jld2"),
+        "tokenizer_path"  => path_normalize("julia llm/SuperNano/tokenizer.json")
     )
 end
 
@@ -266,6 +287,19 @@ function build_process_fn(config::Dict,
         security_cmd = parse_security_command(text)
         if security_cmd !== nothing
             action, action_args = security_cmd
+            
+            # Security validation: check target against ALLOWED_TARGETS
+            target = get(action_args, "target", get(action_args, "domain", get(action_args, "url", "")))
+            if !isempty(target) && !SecurityValidation.validate_target(target)
+                return Dict(
+                    "response" => "Security validation failed: Target '$target' is not in the allowed targets list. Add it with `add_allowed_target!(target)` or enable offensive security mode.",
+                    "reasoning" => "Rejected security command - target validation failed",
+                    "action" => "security_rejected",
+                    "action_args" => action_args,
+                    "outcome" => "refused"
+                )
+            end
+            
             println("  [Security Command] $action: $(JSON.json(action_args))")
             
             cap_fn = action == "port_scan"       ? caps.port_scan    :
@@ -297,7 +331,7 @@ function build_process_fn(config::Dict,
         profile_summary = get_profile_summary(user_store)
 
         # Build offensive security capabilities description for system prompt
-        offensive_sec_desc = if offensive_enabled
+        offensive_sec_desc = if config["offensive_security_enabled"]
             """
         OFFENSIVE SECURITY CAPABILITIES:
         - port_scan: Scan target for open ports and services (args: target, ports)
@@ -381,7 +415,7 @@ function build_process_fn(config::Dict,
             # Format history for prompt
             chat_prompt = "SYSTEM: $system_prompt\n"
             for msg in messages
-                chat_prompt *= "$(uppercase(msg["role"])): $(msg["content"])\n"
+                chat_prompt *= "$(Base.uppercase(msg["role"])): $(msg["content"])\n"
             end
             chat_prompt *= "ASSISTANT: "
 
@@ -450,22 +484,47 @@ function build_process_fn(config::Dict,
                      action == "report_gen"      ? caps.report_gen   : nothing
 
             if !isnothing(cap_fn)
-                cap_result = try
-                    cap_fn(action_args)
-                catch e
-                    CapabilityConnectors.err("Capability error: $e")
+                # Security validation for offensive security capabilities
+                if action in ["port_scan", "subdomain_enum", "web_fuzz"]
+                    target = get(action_args, "target", get(action_args, "domain", get(action_args, "url", "")))
+                    if isempty(target) || !SecurityValidation.validate_target(target)
+                        final_response = "Security validation failed: Target not in allowed list. Use `add_allowed_target!(target)` to authorize."
+                        outcome = "refused"
+                    end
                 end
+                
+                if outcome != "refused"
+                    cap_result = try
+                        cap_fn(action_args)
+                    catch e
+                        Dict("error" => string(e))
+                    end
 
-                capability_result = cap_result
+                    capability_result = cap_result
 
-                # If capability succeeded, let LLM format the result
-                if cap_result.success
-                    final_response = format_capability_result(
-                        api_key, llm_response, action, cap_result.data,
-                        profile_summary)
-                else
-                    final_response = "$llm_response (Note: $action failed — $(cap_result.error))"
-                    outcome = "failure"
+                    # Handle offensive security results (Dict) vs regular capabilities (CapabilityResult)
+                    is_offensive_result = haskey(cap_result, "error") || haskey(cap_result, "target")
+                    
+                    if is_offensive_result
+                        if haskey(cap_result, "error")
+                            final_response = "Security command failed: $(cap_result["error"])"
+                            outcome = "failure"
+                        else
+                            # Offensive security succeeded - format the Dict result
+                            final_response = format_security_response(action, cap_result)
+                            outcome = "success"
+                        end
+                    else
+                        # Regular capability result (CapabilityResult struct)
+                        if cap_result.success
+                            final_response = format_capability_result(
+                                ps, llm_config, char2id, id2char, llm_response, action, cap_result.data,
+                                profile_summary)
+                        else
+                            final_response = "$llm_response (Note: $action failed — $(cap_result.error))"
+                            outcome = "failure"
+                        end
+                    end
                 end
             else
                 final_response = "$llm_response (Note: unknown capability '$action')"

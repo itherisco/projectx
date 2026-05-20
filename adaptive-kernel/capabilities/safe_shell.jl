@@ -3,6 +3,7 @@
 # PATH TRAVERSAL FIX: Added canonicalization, whitelist directories, explicit errors
 # SHELL INJECTION FIX: Enhanced with comprehensive pattern matching
 # FAIL-CLOSED: Requires Rust kernel approval before execution
+# DISK EXHAUSTION FIX: Added protection against mkdir/touch DoS attacks
 
 module SafeShell
 
@@ -97,10 +98,95 @@ const SHELL_INJECTION_PATTERNS = [
     r"\beval\s",              # eval command
     r"\bsource\s",            # source command
     r"\.\s*/",                # Execute from path
+ ]
+
+# ============================================================================
+# DISK EXHAUSTION PROTECTION - DoS Vector Mitigation
+# ============================================================================
+# SECURITY: Block file creation commands even if they bypass whitelist
+# This prevents attackers from:
+# 1. Creating directories in sensitive locations (mkdir -p /dev/shm/*)
+# 2. Filling disks with files via touch loops
+# 3. Creating many files to exhaust inode resources
+#
+# The patterns below detect and block these attack vectors at multiple levels:
+# - Direct command blocking (mkdir, touch)
+# - Loop-based file creation patterns
+# - Sensitive location targeting (/dev/shm, /tmp/* in loops)
+
+# DOS protection: Explicitly block file creation commands
+# These commands are never safe in a restricted shell context
+const DOS_COMMAND_PATTERNS = [
+    r"\bmkdir\b",              # Directory creation - disk exhaustion vector
+    r"\btouch\b",             # File creation - disk exhaustion vector
+    r"\binstall\b",           # File installation utility
+    r"\bcp\s+.*[^/]*$",       # Copy to new files
+    r"\bmv\s+.*[^/]*$",       # Move to new locations
+]
+
+# DOS protection: Detect loop-based file creation (disk exhaustion attacks)
+# These patterns identify attempts to create many files rapidly
+const DOS_FILE_CREATION_PATTERNS = [
+    r"for\s+\w+\s+in\s+\d+\.\.\d+",        # for loop with numeric range
+    r"for\s+\w+\s+in\s+\{.*\}",           # for loop with brace expansion
+    r"\bseq\s+\d+\s+\d+",                  # seq command for number generation
+    r"\bshuf\s+-i",                        # shuf for range generation
+    r"\b\{.*\d+\.\.\d+.*\}",               # Brace expansion with ranges
+]
+
+# DOS protection: Sensitive locations commonly targeted for disk exhaustion
+# Attackers use these to create files quickly without quota restrictions
+const DOS_SENSITIVE_LOCATIONS = [
+    r"/dev/shm",              # Shared memory - no quota, fast writes
+    r"/run/user",             # User runtime directory
+    r"/tmp/\w*\$",            # /tmp with variable expansion (loop target)
+    r"/tmp/loop",             # Common loop target directory
+    r"/tmp/fill",             # Common disk-fill target directory
 ]
 
 # Maximum command length to prevent buffer overflow attacks
 const MAX_COMMAND_LENGTH = 256
+
+# ============================================================================
+# DOS PROTECTION VALIDATION FUNCTIONS
+# ============================================================================
+
+"""
+    validate_dos_protection(command::String)::Tuple{Bool, String}
+    
+    SECURITY: Validate against disk exhaustion DoS attacks.
+    
+    Blocks attempts to:
+    - Create directories (mkdir) in sensitive locations
+    - Create files (touch) in bulk to fill disk
+    - Use loop constructs to create many files rapidly
+    
+    Returns (success, error_message) tuple.
+"""
+function validate_dos_protection(command::String)::Tuple{Bool, String}
+    # Check for explicitly blocked DOS commands
+    for pattern in DOS_COMMAND_PATTERNS
+        if occursin(pattern, command)
+            return (false, "DOS protection: File creation command blocked (mkdir/touch)")
+        end
+    end
+    
+    # Check for loop-based file creation patterns
+    for pattern in DOS_FILE_CREATION_PATTERNS
+        if occursin(pattern, command)
+            return (false, "DOS protection: Loop-based file creation detected")
+        end
+    end
+    
+    # Check for sensitive location targeting
+    for pattern in DOS_SENSITIVE_LOCATIONS
+        if occursin(pattern, command)
+            return (false, "DOS protection: Sensitive location access blocked")
+        end
+    end
+    
+    return (true, "OK")
+end
 
 # SHELL INJECTION FIX: Validate input is purely alphanumeric
 function validate_no_injection(command::String)::Tuple{Bool, String}
@@ -128,7 +214,7 @@ function meta()::Dict{String, Any}
     return Dict(
         "id" => "safe_shell",
         "name" => "Safe Shell Execute",
-        "description" => "Execute a whitelisted command in a restricted shell",
+        "description" => "Execute a whitelisted command in a restricted shell. DOS PROTECTED: Blocks mkdir/touch and loop-based file creation attacks.",
         "inputs" => Dict("command" => "string"),
         "outputs" => Dict("stdout" => "string", "exit_code" => "int", "success" => "bool"),
         "cost" => 0.1,
@@ -333,6 +419,12 @@ function validate_command(command::String)::Tuple{Bool, String}
     
     # Check 4b: Shell injection patterns (comprehensive)
     valid, error_msg = validate_no_injection(command)
+    if !valid
+        return (false, error_msg)
+    end
+    
+    # Check 4c: DOS protection (disk exhaustion)
+    valid, error_msg = validate_dos_protection(command)
     if !valid
         return (false, error_msg)
     end

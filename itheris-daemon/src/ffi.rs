@@ -741,6 +741,101 @@ pub extern "C" fn append_file(
 }
 
 // ============================================================================
+// Path Canonicalization - Symlink Race Fix
+// ============================================================================
+
+/// Allowed directories for canonical path validation
+/// Paths must resolve to one of these directories
+const ALLOWED_CANONICAL_DIRS: &[&str] = &[
+    "/run/itheris",
+    "/tmp/itheris",
+    "/tmp/itheris/sandbox",
+];
+
+/// Canonicalize a path and validate it stays within allowed directories
+/// 
+/// This fixes the symlink race vulnerability by:
+/// 1. Resolving the path with std::fs::canonicalize() BEFORE returning
+/// 2. Validating the canonical path stays within allowed directories
+/// 
+/// # Arguments
+/// * `path_ptr` - Null-terminated path string
+/// * `output_buf` - Output buffer for canonical path (must be at least 4096 bytes)
+/// * `output_len` - Output length of canonical path
+/// 
+/// # Returns
+/// - 0 on success
+/// - -1 if path_ptr is null
+/// - -2 if output_buf is null
+/// - -3 if path does not exist or cannot be canonicalized
+/// - -4 if canonical path is outside allowed directories
+#[no_mangle]
+pub extern "C" fn canonicalize_path(
+    path_ptr: *const std::ffi::c_char,
+    output_buf: *mut std::ffi::c_char,
+    output_len: *mut usize,
+) -> i32 {
+    if path_ptr.is_null() {
+        log::error!("[FFI] canonicalize_path: null path pointer");
+        return -1;
+    }
+    
+    if output_buf.is_null() || output_len.is_null() {
+        log::error!("[FFI] canonicalize_path: null output buffer");
+        return -2;
+    }
+    
+    // Convert C string to Rust string
+    let path_str = unsafe { std::ffi::CStr::from_ptr(path_ptr) }
+        .to_string_lossy()
+        .into_owned();
+    
+    // Resolve symlinks and get canonical path BEFORE returning
+    let canonical_path = match std::fs::canonicalize(&path_str) {
+        Ok(p) => p,
+        Err(e) => {
+            log::error!("[FFI] canonicalize_path: failed to canonicalize '{}': {}", path_str, e);
+            return -3;
+        }
+    };
+    
+    let canonical_str = canonical_path.to_string_lossy();
+    
+    // Validate the canonical path stays within allowed directories
+    let is_allowed = ALLOWED_CANONICAL_DIRS.iter().any(|allowed| {
+        canonical_str.starts_with(allowed) || canonical_str.contains(allowed)
+    });
+    
+    if !is_allowed {
+        log::warn!("[FFI] canonicalize_path: path outside allowed dirs: {}", canonical_str);
+        return -4;
+    }
+    
+    // Write to output buffer
+    let bytes = canonical_str.as_bytes();
+    let max_len = 4096; // Reasonable buffer size limit
+    
+    if bytes.len() >= max_len {
+        log::error!("[FFI] canonicalize_path: path too long");
+        return -3;
+    }
+    
+    unsafe {
+        std::ptr::copy_nonoverlapping(
+            bytes.as_ptr(),
+            output_buf as *mut u8,
+            bytes.len(),
+        );
+        // Null-terminate
+        *output_buf.add(bytes.len()) = 0;
+        *output_len = bytes.len();
+    }
+    
+    log::debug!("[FFI] canonicalize_path: '{}' -> '{}'", path_str, canonical_str);
+    0
+}
+
+// ============================================================================
 // Ed25519 Cryptographic Functions for IPC Signing
 // ============================================================================
 

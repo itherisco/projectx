@@ -26,6 +26,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::sync::RwLock;
 use thiserror::Error;
+use constant_time_eq::constant_time_eq;
 
 // HMAC type
 type HmacSha256 = Hmac<Sha256>;
@@ -235,16 +236,11 @@ impl FlowIntegrityGate {
     /// Verify HMAC
     fn verify_hmac(&self, token_data: &FlowTokenData, expected_hmac: &str) -> bool {
         if let Ok(computed) = self.compute_hmac(token_data) {
-            // Constant-time comparison
+            // Constant-time comparison using constant_time_eq crate
             if computed.len() != expected_hmac.len() {
                 return false;
             }
-            computed
-                .as_bytes()
-                .iter()
-                .zip(expected_hmac.as_bytes())
-                .fold(0, |acc, (a, b)| acc | (a ^ b))
-                == 0
+            constant_time_eq(computed.as_bytes(), expected_hmac.as_bytes())
         } else {
             false
         }
@@ -433,7 +429,7 @@ impl FlowIntegrityGate {
         self.active_tokens.len()
     }
 
-    /// Serialize token for transmission to Julia (with AES-256-GCM encryption for hardening)
+    /// Serialize token for transmission to Julia (FAIL-CLOSED: encryption failure = panic)
     pub fn serialize_token(&self, token: &FlowToken) -> String {
         let data = FlowTokenData::from(token.clone());
         let json = serde_json::to_string(&data).unwrap_or_default();
@@ -444,15 +440,21 @@ impl FlowIntegrityGate {
             OsRng.fill_bytes(&mut nonce_bytes);
             let nonce = aes_gcm::Nonce::from_slice(&nonce_bytes);
 
-            if let Ok(ciphertext) = cipher.encrypt(nonce, json.as_bytes()) {
-                let mut combined = nonce_bytes.to_vec();
-                combined.extend_from_slice(&ciphertext);
-                return hex::encode(combined);
+            match cipher.encrypt(nonce, json.as_bytes()) {
+                Ok(ciphertext) => {
+                    let mut combined = nonce_bytes.to_vec();
+                    combined.extend_from_slice(&ciphertext);
+                    return hex::encode(combined);
+                }
+                Err(e) => {
+                    // FAIL-CLOSED: Encryption failure = panic - never fall back to plaintext
+                    panic!("SECURITY CRITICAL: AES-GCM encryption failed for token serialization: {}", e);
+                }
             }
         }
 
-        // Fallback to JSON if encryption fails or key not set
-        json
+        // Key not set - this is a configuration error, fail-closed
+        panic!("SECURITY CRITICAL: Cannot serialize token - encryption key not set");
     }
 
     /// Deserialize token from Julia
@@ -665,17 +667,12 @@ impl FlowIntegrityGate {
             &request.flow_token_id,
         )?;
 
-        // Constant-time comparison
+        // Constant-time comparison using constant_time_eq crate
         if computed.len() != request.signature_hex.len() {
             return Ok(false);
         }
 
-        let result = computed.as_bytes()
-            .iter()
-            .zip(request.signature_hex.as_bytes())
-            .fold(0u8, |acc, (a, b)| acc | (a ^ b));
-
-        Ok(result == 0)
+        Ok(constant_time_eq(computed.as_bytes(), request.signature_hex.as_bytes()))
     }
 
     /// Sign a response with HMAC-SHA256
@@ -717,17 +714,12 @@ impl FlowIntegrityGate {
             &response.response_data,
         )?;
 
-        // Constant-time comparison
+        // Constant-time comparison using constant_time_eq crate
         if computed.len() != response.signature_hex.len() {
             return Ok(false);
         }
 
-        let result = computed.as_bytes()
-            .iter()
-            .zip(response.signature_hex.as_bytes())
-            .fold(0u8, |acc, (a, b)| acc | (a ^ b));
-
-        Ok(result == 0)
+        Ok(constant_time_eq(computed.as_bytes(), response.signature_hex.as_bytes()))
     }
 
     /// Create a signed request

@@ -548,7 +548,7 @@ function filter_overlapping!(entities::Vector{Entity})
         end
     end
     
-    deleteat!(entities, sort(to_remove))
+    deleteat!(entities, sort(to_remove, rev=true))
 end
 
 # ============================================================================

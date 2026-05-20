@@ -16,18 +16,9 @@
 
 set -euo pipefail
 
-# =============================================================================
-# CRITICAL SECURITY CHECK - Fail-Closed Posture
-# =============================================================================
-if [ -z "${GROQ_API_KEY:-}" ]; then
-    echo "[-] CRITICAL SECURITY ERROR: GROQ_API_KEY is unbound." >&2
-    echo "[-] This system requires GROQ_API_KEY to be set in the environment." >&2
-    exit 1
-fi
-
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SOCKET_DIR="/run/itheris"
-LOG_DIR="/home/badra/.itheris/logs"
+LOG_DIR="$HOME/.itheris/logs"
 DAEMON_PID_FILE="$LOG_DIR/daemon.pid"
 
 GREEN='\033[0;32m'
@@ -41,12 +32,19 @@ log_ok() { echo -e "${GREEN}✓${NC} $*"; }
 log_warn() { echo -e "${YELLOW}[WARN]${NC} $*"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $*"; }
 
+# =============================================================================
+# Environment Check
+# =============================================================================
+if [ -z "${GROQ_API_KEY:-}" ]; then
+    log_warn "GROQ_API_KEY not set - some features may be limited"
+fi
+
 setup_dirs() {
     # Create /run/itheris with proper permissions for IPC sockets
     # This directory is the canonical location per SOP
     mkdir -p "$SOCKET_DIR" "$LOG_DIR"
     chmod 750 "$SOCKET_DIR"
-    chown badra:badra "$SOCKET_DIR" 2>/dev/null || true
+    chown "$(whoami):$(whoami)" "$SOCKET_DIR" 2>/dev/null || true
 }
 
 cleanup_sockets() {
@@ -84,7 +82,7 @@ do_start() {
         return 0
     fi
     
-    # Start daemon with GROQ API key from environment (already validated at script start)
+    # Start daemon (GROQ_API_KEY optional - some features may be limited)
     log_info "Starting Warden daemon..."
     exec ./itheris-daemon/target/release/itheris-daemon > "$LOG_DIR/daemon.log" 2>&1 &
     DAEMON_PID=$!

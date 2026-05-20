@@ -409,6 +409,15 @@ async fn handle_connection(
                                                 }
                                                 let elapsed = start.elapsed();
                                                 log::info!("IPC latency: {}ms", elapsed.as_millis());
+                                            } else {
+                                                log::error!("Malformed JSON message received from julia_brain: {}", trimmed);
+                                                let error_response = WardenResponse::error("Malformed JSON message");
+                                                if let Ok(resp_json) = serde_json::to_string(&error_response) {
+                                                    let mut bridge_lock = get_julia_bridge().lock().await;
+                                                    if let Some(ref mut julia_writer) = *bridge_lock {
+                                                        let _ = julia_writer.write_all(format!("{}\n", resp_json).as_bytes()).await;
+                                                    }
+                                                }
                                             }
                                         } else {
                                             break;
@@ -432,6 +441,12 @@ async fn handle_connection(
                             }
                             let elapsed = start.elapsed();
                             log::info!("IPC latency: {}ms", elapsed.as_millis());
+                        } else {
+                            log::error!("Malformed JSON message received: {}", trimmed);
+                            let error_response = WardenResponse::error("Malformed JSON message");
+                            if let Ok(resp_json) = serde_json::to_string(&error_response) {
+                                let _ = writer.write_all(format!("{}\n", resp_json).as_bytes()).await;
+                            }
                         }
                     }
                     _ => break,

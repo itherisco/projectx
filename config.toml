@@ -4,6 +4,27 @@
 # - LLM API key: ITHERIS_GROQ_API_KEY
 
 # ============================================================================
+# PATHS CONFIG
+# ============================================================================
+
+[paths]
+# ITHERIS_HOME - Base directory for ITHERIS project
+# Can be overridden via ITHERIS_HOME environment variable
+# Defaults to project root directory (parent of itheris_modules/)
+itheris_home = ""
+
+# Configuration file paths (relative to ITHERIS_HOME or absolute)
+# User model path for personalization
+user_model_path = "data/user_profile.json"
+
+# Evaluation log path for tracking assistant performance
+eval_log_path = "data/eval_log.json"
+
+# Model file paths (for sovereign NanoLLM)
+model_path = "julia llm/itheris_cortex.jld2"
+tokenizer_path = "julia llm/SuperNano/tokenizer.json"
+
+# ============================================================================
 # COMMUNICATION CONFIG (Ears/Mouth)
 # ============================================================================
 
@@ -13,8 +34,12 @@ stt_provider = "openai"  # Options: :openai (whisper), :coqui, :whisper_cpp
 stt_api_key = "your-openai-api-key-here"  # Your OpenAI API key for Whisper
 
 # Whisper.cpp settings (for low-RAM systems)
-whisper_bin = "/home/badra/whisper.cpp/main"  # Path to whisper.cpp main binary
-whisper_model = "/home/badra/whisper.cpp/models/ggml-tiny.bin"  # Path to tiny model
+# Path normalization: Use WHISPER_CPP_HOME environment variable or ITHERIS_HOME-relative paths
+# Template syntax: {{VAR_NAME}} placeholders are expanded at runtime by the application.
+# Required environment variables: WHISPER_CPP_HOME, ITHERIS_HOME
+# Alternative: Use absolute paths instead of placeholders.
+whisper_bin = "{{WHISPER_CPP_HOME}}/main"
+whisper_model = "{{WHISPER_CPP_HOME}}/models/ggml-tiny.bin"
 
 # Text-to-Speech (TTS) Provider
 tts_provider = "elevenlabs"  # Options: :elevenlabs, :openai
@@ -86,17 +111,19 @@ audit_all_decisions = true
 # ============================================================================
 # SOCKET CONFIG (Communication Channels)
 # ============================================================================
+# Path normalization: Socket paths use {{HOME}}/.itheris/run/
 
 [sockets]
 # Unix Domain Socket for action proposals (Mouth - sending to Warden)
-action_socket = "/home/badra/.itheris/run/itheris_actions.sock"
+# Template syntax: {{HOME}} expands to user's home directory at runtime.
+action_socket = "{{HOME}}/.itheris/run/itheris_actions.sock"
 
 # Unix Domain Socket for feedback responses (Ears - receiving from Warden)
-feedback_socket = "/home/badra/.itheris/run/itheris.sock"
+feedback_socket = "{{HOME}}/.itheris/run/itheris.sock"
 
 # Fallback paths (canonical location)
-action_socket_fallback = "/home/badra/.itheris/run/itheris_actions.sock"
-feedback_socket_fallback = "/home/badra/.itheris/run/itheris.sock"
+action_socket_fallback = "{{HOME}}/.itheris/run/itheris_actions.sock"
+feedback_socket_fallback = "{{HOME}}/.itheris/run/itheris.sock"
 
 # Socket connection settings
 socket_timeout = 30.0

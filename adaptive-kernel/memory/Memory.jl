@@ -23,7 +23,13 @@ export
     create_memory_system,
     run_oneiric_consolidation,
     get_combined_footprint,
-    recall_from_memory
+    recall_from_memory,
+    
+    # Reinforcement learning feedback
+    ReinforcementLearner,
+    apply_reward!,
+    apply_warden_feedback!,
+    update_weights!
 
 using Dates, JSON, Base.Threads
 
@@ -187,6 +193,32 @@ function decay_memory!(ms::MemoryStore; half_life_cycles::Int=100)
 end
 
 # ============================================================================
+# REINFORCEMENT LEARNING FEEDBACK LOOP
+# ============================================================================
+
+"""
+    ReinforcementLearner - TD-learning engine for Warden feedback integration
+
+    Tracks action weights and learns from Rust Warden's sanction/veto responses.
+    Closes the cognitive cycle: Brain decides → Warden approves/vetoes → Brain learns.
+"""
+mutable struct ReinforcementLearner
+    action_weights::Dict{Tuple{String,String}, Float64}
+    learning_rate::Float64
+    discount_factor::Float64
+    reward_history::Vector{Float64}
+    max_history::Int
+
+    function ReinforcementLearner(;
+        learning_rate::Float64 = 0.1,
+        discount_factor::Float64 = 0.95,
+        max_history::Int = 1000
+    )
+        new(Dict{Tuple{String,String}, Float64}(), learning_rate, discount_factor, Float64[], max_history)
+    end
+end
+
+# ============================================================================
 # INTEGRATION WITH SEMANTIC MEMORY (HIGH-2)
 # ============================================================================
 
@@ -208,6 +240,9 @@ mutable struct MemorySystem
     gradient_norm_threshold::Float32
     last_gradient_norm::Float32
     
+    # Reinforcement learning feedback
+    rl_learner::Union{ReinforcementLearner, Nothing}
+    
     function MemorySystem(;enable_compression::Bool = true, enable_dream_consolidation::Bool = true)
         new(
             MemoryStore(),
@@ -215,7 +250,8 @@ mutable struct MemorySystem
             enable_compression,
             enable_dream_consolidation,
             0.1f0,  # Default gradient norm threshold from spec
-            0.0f0
+            0.0f0,
+            nothing
         )
     end
 end
@@ -386,6 +422,117 @@ function recall_from_memory(system::MemorySystem, cycle::Int)::Union{Vector{Floa
     end
     
     return SemanticMemory.recall(system.semantic, cycle)
+end
+
+# ============================================================================
+# REINFORCEMENT LEARNING FEEDBACK LOOP - Functions
+# ============================================================================
+
+"""
+    update_weights!(learner, proposal_id, delta)
+
+    Update weights immediately based on the reward/penalty delta.
+"""
+function update_weights!(learner::ReinforcementLearner, proposal_id::String, delta::Float64)
+    capability_id = proposal_id
+    current_weight = get(learner.action_weights, (capability_id, "default"), 0.0)
+    new_weight = current_weight + learner.learning_rate * delta
+    new_weight = clamp(new_weight, -10.0, 10.0)
+    learner.action_weights[(capability_id, "default")] = new_weight
+    return new_weight
+end
+
+"""
+    apply_reward!(learner, proposal_id, reward)
+
+    Apply positive reward for "sanctioned" or negative penalty for "vetoed" from Warden.
+"""
+function apply_reward!(learner::ReinforcementLearner, proposal_id::String, reward::Float64)
+    new_weight = update_weights!(learner, proposal_id, reward)
+    push!(learner.reward_history, reward)
+    if length(learner.reward_history) > learner.max_history
+        learner.reward_history = learner.reward_history[end-learner.max_history+1:end]
+    end
+    apply_discount!(learner, proposal_id)
+    return new_weight
+end
+
+"""
+    apply_discount!(learner, proposal_id)
+
+    Apply temporal discount for TD learning - other actions get discounted to encourage
+    the specific action that was just rewarded/penalized.
+"""
+function apply_discount!(learner::ReinforcementLearner, proposal_id::String)
+    keys_to_update = Tuple{String,String}[]
+    for (key, weight) in learner.action_weights
+        cap_id, action = key
+        if cap_id == proposal_id && action != "default"
+            push!(keys_to_update, key)
+        end
+    end
+    for key in keys_to_update
+        learner.action_weights[key] *= learner.discount_factor
+    end
+end
+
+"""
+    apply_warden_feedback!(system, warden_response)
+
+    Parse Warden response JSON and apply appropriate reward/penalty.
+    Expected JSON format:
+    {
+        "proposal_id": "capability_id",
+        "status": "sanctioned" | "vetoed",
+        "message": "..."
+    }
+"""
+function apply_warden_feedback!(
+    system::MemorySystem,
+    warden_response::Dict{String, Any}
+)::Dict{String, Any}
+    result = Dict{String, Any}()
+    proposal_id = get(warden_response, "proposal_id", "")
+    status = get(warden_response, "status", "")
+    message = get(warden_response, "message", "")
+
+    if isempty(proposal_id) || isempty(status)
+        result["status"] = "error"
+        result["error"] = "Invalid Warden response: missing proposal_id or status"
+        return result
+    end
+
+    if status == "sanctioned"
+        reward = 1.0
+    elseif status == "vetoed"
+        reward = -1.0
+    else
+        result["status"] = "error"
+        result["error"] = "Unknown status: $status"
+        return result
+    end
+
+    rl_learner = get_learner(system)
+    new_weight = apply_reward!(rl_learner, proposal_id, reward)
+
+    result["status"] = "success"
+    result["proposal_id"] = proposal_id
+    result["reward"] = reward
+    result["new_weight"] = new_weight
+    result["warden_message"] = message
+    return result
+end
+
+"""
+    get_learner(system)
+
+    Get or initialize the ReinforcementLearner attached to a MemorySystem.
+"""
+function get_learner(system::MemorySystem)::ReinforcementLearner
+    if system.rl_learner === nothing
+        system.rl_learner = ReinforcementLearner()
+    end
+    return system.rl_learner
 end
 
 end # module

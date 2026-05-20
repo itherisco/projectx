@@ -31,6 +31,7 @@ struct ClawResult
     task_id::String
     claw_id::String
     token_id::String
+    hmac::String
     success::Bool
     output::Dict{String,Any}
     error::Union{String,Nothing}
@@ -66,6 +67,7 @@ function emit_result(result::ClawResult)
         :task_id     => result.task_id,
         :claw_id     => result.claw_id,
         :token_id    => result.token_id,
+        :hmac        => result.hmac,
         :success     => result.success,
         :output      => result.output,
         :error       => result.error,
@@ -112,34 +114,34 @@ function main()
     isempty(claw_id)    && error("--claw required")
     isempty(token_json) && error("--token required")
     isempty(secret)     && error("ITHERIS_TOKEN_SECRET not set")
-    
+
     # Step 1: Verify token — no token, no execution
     token = try
         verify_token!(token_json, secret)
     catch e
-        emit_result(ClawResult("", claw_id, "", false, Dict(),
+        emit_result(ClawResult("", claw_id, "", "", false, Dict(),
                                "Token verification failed: $(sprint(showerror, e))",
                                0.0, 0.0, string(now())))
         exit(1)
     end
-    
+
     # Verify claw_id matches token
     token.claw_id != claw_id &&
         error("Token claw_id mismatch: got $(token.claw_id), expected $claw_id")
-    
+
     # Step 2: Load the Claw module
     isempty(claw_entry) && error("--entry required")
     if !isfile(claw_entry)
-        emit_result(ClawResult(token.task_id, claw_id, token.token_id, false, Dict(),
+        emit_result(ClawResult(token.task_id, claw_id, token.token_id, token.hmac, false, Dict(),
                                "Claw entry not found: $claw_entry",
                                0.0, token.lep_score, string(now())))
         exit(1)
     end
     include(claw_entry)
-    
+
     # Step 3: Verify run_claw function exists
     if !isdefined(Main, :run_claw)
-        emit_result(ClawResult(token.task_id, claw_id, token.token_id, false, Dict(),
+        emit_result(ClawResult(token.task_id, claw_id, token.token_id, token.hmac, false, Dict(),
                                "run_claw() function not found in $claw_entry",
                                0.0, token.lep_score, string(now())))
         exit(1)
@@ -153,7 +155,7 @@ function main()
     result = try
         output = Main.run_claw(task, token)
         ClawResult(
-            token.task_id, claw_id, token.token_id,
+            token.task_id, claw_id, token.token_id, token.hmac,
             true, output, nothing,
             (time() - t_start) * 1000,
             token.lep_score,
@@ -161,7 +163,7 @@ function main()
         )
     catch e
         ClawResult(
-            token.task_id, claw_id, token.token_id,
+            token.task_id, claw_id, token.token_id, token.hmac,
             false, Dict(), sprint(showerror, e),
             (time() - t_start) * 1000,
             token.lep_score,

@@ -17,6 +17,7 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use constant_time_eq::constant_time_eq;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -177,6 +178,7 @@ pub struct ClawResult {
     pub lep_score: f64,
     #[serde(rename = "executed_at")]
     pub executed_at: String,
+    pub hmac: String,
 }
 
 // ── FlowToken structure ─────────────────────────────────────────────────
@@ -405,6 +407,23 @@ impl Orchestrator {
             return Err("Result token_id mismatch — result rejected".to_string());
         }
 
+        // Verify HMAC using constant-time comparison
+        use hmac::{Hmac, Mac};
+        use sha2::Sha256;
+        type HmacSha256 = Hmac<Sha256>;
+
+        let payload = format!("{}{}{}{}", token.token_id, token.claw_id, token.task_id, token.issued_at);
+        let mut mac = match HmacSha256::new_from_slice(self.token_secret.as_bytes()) {
+            Ok(m) => m,
+            Err(_) => return Err("HMAC verification failed".to_string()),
+        };
+        mac.update(payload.as_bytes());
+        let expected_hmac = hex::encode(mac.finalize().into_bytes());
+
+        if !constant_time_eq(expected_hmac.as_bytes(), result.hmac.as_bytes()) {
+            return Err("HMAC verification failed — result rejected".to_string());
+        }
+
         // Step 7: Audit log
         self.audit(
             &task.task_id,
@@ -449,6 +468,28 @@ impl Orchestrator {
             lep_score,
             scope_verified,
         }
+    }
+
+    /// Verify a FlowToken's HMAC signature using constant-time comparison
+    /// This prevents timing attacks on token verification
+    pub fn verify_flow_token(&self, token: &FlowToken) -> bool {
+        use hmac::{Hmac, Mac};
+        use sha2::Sha256;
+
+        type HmacSha256 = Hmac<Sha256>;
+
+        let payload = format!("{}{}{}{}", token.token_id, token.claw_id, token.task_id, token.issued_at);
+
+        let mut mac = match HmacSha256::new_from_slice(self.token_secret.as_bytes()) {
+            Ok(m) => m,
+            Err(_) => return false,
+        };
+        mac.update(payload.as_bytes());
+        let expected_hmac = mac.finalize().into_bytes();
+        let expected_hex = hex::encode(&expected_hmac);
+
+        // Constant-time comparison using constant_time_eq crate
+        constant_time_eq(expected_hex.as_bytes(), token.hmac.as_bytes())
     }
 
     fn audit(&self, task_id: &str, claw_id: &str, success: bool, score: f64) {

@@ -3,7 +3,7 @@
 //! This module provides restricted shell execution with:
 //! - Command whitelist (only safe commands allowed)
 //! - Directory restrictions (prevent path traversal)
-//! - Shell injection prevention
+//! - Character allowlist (rejects newlines and special chars)
 //! - Output size limits
 //! - Execution timeout
 //!
@@ -11,11 +11,10 @@
 //!
 //! - **Whitelist Only**: Only explicitly allowed commands
 //! - **Directory Jailing**: Restricted to safe directories
-//! - **Injection Prevention**: Blocks shell metacharacters
+//! - **Character Allowlist**: Only [a-zA-Z0-9_\-./\s] allowed - prevents injection
 //! - **Size Limits**: Prevents buffer overflow
 //! - **Timeout**: Prevents hanging commands
 
-use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::Path;
@@ -103,10 +102,6 @@ impl Default for ShellConfig {
 /// Safe Shell Executor
 pub struct SafeShell {
     config: ShellConfig,
-    /// Shell injection patterns
-    injection_patterns: Vec<Regex>,
-    /// Blocked patterns
-    blocked_patterns: Vec<Regex>,
 }
 
 impl SafeShell {
@@ -117,48 +112,22 @@ impl SafeShell {
 
     /// Create with custom config
     pub fn with_config(config: ShellConfig) -> Self {
-        // Shell injection patterns
-        let injection_patterns = vec![
-            Regex::new(r"\$\([^)]+\)").unwrap(),           // Command substitution $()
-            Regex::new(r"`[^`]+`").unwrap(),               // Backtick substitution
-            Regex::new(r"\|\s*bash").unwrap(),             // Pipe to bash
-            Regex::new(r"\|\s*sh").unwrap(),                // Pipe to sh
-            Regex::new(r"&&").unwrap(),                     // Command chaining
-            Regex::new(r"\|\|").unwrap(),                   // OR chaining
-            Regex::new(r";\s*rm\s").unwrap(),              // Semicolon + rm
-            Regex::new(r";\s*wget\s").unwrap(),            // Semicolon + wget
-            Regex::new(r";\s*curl\s").unwrap(),            // Semicolon + curl
-            Regex::new(r";\s*nc\s").unwrap(),              // Semicolon + netcat
-            Regex::new(r"\bexec\s").unwrap(),              // exec command
-            Regex::new(r"\beval\s").unwrap(),              // eval command
-            Regex::new(r"\bsource\s").unwrap(),            // source command
-            Regex::new(r"\.\s*/").unwrap(),                // Execute from path
-        ];
-
-        // Blocked path patterns
-        let blocked_patterns = vec![
-            Regex::new(r"^/etc").unwrap(),      // System config
-            Regex::new(r"^/proc").unwrap(),     // Process info
-            Regex::new(r"^/sys").unwrap(),      // Kernel info
-            Regex::new(r"^/root").unwrap(),    // Root home
-            Regex::new(r"^/var/log").unwrap(), // Logs
-            Regex::new(r"^/home/[^/]+/\.ssh").unwrap(), // SSH keys
-            Regex::new(r"^/dev").unwrap(),     // Devices
-        ];
-
         Self {
             config,
-            injection_patterns,
-            blocked_patterns,
         }
     }
 
-    /// Check for shell injection
-    fn check_injection(&self, command: &str) -> Result<(), SafeShellError> {
-        for pattern in &self.injection_patterns {
-            if pattern.is_match(command) {
+    /// Check command contains only allowed characters [a-zA-Z0-9_\-./\s]
+    /// This MUST be called BEFORE the whitelist check to prevent newline injection
+    fn check_allowed_chars(&self, command: &str) -> Result<(), SafeShellError> {
+        for ch in command.chars() {
+            // Allow: alphanumeric, underscore, hyphen, dot, slash, whitespace
+            let is_allowed = ch.is_ascii_alphanumeric()
+                || ch == '_' || ch == '-' || ch == '.' || ch == '/' || ch == ' ';
+            
+            if !is_allowed {
                 return Err(SafeShellError::InjectionDetected(
-                    format!("Pattern matched: {}", pattern),
+                    format!("Character not allowed in command: '{}' (0x{:02X})", ch, ch as u32),
                 ));
             }
         }
@@ -167,9 +136,19 @@ impl SafeShell {
 
     /// Check for blocked paths
     fn check_path(&self, path: &str) -> Result<(), SafeShellError> {
-        // Check blocked patterns
-        for pattern in &self.blocked_patterns {
-            if pattern.is_match(path) {
+        // Blocked path prefixes
+        let blocked_prefixes = [
+            "/etc",      // System config
+            "/proc",     // Process info
+            "/sys",      // Kernel info
+            "/root",     // Root home
+            "/var/log",  // Logs
+            "/home/",    // Home directories (except allowed ones)
+            "/dev",      // Devices
+        ];
+
+        for prefix in &blocked_prefixes {
+            if path.starts_with(prefix) {
                 return Err(SafeShellError::DirectoryNotAllowed(
                     format!("Blocked path: {}", path),
                 ));
@@ -228,8 +207,8 @@ impl SafeShell {
     pub fn execute(&self, command: &str) -> Result<ShellResult, SafeShellError> {
         let start = Instant::now();
 
-        // 1. Check for injection
-        self.check_injection(command)?;
+        // 1. Check allowed characters FIRST (before whitelist) to prevent newline injection
+        self.check_allowed_chars(command)?;
 
         // 2. Extract and validate command
         let validated_cmd = self.extract_command(command)?;

@@ -8,6 +8,37 @@ using Dates
 export execute_capability, list_capabilities
 
 """
+    canonicalize_path_ffi(path::String)::String
+
+Resolve symlinks and validate path using Rust FFI.
+This prevents symlink race attacks by canonicalizing the path BEFORE any security checks.
+"""
+function canonicalize_path_ffi(path::String)::String
+    # Buffer for output (4096 bytes should be sufficient for any path)
+    output_buf = Vector{UInt8}(undef, 4096)
+    output_len = Ref{Csize_t}(0)
+    
+    # Call Rust canonicalize_path FFI function
+    ret = ccall(
+        (:canonicalize_path, "itheris"),
+        Cint,
+        (Cstring, Ptr{UInt8}, Ptr{Csize_t}),
+        path,
+        output_buf,
+        output_len,
+    )
+    
+    if ret == 0
+        # Success - return the canonical path
+        return unsafe_string(pointer(output_buf), output_len[])
+    else
+        # Error - log and return the original path for error handling
+        @error "canonicalize_path_ffi failed with code $ret for path: $path"
+        return path
+    end
+end
+
+"""
     execute_capability(capability_id::String, params::Dict)::Dict
 
 Execute a specific capability from the toolbox.
@@ -140,19 +171,24 @@ end
     execute_file_operations(params::Dict)::Dict
 
 Perform safe file operations within allowed directories.
+Uses Rust canonicalize_path FFI to prevent symlink race attacks.
 """
 function execute_file_operations(params::Dict)::Dict
     operation = get(params, "operation", "list")
     path = get(params, "path", ".")
     
+    # Security: Use Rust FFI canonicalize_path to resolve symlinks and validate path
+    # This prevents symlink race attacks by canonicalizing BEFORE checking ownership
+    canonical_path = canonicalize_path_ffi(path)
+    
     # Security: Restrict to user's home directory and subdirectories
     homedir = expanduser("~")
-    if !startswith(realpath(path), homedir)
+    if !startswith(canonical_path, homedir)
         throw(ErrorException("Access denied: Path must be within home directory"))
     end
     
     if operation == "list"
-        files = readdir(path; join=true)
+        files = readdir(canonical_path; join=true)
         file_info = []
         for file in files
             stat = stat(file)
@@ -164,23 +200,22 @@ function execute_file_operations(params::Dict)::Dict
                 "isdir" => isdir(file)
             ))
         end
-        return Dict("operation" => "list", "path" => path, "files" => file_info)
+        return Dict("operation" => "list", "path" => canonical_path, "files" => file_info)
     elseif operation == "read"
-        if !isfile(path)
-            throw(ErrorException("File does not exist: $path"))
+        if !isfile(canonical_path)
+            throw(ErrorException("File does not exist: $canonical_path"))
         end
-        content = read(path, String)
-        return Dict("operation" => "read", "path" => path, "content" => content)
+        content = read(canonical_path, String)
+        return Dict("operation" => "read", "path" => canonical_path, "content" => content)
     elseif operation == "write"
         content = get(params, "content", "")
-        # Security check: only allow writing to certain file types
         allowed_extensions = [".txt", ".md", ".json", ".csv", ".log"]
-        ext = splitext(path)[2]
+        ext = splitext(canonical_path)[2]
         if ext ∉ allowed_extensions
             throw(ErrorException("File extension $ext not allowed for writing"))
         end
-        write(path, content)
-        return Dict("operation" => "write", "path" => path, "bytes_written" => length(content))
+        write(canonical_path, content)
+        return Dict("operation" => "write", "path" => canonical_path, "bytes_written" => length(content))
     else
         throw(ErrorException("Unknown file operation: $operation"))
     end

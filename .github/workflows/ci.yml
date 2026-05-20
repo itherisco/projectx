@@ -21,9 +21,10 @@ env:
   COVERAGE_MIN_PERCENT: "60"
   # Set mode to testing to allow Julia to boot without Rust library for compilation checks
   ITHERIS_MODE: "testing"
-  # Use test secrets - never use real secrets in CI
-  JARVIS_FLOW_INTEGRITY_SECRET: "test_secret_key_for_testing_only_not_for_production"
-  JARVIS_EVENT_LOG_KEY: "dGVzdF9ldmVudF9sb2dfa2V5XzMyX2J5dGVzISEh"
+  # Secrets for test execution - configure these in GitHub repository settings > Secrets and variables > Actions
+  # Fallback values are used for local/testing environments when secrets are not configured
+  JARVIS_FLOW_INTEGRITY_SECRET: ${{ secrets.JARVIS_FLOW_INTEGRITY_SECRET || 'development_fallback' }}
+  JARVIS_EVENT_LOG_KEY: ${{ secrets.JARVIS_EVENT_LOG_KEY || 'development_fallback' }}
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -455,8 +456,8 @@ jobs:
         using Test
         
         # Import test infrastructure
-        ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "test_secret_key_for_testing_only_not_for_production")
-        ENV["JARVIS_EVENT_LOG_KEY"] = get(ENV, "JARVIS_EVENT_LOG_KEY", "dGVzdF9ldmVudF9sb2dfa2V5XzMyX2J5dGVzISEh")
+ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "development_fallback")
+         ENV["JARVIS_EVENT_LOG_KEY"] = get(ENV, "JARVIS_EVENT_LOG_KEY", "development_fallback")
         
         println("========================================")
         println("STARTING UNIT TESTS - EVIDENCE COLLECTION")
@@ -538,12 +539,12 @@ jobs:
         end
         
         exit(failed_tests > 0 ? 1 : 0)
-        '
+'
       env:
         JULIA_PROJECT: "@."
-        JARVIS_FLOW_INTEGRITY_SECRET: ${{ secrets.JARVIS_FLOW_INTEGRITY_SECRET || 'test_secret_key_for_testing_only_not_for_production' }}
-        JARVIS_EVENT_LOG_KEY: ${{ secrets.JARVIS_EVENT_LOG_KEY || 'dGVzdF9ldmVudF9sb2dfa2V5XzMyX2J5dGVzISEh' }}
-    
+        JARVIS_FLOW_INTEGRITY_SECRET: ${{ secrets.JARVIS_FLOW_INTEGRITY_SECRET || 'development_fallback' }}
+        JARVIS_EVENT_LOG_KEY: ${{ secrets.JARVIS_EVENT_LOG_KEY || 'development_fallback' }}
+
     - name: Upload unit test results
       uses: actions/upload-artifact@v4
       if: always()
@@ -582,8 +583,8 @@ jobs:
         using Pkg; Pkg.resolve(); Pkg.instantiate()
         using Test
         
-        ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "test_secret_key_for_testing_only_not_for_production")
-        ENV["JARVIS_EVENT_LOG_KEY"] = get(ENV, "JARVIS_EVENT_LOG_KEY", "dGVzdF9ldmVudF9sb2dfa2V5XzMyX2J5dGVzISEh")
+ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "development_fallback")
+         ENV["JARVIS_EVENT_LOG_KEY"] = get(ENV, "JARVIS_EVENT_LOG_KEY", "development_fallback")
         
         println("========================================")
         println("STARTING INTEGRATION TESTS")
@@ -771,8 +772,8 @@ jobs:
         using Pkg; Pkg.resolve(); Pkg.instantiate()
         using Test
         
-        ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "test_secret_key_for_testing_only_not_for_production")
-        ENV["JARVIS_EVENT_LOG_KEY"] = get(ENV, "JARVIS_EVENT_LOG_KEY", "dGVzdF9ldmVudF9sb2dfa2V5XzMyX2J5dGVzISEh")
+ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "development_fallback")
+         ENV["JARVIS_EVENT_LOG_KEY"] = get(ENV, "JARVIS_EVENT_LOG_KEY", "development_fallback")
         
         println("========================================")
         println("STARTING STRESS TESTS")
@@ -954,8 +955,8 @@ jobs:
         using Pkg; Pkg.resolve(); Pkg.instantiate()
         using Test
         
-        ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "test_secret_key_for_testing_only_not_for_production")
-        ENV["JARVIS_EVENT_LOG_KEY"] = get(ENV, "JARVIS_EVENT_LOG_KEY", "dGVzdF9ldmVudF9sb2dfa2V5XzMyX2J5dGVzISEh")
+ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "development_fallback")
+         ENV["JARVIS_EVENT_LOG_KEY"] = get(ENV, "JARVIS_EVENT_LOG_KEY", "development_fallback")
         
         println("========================================")
         println("STARTING SECURITY TESTS")

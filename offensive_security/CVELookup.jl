@@ -206,12 +206,16 @@ end
 function _query_table(db, table_name::String, service::String, version::String, limit::Int)
     vulnerabilities = VulnerabilityRecord[]
     
+    # Validate table name against allowlist (SQLite cannot parameterize table names)
+    valid_tables = ["vulns", "vulnerabilities", "nvd", "cves"]
+    if !(table_name in valid_tables)
+        @warn "Invalid table name rejected: $table_name"
+        return vulnerabilities
+    end
+    
     try
-        # Try to query based on common column names
-        # AppThreat database typically has: cve_id, summary, score, severity, product, vendor, etc.
-        
-        # First, get column names
-        stmt = SQLite.Stmt(db, "SELECT * FROM table_name LIMIT 1")
+        # Get column names using parameterized query
+        stmt = SQLite.Stmt(db, "SELECT * FROM $table_name LIMIT 1")
         columns = SQLite.columns(stmt)
         col_names = [c[1] for c in columns]
         
@@ -224,20 +228,22 @@ function _query_table(db, table_name::String, service::String, version::String, 
         vendor_col = _find_column(col_names, ["vendor", "publisher"])
         published_col = _find_column(col_names, ["published", "published_date", "date"])
         
-        # Build WHERE clause
+        # Build WHERE clause with parameterized values
         conditions = String[]
         params = Any[]
         
         if product_col !== nothing
-            push!(conditions, "product_col LIKE ?")
-            push!(params, "%service%")
+            push!(conditions, "$product_col LIKE ?")
+            push!(params, "%$service%")
         end
         
         if !isempty(conditions)
             where_clause = join(conditions, " AND ")
-            query = "SELECT * FROM table_name WHERE where_clause ORDER BY score_col DESC LIMIT limit"
+            order_col = score_col !== nothing ? score_col : cve_col !== nothing ? cve_col : "*"
+            query = "SELECT * FROM $table_name WHERE $where_clause ORDER BY $order_col DESC LIMIT ?"
+            push!(params, limit)
             
-            # Execute query
+            # Execute query with parameterized values
             result = DBInterface.execute(db, query, params) |> DataFrame
             
             if nrow(result) > 0
@@ -261,7 +267,7 @@ function _query_table(db, table_name::String, service::String, version::String, 
             end
         end
     catch e
-        @warn "Failed to query table table_name: $e"
+        @warn "Failed to query table $table_name: $e"
     end
     
     return vulnerabilities

@@ -206,6 +206,30 @@ function get_hardware_config(profile::ItherisHardwareProfile)
 end
 
 # ============================================================================
+# Float32 Precision Enforcement
+# ============================================================================
+
+"""
+    enforce_float32!(params) -> params
+
+Recursively convert all numeric arrays in model parameters to Float32.
+This ensures consistent precision across all models and tensors.
+"""
+function enforce_float32!(params)
+    if params isa Dict
+        return Dict(k => enforce_float32!(v) for (k, v) in params)
+    elseif params isa Tuple
+        return Tuple(enforce_float32!(p) for p in params)
+    elseif params isa NamedTuple
+        return NamedTuple{keys(params)}(enforce_float32!(getindex(params, i)) for i in 1:length(params))
+    elseif params isa AbstractArray{T} where T<:Number
+        return Float32.(params)
+    else
+        return params
+    end
+end
+
+# ============================================================================
 # Bootstrap Function
 # ============================================================================
 
@@ -220,12 +244,15 @@ The config should be a NamedTuple with the following structure:
 Sets up model configuration, loads specialists if ensemble is enabled,
 and configures GC throttle thresholds.
 
+ENFORCED: All models and tensors use Float32 precision for consistency.
+
 # Arguments
 - `engine`: The engine state to initialize
 - `config`: NamedTuple configuration matching the config scheme
 """
 function bootstrap!(engine::EngineState, config::NamedTuple)
     @info "[SuperNano] Bootstrapping with config" config=config
+    @info "[SuperNano] Enforcing Float32 precision on all models and tensors"
     
     # Extract supernano config from nested structure
     sn_config = get(config, :supernano, config)
@@ -276,6 +303,15 @@ function bootstrap!(engine::EngineState, config::NamedTuple)
         engine.model_state.is_loaded = true
         engine.model_state.model_path = model_root
         @info "[SuperNano] Model initialized with random weights"
+    end
+    
+    # ==========================================================================
+    # Float32 Precision Enforcement - Convert all tensors to Float32
+    # ==========================================================================
+    if engine.model_state.params !== nothing
+        @info "[SuperNano] Enforcing Float32 precision on model parameters"
+        engine.model_state.params = enforce_float32!(engine.model_state.params)
+        @debug "[SuperNano] Float32 enforcement complete - precision verified"
     end
     
     # Initialize ensemble

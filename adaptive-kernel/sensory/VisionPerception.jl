@@ -546,10 +546,10 @@ function process_vision_input(processor::Dict{String, Any}, source::Symbol;
     # Store in history
     history = get(processor, :feature_history, VisionFeatures[])
     push!(history, features)
-    # Keep last 50 frames
-    if length(history) > 50
-        deleteat!(history, 1:length(history)-50)
-    end
+# Keep last 50 frames (efficient: keep end portion instead of deleting front)
+     if length(history) > 50
+         history .= history[(end-49):end]
+     end
     processor[:feature_history] = history
     
     # Object detection (placeholder - would integrate with actual detection model)

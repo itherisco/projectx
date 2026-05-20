@@ -259,6 +259,54 @@ pub struct HealthResponse {
     pub hardware_status: Option<hardware::HardwareStatus>,
 }
 
+/// Warden Monitor - Consolidates memory pressure checks and GC compaction triggers
+/// Reduces duplicate code and interrupt frequency on i5 cores by centralizing monitoring logic.
+pub struct WardenMonitor {
+    kernel: Arc<ItherisDaemonKernel>,
+}
+
+impl WardenMonitor {
+    /// Creates a new WardenMonitor with a reference to the kernel for GC requests.
+    pub fn new(kernel: Arc<ItherisDaemonKernel>) -> Self {
+        Self { kernel }
+    }
+
+    /// Check if memory pressure exceeds the threshold (available RAM < 500MB).
+    /// This consolidates repeated calls to hardware::memory::MemoryMonitor::check_memory_pressure().
+    pub fn check_memory_pressure_threshold(&self) -> bool {
+        hardware::memory::MemoryMonitor::check_memory_pressure()
+    }
+
+    /// Trigger GC compaction via the kernel by spawning an async task.
+    /// Consolidates repeated async spawn blocks for GC compaction requests.
+    pub fn trigger_gc_compaction(&self) {
+        let kernel = self.kernel.clone();
+        tokio::spawn(async move {
+            let action = KernelAction {
+                priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
+                id: uuid::Uuid::new_v4().to_string(),
+                action_type: itheris::kernel::ActionType::ModifyState,
+                target: "julia_brain".to_string(),
+                payload: Some("julia_gc_compact".to_string()),
+                requested_by: "warden_monitor".to_string(),
+                risk_level: itheris::kernel::RiskLevel::Medium,
+                timestamp: chrono::Utc::now(),
+            };
+            let _ = kernel.approve(action).await;
+        });
+    }
+
+    /// Combined memory pressure check and GC compaction trigger.
+    /// This is the main entry point for memory monitoring, combining both the
+    /// threshold check and the GC trigger into a single call.
+    pub fn check_and_handle_memory(&self) {
+        if self.check_memory_pressure_threshold() {
+            warn!("🚨 Low available RAM (<500MB) detected! Triggering Julia GC compaction.");
+            self.trigger_gc_compaction();
+        }
+    }
+}
+
 /// ITHERIS Daemon
 pub struct ItherisDaemon {
     config: DaemonConfig,
@@ -509,12 +557,14 @@ impl ItherisDaemon {
 
         // Spawn Julia with canonical kernel path - no fallback directories
         let mut cmd = Command::new(&self.config.julia_path);
-        // ── Memory guardrail: cap the Julia GC heap at 1 GB ──────────────
+        
+        // ── Memory guardrail: cap the Julia GC heap ──────────────────────
         // Optimized for 4GB RAM Debian environment with ZRAM. Prevents
         // memory pressure and aggressive GC compaction. Adjust via env var
         // ITHERIS_JULIA_HEAP if model inference requires more headroom.
         let heap_hint = std::env::var("ITHERIS_JULIA_HEAP")
             .unwrap_or_else(|_| "1G".to_string());
+        info!("🧠 Julia startup: --heap-size-hint={}", heap_hint);
         cmd.arg(format!("--heap-size-hint={}", heap_hint))
             .arg("--threads=2")          // 2 GC/worker threads on i3 dual-core
             .env("JULIA_NUM_THREADS", "2") // Prevent context-switching overhead
@@ -525,11 +575,23 @@ impl ItherisDaemon {
             .env("JULIA_DEPOT_PATH", format!("{}/.julia", std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string())))
             ;
 
-        // Operation Cognitive Fortress: Load static binary image if present
+        // Operation Cognitive Fortress: Load static binary image if enabled
+        let use_sysimage = std::env::var("ITHERIS_USE_SYSIMAGE")
+            .map(|v| v != "0" && v.to_lowercase() != "false")
+            .unwrap_or(true);
+        
         let sysimage_path = format!("{}/itheris_ultra.so", canonical_kernel_path);
-        if std::path::Path::new(&sysimage_path).exists() {
-            info!("🚀 Loading ITHERIS Ultra system image: {}", sysimage_path);
-            cmd.arg("-J").arg(sysimage_path);
+        if use_sysimage && std::path::Path::new(&sysimage_path).exists() {
+            // Resolve to canonical absolute path for reliability
+            let canonical_sysimage = std::path::Path::new(&sysimage_path)
+                .canonicalize()
+                .unwrap_or_else(|_| std::path::PathBuf::from(&sysimage_path));
+            info!("🚀 Loading ITHERIS Ultra system image: {}", canonical_sysimage.display());
+            cmd.arg("-J").arg(canonical_sysimage);
+        } else {
+            if !use_sysimage {
+                info!("ℹ️ Sysimage loading disabled via ITHERIS_USE_SYSIMAGE=false");
+            }
         }
         cmd.arg("run.jl")  // Canonical entry point - no path scanning
             .current_dir(&canonical_kernel_path);
@@ -569,7 +631,7 @@ impl ItherisDaemon {
         }
     }
 
-    /// Stop the daemon gracefully
+/// Stop the daemon gracefully
     pub async fn stop(&self) {
         info!("🛑 Stopping ITHERIS Daemon...");
 
@@ -583,17 +645,19 @@ impl ItherisDaemon {
         // No embedded runtime to stop - it's handled by the subprocess
         info!("   ✓ Julia brain process management via IPC");
 
-// Set warden unhealthy
-         self.kernel.set_warden_status(false).await;
+        // Set warden unhealthy
+        self.kernel.set_warden_status(false).await;
 
-         // CRITICAL: Clean up IPC sockets on shutdown
-         cleanup_sockets();
+        // CRITICAL: Clean up IPC sockets on shutdown
+        cleanup_sockets();
 
-         info!("✅ Daemon stopped");
-     }
+        info!("✅ Daemon stopped");
+    }
 
     /// Monitor system memory usage and log warnings when pressure is high
     async fn check_memory_usage(&self) {
+        let warden_monitor = WardenMonitor::new(self.kernel.clone());
+
         match tokio::fs::read_to_string("/proc/meminfo").await {
             Ok(meminfo) => {
                 let mem_total = meminfo.lines()
@@ -620,44 +684,10 @@ impl ItherisDaemon {
                             let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - High Memory Pressure ({:.1}%) detected. Triggering GC.", chrono::Utc::now().to_rfc3339(), usage_percent);
                             let _ = writer.flush();
                         }
-                        if hardware::memory::MemoryMonitor::check_memory_pressure() {
-                            warn!("🚨 Low available RAM (<500MB) detected! Triggering Julia GC compaction.");
-                            let kernel = self.kernel.clone();
-                            tokio::spawn(async move {
-                                let action = KernelAction {
-                                    priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
-                                    id: uuid::Uuid::new_v4().to_string(),
-                                    action_type: itheris::kernel::ActionType::ModifyState,
-                                    target: "julia_brain".to_string(),
-                                    payload: Some("julia_gc_compact".to_string()),
-                                    requested_by: "warden_monitor".to_string(),
-                                    risk_level: itheris::kernel::RiskLevel::Medium,
-                                    timestamp: chrono::Utc::now(),
-                                };
-                                let _ = kernel.approve(action).await;
-                            });
-                        }
+                        warden_monitor.check_and_handle_memory();
                     } else if usage_percent > 75.0 {
                         info!("📊 Memory usage: {:.1}% ({} KB available)",
                                   usage_percent, mem_available);
-                    }
-
-                    if hardware::memory::MemoryMonitor::check_memory_pressure() {
-                        warn!("🚨 Low available RAM (<500MB) detected! Triggering Julia GC compaction.");
-                        let kernel = self.kernel.clone();
-                        tokio::spawn(async move {
-                            let action = KernelAction {
-                                priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
-                                id: uuid::Uuid::new_v4().to_string(),
-                                action_type: itheris::kernel::ActionType::ModifyState,
-                                target: "julia_brain".to_string(),
-                                payload: Some("julia_gc_compact".to_string()),
-                                requested_by: "warden_monitor".to_string(),
-                                risk_level: itheris::kernel::RiskLevel::Medium,
-                                timestamp: chrono::Utc::now(),
-                            };
-                            let _ = kernel.approve(action).await;
-                        });
                     }
                 }
             }
@@ -665,22 +695,10 @@ impl ItherisDaemon {
                 debug!("Failed to read memory info: {}", e);
             }
         }
+
+        // Check memory pressure via blocking thread to avoid async blocking
         if tokio::task::spawn_blocking(|| hardware::memory::MemoryMonitor::check_memory_pressure()).await.unwrap_or(false) {
-            warn!("🚨 Low available RAM (<500MB) detected! Triggering Julia GC compaction.");
-            let kernel = self.kernel.clone();
-            tokio::spawn(async move {
-                let action = KernelAction {
-                    priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
-                    id: uuid::Uuid::new_v4().to_string(),
-                    action_type: itheris::kernel::ActionType::ModifyState,
-                    target: "julia_brain".to_string(),
-                    payload: Some("julia_gc_compact".to_string()),
-                    requested_by: "warden_monitor".to_string(),
-                    risk_level: itheris::kernel::RiskLevel::Medium,
-                    timestamp: chrono::Utc::now(),
-                };
-                let _ = kernel.approve(action).await;
-            });
+            warden_monitor.check_and_handle_memory();
         }
     }
 

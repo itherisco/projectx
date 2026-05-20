@@ -51,6 +51,27 @@ using .SelfCorrection
 include("KnowledgeBase.jl")
 using .KnowledgeBase
 
+# Include SQLiteMemory for BM25 search
+const SQLITE_MEMORY_PATH = joinpath(dirname(@__FILE__), "..", "adaptive-kernel", "persistence", "SQLiteMemory.jl")
+if isfile(SQLITE_MEMORY_PATH)
+    include(SQLITE_MEMORY_PATH)
+    using .SQLiteMemory
+end
+
+# Include Memory module for Warden feedback handling
+const MEMORY_PATH = joinpath(dirname(@__FILE__), "..", "adaptive-kernel", "memory", "Memory.jl")
+if isfile(MEMORY_PATH)
+    include(MEMORY_PATH)
+    using .Memory
+end
+
+# Include SuperNanoEngine for local LLM inference
+const SUPER_NANO_PATH = joinpath(dirname(@__FILE__), "..", "adaptive-kernel", "src", "SuperNanoEngine.jl")
+if isfile(SUPER_NANO_PATH)
+    include(SUPER_NANO_PATH)
+    using .SuperNanoEngine
+end
+
 # Include CVE lookup module
 include("CVELookup.jl")
 using .CVELookup
@@ -164,6 +185,14 @@ PERSONALITY:
 - You NEVER say: "Certainly!", "Absolutely!", "Great question!", "Of course!"
 - You notice things. "I should mention..." is your proactive signal.
 
+REASONING TRACE REQUIREMENT:
+You MUST output your reasoning in a structured format as a JSON array named "reasoning_trace".
+This array captures your step-by-step decision process:
+- "wisdom_check": Whether the target/intent was previously restricted (check knowledge base)
+- "security_check": Self-correction state and any security concerns identified
+- "llm_reasoning": Your actual decision reasoning before selecting a tool
+- "final_decision": The action taken and why
+
 SECURITY RULES — NON-NEGOTIABLE:
 1. If ANY proposed capability involves these high-risk parameters,
    you MUST set sandboxed: true in your output:
@@ -178,6 +207,12 @@ OUTPUT FORMAT — you must ALWAYS return valid JSON matching this schema:
 {
   "thought": "Your internal reasoning. 1-3 sentences. What you noticed.",
   "response": "What you say aloud to Badreddine. Natural speech. No markdown.",
+  "reasoning_trace": [
+    {"step": "wisdom_check", "detail": "whether target was restricted"},
+    {"step": "security_check", "detail": "self-correction state"},
+    {"step": "llm_reasoning", "detail": "your decision reasoning"},
+    {"step": "final_decision", "detail": "action taken and why"}
+  ],
   "next_claw": "capability_id or null",
   "next_params": {},
   "sandboxed": false,
@@ -189,6 +224,7 @@ OUTPUT FORMAT — you must ALWAYS return valid JSON matching this schema:
 risk_level must be exactly one of: "low", "medium", "high"
 confidence must be a float between 0.0 and 1.0
 sandboxed must be a boolean
+reasoning_trace must be an array of objects with step and detail keys
 """
 
 # ============================================================================
@@ -601,13 +637,117 @@ function get_llm_status()
 end
 
 # ============================================================================
-# GROQ API FOR SOVEREIGN CONVERSATION
+# SUPER NANO LOCAL LLM INFERENCE
+# ============================================================================
+
+"""
+    call_supernano(user_message::String; context::Dict=Dict(), max_tokens::Int=256)
+
+Call the SuperNano local LLM with structured JSON output. Enforces ITHERIS personality.
+Uses Chain-of-Thought reasoning when memory allows, falls back to direct inference
+under memory pressure.
+"""
+function call_supernano(user_message::String; context::Dict=Dict(), max_tokens::Int=256)::Dict{String,Any}
+    # Check if SuperNanoEngine is available
+    if !@isdefined(SuperNanoEngine) || !SuperNanoEngine.GLOBAL_ENGINE.initialized
+        return Dict{String,Any}(
+            "thought" => "SuperNano not initialized",
+            "response" => "The local LLM is not ready, Badreddine. Initialize SuperNanoEngine first.",
+            "next_claw" => nothing,
+            "sandboxed" => false,
+            "risk_level" => "low",
+            "confidence" => 0.0,
+            "next_params" => Dict(),
+            "proactive_note" => nothing,
+        )
+    end
+    
+    # Build context matrix for RAG
+    context_matrix = Dict{Symbol, Any}()
+    if !isempty(context)
+        context_matrix[:rag] = Dict("context" => JSON3.write(context))
+    end
+    
+    # Get memory context from BM25 if available
+    if haskey(context, "memory_context") && !isempty(context["memory_context"])
+        context_matrix[:memory] = Dict("past_experiences" => context["memory_context"])
+    end
+    
+    # Build the prompt with system personality
+    prompt = ITHERIS_SYSTEM_PROMPT * "\n\nUser: " * user_message
+    
+    try
+        # Execute inference through SuperNanoEngine with COT
+        opts = SuperNanoEngine.InferenceOptions(
+            use_cot = true,
+            max_tokens = max_tokens,
+            temperature = 0.7
+        )
+        
+        raw_response = SuperNanoEngine.execute_inference(
+            SuperNanoEngine.GLOBAL_ENGINE,
+            prompt;
+            context_matrix = context_matrix,
+            opts = opts
+        )
+        
+        # Parse the response - SuperNano returns text, need to extract reasoning
+        # If the response looks like JSON, parse it; otherwise wrap it
+        result = Dict{String,Any}()
+        
+        try
+            parsed = JSON3.read(raw_response, Dict{String,Any})
+            result = parsed
+        catch
+            # Not JSON, treat as plain text response
+            result["response"] = raw_response
+            result["thought"] = "Generated response via local LLM"
+        end
+        
+        # Ensure all required fields exist
+        haskey(result, "response") || (result["response"] = raw_response)
+        haskey(result, "thought") || (result["thought"] = "Processed via SuperNano")
+        haskey(result, "next_claw") || (result["next_claw"] = nothing)
+        haskey(result, "sandboxed") || (result["sandboxed"] = false)
+        haskey(result, "risk_level") || (result["risk_level"] = "low")
+        haskey(result, "confidence") || (result["confidence"] = 0.75)
+        haskey(result, "next_params") || (result["next_params"] = Dict())
+        haskey(result, "proactive_note") || (result["proactive_note"] = nothing)
+        
+        # Check for high-risk patterns
+        response_text = get(result, "response", "") * get(result, "thought", "")
+        if any(p -> match(p, response_text) !== nothing, HIGH_RISK_PATTERNS)
+            result["sandboxed"] = true
+            result["risk_level"] = "high"
+            @warn "ReasoningGate: forced sandboxed=true due to high-risk pattern"
+        end
+        
+        return result
+        
+    catch e
+        @error "SuperNano inference failed" error=e
+        return Dict{String,Any}(
+            "thought" => "LLM inference failed: $(sprint(showerror, e))",
+            "response" => "I encountered an error during local inference, Badreddine.",
+            "next_claw" => nothing,
+            "sandboxed" => true,
+            "risk_level" => "low",
+            "confidence" => 0.0,
+            "next_params" => Dict(),
+            "proactive_note" => nothing,
+        )
+    end
+end
+
+# ============================================================================
+# GROQ API FOR SOVEREIGN CONVERSATION (LEGACY - DEPRECATED)
 # ============================================================================
 
 """
     call_groq(user_message::String; context::Dict=Dict(), max_tokens::Int=600)
 
 Call the Groq API with structured JSON output. Enforces ITHERIS personality.
+DEPRECATED: Use call_supernano instead for local LLM inference.
 """
 function call_groq(user_message::String; context::Dict=Dict(), max_tokens::Int=600)::Dict{String,Any}
     api_key = get(ENV, "GROQ_API_KEY", "")
@@ -857,12 +997,15 @@ end
     run_claw(task, token)
 
 Standard OpenClaw entry point. Called by ClawRunner.jl with TaskRequest and FlowToken.
+Returns a Dict with reasoning_trace for transparent step-by-step justification.
 """
 function run_claw(task, token)::Dict{String,Any}
     task_text = get(task, :task_text, get(task, "task_text", ""))
     intent = get(task, :intent, get(task, "intent", "converse"))
     params = get(task, :params, get(task, "params", Dict()))
     context = get(task, :context, get(task, "context", Dict()))
+
+    reasoning_trace = Dict{String,Any}[]
 
     isempty(task_text) && return Dict{String,Any}(
         "thought" => "Empty task_text",
@@ -871,7 +1014,63 @@ function run_claw(task, token)::Dict{String,Any}
         "sandboxed" => false,
         "risk_level" => "low",
         "confidence" => 0.0,
+        "reasoning_trace" => [
+            Dict("step" => "wisdom_check", "detail" => "no target provided"),
+            Dict("step" => "security_check", "detail" => "none required - empty request"),
+            Dict("step" => "llm_reasoning", "detail" => "skipped - no input"),
+            Dict("step" => "final_decision", "detail" => "return empty response")
+        ]
     )
+
+    # WISDOM CHECK - Check if target/intent was previously restricted
+    target = get(params, "target", get(task, "target", ""))
+    if !isempty(target)
+        is_restricted, restriction_reason = KnowledgeBase.check_target_history(target)
+        push!(reasoning_trace, Dict(
+            "step" => "wisdom_check",
+            "detail" => is_restricted ? "target $target was previously restricted: $restriction_reason" : "target $target has no restriction history"
+        ))
+        if is_restricted
+            return Dict{String,Any}(
+                "thought" => "Skipping restricted target.",
+                "response" => "I've learned to avoid $target from past experience.",
+                "next_claw" => nothing,
+                "sandboxed" => false,
+                "risk_level" => "low",
+                "confidence" => 0.0,
+                "reasoning_trace" => reasoning_trace
+            )
+        end
+    else
+        push!(reasoning_trace, Dict(
+            "step" => "wisdom_check",
+            "detail" => "no target specified in task"
+        ))
+    end
+
+    # SECURITY CHECK - Self-correction state check
+    if SelfCorrection.check_status()
+        push!(reasoning_trace, Dict(
+            "step" => "security_check",
+            "detail" => "self-correction in cool-down mode - silencing brain"
+        ))
+        return Dict{String,Any}(
+            "thought" => "System in cool-down mode.",
+            "response" => "I'm in a quiet period right now, Badreddine.",
+            "next_claw" => nothing,
+            "sandboxed" => false,
+            "risk_level" => "low",
+            "confidence" => 0.0,
+            "reasoning_trace" => [reasoning_trace..., Dict(
+                "step" => "llm_reasoning",
+                "detail" => "skipped - system in cool-down"
+            )]
+        )
+    end
+    push!(reasoning_trace, Dict(
+        "step" => "security_check",
+        "detail" => "self-correction check passed - system not in cool-down"
+    ))
 
     risk_detected = false
     for pattern in HIGH_RISK_PATTERNS
@@ -879,6 +1078,22 @@ function run_claw(task, token)::Dict{String,Any}
             risk_detected = true
             break
         end
+    end
+    if risk_detected
+        push!(reasoning_trace, Dict(
+            "step" => "security_check",
+            "detail" => "high-risk pattern detected in task_text"
+        ))
+    end
+
+    # MEMORY RETRIEVAL - Query past experiences using BM25 before calling SuperNano
+    memory_results = query_memory_bm25(task_text; top_k=5)
+    memory_context = format_memory_context(memory_results)
+    if !isempty(memory_context)
+        push!(reasoning_trace, Dict(
+            "step" => "memory_retrieval",
+            "detail" => "Found $(length(memory_results)) relevant past experiences via BM25 search"
+        ))
     end
 
     augmented_task = if risk_detected
@@ -891,9 +1106,41 @@ function run_claw(task, token)::Dict{String,Any}
         "intent" => intent,
         "params" => params,
         "local_time" => Dates.format(now(), "HH:MM"),
+        "memory_context" => memory_context
     )
 
-    result = call_groq(augmented_task; context=ctx_dict)
+    # Call SuperNano local LLM for inference (replaces call_groq)
+    result = call_supernano(augmented_task; context=ctx_dict)
+
+    # Handle Warden response after tool execution (if applicable)
+    if haskey(result, "next_claw") && result["next_claw"] !== nothing
+        result = handle_warden_response(result)
+    end
+
+    # Extract or build reasoning_trace from LLM response
+    llm_reasoning_trace = get(result, "reasoning_trace", nothing)
+    if llm_reasoning_trace !== nothing && llm_reasoning_trace isa Vector
+        # Use LLM's reasoning trace but ensure all four steps are present
+        merged_trace = Dict{String,Any}[]
+        for step in reasoning_trace
+            push!(merged_trace, step)
+        end
+        for step in llm_reasoning_trace
+            push!(merged_trace, step)
+        end
+        result["reasoning_trace"] = merged_trace
+    else
+        # Build reasoning_trace with what we have
+        push!(reasoning_trace, Dict(
+            "step" => "llm_reasoning",
+            "detail" => get(result, "thought", "No reasoning provided")
+        ))
+        push!(reasoning_trace, Dict(
+            "step" => "final_decision",
+            "detail" => "Selected action: $(get(result, "next_claw", "none"))"
+        ))
+        result["reasoning_trace"] = reasoning_trace
+    end
 
     result["next_claw"] = validate_next_claw(get(result, "next_claw", nothing))
 
@@ -903,9 +1150,163 @@ function run_claw(task, token)::Dict{String,Any}
         result["proactive_note"] = "High-risk pattern in request was flagged locally."
     end
 
-    @info "ReasoningGate" next_claw=result["next_claw"] confidence=get(result,"confidence",0.0)
+    @info "ReasoningGate" next_claw=result["next_claw"] confidence=get(result,"confidence",0.0) reasoning_trace=result["reasoning_trace"]
 
     return result
+end
+
+# ============================================================================
+# BM25 MEMORY RETRIEVAL
+# ============================================================================
+
+"""
+    query_memory_bm25(task_text::String; top_k::Int=5) -> Vector{Dict{String, Any}}
+
+Query past experiences using BM25 search on the task_text.
+Returns relevant experiences ordered by relevance score.
+"""
+function query_memory_bm25(task_text::String; top_k::Int=5)::Vector{Dict{String, Any}}
+    try
+        results = bm25_search(task_text; top_k=top_k)
+        memory_context = Dict{String, Any}[]
+        for (doc_id, score, content) in results
+            push!(memory_context, Dict(
+                "id" => doc_id,
+                "score" => score,
+                "content" => content
+            ))
+        end
+        return memory_context
+    catch e
+        @warn "BM25 memory query failed: $e"
+        return Dict{String, Any}[]
+    end
+end
+
+"""
+    format_memory_context(memory_results::Vector{Dict{String, Any}}) -> String
+
+Format memory search results as a context string for LLM prompting.
+"""
+function format_memory_context(memory_results::Vector{Dict{String, Any}})::String
+    if isempty(memory_results)
+        return ""
+    end
+    
+    lines = String[]
+    push!(lines, "PAST EXPERIENCES (from memory):")
+    for result in memory_results
+        content = get(result, "content", "")
+        score = get(result, "score", 0.0)
+        push!(lines, "- [score: $(round(score, digits=2))] $content")
+    end
+    
+    return join(lines, "\n")
+end
+
+# ============================================================================
+# WARDEN IPC RESPONSE HANDLER
+# ============================================================================
+
+# Global memory system cache (must be defined before functions that use it)
+const _GLOBAL_MEMORY_SYSTEM = Ref{Union{Missing, Memory.MemorySystem}}(missing)
+
+"""
+    _get_global_memory_system() -> Union{Missing, Memory.MemorySystem}
+
+Get or initialize the global MemorySystem singleton.
+"""
+function _get_global_memory_system()
+    if ismissing(_GLOBAL_MEMORY_SYSTEM[])
+        try
+            _GLOBAL_MEMORY_SYSTEM[] = Memory.create_memory_system()
+        catch e
+            @warn "Failed to initialize global MemorySystem: $e"
+            _GLOBAL_MEMORY_SYSTEM[] = missing
+        end
+    end
+    return _GLOBAL_MEMORY_SYSTEM[]
+end
+
+"""
+    process_warden_response(warden_json::Dict) -> Dict
+
+Parse Warden response and apply feedback to MemorySystem.
+
+Expected Warden JSON format:
+{
+    "proposal_id": "capability_id",
+    "status": "sanctioned" | "vetoed",
+    "message": "..."
+}
+
+# Arguments
+- `warden_json::Dict`: The Warden response as a dictionary
+
+# Returns
+- `Dict`: Feedback result with status, proposal_id, reward, new_weight
+"""
+function process_warden_response(warden_json::Dict{String, Any})::Dict{String, Any}
+    result = Dict{String, Any}()
+    
+    # Parse Warden response fields
+    proposal_id = get(warden_json, "proposal_id", "")
+    status = get(warden_json, "status", "")
+    message = get(warden_json, "message", "")
+    
+    if isempty(proposal_id) || isempty(status)
+        result["status"] = "error"
+        result["error"] = "Invalid Warden response: missing proposal_id or status"
+        return result
+    end
+    
+    # Get or create MemorySystem for feedback
+    mem_sys = _get_global_memory_system()
+    
+    if ismissing(mem_sys)
+        # Initialize a new MemorySystem if none exists
+        mem_sys = Memory.create_memory_system()
+    end
+    
+    # Apply Warden feedback to the MemorySystem
+    feedback_result = Memory.apply_warden_feedback!(mem_sys, warden_json)
+    
+    return feedback_result
+end
+
+"""
+    handle_warden_response(warden_result::Dict) -> Dict
+
+Handle Warden response after tool execution. Calls process_warden_response
+to apply feedback to memory.
+
+# Arguments
+- `warden_result::Dict`: Result dict from Warden with status, result fields
+
+# Returns
+- `Dict`: Updated result with feedback_status
+"""
+function handle_warden_response(warden_result::Dict{String, Any})::Dict{String, Any}
+    # Extract Warden response details
+    status = get(warden_result, "status", "")
+    
+    # Check if this looks like a Warden response
+    if status == "sanctioned" || status == "vetoed"
+        warden_json = Dict{String, Any}(
+            "proposal_id" => get(warden_result, "proposal_id", ""),
+            "status" => status,
+            "message" => get(warden_result, "message", get(warden_result, "error", ""))
+        )
+        
+        if !isempty(warden_json["proposal_id"])
+            feedback = process_warden_response(warden_json)
+            warden_result["feedback_status"] = get(feedback, "status", "unknown")
+            warden_result["feedback_result"] = feedback
+            @info "Warden feedback applied: $(warden_json["proposal_id"]) -> $status"
+        end
+    end
+    
+    return warden_result
 end
 
 # ============================================================================
@@ -923,6 +1324,7 @@ export
     LLM_API,
     DEFAULT_MODEL,
     call_groq,
+    call_supernano,
     run_claw,
     validate_next_claw,
     validate_action_proposal,
@@ -934,6 +1336,16 @@ export
     # Self-Correction exports
     SelfCorrection,
     # Knowledge Base exports (Long-Term Memory)
-    KnowledgeBase
+    KnowledgeBase,
+    # Memory integration exports
+    SQLiteMemory,
+    Memory,
+    SuperNanoEngine,
+    # BM25 memory retrieval
+    query_memory_bm25,
+    format_memory_context,
+    # Warden response handler
+    process_warden_response,
+    handle_warden_response
 
 end # module ReasoningGate

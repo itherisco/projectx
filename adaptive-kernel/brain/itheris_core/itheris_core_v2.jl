@@ -757,7 +757,7 @@ function select_action_hierarchical!(brain::BrainCore, perception::Dict{String, 
             break
         end
     end
-
+    
     if current_plan.horizon > 0 && !isempty(current_plan.actions)
         action_idx = length(current_plan.actions) - current_plan.horizon + 1
         if action_idx <= length(current_plan.actions)
@@ -952,8 +952,9 @@ function imagine_scenarios!(brain::BrainCore, perception::Dict{String, Any})
         push!(brain.memory.imaginary_experiences, imaginary_exp)
     end
     
+    # Keep last 100 efficiently (drop front by reassigning view)
     if length(brain.memory.imaginary_experiences) > 100
-        deleteat!(brain.memory.imaginary_experiences, 1:10)
+        brain.memory.imaginary_experiences .= brain.memory.imaginary_experiences[(end-99):end]
     end
     
     @info "Generated $(length(scenarios)) imaginary scenarios for creative planning"

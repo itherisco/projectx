@@ -1,1 +1,2 @@
-{}
+{"id": "kb_001", "type": "system_init", "timestamp": "2026-05-20T00:21:13Z", "content": "Knowledge base initialized", "version": "1.0"}
+{"id": "kb_002", "type": "schema_example", "timestamp": "2026-05-20T00:21:13Z", "content": "Schema: {id, type, timestamp, content, version, context?, tags?}"}

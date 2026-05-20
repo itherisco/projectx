@@ -16,19 +16,13 @@
 //! - **Audit**: All auth events logged immutably
 
 use chrono::{Duration, Utc};
-use hmac::Hmac;
 use jsonwebtoken::{decode, encode, Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
-use sha2::Sha256;
 use std::collections::HashMap;
 use std::sync::RwLock;
 use std::time::{Duration as StdDuration, Instant};
 use thiserror::Error;
-
-// HMAC type for HS256
-#[allow(dead_code)]
-type HmacSha256 = Hmac<Sha256>;
 
 /// Authentication errors
 #[derive(Error, Debug)]
@@ -47,6 +41,8 @@ pub enum AuthError {
     RateLimitExceeded,
     #[error("Database error: {0}")]
     DatabaseError(String),
+    #[error("Lock poisoned")]
+    LockPoisoned,
 }
 
 /// User roles for RBAC
@@ -99,7 +95,7 @@ pub struct AuthConfig {
 impl Default for AuthConfig {
     fn default() -> Self {
         Self {
-            jwt_secret: "dev-secret-key-change-in-production".to_string(),
+            jwt_secret: String::new(),
             algorithm: Algorithm::HS256,
             token_ttl: 3600,
             refresh_ttl: 604800,
@@ -117,44 +113,22 @@ struct RateLimit {
     pub window_start: Instant,
 }
 
-/// Token cache for fast validation
-struct TokenCache {
-    pub validated_tokens: HashMap<String, Claims>,
-    pub last_cleanup: Instant,
-}
-
-impl Default for TokenCache {
-    fn default() -> Self {
-        Self {
-            validated_tokens: HashMap::new(),
-            last_cleanup: Instant::now(),
-        }
-    }
-}
-
 /// JWT Authentication Manager
 pub struct JWTAuth {
     config: AuthConfig,
     rate_limits: RwLock<HashMap<String, RateLimit>>,
-    token_cache: RwLock<TokenCache>,
     failed_attempts: RwLock<HashMap<String, u32>>,
+    invalidated_tokens: RwLock<HashMap<String, bool>>,
 }
 
 impl JWTAuth {
-    #[allow(dead_code)]
-    fn is_dev_profile() -> bool {
-        std::env::var("ITHERIS_DEPLOYMENT_PROFILE")
-            .map(|v| v.eq_ignore_ascii_case("dev"))
-            .unwrap_or(false)
-    }
-
     /// Create new JWT auth manager
     pub fn new(config: AuthConfig) -> Self {
         Self {
             config,
             rate_limits: RwLock::new(HashMap::new()),
-            token_cache: RwLock::new(TokenCache::default()),
             failed_attempts: RwLock::new(HashMap::new()),
+            invalidated_tokens: RwLock::new(HashMap::new()),
         }
     }
 
@@ -175,15 +149,6 @@ impl JWTAuth {
     /// Check if authentication is enabled
     pub fn is_enabled(&self) -> bool {
         self.config.enabled
-    }
-
-    /// Generate a cryptographically secure random secret using CSPRNG
-    #[allow(dead_code)]
-    fn generate_secret_helper(length: usize) -> String {
-        use rand_core::RngCore;
-        let mut bytes = vec![0u8; length];
-        rand_core::OsRng.fill_bytes(&mut bytes);
-        hex::encode(bytes)
     }
 
     /// Create access token
@@ -222,23 +187,18 @@ impl JWTAuth {
     /// Validate access token
     pub fn validate_token(&self, token: &str) -> Result<Claims, AuthError> {
         if !self.config.enabled {
-            if self.config.allow_dev_bypass && Self::is_dev_profile() {
-                return Ok(self.create_mock_claims("dev_bypass"));
-            }
             return Err(AuthError::ConfigError(
                 "Authentication disabled".to_string(),
             ));
         }
 
-        // Check cache first
-        {
-            let cache = self.token_cache.read().unwrap();
-            if let Some(claims) = cache.validated_tokens.get(token) {
-                if claims.exp > Utc::now().timestamp() {
-                    return Ok(claims.clone());
-                }
-            }
+        let invalidated = self.invalidated_tokens
+            .read()
+            .map_err(|_| AuthError::LockPoisoned)?;
+        if invalidated.contains_key(token) {
+            return Err(AuthError::InvalidToken("Token has been invalidated".to_string()));
         }
+        drop(invalidated);
 
         let key = DecodingKey::from_secret(self.config.jwt_secret.as_bytes());
         let mut validation = Validation::new(self.config.algorithm);
@@ -247,19 +207,6 @@ impl JWTAuth {
         match decode::<Claims>(token, &key, &validation) {
             Ok(token_data) => {
                 let claims = token_data.claims;
-                // Add to cache
-                let mut cache = self.token_cache.write().unwrap();
-                cache
-                    .validated_tokens
-                    .insert(token.to_string(), claims.clone());
-
-                // Periodic cleanup
-                if cache.last_cleanup.elapsed() > StdDuration::from_secs(300) {
-                    let now = Utc::now().timestamp();
-                    cache.validated_tokens.retain(|_, c| c.exp > now);
-                    cache.last_cleanup = Instant::now();
-                }
-
                 Ok(claims)
             }
             Err(e) => match e.kind() {
@@ -269,24 +216,21 @@ impl JWTAuth {
         }
     }
 
-    /// Create mock claims for dev bypass
-    fn create_mock_claims(&self, subject: &str) -> Claims {
-        let now = Utc::now().timestamp();
-        Claims {
-            sub: subject.to_string(),
-            roles: vec![Role::Admin],
-            exp: now + 3600,
-            iat: now,
-            nbf: now,
-            iss: "ITHERIS-Warden-Mock".to_string(),
-            jti: "mock-jti".to_string(),
-            extra: HashMap::new(),
-        }
+    /// Invalidate a token (for logout support)
+    pub fn invalidate_token(&self, token: &str) -> Result<(), AuthError> {
+        let mut invalidated = self.invalidated_tokens
+            .write()
+            .map_err(|_| AuthError::LockPoisoned)?;
+        invalidated.insert(token.to_string(), true);
+        Ok(())
     }
 
     /// Check rate limit for an identity (IP or subject)
     pub fn check_rate_limit(&self, identity: &str) -> bool {
-        let mut limits = self.rate_limits.write().unwrap();
+        let Ok(mut limits) = self.rate_limits.write() else {
+            log::error!("[AUTH] Failed to acquire rate limit lock for: {}", identity);
+            return false;
+        };
         let limit = limits.entry(identity.to_string()).or_insert(RateLimit {
             count: 0,
             window_start: Instant::now(),
@@ -304,7 +248,10 @@ impl JWTAuth {
 
     /// Record failed login attempt
     pub fn record_failure(&self, identity: &str) {
-        let mut failures = self.failed_attempts.write().unwrap();
+        let Ok(mut failures) = self.failed_attempts.write() else {
+            log::error!("[AUTH] Failed to acquire failed attempts lock for: {}", identity);
+            return;
+        };
         let count = failures.entry(identity.to_string()).or_insert(0);
         *count += 1;
 
@@ -319,20 +266,29 @@ impl JWTAuth {
 
 /// Initialize global auth manager
 pub fn init(config: AuthConfig) {
-    let mut auth = JWT_AUTH.write().unwrap();
+    let Ok(mut auth) = JWT_AUTH.write() else {
+        log::error!("[AUTH] Failed to initialize auth manager: lock poisoned");
+        return;
+    };
     *auth = JWTAuth::new(config);
 }
 
 /// Create a token using global manager
 pub fn create_token(subject: &str, roles: Vec<Role>) -> Result<String, AuthError> {
-    let auth = JWT_AUTH.read().unwrap();
+    let auth = JWT_AUTH.read().map_err(|_| AuthError::LockPoisoned)?;
     auth.create_token(subject, roles, HashMap::new())
 }
 
 /// Validate a token using global manager
 pub fn validate_token(token: &str) -> Result<Claims, AuthError> {
-    let auth = JWT_AUTH.read().unwrap();
+    let auth = JWT_AUTH.read().map_err(|_| AuthError::LockPoisoned)?;
     auth.validate_token(token)
+}
+
+/// Invalidate a token using global manager (for logout)
+pub fn invalidate_token(token: &str) -> Result<(), AuthError> {
+    let auth = JWT_AUTH.read().map_err(|_| AuthError::LockPoisoned)?;
+    auth.invalidate_token(token)
 }
 
 /// Generate a cryptographically secure token using CSPRNG
