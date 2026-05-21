@@ -59,10 +59,11 @@ echo "   Runtime: ${RUNTIME_DIR}"
 echo ""
 
 # Check if unshare is available for namespaces
+ISOLATION_ACTIVE=false
 if command -v unshare >/dev/null 2>&1; then
-    echo -e "${GREEN}🔧 Using unshare for namespace isolation${NC}"
+    echo -e "${GREEN}🔧 Attempting namespace isolation...${NC}"
     
-    # Start daemon with namespaces but keep network for HTTP API
+    # Try unshare without backgrounding first to detect failure
     # --pid: PID namespace
     # --mount: Mount namespace  
     # --user: User namespace (if supported)
@@ -70,13 +71,34 @@ if command -v unshare >/dev/null 2>&1; then
     # --fork: Fork child process
     # --kill-child: Kill child when parent exits
     
-    unshare --pid --mount --cgroup --fork --kill-child \
-        "${DAEMON_BIN}" > /tmp/itheris-daemon.log 2>&1 &
-    
-    DAEMON_PID=$!
-    echo -e "${GREEN}✅ Daemon started with PID: ${DAEMON_PID}${NC}"
-else
-    echo -e "${YELLOW}⚠️  unshare not available, starting without full isolation${NC}"
+    # Run unshare directly to capture exit status
+    if timeout 2 unshare --pid --mount --cgroup --fork \
+        "${DAEMON_BIN}" > /tmp/itheris-daemon.log 2>&1; then
+        # unshare succeeded - the daemon is now running in background (forked)
+        # Wait a moment and find the daemon PID
+        sleep 1
+        DAEMON_PID=$(pgrep -f "itheris-daemon" | head -1)
+        ISOLATION_ACTIVE=true
+        echo -e "${GREEN}✅ Daemon started with PID: ${DAEMON_PID} (isolated)${NC}"
+    else
+        # unshare failed - check log for details
+        if [ -f /tmp/itheris-daemon.log ]; then
+            LOG_ERROR=$(cat /tmp/itheris-daemon.log 2>/dev/null | head -1)
+            if echo "$LOG_ERROR" | grep -qi "operation not permitted"; then
+                echo -e "${YELLOW}⚠️  Namespace isolation requires elevated privileges${NC}"
+                echo "   Running daemon without namespace isolation"
+            else
+                echo -e "${YELLOW}⚠️  Namespace isolation failed, starting without isolation${NC}"
+                echo "   Error: $LOG_ERROR"
+            fi
+        fi
+    fi
+fi
+
+# Fallback: start without namespace isolation if unshare failed or unavailable
+if [ "$ISOLATION_ACTIVE" = false ]; then
+    echo -e "${YELLOW}⚠️  Starting daemon without namespace isolation${NC}"
+    echo "   (Capabilities: CAP_SYS_ADMIN required for PID/mount/cgroup namespaces)"
     "${DAEMON_BIN}" > /tmp/itheris-daemon.log 2>&1 &
     DAEMON_PID=$!
 fi

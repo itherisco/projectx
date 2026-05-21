@@ -1,50 +1,39 @@
 #!/usr/bin/env python3
+"""
+Test Socket Communication - Itheris Brain IPC
+Uses BrainRequest format: {"intent": "string", "target": "string", "params": object, "requested_by": "string"}
+"""
 import socket
 import json
 import time
 
+# Socket paths (both point to the same IPC server running in the daemon)
 ACTION_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"
-FEEDBACK_SOCKET = "/home/badra/.itheris/run/itheris.sock"
+MAIN_SOCKET = "/home/badra/.itheris/run/itheris.sock"
 
-def send_receive_action(action_type, payload, speak=False):
-    print(f"Testing: {action_type} -> {payload}")
+def send_receive_action(intent: str, target: str, params=None):
+    """Send a BrainRequest and receive response on the same socket connection."""
+    print(f"Testing: {intent} -> {target}")
     
-    # Create strict action payload matching StrictActionPayload schema
+    # Create BrainRequest matching ipc_server.rs BrainRequest struct
     request = {
-        "action": action_type,
-        "payload": payload,
-        "speak": speak
+        "intent": intent,
+        "target": target,
+        "params": params,
+        "requested_by": "JuliaBrain_Socket"  # Must match kernel allowlist
     }
     
     request_json = json.dumps(request) + "\n"
     print(f"Sending: {request_json.strip()}")
     
     try:
-        # Send to action socket
-        action_sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        action_sock.connect(ACTION_SOCKET)
-        action_sock.send(request_json.encode('utf-8'))
-        action_sock.close()
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        sock.settimeout(5.0)
+        sock.connect(ACTION_SOCKET)
+        sock.send(request_json.encode('utf-8'))
         
-        # Listen for response on feedback socket
-        feedback_sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        feedback_sock.settimeout(5.0)  # 5 second timeout
-        feedback_sock.connect(FEEDBACK_SOCKET)
-        
-        response_data = b""
-        start_time = time.time()
-        while time.time() - start_time < 5.0:
-            try:
-                chunk = feedback_sock.recv(4096)
-                if not chunk:
-                    break
-                response_data += chunk
-                if b'\n' in chunk:  # Assuming response ends with newline
-                    break
-            except socket.timeout:
-                break
-        
-        feedback_sock.close()
+        response_data = sock.recv(65536)
+        sock.close()
         
         if response_data:
             response_str = response_data.decode('utf-8').strip()
@@ -68,16 +57,20 @@ print("=" * 60)
 print("Socket Communication Test")
 print("=" * 60)
 
-# Test 1: SHELL action with pwd
-result1 = send_receive_action("SHELL", "pwd")
+# Test 1: Execute pwd
+result1 = send_receive_action("execute", "pwd")
 print()
 
-# Test 2: SHELL action with ls
-result2 = send_receive_action("SHELL", "ls -la")
+# Test 2: Execute ls -la  
+result2 = send_receive_action("execute", "ls -la")
 print()
 
-# Test 3: SHELL action with echo
-result3 = send_receive_action("SHELL", "echo 'Hello ITHERIS'")
+# Test 3: Heartbeat
+result3 = send_receive_action("heartbeat", "ping")
+print()
+
+# Test 4: SQLite probe
+result4 = send_receive_action("read_file", "sqlite_probe")
 print()
 
 print("=" * 60)

@@ -5,6 +5,7 @@
 //! Default-deny security model.
 
 use chrono::{DateTime, Utc};
+use log::info;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -161,6 +162,7 @@ pub struct KernelStats {
     pub blocked: u64,
     pub warden_healthy: bool,
     pub capabilities_count: u64,
+    pub trust_level: u8,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -384,6 +386,7 @@ pub struct ItherisDaemonKernel {
     blocked_count: Arc<RwLock<u64>>,
     approved_count: Arc<RwLock<u64>>,
     energy_acc: Arc<RwLock<f32>>,
+    trust_level: Arc<RwLock<u8>>,
 }
 
 impl ItherisDaemonKernel {
@@ -421,6 +424,7 @@ impl ItherisDaemonKernel {
             blocked_count: Arc::new(RwLock::new(0)),
             approved_count: Arc::new(RwLock::new(0)),
             energy_acc: Arc::new(RwLock::new(1.0)),
+            trust_level: Arc::new(RwLock::new(2)),
         }
     }
 
@@ -782,6 +786,7 @@ impl ItherisDaemonKernel {
             blocked: *self.blocked_count.read().await,
             warden_healthy: *self.warden_healthy.read().await,
             capabilities_count: self.capabilities.read().await.len() as u64,
+            trust_level: *self.trust_level.read().await,
         }
     }
 
@@ -803,11 +808,13 @@ impl ItherisDaemonKernel {
         let blocked = *self.blocked_count.blocking_read();
         let warden_healthy = *self.warden_healthy.blocking_read();
         let capabilities_count = self.capabilities.blocking_read().len() as u64;
+        let trust_level = *self.trust_level.blocking_read();
         KernelStats {
             approved,
             blocked,
             warden_healthy,
             capabilities_count,
+            trust_level,
         }
     }
 
@@ -893,6 +900,18 @@ impl ItherisDaemonKernel {
 
     pub async fn audit_energy_consumption(&self, _ticks: u64) {
         // Reserved for metabolic auditing
+    }
+
+    pub async fn set_trust_level(&self, level: u8) -> Result<(), String> {
+        let clamped = level.min(5).max(0);
+        let mut trust = self.trust_level.write().await;
+        *trust = clamped;
+        info!("[KERNEL] Trust level set to {}", clamped);
+        Ok(())
+    }
+
+    pub async fn get_trust_level(&self) -> u8 {
+        *self.trust_level.read().await
     }
 }
 

@@ -31,6 +31,10 @@ end
 include(joinpath(@__DIR__, "..", "..", "src", "SharedTypes", "types.jl"))
 using .SharedTypes: IPCDomain, ACTION_DOMAIN, BRIDGE_DOMAIN, SENSOR_DOMAIN, IntegrationActionProposal
 
+# Import OnlineLearning for continuous learning functions
+include(joinpath(@__DIR__, "..", "..", "cognition", "learning", "OnlineLearning.jl"))
+using .OnlineLearning: query_past_mistakes, log_outcome
+
 # Aliases for backward compatibility
 const DOMAIN_ACTION = ACTION_DOMAIN
 const DOMAIN_BRIDGE = BRIDGE_DOMAIN
@@ -135,8 +139,9 @@ const SOCKET_PATH_BRIDGE  = joinpath(SOCKET_BASE_DIR, "itheris_bridge.sock")
 const SOCKET_PATH_SENSOR = joinpath(SOCKET_BASE_DIR, "itheris_sensor.sock")
 
 # ── IPC timeout & hibernation constants ------------------------------------
-"Max seconds to wait for a Warden response before declaring timeout."
-const IPC_TIMEOUT_SECS       = 5.0
+"Max seconds to wait for a Warden response before declaring timeout.
+Increased from 5.0s to 10.0s for 4GB RAM systems under memory pressure."
+const IPC_TIMEOUT_SECS       = 10.0
 "Seconds between reconnect probes during Sovereign Hibernation."
 const HIBERNATION_POLL_SECS  = 10.0
 "Seconds of back-off between full reconnect attempts."
@@ -291,7 +296,7 @@ Uses raw POSIX Unix domain sockets for zero-overhead communication.
 # Returns
 - `MultiplexedConnection`: Connection object with three raw Unix sockets
 """
-function init_multiplexed(base_path::String = SOCKET_BASE_DIR; sensor_callback = noop_sensor_callback)
+function init_multiplexed(base_path::String = SOCKET_BASE_DIR; sensor_callback = noop_sensor_callback, max_retries::Int=5, retry_delay::Float64=1.0)
     # Use the defined socket path constants for consistency
     path_actions = SOCKET_PATH_ACTIONS
     path_bridge  = SOCKET_PATH_BRIDGE
@@ -304,9 +309,21 @@ function init_multiplexed(base_path::String = SOCKET_BASE_DIR; sensor_callback =
     sensor_task = nothing
     sensor_stop = Channel{Bool}(1)
 
-    # Check if socket files exist before attempting connection
+    # Wait-for-Warden retry loop for Actions socket
+    for attempt in 1:max_retries
+        if ispath(path_actions)
+            @info "[Multiplexed] Actions socket found at $path_actions (Attempt $attempt/$max_retries)"
+            break
+        else
+            @warn "[Multiplexed] Warden not ready - waiting for Actions socket... (Attempt $attempt/$max_retries)"
+            if attempt < max_retries
+                sleep(retry_delay)
+            end
+        end
+    end
+
     if !ispath(path_actions)
-        @error "[Multiplexed] Actions socket not found at $path_actions"
+        @error "[Multiplexed] Actions socket not found at $path_actions after $max_retries attempts - FAILING CLOSED"
         return MultiplexedConnection(nothing, nothing, nothing, nothing, sensor_stop, false, sensor_callback)
     end
 
@@ -378,7 +395,8 @@ function dispatch_to_warden(conn::MultiplexedConnection, proposal::IntegrationAc
         "target" => proposal.capability_id,
         "params" => Dict("reasoning" => proposal.reasoning),
         "confidence" => proposal.confidence,
-        "risk" => proposal.risk
+        "risk" => proposal.risk,
+        "requested_by" => "julia_brain"
     ))
     
     try
@@ -577,11 +595,28 @@ end
 Connect to the Rust Warden via the Actions socket (Option A).
 This is the primary communication channel for action proposals requiring sanction.
 Uses multiplexed socket: itheris_actions.sock
+
+Includes wait-for-Warden retry logic to handle race conditions during boot.
 """
 function connect_to_warden()::Union{IO, Nothing}
-    # Check if Actions socket exists (primary IPC channel)
+    # Wait-for-Warden retry loop for Actions socket
+    max_retries = 5
+    retry_delay = 1.0
+
+    for attempt in 1:max_retries
+        if ispath(SOCKET_PATH_ACTIONS)
+            @info "[connect_to_warden] IPC connection established with Rust Warden. (Attempt $attempt/$max_retries)"
+            break
+        else
+            @warn "[connect_to_warden] Warden not found. Waiting for IPC socket... (Attempt $attempt/$max_retries)"
+            if attempt < max_retries
+                sleep(retry_delay)
+            end
+        end
+    end
+
     if !ispath(SOCKET_PATH_ACTIONS)
-        @error "Warden Actions socket not found at $(SOCKET_PATH_ACTIONS) - ensure Rust daemon is running with multiplexed sockets"
+        @error "Rust kernel verification unavailable (no IPC connection) - FAILING CLOSED"
         return nothing
     end
 
@@ -719,6 +754,7 @@ function send_action(action::Dict{String, Any}, socket_state::SocketState)::Dict
             "intent" => string(get(action, "intent", "execute_capability")),
             "target" => string(get(action, "target", "")),
             "params" => get(action, "params", Dict{String, Any}()),
+            "requested_by" => "julia_brain",
         )
         if haskey(action, "flow_token") && get(action, "flow_token", nothing) !== nothing
             payload["flow_token"] = string(action["flow_token"])

@@ -2,6 +2,7 @@ module CognitiveRuntime
 
 using Dates
 using Serialization
+using Random
 
 include("../kernel/Kernel.jl")
 using .Kernel
@@ -11,6 +12,10 @@ using .Brain
 
 include("../kernel/ipc/SocketConnector.jl")
 using .SocketConnector
+
+# Include SuperNano for local inference
+include("../../julia llm/SuperNano/SuperNano.jl")
+using .SuperNano
 
 const DEFAULT_STATE_DIR = joinpath(homedir(), ".itheris", "state")
 
@@ -31,6 +36,10 @@ const BRAIN_ACTION_MAP = Dict{String, String}(
     "communicate" => "log_status",
 )
 
+# =============================================================================
+# Runtime State with SuperNano Integration
+# =============================================================================
+
 mutable struct RuntimeState
     kernel::Kernel.KernelState
     brain::Union{Brain.JarvisBrain, Nothing}
@@ -41,6 +50,14 @@ mutable struct RuntimeState
     learning_attempts::Int
     learning_successes::Int
     checkpoint_interval::Int
+    is_active::Bool
+
+    # --- SUPER NANO LOCAL INFERENCE STATE ---
+    llm_interface::Union{Nothing, SuperNano.SuperNanoConfig}
+    llm_params::Union{Nothing, NamedTuple}
+    llm_config::SuperNano.SuperNanoConfig
+    tokenizer::Union{Nothing, SuperNano.BPETokenizer.Tokenizer}
+    hardware_profile::SuperNano.HardwareProfile
 end
 
 _state_dir() = get(ENV, "ITHERIS_STATE_DIR", DEFAULT_STATE_DIR)
@@ -128,28 +145,24 @@ end
 
 function _brain_candidates(brain_output)::Vector{Dict{String, Any}}
     out = Dict{String, Any}[]
-    
-    # BrainOutput from original Brain.jl has `thought` field with action as Int
-    # Map to action strings
+
     action_names = ["analyze", "optimize", "protect", "explore"]
-    
-    # Extract action from brain_output.thought.action
+
     action_idx = 1
     confidence = 0.5f0
     if hasproperty(brain_output, :thought) && brain_output.thought !== nothing
-        # Thought has action as Int (1-4)
         action_idx = clamp(brain_output.thought.action, 1, length(action_names))
-        confidence = max(0.1f0, min(0.95f0, brain_output.thought.probs !== nothing && !isempty(brain_output.thought.probs) ? 
+        confidence = max(0.1f0, min(0.95f0, brain_output.thought.probs !== nothing && !isempty(brain_output.thought.probs) ?
             Float32(maximum(brain_output.thought.probs)) : 0.5f0))
     else
         confidence = Float32(get(brain_output, :confidence, 0.5f0))
     end
-    
+
     action = action_names[action_idx]
     capability = get(BRAIN_ACTION_MAP, action, action)
     template = get(CAPABILITY_CANDIDATES, capability, CAPABILITY_CANDIDATES["log_status"])
     conf = clamp(confidence, 0.1f0, 1.0f0)
-    
+
     push!(out, Dict(
         "id" => template["id"],
         "risk" => template["risk"],
@@ -181,7 +194,51 @@ function _executor(socket_state::SocketConnector.SocketState, capability_id::Str
     )
 end
 
-function _create_runtime_state()::RuntimeState
+# =============================================================================
+# Step 1: Import and Global State Initialization
+# =============================================================================
+
+function _detect_hardware()::SuperNano.HardwareProfile
+    return SuperNano.detect_hardware()
+end
+
+function _adaptive_config(hw::SuperNano.HardwareProfile)::SuperNano.SuperNanoConfig
+    return SuperNano.adaptive_config(hw)
+end
+
+function _init_supernano!(state::RuntimeState)
+    @info "🧠 [SUPERNANO] Initializing local inference engine..."
+
+    # Detect hardware
+    hw_profile = _detect_hardware()
+    state.hardware_profile = hw_profile
+    @info "⚙️ [SUPERNANO] Hardware profile locked: $hw_profile"
+
+    # Create config based on hardware
+    config = _adaptive_config(hw_profile)
+    state.llm_config = config
+    @info "⚙️ [SUPERNANO] Model config: $(config.embed_dim)d, $(config.num_layers)L, $(config.num_heads)h"
+
+    # Initialize random params for testing (replace with model loading in production)
+    rng = Random.MersenneTwister(42)
+    params = SuperNano.init_params(rng, config)
+    state.llm_params = params
+
+    # Initialize tokenizer (BPE - will use byte fallback if not trained)
+    state.tokenizer = nothing  # Will use byte fallback
+
+    state.llm_interface = config
+    @info "✅ [SUPERNANO] Local inference engine initialized"
+end
+
+function _boot_runtime()::RuntimeState
+    @info "🧠 [BOOT] Initializing Sovereign Cortex..."
+
+    # Detect your i5 hardware and enforce strict memory limits
+    hw_profile = _detect_hardware()
+    @info "⚙️ [SUPERNANO] Hardware profile locked: $hw_profile"
+
+    # Initialize kernel
     kernel = Kernel.init_kernel(Dict{String, Any}(
         "goals" => [Dict("id" => "runtime", "description" => "Run sovereign cognitive cycles", "priority" => 0.9)],
         "observations" => Dict("cpu_load" => 0.1, "memory_usage" => 0.5, "disk_io" => 0.0, "network_latency" => 0.1),
@@ -191,6 +248,7 @@ function _create_runtime_state()::RuntimeState
     ))
     _load_kernel_state!(kernel)
 
+    # Initialize brain
     brain = nothing
     try
         brain = Brain.create_brain(Brain.BrainConfig(
@@ -211,7 +269,8 @@ function _create_runtime_state()::RuntimeState
         25
     end
 
-    return RuntimeState(
+# Initialize SuperNano
+     rt_state = RuntimeState(
         kernel,
         brain,
         SocketConnector.SocketState(),
@@ -221,8 +280,54 @@ function _create_runtime_state()::RuntimeState
         0,
         0,
         max(1, checkpoint_interval),
+        true,  # is_active - runtime starts active
+        nothing,  # llm_interface
+        nothing,  # llm_params
+        SuperNano.SuperNanoConfig(),  # llm_config (will be set)
+        nothing,  # tokenizer
+        SuperNano.HardwareProfile(hw_profile.total_memory_gb, hw_profile.cpu_cores, hw_profile.has_gpu, hw_profile.gpu_memory_gb, hw_profile.recommended_threads)  # hardware_profile
     )
+
+    _init_supernano!(rt_state)
+
+    return rt_state
 end
+
+# =============================================================================
+# Step 2: The Centralized Reasoning Router
+# =============================================================================
+
+function evaluate_situation(state::RuntimeState, context_prompt::String)::String
+    @info "🔍 [REASONING] Executing offline local inference..."
+
+    # Force Julia's Garbage Collector to run before heavy math to protect your RAM
+    GC.gc()
+
+    try
+        # Execute the prompt entirely within the local CPU/RAM constraints
+        if state.llm_params !== nothing && state.llm_config !== nothing
+            local_response = SuperNano.generate_with_tokenizer(
+                state.llm_params,
+                state.llm_config,
+                state.tokenizer,
+                context_prompt
+            )
+
+            @info "✅ [REASONING] Local inference complete."
+            return local_response
+        else
+            @warn "[REASONING] SuperNano not initialized"
+            return "ERROR: SUPER_NANO_NOT_INITIALIZED"
+        end
+    catch e
+        @error "❌ [REASONING] SuperNano inference failed: $e"
+        return "ERROR: INFERENCE_FAILED"
+    end
+end
+
+# =============================================================================
+# Learning Functions
+# =============================================================================
 
 function _learn!(rt::RuntimeState, prev_state::Vector{Float32}, action_id::String, result::Dict{String, Any})
     rt.brain === nothing && return
@@ -262,66 +367,55 @@ function evaluate_cognitive_acceptance(rt::RuntimeState; target_brain_ratio::Flo
     )
 end
 
-function run_cognitive_cycles!(rt::RuntimeState, n::Int; sleep_seconds::Float64=0.0)
-    n <= 0 && return rt
-    for _ in 1:n
-        rt.cycle_count += 1
-        perception = _build_perception(rt.kernel)
-
-        candidates = Dict{String, Any}[]
-        if rt.brain !== nothing
-            try
-                brain_output = Brain.infer_brain(rt.brain, perception)
-                candidates = _brain_candidates(brain_output)
-                rt.brain_driven_cycles += 1
-            catch e
-                @warn "Brain inference failed in cycle; using fallback candidate" error=string(e)
-            end
-        end
-
-        if isempty(candidates)
-            rt.fallback_cycles += 1
-            candidates = [CAPABILITY_CANDIDATES["observe_cpu"]]
-        end
-
-        kernel_result = Kernel.step_once(
-            rt.kernel,
-            candidates,
-            cap -> _executor(rt.socket_state, cap),
-            _permission_handler;
-            verify_fn=(cap, token) -> Dict{String, Any}("success" => token !== nothing),
-        )
-
-        # Handle fail-closed: step_once returns (nothing, action, result) when denied
-        new_kernel, action, result = kernel_result
-        if new_kernel === nothing
-            @warn "Kernel entered fail-closed state - stopping cycles"
-            break  # Exit the loop when fail-closed
-        end
-        # Update kernel state for next cycle
-        rt.kernel = new_kernel
-        _learn!(rt, perception, action.capability_id, result)
-
-        if rt.cycle_count % rt.checkpoint_interval == 0
-            _save_kernel_state!(rt.kernel)
-            if rt.brain !== nothing
-                _save_brain_buffer!(rt.brain)
-            end
-        end
-
-        sleep_seconds > 0 && sleep(sleep_seconds)
-    end
-    return rt
-end
+# =============================================================================
+# Step 3: Wiring It Into the Main Loop
+# =============================================================================
 
 function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
-    rt = _create_runtime_state()
+    rt = _boot_runtime()
     @info "Cognitive runtime started" checkpoint_interval=rt.checkpoint_interval
 
-    while true
-        run_cognitive_cycles!(rt, 1; sleep_seconds=0.0)
+    while rt.is_active
+        # 1. Gather local telemetry (e.g., CPU, memory, filesystem)
+        current_context = _build_perception(rt.kernel)
 
-        # Aggressive GC every 10 cycles for low-spec hardware (4GB RAM)
+        # 2. Construct the prompt for the local brain
+        prompt = """
+        System State: $(JSON3.write(current_context))
+        You are ITHERIS, operating under strict Fail-Closed security.
+        Based on this telemetry, what is your next action? Return only JSON.
+        """
+
+        # 3. Route through SuperNano (NO EXTERNAL NETWORK CALLS)
+        decision_text = evaluate_situation(rt, prompt)
+
+        # 4. Parse the local decision and send it to the Rust Warden
+        action_payload = try
+            JSON3.read(decision_text)
+        catch
+            Dict("action" => "log_status", "reasoning" => "Failed to parse decision")
+        end
+
+        # IMPORTANT: Inject the required identity so Rust accepts it
+        action_payload["requested_by"] = "julia_brain"
+
+        # Send to Warden via SocketConnector
+        capability_id = get(action_payload, "action", "log_status")
+        request = Dict{String, Any}(
+            "intent" => "execute_capability",
+            "target" => capability_id,
+            "params" => Dict("reasoning" => get(action_payload, "reasoning", "")),
+            "requested_by" => "julia_brain"
+        )
+        response = SocketConnector.send_action(request, rt.socket_state)
+
+        # 5. Learn from the outcome
+        success = get(response, "status", "error") == "sanctioned"
+        _learn!(rt, collect(values(current_context))[1:5], capability_id, response)
+
+        rt.cycle_count += 1
+
+        # Aggressive GC every 10 cycles for low-spec hardware
         if rt.cycle_count % 10 == 0
             GC.gc()
             @debug "Memory optimization: GC triggered" cycle=rt.cycle_count free_mb=round(Int, Sys.free_memory() / 1024^2)
@@ -332,15 +426,13 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
             @info "Cognitive integration stats" cycle=rt.cycle_count brain_ratio=round(ratio, digits=3) fallback_cycles=rt.fallback_cycles
         end
 
-        sleep(sleep_seconds)
+        sleep(sleep_seconds)  # Rest the loop to prevent CPU spiking
     end
 end
 
 function create_runtime_state()::RuntimeState
-    return _create_runtime_state()
+    return _boot_runtime()
 end
-
-export RuntimeState, create_runtime_state, run_cognitive_runtime, run_cognitive_cycles!, get_integration_stats, evaluate_cognitive_acceptance
 
 """
     run_single_cycle!(rt::RuntimeState)
@@ -348,9 +440,61 @@ export RuntimeState, create_runtime_state, run_cognitive_runtime, run_cognitive_
 Run one cognitive cycle without sleeping. Useful for integrated mode convergence.
 """
 function run_single_cycle!(rt::RuntimeState)::RuntimeState
-    return run_cognitive_cycles!(rt, 1; sleep_seconds=0.0)
+    # Run one iteration of the cognitive loop
+    if !rt.is_active
+        return rt
+    end
+    
+    # 1. Gather local perception
+    current_context = _build_perception(rt.kernel)
+    
+    # 2. Construct prompt for local inference
+    prompt = """
+    System State: $(JSON3.write(current_context))
+    You are ITHERIS, operating under strict Fail-Closed security.
+    Based on this telemetry, what is your next action? Return only JSON.
+    """
+    
+    # 3. Route through SuperNano
+    decision_text = evaluate_situation(rt, prompt)
+    
+    # 4. Parse decision
+    action_payload = try
+        JSON3.read(decision_text)
+    catch
+        Dict("action" => "log_status", "reasoning" => "Failed to parse decision")
+    end
+    action_payload["requested_by"] = "julia_brain"
+    
+    # 5. Send to Warden
+    capability_id = get(action_payload, "action", "log_status")
+    request = Dict{String, Any}(
+        "intent" => "execute_capability",
+        "target" => capability_id,
+        "params" => Dict("reasoning" => get(action_payload, "reasoning", "")),
+        "requested_by" => "julia_brain"
+    )
+    response = SocketConnector.send_action(request, rt.socket_state)
+    
+    # 6. Learn from outcome
+    success = get(response, "status", "error") == "sanctioned"
+    _learn!(rt, collect(values(current_context))[1:5], capability_id, response)
+    
+    rt.cycle_count += 1
+    return rt
 end
 
-export run_single_cycle!
+"""
+    stop_runtime!(rt::RuntimeState)
+
+Gracefully stop the cognitive runtime. Sets is_active to false to signal
+the main loop to exit.
+"""
+function stop_runtime!(rt::RuntimeState)
+    @info "🛑 [BOOT] Stopping cognitive runtime..."
+    rt.is_active = false
+end
+
+export RuntimeState, create_runtime_state, run_cognitive_runtime, run_single_cycle!, stop_runtime!
 
 end # module

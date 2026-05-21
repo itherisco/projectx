@@ -368,7 +368,12 @@ async fn handle_connection(
 
     let mut reader = BufReader::new(reader);
     let mut line = String::new();
-    let mut writer = writer;
+    
+    enum ConnectionEnd {
+        Normal(tokio::io::WriteHalf<UnixStream>),
+        JuliaBridge,
+    }
+    let mut connection_end = ConnectionEnd::Normal(writer);
     
     loop {
         line.clear();
@@ -389,7 +394,10 @@ async fn handle_connection(
                                 let mut bridge = get_julia_bridge().lock().await;
                                 if bridge.is_none() {
                                     // Move writer to global bridge - this is now the julia_brain connection
-                                    *bridge = Some(writer);
+                                    if let ConnectionEnd::Normal(w) = connection_end {
+                                        *bridge = Some(w);
+                                        connection_end = ConnectionEnd::JuliaBridge;
+                                    }
                                     // Current task now only reads from julia_brain and writes responses via bridge
                                     loop {
                                         line.clear();
@@ -435,8 +443,10 @@ async fn handle_connection(
                             let start = Instant::now();
                             let response = handle_request(request, kernel.clone()).await;
                             if let Ok(resp_json) = serde_json::to_string(&response) {
-                                if let Err(_) = writer.write_all(format!("{}\n", resp_json).as_bytes()).await {
-                                    break;
+                                if let ConnectionEnd::Normal(ref mut w) = connection_end {
+                                    if let Err(_) = w.write_all(format!("{}\n", resp_json).as_bytes()).await {
+                                        break;
+                                    }
                                 }
                             }
                             let elapsed = start.elapsed();
@@ -445,7 +455,9 @@ async fn handle_connection(
                             log::error!("Malformed JSON message received: {}", trimmed);
                             let error_response = WardenResponse::error("Malformed JSON message");
                             if let Ok(resp_json) = serde_json::to_string(&error_response) {
-                                let _ = writer.write_all(format!("{}\n", resp_json).as_bytes()).await;
+                                if let ConnectionEnd::Normal(ref mut w) = connection_end {
+                                    let _ = w.write_all(format!("{}\n", resp_json).as_bytes()).await;
+                                }
                             }
                         }
                     }
@@ -456,8 +468,10 @@ async fn handle_connection(
             broadcast_res = broadcast_rx.recv() => {
                 match broadcast_res {
                     Ok(msg) => {
-                        if let Err(_) = writer.write_all(format!("{}\n", msg).as_bytes()).await {
-                            break;
+                        if let ConnectionEnd::Normal(ref mut w) = connection_end {
+                            if let Err(_) = w.write_all(format!("{}\n", msg).as_bytes()).await {
+                                break;
+                            }
                         }
                     }
                     Err(broadcast::error::RecvError::Lagged(_)) => continue,
@@ -465,6 +479,12 @@ async fn handle_connection(
                 }
             }
         }
+    }
+    
+    // Explicitly flush and shutdown the writer to release the file descriptor
+    // Only shutdown if not a julia_bridge (that writer was moved to the bridge)
+    if let ConnectionEnd::Normal(mut w) = connection_end {
+        let _ = w.shutdown().await;
     }
     
     ACTIVE_CONNECTIONS.fetch_sub(1, Ordering::Relaxed);

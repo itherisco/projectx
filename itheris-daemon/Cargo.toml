@@ -113,6 +113,7 @@ tonic = "0.12"
 # Protobuf types
 prost = "0.13"
 tokio-stream = { version = "0.1", features = ["net"] }
+async-stream = "0.3"
 
 # Tower for gRPC service utilities
 tower = "0.4"
@@ -141,6 +142,7 @@ anyhow = "1.0"
 libloading = "0.8"
 serial_test = "3.4.0"
 sysinfo = "0.31"
+futures = "0.3.32"
 
 [build-dependencies]
 tonic-build = "0.12"

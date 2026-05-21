@@ -76,7 +76,8 @@ pub mod shutdown; // Graceful shutdown handling for SIGTERM/SIGINT
 pub mod config_validate; // Configuration validation at startup
 pub mod ambient_sensor; // Ambient environmental sensing for autonomy
 pub mod sensor_server; // Sensor broadcast server for Julia telemetry
-pub mod llm_client; // LLM client for chat responses (Groq API)
+ pub mod sse_server; // SSE streaming server for browser clients
+ pub mod llm_client; // LLM client for chat responses (Groq API)
 pub mod chat_session; // Chat session management and conversation history
 pub mod user_store; // User database with SQLite backend
 pub mod user_session; // User session lifecycle management with JWT

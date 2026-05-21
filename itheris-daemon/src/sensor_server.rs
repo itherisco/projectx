@@ -25,12 +25,14 @@ pub fn get_sensor_broadcast() -> &'static broadcast::Sender<String> {
     })
 }
 
+
 /// Send telemetry to all connected Julia clients
 pub fn send_sensor_telemetry(message: &str) {
     if let Some(tx) = SENSOR_BROADCAST.get() {
         let _ = tx.send(message.to_string());
     }
 }
+
 
 /// Handle a client connection - broadcast telemetry to all clients
 async fn handle_sensor_client(stream: UnixStream) {
@@ -62,6 +64,7 @@ async fn handle_sensor_client(stream: UnixStream) {
     }
 }
 
+
 /// Create socket directory if needed and bind listener
 fn create_sensor_listener(socket_path: &str) -> std::io::Result<UnixListener> {
     let path = PathBuf::from(socket_path);
@@ -86,6 +89,7 @@ fn create_sensor_listener(socket_path: &str) -> std::io::Result<UnixListener> {
 
     UnixListener::bind(&path)
 }
+
 
 /// Start the sensor server that Julia connects to
 pub async fn start_sensor_server() {
@@ -113,3 +117,32 @@ pub async fn start_sensor_server() {
         }
     }
 }
+
+/// Broadcast consciousness metrics for SSE streaming to browser
+/// Metrics: Φ (phi), GWS, WMC, BCI, MCAI, TCS
+pub fn broadcast_consciousness_metrics(
+    phi: f64,
+    gws: f64,
+    wmc: f64,
+    bci: f64,
+    mcai: f64,
+    tcs: f64,
+    cycle_count: u64,
+) {
+    let payload = serde_json::json!({
+        "type": "consciousness_metrics",
+        "timestamp": chrono::Utc::now().to_rfc3339(),
+        "phi": phi,
+        "gws": gws,
+        "wmc": wmc,
+        "bci": bci,
+        "mcai": mcai,
+        "tcs": tcs,
+        "cycle_count": cycle_count,
+        "trust_level": "STANDARD",
+        "alert_level": "GREEN"
+    }).to_string();
+    
+    send_sensor_telemetry(&payload);
+}
+

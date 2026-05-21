@@ -28,14 +28,14 @@ pub fn chat_port() -> u16 {
     std::env::var("ITHERIS_ZMQ_CHAT_PORT")
         .ok()
         .and_then(|p| p.parse().ok())
-        .unwrap_or(5556)
+        .unwrap_or(5557)  // Use 5557 to avoid conflict with Julia on 5555/5556
 }
 
 pub fn metrics_port() -> u16 {
     std::env::var("ITHERIS_ZMQ_METRICS_PORT")
         .ok()
         .and_then(|p| p.parse().ok())
-        .unwrap_or(5555)
+        .unwrap_or(5558)  // Use 5558 to avoid conflict with Julia on 5555/5556
 }
 
 fn is_controlled_launch_target(app: &str) -> bool {

@@ -62,7 +62,7 @@ weakdeps = ["SparseArrays", "StaticArrays"]
     AdaptStaticArraysExt = "StaticArrays"
 
 [[deps.AdaptiveKernel]]
-deps = ["ArgParse", "Base64", "DBInterface", "DataFrames", "Dates", "Distributions", "Flux", "Functors", "HTTP", "JSON", "JSON3", "JuliaSyntaxHighlighting", "Logging", "MbedTLS_jll", "Nettle", "PackageCompiler", "Parameters", "Pkg", "PortAudio", "Random", "SHA", "SQLite", "Serialization", "Sockets", "Statistics", "StatsBase", "URIs", "UUIDs", "WAV", "WebSockets", "ZMQ"]
+deps = ["ArgParse", "Base64", "DBInterface", "DataFrames", "Dates", "Distributions", "Flux", "Functors", "HTTP", "JSON", "JSON3", "JuliaSyntaxHighlighting", "Logging", "MbedTLS_jll", "NNlib", "Nettle", "PackageCompiler", "Parameters", "Pkg", "PortAudio", "Random", "SHA", "SQLite", "Serialization", "Sockets", "Statistics", "StatsBase", "URIs", "UUIDs", "WAV", "WebSockets", "ZMQ"]
 path = "."
 uuid = "48aa7c6a-e1e2-4391-8954-1d5f964a09f9"
 version = "2.0.0"

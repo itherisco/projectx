@@ -307,7 +307,7 @@ fn process_command(cmd: ItherisCommand, plugin_mgr: &mut PluginManager) -> Ither
 }
 
 /// Handle a single client connection - synchronous version
-fn handle_connection(stream: &mut StdUnixStream, plugin_mgr: Arc<Mutex<PluginManager>>) {
+fn handle_connection(mut stream: StdUnixStream, plugin_mgr: Arc<Mutex<PluginManager>>) {
     let reader = BufReader::new(stream.try_clone().unwrap());
     
     for line in reader.lines() {
@@ -341,6 +341,8 @@ fn handle_connection(stream: &mut StdUnixStream, plugin_mgr: Arc<Mutex<PluginMan
             }
         }
     }
+    // Explicitly shutdown the socket to release the file descriptor
+    let _ = stream.shutdown(std::net::Shutdown::Both);
 }
 
 /// Start the Unix socket IPC server (Warden)
@@ -378,10 +380,10 @@ pub async fn start_warden_server() -> Result<(), Box<dyn std::error::Error + Sen
     // Main event loop - blocking mode for compatibility with Julia Sockets
     loop {
         match listener.accept() {
-            Ok((mut stream, _)) => {
+            Ok((stream, _)) => {
                 let mgr = plugin_mgr.clone();
                 std::thread::spawn(move || {
-                    handle_connection(&mut stream, mgr);
+                    handle_connection(stream, mgr);
                 });
             }
             Err(e) => {

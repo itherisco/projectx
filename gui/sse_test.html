@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ITHERIS SSE Stream Test</title>
+    <style>
+        body {
+            font-family: 'Courier New', monospace;
+            background: #0a0a0a;
+            color: #00ff88;
+            padding: 20px;
+            margin: 0;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        h1 {
+            border-bottom: 1px solid #00ff88;
+            padding-bottom: 10px;
+        }
+        .metrics {
+            background: #1a1a1a;
+            border: 1px solid #333;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 5px;
+        }
+        .connected { color: #00ff88; }
+        .error { color: #ff4444; }
+        .status { margin-bottom: 20px; }
+        #log {
+            background: #000;
+            padding: 10px;
+            height: 300px;
+            overflow-y: auto;
+            font-size: 12px;
+        }
+        .metric-value { color: #00ff88; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>ITHERIS SSE Stream Test</h1>
+        <div class="status">
+            Status: <span id="status">Connecting...</span>
+        </div>
+        <div class="metrics">
+            <h3>Consciousness Metrics</h3>
+            <div>Phi (phi): <span id="phi" class="metric-value">--</span></div>
+            <div>MCAI: <span id="mcai" class="metric-value">--</span></div>
+            <div>GWS: <span id="gws" class="metric-value">--</span></div>
+            <div>WMC: <span id="wmc" class="metric-value">--</span></div>
+            <div>BCI: <span id="bci" class="metric-value">--</span></div>
+            <div>TCS: <span id="tcs" class="metric-value">--</span></div>
+            <div>Trust: <span id="trust" class="metric-value">--</span></div>
+            <div>Cycle: <span id="cycle" class="metric-value">--</span></div>
+        </div>
+        <div>
+            <h3>Event Log</h3>
+            <div id="log"></div>
+        </div>
+    </div>
+
+    <script>
+        const statusEl = document.getElementById('status');
+        const logEl = document.getElementById('log');
+
+        function log(msg, isError = false) {
+            const entry = document.createElement('div');
+            entry.textContent = '[' + new Date().toISOString() + '] ' + msg;
+            entry.style.color = isError ? '#ff4444' : '#00ff88';
+            logEl.appendChild(entry);
+            logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        function updateMetrics(data) {
+            if (data.phi !== undefined) document.getElementById('phi').textContent = data.phi.toFixed(3);
+            if (data.mcai !== undefined) document.getElementById('mcai').textContent = data.mcai.toFixed(3);
+            if (data.gws !== undefined) document.getElementById('gws').textContent = data.gws.toFixed(3);
+            if (data.wmc !== undefined) document.getElementById('wmc').textContent = data.wmc.toFixed(3);
+            if (data.bci !== undefined) document.getElementById('bci').textContent = data.bci.toFixed(3);
+            if (data.tcs !== undefined) document.getElementById('tcs').textContent = data.tcs.toFixed(3);
+            if (data.trust_level !== undefined) document.getElementById('trust').textContent = data.trust_level;
+            if (data.cycle_count !== undefined) document.getElementById('cycle').textContent = data.cycle_count;
+        }
+
+        // Connect to SSE stream
+        const eventSource = new EventSource('/api/stream');
+
+        eventSource.onopen = () => {
+            statusEl.textContent = 'Connected';
+            statusEl.className = 'connected';
+            log('SSE connection established');
+        };
+
+        eventSource.onmessage = (event) => {
+            try {
+                const data = JSON.parse(event.data);
+                log('Received: ' + event.data.substring(0, 100));
+                updateMetrics(data);
+            } catch (e) {
+                log('Parse error: ' + e.message);
+            }
+        };
+
+        eventSource.onerror = (err) => {
+            statusEl.textContent = 'Error - reconnecting...';
+            statusEl.className = 'error';
+            log('Connection error: ' + JSON.stringify(err), true);
+        };
+    </script>
+</body>
+</html>
