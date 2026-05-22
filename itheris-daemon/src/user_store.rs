@@ -110,12 +110,15 @@ pub enum UserStoreError {
 
 /// User store with SQLite backend
 pub struct UserStore {
-    conn: Arc<RwLock<Connection>>,
-    data_dir: PathBuf,
+    pub(crate) conn: Arc<RwLock<Connection>>,
+    pub(crate) data_dir: PathBuf,
 }
 
 impl UserStore {
     /// Create or open user store at the given data directory
+    /// 
+    /// Note: This does NOT create a default admin user - the system requires
+    /// explicit user creation for security. Use create_user() to add accounts.
     pub fn new(data_dir: impl Into<PathBuf>) -> Result<Self, UserStoreError> {
         let data_dir = data_dir.into();
         std::fs::create_dir_all(&data_dir)?;
@@ -130,13 +133,13 @@ impl UserStore {
         
         store.init_tables()?;
         
-        // Create default admin user if no users exist
-        store.ensure_default_user()?;
+        // SECURITY: Removed auto-creation of default admin user
+        // Users must be explicitly created for secure bootstrap
         
         Ok(store)
     }
     
-    fn init_tables(&self) -> SqlResult<()> {
+    pub(crate) fn init_tables(&self) -> SqlResult<()> {
         let conn = self.conn.write().unwrap();
         
         // Users table
@@ -202,18 +205,6 @@ impl UserStore {
             "CREATE INDEX IF NOT EXISTS idx_revoked_tokens_expires ON revoked_tokens(expires_at)",
             [],
         )?;
-        
-        Ok(())
-    }
-    
-    fn ensure_default_user(&self) -> Result<(), UserStoreError> {
-        let count: i64 = self.conn.read().unwrap()
-            .query_row("SELECT COUNT(*) FROM users", [], |row| row.get(0))?;
-        
-        if count == 0 {
-            log::info!("No users found, creating default admin user");
-            self.create_user("admin", "changeme")?;
-        }
         
         Ok(())
     }
@@ -611,7 +602,15 @@ mod tests {
     
     fn create_test_store() -> (UserStore, TempDir) {
         let temp_dir = TempDir::new().unwrap();
-        let store = UserStore::new(temp_dir.path()).unwrap();
+        let db_path = temp_dir.path().join("users.db");
+        let conn = rusqlite::Connection::open(&db_path).unwrap();
+        let store = UserStore {
+            conn: Arc::new(RwLock::new(conn)),
+            data_dir: temp_dir.path().to_path_buf(),
+        };
+        store.init_tables().unwrap();
+        // Create a test user for tests that need it
+        store.create_user("testuser", "testpass123").unwrap();
         (store, temp_dir)
     }
     
@@ -619,8 +618,8 @@ mod tests {
     fn test_create_user() {
         let (store, _temp) = create_test_store();
         
-        let user = store.create_user("testuser", "testpass123").unwrap();
-        assert_eq!(user.username, "testuser");
+        let user = store.create_user("newuser", "password123").unwrap();
+        assert_eq!(user.username, "newuser");
         assert!(user.is_active);
     }
     
@@ -628,7 +627,6 @@ mod tests {
     fn test_create_duplicate_user() {
         let (store, _temp) = create_test_store();
         
-        store.create_user("testuser", "testpass123").unwrap();
         let result = store.create_user("testuser", "anotherpass123");
         
         assert!(matches!(result, Err(UserStoreError::UsernameExists(_))));
@@ -638,7 +636,6 @@ mod tests {
     fn test_authenticate_success() {
         let (store, _temp) = create_test_store();
         
-        store.create_user("testuser", "testpass123").unwrap();
         let user = store.authenticate("testuser", "testpass123").unwrap();
         
         assert_eq!(user.username, "testuser");
@@ -649,17 +646,28 @@ mod tests {
     fn test_authenticate_wrong_password() {
         let (store, _temp) = create_test_store();
         
-        store.create_user("testuser", "testpass123").unwrap();
         let result = store.authenticate("testuser", "wrongpass");
         
         assert!(matches!(result, Err(UserStoreError::InvalidPassword)));
     }
     
     #[test]
+    fn test_authenticate_unknown_user() {
+        let (store, _temp) = create_test_store();
+        
+        let result = store.authenticate("nonexistent", "password");
+        
+        assert!(matches!(result, Err(UserStoreError::UserNotFound(_))));
+    }
+    
+    #[test]
     fn test_profile_preferences() {
         let (store, _temp) = create_test_store();
         
-        let user = store.create_user("testuser", "testpass123").unwrap();
+        let profile = store.get_profile("nonexistent-user-id").unwrap();
+        assert!(profile.is_none());
+        
+        let user = store.create_user("prefsuser", "password123").unwrap();
         let profile = store.get_profile(&user.id).unwrap().unwrap();
         
         assert_eq!(profile.preferences.language, "en");

@@ -1,0 +1,166 @@
+//! Memory boundary protection
+
+use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Memory access validation result
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccessResult {
+    Allowed,
+    Denied(u64, u64), // address, size
+}
+
+/// Configuration for memory guard
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MemoryGuardConfig {
+    pub enabled: bool,
+    pub max_address: u64,
+    pub min_address: u64,
+    pub allow_exec: bool,
+}
+
+impl Default for MemoryGuardConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            max_address: 0x7fffffffffff, // User space limit
+            min_address: 0x10000,       // Minimum valid address
+            allow_exec: true,
+        }
+    }
+}
+
+/// Memory guard for ring buffer protection
+pub struct MemoryGuard {
+    config: MemoryGuardConfig,
+    violation_count: AtomicU64,
+    last_violation_addr: AtomicU64,
+}
+
+impl MemoryGuard {
+    pub fn new(config: MemoryGuardConfig) -> Self {
+        Self {
+            config,
+            violation_count: AtomicU64::new(0),
+            last_violation_addr: AtomicU64::new(0),
+        }
+    }
+
+    /// Validate a memory access request
+    pub fn validate_access(&self, address: u64, size: u64) -> AccessResult {
+        if !self.config.enabled {
+            return AccessResult::Allowed;
+        }
+
+        if address < self.config.min_address || address + size > self.config.max_address {
+            self.violation_count.fetch_add(1, Ordering::SeqCst);
+            self.last_violation_addr.store(address, Ordering::SeqCst);
+            return AccessResult::Denied(address, size);
+        }
+
+        AccessResult::Allowed
+    }
+
+    /// Check if address is in protected range
+    pub fn is_protected(&self, address: u64) -> bool {
+        address < self.config.min_address || address > self.config.max_address
+    }
+
+    pub fn violation_count(&self) -> u64 {
+        self.violation_count.load(Ordering::SeqCst)
+    }
+
+    pub fn last_violation(&self) -> u64 {
+        self.last_violation_addr.load(Ordering::SeqCst)
+    }
+}
+
+/// Memory validator factory
+impl MemoryGuard {
+    pub fn validator(&self) -> MemoryValidator {
+        MemoryValidator::new(self)
+    }
+}
+
+/// Memory access validator
+pub struct MemoryValidator<'a> {
+    guard: &'a MemoryGuard,
+}
+
+impl<'a> MemoryValidator<'a> {
+    pub fn new(guard: &'a MemoryGuard) -> Self {
+        Self { guard }
+    }
+
+    /// Validate a pointer access
+    pub fn validate_pointer(&self, ptr: *const u8, size: usize) -> AccessResult {
+        let address = ptr as u64;
+        self.guard.validate_access(address, size as u64)
+    }
+
+    /// Validate a buffer range
+    pub fn validate_range(&self, start: usize, end: usize) -> AccessResult {
+        let size = (end - start) as u64;
+        self.guard.validate_access(start as u64, size)
+    }
+
+    /// Check for overflow potential
+    pub fn check_overflow(&self, base: usize, offset: usize, size: usize) -> bool {
+        base.checked_add(offset).map_or(true, |new_base| {
+            new_base.checked_add(size).is_none()
+        })
+    }
+}
+
+/// Ring buffer for shared memory communication
+pub struct RingBuffer {
+    buffer: Vec<u8>,
+    read_pos: AtomicU64,
+    write_pos: AtomicU64,
+    capacity: usize,
+}
+
+impl RingBuffer {
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            buffer: vec![0; capacity],
+            read_pos: AtomicU64::new(0),
+            write_pos: AtomicU64::new(0),
+            capacity,
+        }
+    }
+
+    pub fn write(&self, data: &[u8]) -> usize {
+        let write_pos = self.write_pos.load(Ordering::SeqCst) as usize;
+        let read_pos = self.read_pos.load(Ordering::SeqCst) as usize;
+        let available = self.capacity - (write_pos - read_pos);
+
+        let to_write = data.len().min(available);
+        if to_write == 0 {
+            return 0;
+        }
+
+        // Note: This implementation uses interior mutability via atomic but 
+        // buffer writes still need &mut. For production use, consider 
+        // using a Mutex or unsafe cell for interior mutability.
+        // This is a simplified version.
+        unimplemented!("RingBuffer write requires interior mutability - use with caution")
+    }
+
+    pub fn read(&self, buf: &mut [u8]) -> usize {
+        let read_pos = self.read_pos.load(Ordering::SeqCst) as usize;
+        let write_pos = self.write_pos.load(Ordering::SeqCst) as usize;
+        let available = (write_pos - read_pos).min(buf.len());
+
+        if available == 0 {
+            return 0;
+        }
+
+        unimplemented!("RingBuffer read requires interior mutability - use with caution")
+    }
+
+    pub fn available_to_read(&self) -> usize {
+        self.write_pos.load(Ordering::SeqCst) as usize
+            - self.read_pos.load(Ordering::SeqCst) as usize
+    }
+}

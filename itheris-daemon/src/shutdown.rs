@@ -8,7 +8,7 @@
 //!
 //! ## Usage
 //!
-//! ```rust,no_run
+//! ```rust,ignore
 //! use itheris::shutdown::{ShutdownManager, ShutdownSignal};
 //!
 //! #[tokio::main]

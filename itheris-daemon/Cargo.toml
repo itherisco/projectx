@@ -42,6 +42,9 @@ tracing-opentelemetry = { version = "0.2", optional = true }
 opentelemetry = { version = "0.30", optional = true }
 opentelemetry-otlp = { version = "0.30", optional = true, features = ["tonic"] }
 
+# Concurrent hash map for thread-safe session storage
+dashmap = "6.0"
+
 # Cryptographic random number generation
 getrandom = "0.2"
 rand_core = "0.6"

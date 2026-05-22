@@ -1165,24 +1165,36 @@ julia_process: Arc::new(RwLock::new(None)),
                                         let hex_port = addr_parts[1];
 
                                         // Check if non-local (not 0100007F = 127.0.0.1 in little-endian hex)
-                                        if !hex_ip.starts_with("0100007F") &&
-                                           !hex_ip.starts_with("00000000000000000000000000000001") &&
-                                           hex_ip != "00000000" { // Not 0.0.0.0
-                                            // Convert hex IP to readable format for logging
-                                            let ip_u32 = u32::from_str_radix(hex_ip, 16).unwrap_or(0);
-                                            let ip_bytes = ip_u32.to_le_bytes();
-                                            let ip_str = format!("{}.{}.{}.{}", ip_bytes[0], ip_bytes[1], ip_bytes[2], ip_bytes[3]);
+if !hex_ip.starts_with("0100007F") &&
+                                            !hex_ip.starts_with("00000000000000000000000000000001") &&
+                                            hex_ip != "00000000" { // Not 0.0.0.0
+                                             // Convert hex IP to readable format for logging
+                                             let ip_u32 = u32::from_str_radix(hex_ip, 16).unwrap_or(0);
+                                             let ip_bytes = ip_u32.to_le_bytes();
+                                             let ip_str = format!("{}.{}.{}.{}", ip_bytes[0], ip_bytes[1], ip_bytes[2], ip_bytes[3]);
 
-                                            // Convert hex port to decimal
-                                            let port = u16::from_str_radix(hex_port, 16).unwrap_or(0);
+                                             // Convert hex port to decimal
+                                             let port = u16::from_str_radix(hex_port, 16).unwrap_or(0);
 
-                                            error!("🚨 SECURITY VIOLATION: Julia Cortex attempting non-local connection to {}:{}", ip_str, port);
-                                            error!("   Issuing SIGKILL to enforce local-only policy");
+                                             error!("🚨 SECURITY VIOLATION: Julia Cortex attempting non-local connection to {}:{}", ip_str, port);
+                                             error!("   Issuing SIGKILL to enforce local-only policy");
 
-                                            // Issue SIGKILL
-                                            unsafe {
-                                                libc::kill(pid as i32, libc::SIGKILL);
-                                            }
+                                             // SECURITY FIX: Validate PID belongs to Julia process before SIGKILL
+                                             // Check that /proc/[pid]/cmdline contains "julia" to prevent killing wrong process
+                                             let cmdline_path = format!("/proc/{}/cmdline", pid);
+                                             let is_julia = std::fs::read_to_string(&cmdline_path)
+                                                 .map(|c| c.contains("julia"))
+                                                 .unwrap_or(false);
+                                             
+                                             if !is_julia {
+                                                 error!("   WARNING: PID {} is not Julia, aborting SIGKILL", pid);
+                                                 break;
+                                             }
+
+                                             // Issue SIGKILL
+                                             unsafe {
+                                                 libc::kill(pid as i32, libc::SIGKILL);
+                                             }
 
                                             // Log to blackbox
                                             if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
@@ -2412,7 +2424,7 @@ async fn async_main() -> Result<(), String> {
     info!("📡 SSE ZMQ subscriber started - receiving metrics from Julia kernel");
 
     // Create default admin user if none exists (handled by UserStore)
-    info!("👤 Default user available: admin / changeme (change after first login)");
+    // SECURITY: Default admin user creation removed for secure bootstrap
 
     // Initialize voice service (STT/TTS)
     let voice_service = itheris::start_voice_service();

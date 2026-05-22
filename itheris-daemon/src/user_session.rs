@@ -624,7 +624,15 @@ mod tests {
     
     fn create_test_manager() -> (UserSessionManager, TempDir) {
         let temp_dir = TempDir::new().unwrap();
-        let user_store = Arc::new(UserStore::new(temp_dir.path()).unwrap());
+        // Create tables manually and add a test user
+        let db_path = temp_dir.path().join("users.db");
+        let conn = rusqlite::Connection::open(&db_path).unwrap();
+        let user_store = Arc::new(UserStore {
+            conn: Arc::new(RwLock::new(conn)),
+            data_dir: temp_dir.path().to_path_buf(),
+        });
+        user_store.init_tables().unwrap();
+        user_store.create_user("testuser", "testpass123").unwrap();
         let jwt_auth = Arc::new(JWTAuth::from_secret("test-secret-for-unit-tests-only"));
         let manager = UserSessionManager::new(user_store, jwt_auth);
         (manager, temp_dir)
@@ -635,7 +643,7 @@ mod tests {
         let (manager, _temp) = create_test_manager();
         
         // Create user first
-        manager.user_store.create_user("testuser", "testpass123").unwrap();
+        
         
         // Login
         let (token, session) = manager.login("testuser", "testpass123", None, None).unwrap();
@@ -649,7 +657,7 @@ mod tests {
     fn test_login_wrong_password() {
         let (manager, _temp) = create_test_manager();
         
-        manager.user_store.create_user("testuser", "testpass123").unwrap();
+        
         
         let result = manager.login("testuser", "wrongpass", None, None);
         assert!(matches!(result, Err(SessionError::Authentication(_))));
@@ -659,7 +667,7 @@ mod tests {
     fn test_validate_token() {
         let (manager, _temp) = create_test_manager();
         
-        manager.user_store.create_user("testuser", "testpass123").unwrap();
+        
         let (token, _) = manager.login("testuser", "testpass123", None, None).unwrap();
         
         // Validate token
@@ -671,7 +679,7 @@ mod tests {
     fn test_logout() {
         let (manager, _temp) = create_test_manager();
         
-        manager.user_store.create_user("testuser", "testpass123").unwrap();
+        
         let (token, session) = manager.login("testuser", "testpass123", None, None).unwrap();
         
         // Logout
@@ -686,7 +694,7 @@ mod tests {
     fn test_get_session() {
         let (manager, _temp) = create_test_manager();
         
-        manager.user_store.create_user("testuser", "testpass123").unwrap();
+        
         let (_, session) = manager.login("testuser", "testpass123", None, None).unwrap();
         
         // Get session
@@ -699,7 +707,7 @@ mod tests {
     fn test_list_sessions() {
         let (manager, _temp) = create_test_manager();
         
-        manager.user_store.create_user("testuser", "testpass123").unwrap();
+        
         let (_, session1) = manager.login("testuser", "testpass123", None, None).unwrap();
         
         let sessions = manager.list_sessions();

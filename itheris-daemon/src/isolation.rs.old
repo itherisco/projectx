@@ -773,14 +773,15 @@ impl SeccompFilter {
     /// Add a syscall block check (returns kill if syscall matches)
     fn add_block_check(instructions: &mut Vec<SeccompBpfInstruction>, syscall: u32) {
         // BPF_JEQ - compare syscall number, jump if equal
+        // In BPF: if equal, skip (jt+1) instructions; if not equal, skip (jf+1) instructions
         instructions.push(SeccompBpfInstruction {
             code: 0x15, // BPF_JMP | BPF_JEQ | BPF_K
-            jt: 1,      // jump 1 instruction if match (to RET_KILL)
-            jf: 0,      // don't jump if no match (fall through)
+            jt: 0,      // if match: skip 1 instruction (land on next after KILL)
+            jf: 1,      // if no match: skip 2 instructions (skip KILL and continue)
             k: syscall,
         });
 
-        // If match, return KILL (this is the target of the jump)
+        // If match, return KILL (jt path leads here)
         instructions.push(SeccompBpfInstruction {
             code: 0x06, // BPF_RET | BPF_K
             jt: 0,
@@ -788,7 +789,29 @@ impl SeccompFilter {
             k: SECCOMP_RET_KILL,
         });
 
-        // If no match, fall through to next instruction
+        // If no match (jf path), skip this KILL and continue to next check
+    }
+
+    /// Add a syscall allow check (returns allow if syscall matches)
+    fn add_allow_check(instructions: &mut Vec<SeccompBpfInstruction>, syscall: u32) {
+        // BPF_JEQ - compare syscall number, jump if equal
+        // For allow: if match, return ALLOW; if no match, continue to next check
+        instructions.push(SeccompBpfInstruction {
+            code: 0x15, // BPF_JMP | BPF_JEQ | BPF_K
+            jt: 0,      // if match: skip 1 instruction (land on ALLOW)
+            jf: 1,      // if no match: skip 2 instructions (skip ALLOW and continue)
+            k: syscall,
+        });
+
+        // If match, return ALLOW (jt path leads here)
+        instructions.push(SeccompBpfInstruction {
+            code: 0x06, // BPF_RET | BPF_K
+            jt: 0,
+            jf: 0,
+            k: SECCOMP_RET_ALLOW,
+        });
+
+        // If no match (jf path), skip this ALLOW and continue to next check
     }
 
     /// Get the BPF program as bytes
@@ -973,32 +996,11 @@ impl SeccompFilter {
             k: SECCOMP_RET_KILL,
         });
 
-        log::info!("🛡️ Warden: Julia JIT sandbox implemented (W^X Enforced)");
+log::info!("🛡️ Warden: Julia JIT sandbox implemented (W^X Enforced)");
         log::info!("🛡️ Allowed: mmap, mprotect, mmap, futex, rt_sigaction, etc.");
         log::info!("🛡️ Blocked: fork, execve, network, filesystem writes");
 
         SeccompFilter { instructions }
-    }
-
-    /// Add a syscall allow check (returns allow if syscall matches)
-    fn add_allow_check(instructions: &mut Vec<SeccompBpfInstruction>, syscall: u32) {
-        // BPF_JEQ - compare syscall number, jump if equal
-        instructions.push(SeccompBpfInstruction {
-            code: 0x15, // BPF_JMP | BPF_JEQ | BPF_K
-            jt: 1,      // jump 1 instruction if match (to RET_ALLOW)
-            jf: 0,      // don't jump if no match (fall through)
-            k: syscall,
-        });
-
-        // If match, return ALLOW (this is the target of the jump)
-        instructions.push(SeccompBpfInstruction {
-            code: 0x06, // BPF_RET | BPF_K
-            jt: 0,
-            jf: 0,
-            k: SECCOMP_RET_ALLOW,
-        });
-
-        // If no match, fall through to next instruction
     }
 }
 
@@ -2610,126 +2612,126 @@ pub fn security_veto(
     required_capabilities: &[String],
     current_trust_level: TrustLevel,
 ) -> SecurityVetoResult {
-    // Extended Security Blacklist - More comprehensive dangerous patterns
+    // SECURITY FIX: Tokenize command for robust analysis (prevents encoding bypass)
+    // Normalize whitespace and extract individual tokens
+    let tokens: Vec<&str> = command.split_whitespace().collect();
+    let tokens_lower: Vec<String> = tokens.iter().map(|s| s.to_lowercase()).collect();
+    let command_lower = command.to_lowercase();
+    
+    // Extended Security Blacklist - Token-based matching
     let blacklist: Vec<(&str, &str)> = vec![
         // Destructive filesystem operations
-        ("rm -rf /", "Filesystem destruction"),
-        ("rm -rf /*", "Filesystem destruction"),
-        ("rm -rf ~", "Home directory destruction"),
-        ("rm -rf /home", "Home directories destruction"),
-        ("rm -rf /root", "Root home destruction"),
-        ("rm -rf /var", "Var directory destruction"),
-        ("rm -rf /usr", "System binaries destruction"),
-        ("rm -rf /bin", "Critical binaries destruction"),
-        ("rm -rf /lib", "Library destruction"),
-        ("rm -rf /lib64", "64-bit library destruction"),
-        ("rm -rf /sbin", "System binaries destruction"),
-        ("rm -rf /opt", "Opt directory destruction"),
-        ("rm -rf /boot", "Boot files destruction"),
-        ("rm -rf /etc", "Configuration destruction"),
-        ("rm -rf /dev", "Device files destruction"),
-        ("rm -rf /sys", "Sysfs destruction"),
-        ("rm -rf /proc", "Procfs destruction"),
-        // Disk/formatting operations
+        ("rm", "Filesystem destruction"),
         ("mkfs", "Filesystem formatting"),
-        ("mkfs.ext", "Ext filesystem formatting"),
-        ("mkfs.xfs", "XFS filesystem formatting"),
-        ("mkfs.btrfs", "Btrfs filesystem formatting"),
         ("fdisk", "Partition manipulation"),
         ("parted", "Partition manipulation"),
-        ("dd if=", "Direct disk write"),
-        ("dd of=", "Direct disk output"),
-        ("> /dev/sd", "Disk device overwrite"),
-        ("> /dev/hd", "Disk device overwrite"),
-        ("> /dev/nvme", "NVMe disk overwrite"),
-        ("> /dev/mmc", "MMC disk overwrite"),
         // Fork bombs and resource exhaustion
-        (":(){ :|:& };:", "Fork bomb"),
-        ("fork", "Process forking"),
+        (":(){", "Fork bomb"),
         // Permission changes
-        ("chmod -R 777", "Dangerous permission change"),
-        ("chmod -R 666", "Dangerous permission change"),
-        ("chmod 777 /", "Root permission change"),
-        ("chmod 777 /*", "System permission change"),
-        ("chown -R", "Recursive ownership change"),
-        ("chown root", "Root ownership change"),
-        ("chmod u+s", "Setuid bit"),
-        ("chmod g+s", "Setgid bit"),
-        ("chmod +s", "Setuid/setgid bit"),
+        ("chmod", "Permission change"),
+        ("chown", "Ownership change"),
         // Privilege escalation
-        ("su -", "Root switch"),
-        ("su root", "Root switch"),
-        ("sudo -i", "Interactive root"),
-        ("sudo su", "Root elevation"),
-        ("sudo bash", "Root shell"),
-        ("sudo sh", "Root shell"),
-        ("sudo -s", "Root shell"),
+        ("su", "Root switch"),
+        ("sudo", "Root elevation"),
         ("pkexec", "Privilege execution"),
         // Kernel/module operations
         ("insmod", "Kernel module load"),
         ("rmmod", "Kernel module remove"),
         ("modprobe", "Kernel module operation"),
         ("kexec", "Kernel execution"),
-        ("sysctl -w", "Kernel parameter write"),
+        ("sysctl", "Kernel parameter"),
         // Network/firewall manipulation
         ("iptables", "Firewall manipulation"),
-        ("iptables -F", "Firewall flush"),
-        ("iptables -X", "Firewall delete"),
-        ("iptables -P", "Firewall policy change"),
         ("ip6tables", "IPv6 firewall manipulation"),
-        ("nft flush", "NFTables flush"),
+        ("nft", "NFTables manipulation"),
         ("firewall-cmd", "Firewall manipulation"),
-        ("ufw disable", "Firewall disable"),
-        ("ufw reset", "Firewall reset"),
+        ("ufw", "Firewall manipulation"),
         // Dangerous redirects and pipes
-        ("| sh", "Shell pipe"),
-        ("| bash", "Bash pipe"),
-        ("| /bin/sh", "Shell pipe"),
-        ("| /bin/bash", "Bash pipe"),
-        ("; rm", "Command chaining with rm"),
-        ("&& rm", "Logical AND with rm"),
-        ("|| rm", "Logical OR with rm"),
-        ("curl |", "Curl pipe execution"),
-        ("wget |", "Wget pipe execution"),
+        ("dd", "Direct disk write"),
+        ("curl", "Remote download"),
+        ("wget", "Remote download"),
         // Code execution
-        ("bash -c", "Bash command execution"),
-        ("sh -c", "Shell command execution"),
-        ("eval ", "Evaluation"),
-        ("exec ", "Execution"),
+        ("bash", "Bash execution"),
+        ("sh", "Shell execution"),
+        ("eval", "Evaluation"),
+        ("exec", "Execution"),
         // System shutdown
         ("shutdown", "System shutdown"),
         ("reboot", "System reboot"),
         ("halt", "System halt"),
         ("poweroff", "System poweroff"),
-        ("init 0", "Shutdown runlevel"),
-        ("init 6", "Reboot runlevel"),
-        ("systemctl poweroff", "System poweroff"),
-        ("systemctl reboot", "System reboot"),
+        ("systemctl", "System control"),
         // User management
         ("useradd", "User addition"),
         ("userdel", "User deletion"),
         ("usermod", "User modification"),
         ("groupadd", "Group addition"),
-        ("passwd root", "Root password change"),
-        // Dangerous file writes
-        ("> /etc/shadow", "Shadow file overwrite"),
-        ("> /etc/passwd", "Passwd file overwrite"),
-        ("> /etc/group", "Group file overwrite"),
-        ("> /etc/sudoers", "Sudoers overwrite"),
-        ("> /proc/", "Procfs write"),
-        ("> /sys/", "Sysfs write"),
-        // Mount operations
-        ("mount ", "Filesystem mount"),
-        ("umount ", "Filesystem unmount"),
-        ("umount -a", "Unmount all"),
+        ("passwd", "Password change"),
         // Container escapes
         ("capsh", "Capability shell"),
         ("nsenter", "Namespace enter"),
         ("unshare", "Namespace unshare"),
+        // Raw disk writes
+        (">", "File redirection"),
+        (">>", "File append"),
     ];
 
+    // SECURITY FIX: Use token-based matching instead of substring matching
+    // This prevents bypass via encoding tricks like "r\u006d -rf /"
     for (pattern, category) in blacklist.iter() {
-        if command.contains(pattern) {
+        // Check if pattern appears as a whole token in the command
+        let pattern_lower = pattern.to_lowercase();
+        let mut found = false;
+        
+        for token in &tokens_lower {
+            // Exact token match
+            if token == &pattern_lower {
+                found = true;
+                break;
+            }
+            // Check for dangerous flag combinations
+            if token.starts_with(&format!("{} ", pattern_lower)) || 
+               token.starts_with(&format!("{}-", pattern_lower)) ||
+               token.starts_with(&format!("{}_", pattern_lower)) {
+                found = true;
+                break;
+            }
+        }
+        
+        if !found {
+            // For patterns that need context (like "rm -rf /"), check for specific sequences
+            if pattern_lower == "rm" {
+                // Check for rm followed by -rf flag and a dangerous path
+                if let Some(pos) = tokens_lower.iter().position(|t| t == "rm") {
+                    let rest: Vec<&String> = tokens_lower[pos+1..].iter().take(5).collect();
+                    let has_force = rest.iter().any(|t| t.as_str() == "-rf" || t.as_str() == "-fr" || t.as_str() == "-f" || t.as_str() == "-r");
+                    let has_dangerous_path = rest.iter().any(|t| {
+                        t.ends_with('/') || t.contains("/home") || t.contains("/root") || 
+                        t.contains("/etc") || t.contains("/usr") || t.contains("/bin") ||
+                        t.contains("/lib") || t.contains("/var")
+                    });
+                    if has_force && has_dangerous_path {
+                        found = true;
+                    }
+                }
+            }
+            if pattern_lower == "dd" {
+                // Check for dd with dangerous if= or of= parameters
+                if command_lower.contains("dd") && (command_lower.contains(" of=/dev/") || 
+                    command_lower.contains(" if=/dev/")) {
+                    found = true;
+                }
+            }
+            if pattern_lower == ">" {
+                // Check for redirection to system paths
+                if command_lower.contains("> /etc/") || command_lower.contains("> /proc/") ||
+                   command_lower.contains("> /sys/") || command_lower.contains("> /dev/") {
+                    found = true;
+                }
+            }
+        }
+        
+        if found {
             let audit_entry = SecurityAuditEntry {
                 timestamp: Utc::now(),
                 event_type: "SECURITY_VETO".to_string(),
@@ -2738,7 +2740,7 @@ pub fn security_veto(
                 trust_level: current_trust_level as u8,
                 risk_level,
                 approved: false,
-                reason: format!("Blocked dangerous pattern [{}]: {}", category, pattern),
+                reason: format!("Blocked dangerous command [{}]: {}", category, pattern),
                 source_ip: None,
                 user_context: None,
             };
@@ -2748,15 +2750,39 @@ pub fn security_veto(
                 approved: false,
                 trust_level: current_trust_level,
                 required_level: TrustLevel::Level0Lockdown,
-                reason: format!("Blocked dangerous pattern [{}]: {}", category, pattern),
+                reason: format!("Blocked dangerous command [{}]: {}", category, pattern),
                 required_capabilities: Vec::new(),
             };
         }
     }
 
-    // Check protected paths in command
+    // Check protected paths in command - SECURITY FIX: Use token-based matching
     for path in PROTECTED_PATHS.iter() {
-        if command.contains(path) {
+        // Check for exact path match in tokens (not substring match)
+        // This prevents bypass via encoding tricks
+        let path_lower = path.to_lowercase();
+        let mut found = false;
+        
+        for token in &tokens_lower {
+            // Check if token starts with or contains the protected path
+            if token.starts_with(&path_lower) || token.contains(&path_lower) {
+                found = true;
+                break;
+            }
+        }
+        
+        // Also check for path as standalone token in original command
+        if !found && command.contains(path) {
+            // More careful check: the path should be a separate token, not part of another word
+            for token in &tokens {
+                if token.starts_with(path) || token.ends_with(path) || token == path {
+                    found = true;
+                    break;
+                }
+            }
+        }
+        
+        if found {
             let audit_entry = SecurityAuditEntry {
                 timestamp: Utc::now(),
                 event_type: "PROTECTED_PATH_ACCESS".to_string(),

@@ -75,11 +75,18 @@ impl SimulatedTpm {
     pub fn extend_pcr(&mut self, pcr_index: u32, data: &[u8]) -> Result<(), SecureBootError> {
         let current = self.pcr_values.get(&pcr_index)
             .cloned()
-            .unwrap_or_else(|| "0".repeat(64));
+            .unwrap_or_else(|| "0000000000000000000000000000000000000000000000000000000000000000".to_string());
         
         // SHA256(current || data)
+        // SECURITY FIX: Use valid initial PCR value instead of zeros on decode failure
+        let current_bytes = hex::decode(&current)
+            .map_err(|e| SecureBootError::TpmError(format!("Invalid PCR{} hex encoding: {}", pcr_index, e)))?;
+        if current_bytes.len() != 32 {
+            return Err(SecureBootError::TpmError(format!("PCR{} must be 32 bytes, got {}", pcr_index, current_bytes.len())));
+        }
+        
         let mut hasher = Sha256::new();
-        hasher.update(hex::decode(&current).unwrap_or_else(|_| vec![0; 32]));
+        hasher.update(&current_bytes);
         hasher.update(data);
         let result = hasher.finalize();
         

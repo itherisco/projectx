@@ -76,12 +76,14 @@ pub mod shutdown; // Graceful shutdown handling for SIGTERM/SIGINT
 pub mod config_validate; // Configuration validation at startup
 pub mod ambient_sensor; // Ambient environmental sensing for autonomy
 pub mod sensor_server; // Sensor broadcast server for Julia telemetry
- pub mod sse_server; // SSE streaming server for browser clients
- pub mod llm_client; // LLM client for chat responses (Groq API)
+pub mod sse_server; // SSE streaming server for browser clients
+pub mod llm_client; // LLM client for chat responses (Groq API)
 pub mod chat_session; // Chat session management and conversation history
 pub mod user_store; // User database with SQLite backend
 pub mod user_session; // User session lifecycle management with JWT
+pub mod secure_session; // Enhanced session management with concurrency and security
 pub mod voice_service; // STT/TTS voice integration service
+pub mod capabilities; // Capability modules (subprocess_manager, recon)
 
 // Re-export orchestrator types
 pub use orchestrator::{
@@ -164,6 +166,9 @@ pub use user_store::{UserStore, User, UserProfile, UserPreferences, UserStoreErr
 
 // Re-export user session types
 pub use user_session::{UserSessionManager, UserSession, SessionError};
+
+// Re-export secure session types
+pub use secure_session::{SecureSessionManager, SecureSession, SecureSessionError, SessionState, SessionDataContext};
 
 // Re-export voice service types
 pub use voice_service::{VoiceService, VoiceConfig, start_voice_service};

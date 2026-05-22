@@ -109,6 +109,32 @@ encryption_algorithm = "AES-256-GCM"  # Not XOR
 audit_all_decisions = true
 
 # ============================================================================
+# SESSION MANAGEMENT CONFIG (Enhanced Protocol)
+# ============================================================================
+
+[session]
+# Sliding window expiration - extends on activity (seconds of inactivity)
+sliding_window_seconds = 3600
+
+# Absolute maximum session lifetime regardless of activity (seconds, 24 hours)
+max_lifetime_seconds = 86400
+
+# Grace period for token refresh before hard expiry (seconds, 5 minutes)
+grace_period_seconds = 300
+
+# Token version cache size for in-memory revocation lookups
+token_version_cache_size = 10000
+
+# Maximum concurrent sessions per user
+max_sessions_per_user = 5
+
+# Cleanup interval for expired sessions (seconds)
+cleanup_interval_seconds = 300
+
+# Audit log retention entries per session
+audit_log_max_entries = 100
+
+# ============================================================================
 # SOCKET CONFIG (Communication Channels)
 # ============================================================================
 # Path normalization: Socket paths use {{HOME}}/.itheris/run/
