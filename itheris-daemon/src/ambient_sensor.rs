@@ -76,9 +76,12 @@ impl<T: TelemetryWriter> AmbientSensorManager<T> {
         log::info!("[AUTONOMY] Initializing Ambient Ingestion Pipeline...");
 
         let mut last_snapshot: Option<WorkspaceSnapshot> = None;
+        // Reuse sysinfo::System instance to avoid expensive repeated initialization
+        // in the background polling loop.
+        let mut sys = sysinfo::System::new();
 
         while *self.running.lock().await {
-            let snapshot = self.gather_workspace_telemetry(&last_snapshot).await;
+            let snapshot = self.gather_workspace_telemetry(&last_snapshot, &mut sys).await;
 
             if snapshot.is_significant_change(&last_snapshot.as_ref()) {
                 let payload = serde_json::json!({
@@ -100,11 +103,11 @@ impl<T: TelemetryWriter> AmbientSensorManager<T> {
         *self.running.lock().await = false;
     }
 
-    async fn gather_workspace_telemetry(&self, _previous: &Option<WorkspaceSnapshot>) -> WorkspaceSnapshot {
+    async fn gather_workspace_telemetry(&self, _previous: &Option<WorkspaceSnapshot>, sys: &mut sysinfo::System) -> WorkspaceSnapshot {
         let active_window = self.get_active_window().await;
         let network_connected = self.check_network_connectivity().await;
         let system_load_average = self.get_load_average().await;
-        let memory_pressure = self.get_memory_pressure().await;
+        let memory_pressure = self.get_memory_pressure(sys).await;
 
         let timestamp = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
@@ -166,8 +169,7 @@ impl<T: TelemetryWriter> AmbientSensorManager<T> {
         sysinfo::System::load_average().one as f64
     }
 
-    async fn get_memory_pressure(&self) -> Option<f64> {
-        let mut sys = sysinfo::System::new();
+    async fn get_memory_pressure(&self, sys: &mut sysinfo::System) -> Option<f64> {
         sys.refresh_memory();
         let used = sys.used_memory() as f64;
         let total = sys.total_memory() as f64;
