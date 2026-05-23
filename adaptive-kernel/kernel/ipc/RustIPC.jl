@@ -2455,6 +2455,7 @@ This is the primary initialization function that:
 1. Validates Rust library availability
 2. Calls kernel_ready to verify daemon readiness (with retry for synchronization)
 3. Establishes shared memory mapping
+4. Attempts automatic recovery if shared memory appears corrupted
 
 Returns: KernelConnection or nothing if initialization fails
 """
@@ -2491,14 +2492,46 @@ function init_kernel_connection()::Union{KernelConnection, Nothing}
         @warn "[IPC] Kernel ready check failed after $max_retries attempts, proceeding with connection attempt anyway"
     end
     
-    # Attempt to connect to shared memory
+    # Attempt to connect to shared memory with automatic recovery on corruption
     try
         conn = connect_kernel()
         println("[IPC] Kernel connection initialized successfully")
         return conn
     catch e
-        @warn "[IPC] Failed to connect to kernel shared memory" error=e
+        # Check if shared memory exists but is corrupted - attempt automatic recovery
+        if isfile(SHM_PATH) && (occursin("corrupted", string(e)) || occursin("EINVAL", string(e)))
+            @warn "[IPC] Shared memory appears corrupted - attempting automatic cleanup and retry"
+            try
+                reset_shared_memory()
+                sleep(0.5)  # Brief pause for cleanup
+                conn = connect_kernel()
+                println("[IPC] Kernel connection recovered successfully after cleanup")
+                return conn
+            catch e2
+                @warn "[IPC] Recovery failed - manual intervention required" error=e2
+            end
+        else
+            @warn "[IPC] Failed to connect to kernel shared memory" error=e
+        end
         return nothing
+    end
+end
+
+"""
+    reset_shared_memory()
+
+Unlink any existing stale shared memory segment. This should be called before
+starting the Rust daemon to ensure clean state.
+
+Note: This only removes the shared memory file - the Rust daemon must still
+be started separately to recreate and use the shared memory.
+"""
+function reset_shared_memory()
+    try
+        ccall(:shm_unlink, Cint, (Cstring,), SHM_PATH)
+        println("[IPC] Shared memory segment reset: $SHM_PATH - restart the Rust daemon")
+    catch e
+        println("[IPC] Could not unlink shared memory (may not exist): $e")
     end
 end
 
@@ -2534,10 +2567,9 @@ export safe_shm_write, safe_shm_read, is_shm_mapped, get_shm_info, reset_shm_mut
 export shm_send_to_kernel
 export BoundsCheckError, MutexError
 export SHM_PATH, SHM_SIZE, get_shm_info
-
 export connect_kernel, disconnect_kernel, submit_thought, generate_secret_key, _hmac_sha256, verify_signature_safe
-
 export init_secret_key, is_key_initialized, sign_message, verify_signature
+export reset_shared_memory  # Utility to clean up stale SHM segments
 
 # Ed25519 FFI exports
 export sign_message_ed25519, verify_message_ed25519, generate_keypair_ed25519

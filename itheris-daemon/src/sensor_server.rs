@@ -38,8 +38,8 @@ async fn handle_sensor_client(stream: UnixStream) {
     let (reader, mut writer) = tokio::io::split(stream);
     let mut broadcast_rx = get_sensor_broadcast().subscribe();
 
-    // Initial connection message
-    let _ = writer.write_all(b"CONNECTED\n").await;
+    // Initial connection message - JSON format for consistency
+    let _ = writer.write_all(b"{\"type\":\"handshake\",\"status\":\"connected\"}\n").await;
 
     loop {
         // Only wait for broadcast messages - readers can be handled separately if needed
@@ -56,8 +56,8 @@ async fn handle_sensor_client(stream: UnixStream) {
             }
             // Timeout to prevent hanging forever
             _ = tokio::time::sleep(std::time::Duration::from_secs(30)) => {
-                // Send keepalive ping
-                let _ = writer.write_all(b"PING\n").await;
+                // Send keepalive ping - JSON format for consistency
+                let _ = writer.write_all(b"{\"type\":\"keepalive\",\"status\":\"ping\"}\n").await;
             }
         }
     }

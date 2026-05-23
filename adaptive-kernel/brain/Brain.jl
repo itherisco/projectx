@@ -223,6 +223,7 @@ function create_brain(
         @warn "Error initializing brain: $e"
     end
     
+    brain.initialized = true
     return brain
 end
 

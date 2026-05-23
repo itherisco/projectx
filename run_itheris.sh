@@ -50,6 +50,7 @@ MONITOR_DASHBOARD=false
 MEMORY_LIMIT=""
 TIMEOUT_SECONDS=""
 DAEMON_MODE=false
+CLEANUP_ONLY=false
 
 # Timeouts (seconds)
 readonly DAEMON_STARTUP_TIMEOUT=30
@@ -529,6 +530,10 @@ parse_args() {
                 DAEMON_MODE=true
                 shift
                 ;;
+            --cleanup)
+                CLEANUP_ONLY=true
+                shift
+                ;;
             --help|-h)
                 show_help
                 exit 0
@@ -552,6 +557,7 @@ show_help() {
     echo "  --no-tui                  Skip TUI launch (background daemon mode)"
     echo "  --timeout SECONDS         Exit after specified seconds (for --no-tui mode)"
     echo "  --daemon                  Run as detached daemon (exit immediately after startup)"
+    echo "  --cleanup                 Clean up stale IPC resources and exit"
     echo "  --help                    Show this help message"
     echo ""
     echo "Environment variables:"
@@ -655,6 +661,32 @@ start_dashboard_monitor() {
     fi
 }
 
+# Cleanup shared memory and IPC resources
+cleanup_resources() {
+    print_header "Cleaning Up IPC Resources"
+    
+    # Remove shared memory segments
+    for shm_path in /dev/shm/itheris_ipc /tmp/itheris_ipc; do
+        if [ -e "$shm_path" ]; then
+            rm -f "$shm_path"
+            log_info "Removed shared memory: $shm_path"
+        fi
+    done
+    
+    # Remove IPC socket (only if SOCKET_PATH is defined)
+    if [ -n "${SOCKET_PATH:-}" ] && [ -e "${SOCKET_PATH}" ]; then
+        rm -f "${SOCKET_PATH}"
+        log_info "Removed IPC socket: ${SOCKET_PATH}"
+    fi
+    
+    # Kill any lingering processes (safe to call even if PROJECT_ROOT not set)
+    if [ -n "${PROJECT_ROOT:-}" ]; then
+        cleanup_zombified_processes
+    fi
+    
+    log_info "Cleanup complete"
+}
+
 # Shutdown system gracefully
 shutdown_system() {
     log_info "Initiating graceful shutdown..."
@@ -698,7 +730,19 @@ trap_shutdown() {
 }
 
 # Handle script arguments
+# Handle "cleanup" subcommand before parsing args
+if [ "${1:-}" = "cleanup" ]; then
+    cleanup_resources
+    exit 0
+fi
+
 parse_args "$@"
+
+# Handle cleanup-only mode (--cleanup flag)
+if [ "${CLEANUP_ONLY:-false}" = "true" ]; then
+    cleanup_resources
+    exit 0
+fi
 
 # Setup signal handlers
 trap trap_shutdown SIGINT SIGTERM
