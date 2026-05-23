@@ -1606,9 +1606,10 @@ mutable struct KernelConnection
 end
 
 """
-    Thought cycle message from Julia to Rust
+    IPCThoughtCycle - Message from Julia to Rust kernel for verification
+    Named differently from SharedTypes.ThoughtCycle to avoid type collision.
 """
-struct ThoughtCycle
+struct IPCThoughtCycle
     identity::String
     intent::String
     payload::Dict{String, Any}
@@ -1633,19 +1634,22 @@ end
     Connect to Rust kernel shared memory region
 """
 function connect_kernel()::KernelConnection
-    # Open or create shared memory
-    # O_RDWR = 0x02, O_CREAT = 0x200
-    # Security: Using 0o600 (owner read/write only) instead of 0o666 (world-readable/writable)
-    local SHM_PERMISSIONS = 0o600  # Secure: owner only
+    # Open existing shared memory (Rust daemon creates it)
+    # O_RDWR = 0x02 only - do NOT use O_CREAT as Rust is the creator
+    # This prevents race conditions and permission conflicts
     shm_fd = ccall(:shm_open, Int32, (Cstring, Int32, UInt32), 
-                   SHM_PATH, 0x02 | 0x200, SHM_PERMISSIONS)
+                   SHM_PATH, 0x02, 0o600)  # mode ignored when not creating
     
     if shm_fd < 0
-        error("Failed to open shared memory: $(Libc.errno())")
+        err = Libc.errno()
+        if err == 2  # ENOENT - shared memory not found
+            error("[IPC] Shared memory not found at $SHM_PATH - is the Rust daemon running?")
+        elseif err == 22  # EINVAL - stale or corrupted segment
+            error("[IPC] Shared memory segment appears corrupted - try restarting the daemon")
+        else
+            error("[IPC] Failed to open shared memory: $err")
+        end
     end
-    
-    # Set size
-    ccall(:ftruncate, Int32, (Int32, Int64), shm_fd, SHM_SIZE)
     
     # Map the memory: PROT_READ | PROT_WRITE = 3, MAP_SHARED = 1
     mapped = ccall(:mmap, Ptr{Cvoid}, 
@@ -1656,8 +1660,8 @@ function connect_kernel()::KernelConnection
         error("Failed to map shared memory: $(Libc.errno())")
     end
     
-    # Log security confirmation with permission info
-    println("[IPC] Connected to Rust kernel via shared memory (permissions: 0o$(string(SHM_PERMISSIONS, base=8)))")
+    # Log security confirmation
+    println("[IPC] Connected to Rust kernel via shared memory at $SHM_PATH")
     
     KernelConnection(shm_fd, mapped, true)
 end
@@ -1962,7 +1966,7 @@ end
 """
     Serialize a thought cycle to bytes (WITHOUT timestamp/sequence - added during signing)
 """
-function serialize_thought(thought::ThoughtCycle)::Vector{UInt8}
+function serialize_thought(thought::IPCThoughtCycle)::Vector{UInt8}
     data = Dict(
         "identity" => thought.identity,
         "intent" => thought.intent,
@@ -1975,9 +1979,9 @@ function serialize_thought(thought::ThoughtCycle)::Vector{UInt8}
 end
 
 """
-    Serialize thought and add timestamp/sequence header for signing
+     Serialize thought and add timestamp/sequence header for signing
 """
-function serialize_for_signing(thought::ThoughtCycle)::Vector{UInt8}
+function serialize_for_signing(thought::IPCThoughtCycle)::Vector{UInt8}
     payload = serialize_thought(thought)
     
     timestamp = _get_current_timestamp()
@@ -2058,7 +2062,7 @@ end
     with explicit bounds checking to prevent race conditions and buffer overflows.
 """
 function submit_thought(conn::KernelConnection, 
-                       thought::ThoughtCycle;
+                       thought::IPCThoughtCycle;
                        sign::Bool=true)::KernelResponse
     # Check if key is initialized when signing is requested
     if sign && !is_key_initialized()
@@ -2136,7 +2140,7 @@ end
     Submit without signing (for backward compatibility)
 """
 function submit_thought_unsigned(conn::KernelConnection, 
-                                 thought::ThoughtCycle)::KernelResponse
+                                  thought::IPCThoughtCycle)::KernelResponse
     submit_thought(conn, thought; sign=false)
 end
 
@@ -2152,12 +2156,12 @@ end
     - verify_signatures::Bool - Enable/disable signature verification (default: true)
     - check_timestamp::Bool - Check timestamp freshness (default: true)
     
-    Returns: Vector{ThoughtCycle} - Only verified messages
+    Returns: Vector{IPCThoughtCycle} - Only verified messages
 """
-function poll_entries(conn::KernelConnection; 
+function poll_entries(conn::KernelConnection;
                      verify_signatures::Bool=true,
-                     check_timestamp::Bool=true)::Vector{ThoughtCycle}
-    entries = ThoughtCycle[]
+                     check_timestamp::Bool=true)::Vector{IPCThoughtCycle}
+    entries = IPCThoughtCycle[]
     
     # SECURITY: Fail-secure - reject all if signature verification is required but key missing
     if verify_signatures && !is_key_initialized()
@@ -2461,7 +2465,14 @@ function init_kernel_connection()::Union{KernelConnection, Nothing}
         return nothing
     end
     
-    # Signal kernel ready and verify daemon readiness with retry
+    # Initialize the kernel FFI FIRST - this creates the shared memory segment
+    # The Rust daemon does NOT call kernel_init() - Julia must call it to create shared memory
+    println("[IPC] Initializing rust kernel via FFI...")
+    if !init_kernel_ffi()
+        println("[IPC] WARNING: Kernel FFI init returned non-zero (may already be initialized)")
+    end
+    
+    # Now signal kernel ready and verify daemon readiness with retry
     # This ensures the Rust daemon is fully bound before Julia attempts communication
     max_retries = 5
     ready = false
@@ -2534,7 +2545,7 @@ export get_secure_random, is_secure_random_available
 
 export SignatureError, KeyManagementError, SignatureVerificationError, ReplayAttackError
 
-export ThoughtCycle, KernelResponse, KernelConnection, IPCEntry
+export IPCThoughtCycle, KernelResponse, KernelConnection, IPCEntry
 
 export send_heartbeat, health_check
 

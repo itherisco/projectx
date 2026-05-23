@@ -31,6 +31,8 @@ using .SysObserver
 include(joinpath(@__DIR__, "ipc", "RustIPC.jl"))
 # Exclude ThoughtCycle to avoid conflict with SharedTypes.ThoughtCycle
 using .RustIPC: init_kernel_connection, KernelConnection, KernelResponse, submit_thought, health_check
+# Also re-export validation functions for external use
+using .RustIPC: validate_ring_buffer_alignment, set_ipc_permissions
 
 # Import SovereignReasoning for LLM reasoning via Unix Domain Socket
 include(joinpath(@__DIR__, "ipc", "SovereignReasoning.jl"))
@@ -283,13 +285,13 @@ export Observation, KernelState, Goal, GoalState, WorldState, init_kernel, step_
        AuthToken, SovereigntyViolation, KERNEL_THRESHOLD, calculate_risk, sign_approval,
        verify_token_signature, is_token_valid, get_kernel_secret, kernel_secret_is_set,
        # Phase 3: SystemObserver - re-export from SysObserver
-       SystemObserver, collect_real_observation, observe, get_history, get_average_metrics,
-       # SelfModel for dynamic confidence ("Honest Uncertainty")
-       get_dynamic_confidence, get_confidence_statement_for_context, update_kernel_from_self_model!,
-       record_decision_outcome!,
-       # FlowIntegrity for cryptographic sovereignty
-        FlowIntegrityGate, issue_flow_token, serialize_token, verify_flow_token, enable_token_enforcement,
-        flow_secret_is_set, enable_flow_integrity!, get_flow_token, create_verified_executor,
+SystemObserver, collect_real_observation, observe, get_history, get_average_metrics,
+        # SelfModel for dynamic confidence ("Honest Uncertainty")
+        get_dynamic_confidence, get_confidence_statement_for_context, update_kernel_from_self_model!,
+        record_decision_outcome!,
+        # FlowIntegrity for cryptographic sovereignty
+         FlowIntegrityGate, issue_flow_token, serialize_token, verify_flow_token, enable_token_enforcement,
+         flow_secret_is_set, enable_flow_integrity!, get_flow_token, create_verified_executor,
         # Resilience: Circuit Breaker for cascading failure protection
         Resilience, get_resilience_summary, get_system_resilience_status,
         # Module 2: MetacognitiveVetoGate (Gap 88 to 100)
@@ -297,7 +299,9 @@ export Observation, KernelState, Goal, GoalState, WorldState, init_kernel, step_
         self_diagnostic_sleep!, is_in_diagnostic_sleep, check_mcai, check_phi, check_causal_coherence,
         # Module 3: NeuralFirewall (Gap 88 to 100)
         FirewallState, DriftEvent, record_and_check!, get_alert_level, get_recent_drift_events,
-        reset_baseline!, get_firewall_summary, assert_brain_integrity!
+        reset_baseline!, get_firewall_summary, assert_brain_integrity!,
+        # RustIPC validation functions for IPC setup
+        validate_ring_buffer_alignment, set_ipc_permissions
 
 # Decision types for kernel sovereignty
 @enum Decision APPROVED DENIED STOPPED
@@ -1715,12 +1719,12 @@ Single cycle: observe → evaluate → decide → reflect.
 # ============================================================================
 
 """
-    submit_to_rust(kernel::KernelState, thought::RustIPC.ThoughtCycle, signature::Vector{UInt8})::RustIPC.KernelResponse
+    submit_to_rust(kernel::KernelState, thought::RustIPC.IPCThoughtCycle, signature::Vector{UInt8})::RustIPC.KernelResponse
 
 Submit a thought cycle to Rust kernel for sovereign verification.
 Returns approval/denial with cryptographic signature.
 """
-function submit_to_rust(kernel::KernelState, thought::RustIPC.ThoughtCycle, signature::Vector{UInt8})::RustIPC.KernelResponse
+function submit_to_rust(kernel::KernelState, thought::RustIPC.IPCThoughtCycle, signature::Vector{UInt8})::RustIPC.KernelResponse
     if kernel.ipc_connection === nothing
         return RustIPC.KernelResponse(false, "IPC not connected", UInt8[])
     end

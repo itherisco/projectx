@@ -10,11 +10,16 @@
 //! via ZMQ SUB/PUB sockets using asyncio for non-blocking communication.
 
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use zmq::{Context, PUB, REP};
 use uuid::Uuid;
+
+static LAST_HEARTBEAT: AtomicU64 = AtomicU64::new(0);
+const HEALTH_CHECK_INTERVAL: Duration = Duration::from_secs(5);
+const MAX_BIND_RETRIES: u32 = 5;
 
 use crate::kernel::{ItherisDaemonKernel, KernelAction, ActionType, RiskLevel};
 use crate::safe_shell;
@@ -40,6 +45,14 @@ pub fn metrics_port() -> u16 {
 
 fn is_controlled_launch_target(app: &str) -> bool {
     matches!(app, "xterm" | "firefox" | "gedit" | "chromium" | "google-chrome")
+}
+
+fn exponential_backoff(attempt: u32) -> Duration {
+    let base_ms = 100u64;
+    let max_ms = 5000u64;
+    let capped_attempt = attempt.min(10);
+    let delay_ms = (base_ms * (2u64.pow(capped_attempt))).min(max_ms);
+    Duration::from_millis(delay_ms)
 }
 
 /// Route ZMQ chat message through kernel approval for security audit consistency.
@@ -191,12 +204,36 @@ pub fn start_zmq_metrics_publisher(kernel: Arc<ItherisDaemonKernel>) {
         let ctx = Context::new();
         let publisher = ctx.socket(PUB).expect("Failed to create PUB socket");
         
-        let _ = publisher.set_linger(0);
+        let _ = publisher.set_linger(1000);
+        let _ = publisher.set_rcvhwm(1000);
+        let _ = publisher.set_sndhwm(1000);
         
-        if publisher.bind(&format!("tcp://*:{}", metrics_port())).is_err() {
+        let mut bind_success = false;
+        for attempt in 0..MAX_BIND_RETRIES {
+            match publisher.bind(&format!("tcp://*:{}", metrics_port())) {
+                Ok(_) => {
+                    bind_success = true;
+                    break;
+                }
+                Err(e) => {
+                    log::warn!(
+                        "ZMQ metrics publisher bind attempt {}/{} failed: {}",
+                        attempt + 1,
+                        MAX_BIND_RETRIES,
+                        e
+                    );
+                    if attempt < MAX_BIND_RETRIES - 1 {
+                        thread::sleep(exponential_backoff(attempt));
+                    }
+                }
+            }
+        }
+        
+        if !bind_success {
             log::error!(
-                "ZMQ metrics publisher disabled: failed to bind to port {}",
-                metrics_port()
+                "ZMQ metrics publisher disabled: failed to bind to port {} after {} attempts",
+                metrics_port(),
+                MAX_BIND_RETRIES
             );
             return;
         }
@@ -209,7 +246,8 @@ pub fn start_zmq_metrics_publisher(kernel: Arc<ItherisDaemonKernel>) {
             let stats = kernel.get_stats_blocking();
             let julia_healthy = kernel.check_julia_heartbeat_blocking();
             
-            // Collect actual system metrics
+            LAST_HEARTBEAT.store(chrono::Utc::now().timestamp_millis() as u64, Ordering::Relaxed);
+            
             let (cpu_usage, mem_info) = collect_system_metrics();
             
             // Calculate memory percentage
@@ -290,32 +328,56 @@ pub fn start_zmq_chat_server(
         let kernel_ref = kernel.clone();
         let ctx = Context::new();
 
-        // Use REP socket - automatically handles routing responses back to requester
         let chat_socket = ctx.socket(REP).expect("Failed to create REP socket");
-        // SO_REUSEADDR equivalent for ZeroMQ: set linger to 0 for immediate port reclamation
-        let _ = chat_socket.set_linger(0);
+        let _ = chat_socket.set_linger(1000);
+        let _ = chat_socket.set_rcvtimeo(5000);
+        let _ = chat_socket.set_sndtimeo(5000);
+        let _ = chat_socket.set_rcvhwm(1000);
+        let _ = chat_socket.set_sndhwm(1000);
         
-        if let Err(e) = chat_socket.bind(&format!("tcp://*:{}", chat_port())) {
+        let mut bind_success = false;
+        for attempt in 0..MAX_BIND_RETRIES {
+            match chat_socket.bind(&format!("tcp://*:{}", chat_port())) {
+                Ok(_) => {
+                    bind_success = true;
+                    break;
+                }
+                Err(e) => {
+                    log::warn!(
+                        "ZMQ chat server bind attempt {}/{} failed: {}",
+                        attempt + 1,
+                        MAX_BIND_RETRIES,
+                        e
+                    );
+                    if attempt < MAX_BIND_RETRIES - 1 {
+                        thread::sleep(exponential_backoff(attempt));
+                    }
+                }
+            }
+        }
+        
+        if !bind_success {
             log::error!(
-                "ZMQ chat server disabled: failed to bind to port {}: {}",
+                "ZMQ chat server disabled: failed to bind to port {} after {} attempts",
                 chat_port(),
-                e
+                MAX_BIND_RETRIES
             );
             return;
         }
 
         log::info!("ZMQ chat server bound to tcp://*:{}", chat_port());
+        
+        let mut last_health_check = Instant::now();
 
         loop {
-            // Blocking receive - REP socket handles identity automatically
             let msg = match chat_socket.recv_string(0) {
                 Ok(Ok(m)) => m,
                 Ok(Err(bytes)) => {
-                    // Try to convert bytes to string, if fails log as debug
                     log::debug!(
                         "Received bytes (not UTF-8): {:?}",
                         &bytes[..bytes.len().min(20)]
                     );
+                    LAST_HEARTBEAT.store(chrono::Utc::now().timestamp_millis() as u64, Ordering::Relaxed);
                     let msg_str = String::from_utf8_lossy(&bytes);
                     msg_str.to_string()
                 }
@@ -326,7 +388,13 @@ pub fn start_zmq_chat_server(
                 }
             };
 
+            LAST_HEARTBEAT.store(chrono::Utc::now().timestamp_millis() as u64, Ordering::Relaxed);
             log::debug!("Received: {}", msg);
+            
+            if last_health_check.elapsed() >= HEALTH_CHECK_INTERVAL {
+                last_health_check = Instant::now();
+                let _ = health_check(&kernel_ref);
+            }
 
             // Parse the message
             let data: serde_json::Value = match serde_json::from_str(&msg) {
@@ -442,10 +510,20 @@ pub fn start_zmq_chat_server(
                     let _ = chat_socket.send(response, 0);
                 }
             }
-
-            thread::sleep(Duration::from_millis(10));
         }
     });
+}
+
+fn health_check(kernel: &Arc<ItherisDaemonKernel>) -> bool {
+    let heartbeat_ok = kernel.check_julia_heartbeat_blocking();
+    if !heartbeat_ok {
+        log::warn!("[ZMQ] Health check failed - Julia not responding");
+    }
+    heartbeat_ok
+}
+
+pub fn get_last_heartbeat() -> u64 {
+    LAST_HEARTBEAT.load(Ordering::Relaxed)
 }
 
 async fn find_available_zmq_port(start_port: u16, max_attempts: u16) -> u16 {

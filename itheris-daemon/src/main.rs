@@ -121,8 +121,8 @@ use itheris::grpc::{start_grpc_server, WardenServiceState};
 use itheris::hardware;
 use itheris::kernel;
 use itheris::secure_boot;
-use itheris::action_listener::start_action_listener;
-use itheris::bridge_protocol::{start_bridge_server, BridgeProtocolState};
+// NOTE: start_action_listener and start_bridge_server removed - their functionality
+// is now handled by start_ipc_server() in ipc_server.rs with the correct protocol format.
 use itheris::chronos::start_chronos_loop;
 use hardware::{init_hardware_guard, HardwareGuard, get_hardware_status};
 use kernel::{ApprovalResult, ItherisDaemonKernel, KernelAction, KernelStats};
@@ -742,6 +742,8 @@ julia_process: Arc::new(RwLock::new(None)),
             // Pass ZMQ ports to avoid conflict with daemon's ZMQ server (daemon uses 5557/5558)
             .env("ITHERIS_ZMQ_CHAT_PORT", "5555")
             .env("ITHERIS_ZMQ_METRICS_PORT", "5556")
+            // Pass IPC socket path to Julia for consistent socket path resolution
+            .env("ITHERIS_SOCKET_PATH", &std::env::var("ITHERIS_SOCKET_PATH").unwrap_or_else(|_| "/run/itheris/itheris.sock".to_string()))
             // NOTE: --project enabled to use project environment for dependency resolution
             .arg("--project=".to_string() + &canonical_kernel_path) // Use canonical absolute path
             .env("JULIA_DEPOT_PATH", format!("{}/.julia", std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string())))
@@ -2322,26 +2324,10 @@ async fn async_main() -> Result<(), String> {
     });
     info!("🔌 gRPC server configured on port {} (health check: grpc://localhost:{}/health)", config.grpc_port, config.grpc_port);
 
-    // Start Action Listener
-    let grpc_state_for_actions = grpc_state.clone();
-    let actions_socket = std::env::var("ITHERIS_ACTIONS_SOCKET_PATH")
-        .unwrap_or_else(|_| "/run/itheris/itheris_actions.sock".to_string());
-    tokio::spawn(async move {
-        start_action_listener(&actions_socket, grpc_state_for_actions).await;
-    });
-
-    // Start Itheris Bridge Protocol (Action/Result pattern for Julia Brain)
-    // Using a different socket path from IPC server to avoid binding conflicts
-    let grpc_state_for_bridge = grpc_state.clone();
-    let legos_path = std::path::PathBuf::from("./legos");
-    let bridge_state = BridgeProtocolState::new(legos_path, grpc_state_for_bridge);
-    let bridge_socket = std::env::var("ITHERIS_BRIDGE_SOCKET_PATH")
-        .unwrap_or_else(|_| "/run/itheris/itheris_bridge.sock".to_string());
-    let bridge_socket_log = bridge_socket.clone();
-    tokio::spawn(async move {
-        start_bridge_server(&bridge_socket, bridge_state).await;
-    });
-    info!("🌉 Bridge Protocol will start on {}", bridge_socket_log);
+    // NOTE: Action and Bridge listeners removed - start_ipc_server() in ipc_server.rs
+    // already handles itheris_actions.sock and itheris_bridge.sock with the correct
+    // Warden Protocol format ({"intent":...}). Previously these duplicate listeners
+    // caused ECONNREFUSED errors when Julia connected to the wrong socket handler.
 
     // Start Chronos Scheduler
     tokio::spawn(async move {

@@ -396,7 +396,7 @@ function dispatch_to_warden(conn::MultiplexedConnection, proposal::IntegrationAc
         "params" => Dict("reasoning" => proposal.reasoning),
         "confidence" => proposal.confidence,
         "risk" => proposal.risk,
-        "requested_by" => "julia_brain"
+        "requested_by" => "julia_multiplexed"
     ))
     
     try
@@ -754,7 +754,7 @@ function send_action(action::Dict{String, Any}, socket_state::SocketState)::Dict
             "intent" => string(get(action, "intent", "execute_capability")),
             "target" => string(get(action, "target", "")),
             "params" => get(action, "params", Dict{String, Any}()),
-            "requested_by" => "julia_brain",
+            "requested_by" => get(action, "requested_by", "julia_brain"),
         )
         if haskey(action, "flow_token") && get(action, "flow_token", nothing) !== nothing
             payload["flow_token"] = string(action["flow_token"])

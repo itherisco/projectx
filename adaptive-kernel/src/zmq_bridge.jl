@@ -19,6 +19,10 @@ println("[ZMQ] ChatProtocol loaded")
 
 println("[ZMQ] Starting bridge...")
 
+# Read ports from environment variables with defaults
+const CHAT_PORT = get(ENV, "ITHERIS_ZMQ_CHAT_PORT", "5555")
+const METRICS_PORT = get(ENV, "ITHERIS_ZMQ_METRICS_PORT", "5556")
+
 # Simple bridge struct
 mutable struct Bridge
     ctx::ZMQ.Context
@@ -35,10 +39,10 @@ function Bridge()
 end
 
 function start!(bridge::Bridge)
-    ZMQ.bind(bridge.router, "tcp://127.0.0.1:5555")
-    ZMQ.bind(bridge.publisher, "tcp://127.0.0.1:5556")
+    ZMQ.bind(bridge.router, "tcp://127.0.0.1:$(CHAT_PORT)")
+    ZMQ.bind(bridge.publisher, "tcp://127.0.0.1:$(METRICS_PORT)")
     bridge.running = true
-    println("[ZMQ] Bridge online - chat=5555 metrics=5556")
+    println("[ZMQ] Bridge online - chat=$(CHAT_PORT) metrics=$(METRICS_PORT)")
 end
 
 function stop!(bridge::Bridge)
@@ -89,8 +93,8 @@ start!(bridge)
 println("============================================")
 println("  ITHERIS ZMQ Bridge - ONLINE")
 println("============================================")
-println("  Chat port: 5555")
-println("  Metrics port: 5556")
+println("  Chat port: $(CHAT_PORT)")
+println("  Metrics port: $(METRICS_PORT)")
 println("============================================")
 
 # Message loop

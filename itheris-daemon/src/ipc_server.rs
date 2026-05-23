@@ -398,6 +398,21 @@ async fn handle_connection(
                                         *bridge = Some(w);
                                         connection_end = ConnectionEnd::JuliaBridge;
                                     }
+                                    // Release lock BEFORE processing the first request to prevent deadlock
+                                    drop(bridge);
+
+                                    // Handle the first request (typically heartbeat) before persistent loop
+                                    let start = Instant::now();
+                                    let response = handle_request(request, kernel.clone()).await;
+                                    if let Ok(resp_json) = serde_json::to_string(&response) {
+                                        let mut bridge_lock = get_julia_bridge().lock().await;
+                                        if let Some(ref mut julia_writer) = *bridge_lock {
+                                            let _ = julia_writer.write_all(format!("{}\n", resp_json).as_bytes()).await;
+                                        }
+                                    }
+                                    let elapsed = start.elapsed();
+                                    log::info!("IPC latency (first): {}ms", elapsed.as_millis());
+
                                     // Current task now only reads from julia_brain and writes responses via bridge
                                     loop {
                                         line.clear();
@@ -434,23 +449,33 @@ async fn handle_connection(
                                     // Clean up bridge when julia_brain disconnects
                                     let mut bridge_lock = get_julia_bridge().lock().await;
                                     bridge_lock.take();
+                                } else {
+                                    // Bridge already taken - still handle this request as a normal connection
+                                    // This allows short-lived connections to work even if persistent listener exists
+                                    drop(bridge);
+                                    let start = Instant::now();
+                                    let response = handle_request(request, kernel.clone()).await;
+                                    if let Ok(resp_json) = serde_json::to_string(&response) {
+                                        if let ConnectionEnd::Normal(ref mut w) = connection_end {
+                                            let _ = w.write_all(format!("{}\n", resp_json).as_bytes()).await;
+                                        }
+                                    }
+let elapsed = start.elapsed();
+                                     log::info!("IPC latency: {}ms", elapsed.as_millis());
                                 }
-                                // If bridge is already taken, this is a stale/different brain connection
-                                // Exit the connection handler
-                                break;
-                            }
-
-                            let start = Instant::now();
-                            let response = handle_request(request, kernel.clone()).await;
-                            if let Ok(resp_json) = serde_json::to_string(&response) {
-                                if let ConnectionEnd::Normal(ref mut w) = connection_end {
-                                    if let Err(_) = w.write_all(format!("{}\n", resp_json).as_bytes()).await {
-                                        break;
+                            } else {
+                                let start = Instant::now();
+                                let response = handle_request(request, kernel.clone()).await;
+                                if let Ok(resp_json) = serde_json::to_string(&response) {
+                                    if let ConnectionEnd::Normal(ref mut w) = connection_end {
+                                        if let Err(_) = w.write_all(format!("{}\n", resp_json).as_bytes()).await {
+                                            break;
+                                        }
                                     }
                                 }
+                                let elapsed = start.elapsed();
+                                log::info!("IPC latency: {}ms", elapsed.as_millis());
                             }
-                            let elapsed = start.elapsed();
-                            log::info!("IPC latency: {}ms", elapsed.as_millis());
                         } else {
                             log::error!("Malformed JSON message received: {}", trimmed);
                             let error_response = WardenResponse::error("Malformed JSON message");

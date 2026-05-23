@@ -738,14 +738,15 @@ end
             check_resources!(mem_monitor)
             update_heartbeat_async()
 
-            # 2. TELEMETRY / HEARTBEAT
-            try
-                heartbeat = Dict(
-                    "intent" => "heartbeat",
-                    "target" => "warden",
-                    "params" => Dict("cycle" => ctx.cycle_count, "status" => "nominal")
-                )
-                SocketConnector.send_action(heartbeat, SocketConnector.SocketState())
+# 2. TELEMETRY / HEARTBEAT
+        try
+            heartbeat = Dict(
+                "intent" => "heartbeat",
+                "target" => "warden",
+                "requested_by" => "julia_heartbeat",
+                "params" => Dict("cycle" => ctx.cycle_count, "status" => "nominal")
+            )
+            SocketConnector.send_action(heartbeat, SocketConnector.SocketState())
             catch e
                 @debug "Heartbeat failed - warden might be busy" error=e
             end

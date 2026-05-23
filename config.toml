@@ -375,13 +375,25 @@ common_phrases = [
 # ============================================================================
 
 [zmq]
-# ZMQ Bridge ports - change if 5555/5556 are in use by other applications
 chat_port = 5555
 metrics_port = 5556
 
 # Override via environment variables:
 # ITHERIS_ZMQ_CHAT_PORT=5555
 # ITHERIS_ZMQ_METRICS_PORT=5556
+
+# Robustness settings
+max_retries = 5
+base_retry_delay_ms = 500
+max_retry_delay_ms = 30000
+jitter_factor = 0.1
+health_check_interval_secs = 5
+circuit_breaker_threshold = 5
+circuit_breaker_cooldown_secs = 60
+max_message_size_mb = 10
+socket_linger_ms = 1000
+socket_timeout_ms = 5000
+high_water_mark = 1000
 
 # ============================================================================
 # PERFORMANCE OPTIMIZATION CONFIG (v1.3.0)

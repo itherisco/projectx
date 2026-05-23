@@ -522,10 +522,10 @@ function generate_cached(ps, config::SuperNanoConfig, prompt_tokens::Vector{Int}
         end
         
         # Top-p (nucleus) sampling
-        if top_p < 1.0f0
-            sorted = sort(next_logits, rev=true)
-            cumsum = cumsum(softmax(sorted))
-            cutoff_idx = findfirst(cumsum .>= top_p)
+if top_p < 1.0f0
+             sorted = sort(next_logits, rev=true)
+             cumsum_probs = cumsum(softmax(sorted))
+             cutoff_idx = findfirst(cumsum_probs .>= top_p)
             if cutoff_idx !== nothing
                 cutoff_val = sorted[cutoff_idx]
                 next_logits[next_logits .< cutoff_val] .= -Inf32

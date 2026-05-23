@@ -18,13 +18,19 @@ const _RISK_CACHE_SIZE_LIMIT = 64
 """
     _cached_parse_risk_string(risk::String)::Float32
 Parse risk string with caching for hot paths.
+Cache is bounded to prevent memory growth; clears when full.
 """
 function _cached_parse_risk_string(risk::String)::Float32
+    # Fast path: value already cached
     get!(_risk_string_cache, risk) do
+        # Cache miss: compute the value
+        value = _parse_risk_string_uncached(risk)
+        # If cache is now at limit, clear it to make room for new entries
         if length(_risk_string_cache) >= _RISK_CACHE_SIZE_LIMIT
             empty!(_risk_string_cache)
+            _risk_string_cache[risk] = value
         end
-        _parse_risk_string_uncached(risk)
+        value
     end
 end
 
@@ -35,11 +41,11 @@ function _parse_risk_string_uncached(risk::String)::Float32
     end
     risk_lowercase = lowercase(strip(risk))
     if risk_lowercase == "high" || risk_lowercase == "h"
-        return 0.9f0
+        return 0.8f0  # Match SharedTypes.get_risk_value for consistency
     elseif risk_lowercase == "medium" || risk_lowercase == "m"
         return 0.5f0
     elseif risk_lowercase == "low" || risk_lowercase == "l"
-        return 0.1f0
+        return 0.2f0  # Match SharedTypes.get_risk_value for consistency
     else
         try
             val = Float32(parse(Float64, risk))
@@ -354,20 +360,16 @@ parse_risk_string(risk::String)::Float32 = _cached_parse_risk_string(risk)
     float_to_risk_string(risk::Float32)::String
 Convert Float32 risk value to String representation.
 Uses symmetric thresholds matching parse_risk_string:
-- < 0.2: "low"
-- >= 0.2 and < 0.5: "medium"
-- >= 0.5: "high"
+- < 0.33: "low"
+- >= 0.33 and < 0.66: "medium"  
+- >= 0.66: "high"
 
 This ensures bidirectional consistency with parse_risk_string.
 """
 function float_to_risk_string(risk::Float32)::String
-    # Use symmetric thresholds matching parse_risk_string:
-    # - low: < 0.2 (matches parse_risk_string "low" = 0.1)
-    # - medium: >= 0.2 and < 0.5 (matches parse_risk_string "medium" = 0.5)
-    # - high: >= 0.5 (matches parse_risk_string "high" = 0.9)
-    if risk >= 0.5f0
+    if risk >= 0.66f0
         return "high"
-    elseif risk >= 0.2f0
+    elseif risk >= 0.33f0
         return "medium"
     else
         return "low"

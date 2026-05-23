@@ -31,16 +31,10 @@ if isfile(".env")
     println("✓ Loaded environment from .env")
 end
 
-include("kernel/Kernel.jl")
-include("persistence/Persistence.jl")
-include("kernel/ipc/RustIPC.jl")
-
+# Include Kernel.jl which internally includes Persistence.jl and RustIPC.jl
+# (Do NOT include these separately - would cause module redefinition errors)
+include("../kernel/Kernel.jl")
 using .Kernel
-using .Persistence
-using .RustIPC
-
-# Import the missing functions from RustIPC
-import .RustIPC: validate_ring_buffer_alignment, set_ipc_permissions
 
 # ============================================================================
 # Native Mode IPC Validation

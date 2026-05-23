@@ -5,8 +5,8 @@ using JSON
 using Dates
 using Statistics
 
+# Kernel.jl includes Persistence.jl internally - don't include separately to avoid redefinition errors
 include("../kernel/Kernel.jl")
-include("../src/Persistence/Persistence.jl")
 include("../memory/GoalLedger.jl")
 
 using .Kernel
