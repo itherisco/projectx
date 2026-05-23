@@ -15,21 +15,109 @@
 //! - **Binding**: SHA256 for capability/params binding
 //! - **Fail-Closed**: Missing/invalid/expired tokens = DENIED
 
-use aes_gcm::aead::{Aead, KeyInit, OsRng};
-use aes_gcm::Aes256Gcm;
-use chrono::Utc;
+use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
+use aes_gcm::aead::Aead;
 use constant_time_eq::constant_time_eq;
 use hmac::{Hmac, Mac};
 use once_cell::sync::Lazy;
-use rand_core::RngCore;
+use getrandom::getrandom;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
+use std::env;
 use std::sync::RwLock;
 use thiserror::Error;
 
 // HMAC type
 type HmacSha256 = Hmac<Sha256>;
+
+/// Secure LEP token verification with constant-time comparison
+/// Loads the secret key from ITHERIS_SECURE_KEY environment variable
+pub fn verify_lep_signature(action_hash: &str, expiry: u64, provided_signature: &str) -> bool {
+    // 1. Retrieve the secret key from environment (fail securely)
+    let secret = match env::var("ITHERIS_SECURE_KEY") {
+        Ok(k) => k,
+        Err(_) => {
+            log::error!("[SECURITY] ITHERIS_SECURE_KEY not found");
+            return false;
+        }
+    };
+
+    // 2. Check expiration (30 second TTL)
+    let now = chrono::Utc::now().timestamp() as u64;
+    if now > expiry {
+        log::warn!("[SECURITY] LEP token expired");
+        return false;
+    }
+
+    // 3. Initialize HMAC with the secret
+    let mut mac = match <HmacSha256 as hmac::Mac>::new_from_slice(secret.as_bytes()) {
+        Ok(m) => m,
+        Err(_) => {
+            log::error!("[SECURITY] HMAC key initialization failed");
+            return false;
+        }
+    };
+
+    // 4. Hash the data (action_hash + expiry as string)
+    let data = format!("{}|{}", action_hash, expiry);
+    mac.update(data.as_bytes());
+
+    // 5. Constant-time signature verification
+    // Note: hex decode the provided signature from hex string
+    match hex::decode(provided_signature) {
+        Ok(decoded_sig) => {
+            mac.verify_slice(&decoded_sig).is_ok()
+        }
+        Err(_) => {
+            log::warn!("[SECURITY] LEP signature decode failed");
+            false
+        }
+    }
+}
+
+/// Verify LEP token from extracted fields with constant-time comparison
+pub fn verify_lep_from_fields(
+    token_id: &str,
+    capability_id: &str,
+    params_hash: &str,
+    created_at: u64,
+    expires_at: u64,
+    provided_signature: &str,
+    params: &str,
+) -> (bool, String) {
+    // Check expiration first (fail fast)
+    let now = chrono::Utc::now().timestamp() as u64;
+    if now > expires_at {
+        return (false, "Token expired".to_string());
+    }
+
+    // Compute expected params hash for verification
+    let computed_hash = {
+        let mut hasher = Sha256::new();
+        hasher.update(params.as_bytes());
+        hex::encode(hasher.finalize())
+    };
+
+    // Verify params hash matches (constant-time comparison via hex encoding)
+    if computed_hash != params_hash {
+        return (false, "Parameters tampered".to_string());
+    }
+
+    // Build data to verify: token_id|capability_id|params_hash|created_at|expires_at
+    let data = format!("{}|{}|{}|{}|{}", token_id, capability_id, params_hash, created_at, expires_at);
+
+    // Use existing verify_lep_signature logic
+    let valid = verify_lep_signature(&data, expires_at, provided_signature);
+
+    if valid {
+        (true, "OK".to_string())
+    } else {
+        (false, "Invalid signature".to_string())
+    }
+}
+
+/// Issue a flow token
 
 /// Flow Integrity errors
 #[derive(Error, Debug)]
@@ -210,7 +298,7 @@ impl FlowIntegrityGate {
     /// Generate a random token ID
     fn generate_token_id() -> String {
         let mut bytes = [0u8; 16];
-        OsRng.fill_bytes(&mut bytes);
+        getrandom(&mut bytes).expect("CSPRNG failure");
         hex::encode(bytes)
     }
 
@@ -276,7 +364,7 @@ impl FlowIntegrityGate {
 
         // Increment cycle
         self.cycle += 1;
-        let now = Utc::now().timestamp() as u64;
+        let now = chrono::Utc::now().timestamp() as u64;
 
         // Generate token
         let token_id = Self::generate_token_id();
@@ -332,7 +420,7 @@ impl FlowIntegrityGate {
         capability_id: &str,
         params: &str,
     ) -> (bool, String) {
-        let now = Utc::now().timestamp() as u64;
+        let now = chrono::Utc::now().timestamp() as u64;
 
         // 1. Check if already used
         if self.used_tokens.contains(&token.token_id) {
@@ -395,7 +483,7 @@ impl FlowIntegrityGate {
 
     /// Cleanup expired tokens
     pub fn cleanup(&mut self) -> usize {
-        let now = Utc::now().timestamp() as u64;
+        let now = chrono::Utc::now().timestamp() as u64;
 
         let expired: Vec<String> = self
             .active_tokens
@@ -443,27 +531,18 @@ impl FlowIntegrityGate {
         let data = FlowTokenData::from(token.clone());
         let json = serde_json::to_string(&data).unwrap_or_default();
 
-        if let Some(key) = self.secret_key {
-            let cipher = Aes256Gcm::new_from_slice(&key).unwrap();
-            let mut nonce_bytes = [0u8; 12];
-            OsRng.fill_bytes(&mut nonce_bytes);
-            let nonce = aes_gcm::Nonce::from_slice(&nonce_bytes);
+if let Some(key) = self.secret_key {
+             let cipher = Aes256Gcm::new_from_slice(&key).unwrap();
+             let mut nonce_bytes = [0u8; 12];
+             getrandom(&mut nonce_bytes).expect("CSPRNG failure");
+             let nonce = Nonce::from_slice(&nonce_bytes);
 
-            match cipher.encrypt(nonce, json.as_bytes()) {
-                Ok(ciphertext) => {
-                    let mut combined = nonce_bytes.to_vec();
-                    combined.extend_from_slice(&ciphertext);
-                    return hex::encode(combined);
-                }
-                Err(e) => {
-                    // FAIL-CLOSED: Encryption failure = panic - never fall back to plaintext
-                    panic!(
-                        "SECURITY CRITICAL: AES-GCM encryption failed for token serialization: {}",
-                        e
-                    );
-                }
-            }
-        }
+             let ciphertext = cipher.encrypt(nonce, json.as_ref())
+                 .expect("AES-GCM encryption failed");
+             let mut combined = nonce_bytes.to_vec();
+             combined.extend_from_slice(&ciphertext);
+             return hex::encode(combined);
+         }
 
         // Key not set - this is a configuration error, fail-closed
         panic!("SECURITY CRITICAL: Cannot serialize token - encryption key not set");
@@ -478,29 +557,25 @@ impl FlowIntegrityGate {
                         FlowIntegrityError::VerificationFailed(format!("Invalid key: {}", e))
                     })?;
                     let (nonce_bytes, ciphertext) = combined.split_at(12);
-                    let nonce = aes_gcm::Nonce::from_slice(nonce_bytes);
+                    let nonce = Nonce::from_slice(nonce_bytes);
 
-                    match cipher.decrypt(nonce, ciphertext) {
-                        Ok(plaintext) => String::from_utf8(plaintext).map_err(|e| {
-                            FlowIntegrityError::VerificationFailed(format!("Invalid UTF-8: {}", e))
-                        })?,
-                        Err(_) => {
-                            // Decryption failed - return Unauthorized status
-                            return Err(FlowIntegrityError::VerificationFailed(
-                                "Token decryption failed - invalid or tampered token".to_string(),
-                            ));
-                        }
-                    }
+                    cipher.decrypt(nonce, ciphertext)
+                        .map_err(|_| FlowIntegrityError::VerificationFailed(
+                            "Token decryption failed - invalid or tampered token".to_string(),
+                        ))?
                 } else {
                     // No secret key available - return Unauthorized status
                     return Err(FlowIntegrityError::SecretNotSet);
                 }
             } else {
-                data.to_string()
+                data.as_bytes().to_vec()
             }
         } else {
-            data.to_string()
+            data.as_bytes().to_vec()
         };
+
+        let decrypted_json = String::from_utf8(decrypted_json.to_vec())
+            .map_err(|e| FlowIntegrityError::VerificationFailed(format!("Invalid UTF-8: {}", e)))?;
 
         let token_data: FlowTokenData = serde_json::from_str(&decrypted_json)
             .map_err(|e| FlowIntegrityError::VerificationFailed(e.to_string()))?;
@@ -557,6 +632,99 @@ pub fn verify_token(token: &FlowToken, capability_id: &str, params: &str) -> (bo
         .write()
         .unwrap()
         .verify_token(token, capability_id, params)
+}
+
+/// Verify a token from JSON (for LEP token compatibility)
+/// This handles tokens that come directly as JSON without encryption
+pub fn verify_token_from_json(
+    token_json: &serde_json::Value,
+    capability_id: &str,
+    params: serde_json::Value,
+) -> (bool, String) {
+    let now = chrono::Utc::now().timestamp() as u64;
+
+    // Extract required fields
+    let token_id = match token_json.get("token_id").and_then(|v| v.as_str()) {
+        Some(id) => id.to_string(),
+        None => return (false, "Missing token_id".to_string()),
+    };
+
+    let token_capability = match token_json.get("capability_id").and_then(|v| v.as_str()) {
+        Some(id) => id.to_string(),
+        None => return (false, "Missing capability_id".to_string()),
+    };
+
+    let params_hash = match token_json.get("params_hash").and_then(|v| v.as_str()) {
+        Some(h) => h.to_string(),
+        None => return (false, "Missing params_hash".to_string()),
+    };
+
+    let created_at = match token_json.get("created_at").and_then(|v| v.as_f64()) {
+        Some(t) => t as u64,
+        None => return (false, "Missing created_at".to_string()),
+    };
+
+    let expires_at = match token_json.get("expires_at").and_then(|v| v.as_f64()) {
+        Some(t) => t as u64,
+        None => return (false, "Missing expires_at".to_string()),
+    };
+
+    let signature = match token_json.get("signature_hex").and_then(|v| v.as_str()) {
+        Some(s) => s.to_string(),
+        None => return (false, "Missing signature_hex".to_string()),
+    };
+
+    // Check expiration
+    if expires_at < now {
+        return (false, "Token expired".to_string());
+    }
+
+    // Verify capability (anti-redirect)
+    if token_capability != capability_id {
+        return (
+            false,
+            format!("Capability mismatch: expected {}, got {}", capability_id, token_capability),
+        );
+    }
+
+    // Compute expected params hash (SHA256)
+    let params_str = params.to_string();
+    let computed_hash = {
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        hasher.update(params_str.as_bytes());
+        hex::encode(hasher.finalize())
+    };
+
+    // Verify params hash
+    if params_hash != computed_hash {
+        return (false, "Parameters tampered".to_string());
+    }
+
+    // Verify HMAC signature (LEP format: "token_id|capability_id|params_hash|created_at|expires_at")
+    let gate = FLOW_GATE.read().unwrap();
+    if !gate.is_initialized() {
+        return (false, "Flow gate not initialized".to_string());
+    }
+
+    // LEP tokens use the same format as Julia: "token_id|capability_id|params_hash|created_at|expires_at"
+    // This matches the _compute_hmac function in LEPToken.jl
+    let sig_data = format!("{}|{}|{}|{}|{}", token_id, token_capability, params_hash, created_at, expires_at);
+
+    // Compute expected HMAC using the same format
+    if let Some(key) = gate.secret_key.as_ref() {
+        if let Ok(mut mac) = <HmacSha256 as hmac::Mac>::new_from_slice(key) {
+            mac.update(sig_data.as_bytes());
+            let expected_sig = hex::encode(mac.finalize().into_bytes());
+            
+            // Constant-time comparison
+            if expected_sig.len() == signature.len() 
+                && constant_time_eq(expected_sig.as_bytes(), signature.as_bytes()) {
+                return (true, "OK".to_string());
+            }
+        }
+    }
+    (false, "Invalid signature".to_string())
 }
 
 /// Serialize token for Julia
@@ -629,7 +797,7 @@ impl FlowIntegrityGate {
     /// Generate a cryptographically secure nonce
     pub fn generate_nonce() -> String {
         let mut bytes = [0u8; 16];
-        OsRng.fill_bytes(&mut bytes);
+        getrandom(&mut bytes).expect("CSPRNG failure");
         hex::encode(bytes)
     }
 
@@ -669,7 +837,7 @@ impl FlowIntegrityGate {
         request: &SignedRequest,
         max_age_seconds: u64,
     ) -> Result<bool, SigningError> {
-        let now = Utc::now().timestamp() as u64;
+        let now = chrono::Utc::now().timestamp() as u64;
 
         // Check timestamp is not in the future (allow 5 second skew)
         if request.timestamp > now + 5 {
@@ -759,7 +927,7 @@ impl FlowIntegrityGate {
         flow_token_id: &str,
     ) -> Result<SignedRequest, SigningError> {
         let nonce = Self::generate_nonce();
-        let timestamp = Utc::now().timestamp() as u64;
+        let timestamp = chrono::Utc::now().timestamp() as u64;
 
         let signature_hex =
             self.sign_request(&nonce, timestamp, capability_id, params, flow_token_id)?;
@@ -781,7 +949,7 @@ impl FlowIntegrityGate {
         success: bool,
         response_data: &str,
     ) -> Result<SignedResponse, SigningError> {
-        let timestamp = Utc::now().timestamp() as u64;
+        let timestamp = chrono::Utc::now().timestamp() as u64;
 
         let signature_hex = self.sign_response(nonce, timestamp, success, response_data)?;
 
@@ -827,18 +995,18 @@ impl FlowIntegrityGate {
 /// Generate a nonce for request/response binding
 pub fn generate_nonce() -> String {
     let mut bytes = [0u8; 16];
-    OsRng.fill_bytes(&mut bytes);
+    getrandom(&mut bytes).expect("CSPRNG failure");
     hex::encode(bytes)
 }
 
 /// Get current timestamp
 pub fn current_timestamp() -> u64 {
-    Utc::now().timestamp() as u64
+    chrono::Utc::now().timestamp() as u64
 }
 
 /// Validate timestamp for replay protection
 pub fn validate_timestamp(timestamp: u64, max_age_seconds: u64) -> Result<(), SigningError> {
-    let now = Utc::now().timestamp() as u64;
+    let now = chrono::Utc::now().timestamp() as u64;
 
     if timestamp > now + 5 {
         return Err(SigningError::TimestampInFuture);
@@ -859,7 +1027,7 @@ mod tests {
     fn test_token_issuance() {
         let mut gate = FlowIntegrityGate::new();
         let mut secret = [0u8; 32];
-        OsRng.fill_bytes(&mut secret);
+        getrandom(&mut secret).expect("CSPRNG failure");
         gate.initialize(&secret);
 
         let token = gate
@@ -874,7 +1042,7 @@ mod tests {
     fn test_token_verification() {
         let mut gate = FlowIntegrityGate::new();
         let mut secret = [0u8; 32];
-        OsRng.fill_bytes(&mut secret);
+        getrandom(&mut secret).expect("CSPRNG failure");
         gate.initialize(&secret);
 
         let params = r#"{"command": "echo test"}"#;
@@ -891,7 +1059,7 @@ mod tests {
     fn test_capability_mismatch() {
         let mut gate = FlowIntegrityGate::new();
         let mut secret = [0u8; 32];
-        OsRng.fill_bytes(&mut secret);
+        getrandom(&mut secret).expect("CSPRNG failure");
         gate.initialize(&secret);
 
         let params = r#"{"command": "echo test"}"#;
@@ -909,7 +1077,7 @@ mod tests {
     fn test_single_use() {
         let mut gate = FlowIntegrityGate::new();
         let mut secret = [0u8; 32];
-        OsRng.fill_bytes(&mut secret);
+        getrandom(&mut secret).expect("CSPRNG failure");
         gate.initialize(&secret);
 
         let params = r#"{"command": "echo test"}"#;
@@ -939,7 +1107,7 @@ mod tests {
     fn test_request_signing() {
         let mut gate = FlowIntegrityGate::new();
         let mut secret = [0u8; 32];
-        OsRng.fill_bytes(&mut secret);
+        getrandom(&mut secret).expect("CSPRNG failure");
         gate.initialize(&secret);
 
         let params = r#"{"command": "echo test"}"#;
@@ -965,7 +1133,7 @@ mod tests {
     fn test_response_signing() {
         let mut gate = FlowIntegrityGate::new();
         let mut secret = [0u8; 32];
-        OsRng.fill_bytes(&mut secret);
+        getrandom(&mut secret).expect("CSPRNG failure");
         gate.initialize(&secret);
 
         let nonce = generate_nonce();

@@ -57,6 +57,10 @@ using .PolicyGradient
 const INFERENCE_COST::Float32 = 0.001f0
 const DEFAULT_GRADIENT_NORM_THRESHOLD::Float32 = 0.1f0
 
+# Risk aversion bounds for self-correction
+const MIN_RISK_AVERSION::Float32 = 0.1f0
+const MAX_RISK_AVERSION::Float32 = 1.0f0
+
 # ============================================================================
 # EXPORTS
 # ============================================================================
@@ -2311,9 +2315,248 @@ function query_past_mistakes(action_type::String)::DataFrame
     end
 end
 
+# ============================================================================
+# SELF-CORRECTION FEEDBACK MECHANISM
+# ============================================================================
+
+"""
+    process_warden_feedback!(brain::IncrementalBrain, state::LearningState, 
+                             action::Dict{String, Any}, result::Dict{String, Any})
+
+Process Warden feedback when an action is denied. This is the core of the
+Self-Correction layer - it learns from failures and adjusts internal weights.
+
+# Arguments
+- `brain`: The incremental brain to update
+- `state`: Learning state to modify
+- `action`: The action that was denied
+- `result`: The Warden's response with denial reason
+
+# Effects
+- Records the failure pattern in learnings table
+- Adjusts risk aversion in learning state
+- Returns a new compliant strategy
+"""
+function process_warden_feedback!(brain::IncrementalBrain, state::LearningState,
+                                  action::Dict{String, Any}, result::Dict{String, Any})::Dict{String, Any}
+    feedback_result = Dict{String, Any}(
+        "original_action" => action,
+        "denied" => get(result, "approved", true) == false,
+        "reason" => get(result, "reason", ""),
+        "learned" => false,
+        "new_strategy" => Dict{String, Any}()
+    )
+    
+    if !feedback_result["denied"]
+        return feedback_result
+    end
+    
+    # Log the failure pattern
+    action_str = string(action)
+    pattern = "$(get(action, "intent", "unknown")):$(get(action, "target", "unknown"))"
+    
+    # Ingest as threat pattern for future avoidance
+    try
+        db = get_memory_db()
+        SQLiteMemory.ingest_threat_pattern!(db, pattern, Float32(0.9))
+        feedback_result["learned"] = true
+    catch e
+        @warn "Failed to record feedback pattern: $e"
+    end
+    
+    # Adjust learning state for risk aversion
+    state.risk_aversion = clamp(state.risk_aversion * 1.5f0, MIN_RISK_AVERSION, MAX_RISK_AVERSION)
+    
+    # Generate new compliant strategy
+    feedback_result["new_strategy"] = generate_compliant_strategy!(brain, action, feedback_result["reason"])
+    
+    return feedback_result
+end
+
+"""
+    generate_compliant_strategy!(brain::IncrementalBrain, denied_action::Dict{String, Any}, 
+                                 reason::String) -> Dict{String, Any}
+
+Generate a new strategy that complies with the Warden's laws.
+Uses past learnings to find compliant alternatives.
+"""
+function generate_compliant_strategy!(brain::IncrementalBrain, denied_action::Dict{String, Any},
+                                     reason::String)::Dict{String, Any}
+    strategy = Dict{String, Any}(
+        "modified_action" => deepcopy(denied_action),
+        "compliance_notes" => String[]
+    )
+    
+    # Adjust based on denial reason
+    reason_lower = lowercase(reason)
+    
+    # If LEP violation, remove restricted capabilities
+    if occursin("lep", reason_lower)
+        strategy["modified_action"]["risk_level"] = :low
+        push!(strategy["compliance_notes"], "Reduced risk level for LEP compliance")
+    end
+    
+    # If permission denied, check for alternatives
+    if occursin("permission", reason_lower) || occursin("not sanctioned", reason_lower)
+        strategy["modified_action"]["capability"] = :query_memory  # Safer fallback
+        push!(strategy["compliance_notes"], "Switched to memory query capability")
+    end
+    
+    # Add delay for cooldown
+    strategy["delay_ms"] = 5000
+    push!(strategy["compliance_notes"], "Added security delay")
+    
+    return strategy
+end
+
+"""
+    calculate_new_weights!(brain::IncrementalBrain, state::LearningState, 
+                          denied_action::Dict{String, Any})
+
+Calculate and apply new policy weights based on the denied action's context.
+This implements the weight adjustment mentioned in the requirements.
+"""
+function calculate_new_weights!(brain::IncrementalBrain, state::LearningState,
+                                denied_action::Dict{String, Any})::Dict{String, Any}
+    result = Dict{String, Any}(
+        "weights_adjusted" => false,
+        "adjustment_factor" => 1.0f0
+    )
+    
+    # Get current risk threshold
+    current_risk = get_risk_threshold(state)
+    
+    # Increase caution (reduce exploration)
+    adjustment = 0.95f0  # 5% more cautious
+    result["adjustment_factor"] = adjustment
+    
+    # Apply to policy weights (scale down magnitude)
+    if brain.policy_state !== nothing
+        brain.policy_state.policy_logits .*= adjustment
+        brain.policy_weights .*= adjustment
+        result["weights_adjusted"] = true
+    end
+    
+    # Update internal weights tracking
+    if brain.policy_state !== nothing
+        brain.policy_state.last_policy_update = now()
+    end
+    
+    return result
+end
+
+"""
+    autonomous_learning_loop(goal_vector::String; max_iterations::Int=100)
+
+Run the full autonomous learning loop as specified in requirements.
+Implements: Observe → Think → Act → Reflect cycle with Warden feedback.
+"""
+function autonomous_learning_loop(goal_vector::String; max_iterations::Int=100)::Dict{String, Any}
+    loop_result = Dict{String, Any}(
+        "iterations" => 0,
+        "success" => false,
+        "denials" => 0,
+        "recoveries" => 0,
+        "final_state" => "timeout"
+    )
+    
+    println("[OTRA] Starting autonomous loop for: $goal_vector")
+    
+    # Initialize learning state
+    state = LearningState()
+    
+    # Create brain if needed
+    brain = IncrementalBrain(state_dim=10, action_dim=5)
+    
+    for iteration in 1:max_iterations
+        loop_result["iterations"] = iteration
+        
+        # OBSERVE: Get ambient perception
+        observation = _get_ambient_perception()
+        
+        # THINK: Generate plan
+        plan = _generate_plan(observation, goal_vector)
+        
+        # ACT: Propose action
+        action = _select_action(brain, plan)
+        
+        # PROPOSE to Warden (simulated)
+        result = _propose_to_warden(action)
+        
+        if !result["approved"]
+            loop_result["denials"] += 1
+            println("[OTRA] Denied on iteration $iteration: $(result["reason"])")
+            
+            # REFLECT: Learn from denial
+            feedback = process_warden_feedback!(brain, state, action, result)
+            
+            if feedback["learned"]
+                loop_result["recoveries"] += 1
+                println("[OTRA] Learned from denial, generating compliant strategy")
+                
+                # Apply weight adjustments
+                calculate_new_weights!(brain, state, action)
+            end
+            
+            # Continue to next iteration with new strategy
+            continue
+        end
+        
+        # Success - log and continue
+        loop_result["success"] = true
+        loop_result["final_state"] = "achieved"
+        println("[OTRA] Goal achieved on iteration $iteration")
+        break
+    end
+    
+    return loop_result
+end
+
+# Helper functions for autonomous loop
+function _get_ambient_perception()::Dict{String, Any}
+    return Dict(
+        "system_load" => Sys.loadavg()[1],
+        "memory_usage" => Sys.free_memory() / Sys.total_memory(),
+        "timestamp" => now()
+    )
+end
+
+function _generate_plan(observation::Dict{String, Any}, goal::String)::Vector{String}
+    # Simple plan generation based on goal
+    return ["analyze_situation", "propose_action", "execute"]
+end
+
+function _select_action(brain::IncrementalBrain, plan::Vector{String})::Dict{String, Any}
+    return Dict(
+        "intent" => "EXECUTE_PLAN",
+        "target" => "cortex",
+        "params" => Dict("steps" => plan),
+        "risk_level" => :medium
+    )
+end
+
+function _propose_to_warden(action::Dict{String, Any})::Dict{String, Any}
+    # Simulate Warden response (in real implementation, this would call KernelInterface)
+    # For demo, randomly approve or deny based on risk
+    risk = get(action, "risk_level", :low)
+    
+    if risk == :critical || rand() < 0.3
+        return Dict(
+            "approved" => false,
+            "reason" => "LEP validation failed: action blocked by Warden"
+        )
+    end
+    
+    return Dict(
+        "approved" => true,
+        "reason" => "Sanctioned"
+    )
+end
+
 # Export additional functions
 export EpisodicRingBuffer,get_prioritized_batch,get_random_batch,train_batch!,
        compute_policy_entropy,replay_high_rpe_memories,
        init_memory, get_memory_db, log_outcome, query_past_mistakes
+export process_warden_feedback!, generate_compliant_strategy!, calculate_new_weights!
 
 end # module OnlineLearning

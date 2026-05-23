@@ -22,7 +22,7 @@ include("AutonomyTypes.jl")
 using .AutonomyTypes
 
 # Re-export types
-export ExecutionResult, StepResult, execute, is_busy, get_stats, abort
+export ExecutionResult, StepResult, execute, execute_with_feedback, is_busy, get_stats, abort
 
 # Executor state
 mutable struct ExecutorState
@@ -85,7 +85,21 @@ function execute(plan::Plan, kernel_interface)::ExecutionResult
                     duration=0.0
                 )
                 push!(step_results, step_result)
-                break
+                
+                # Return early with denial info for OTRA feedback
+                completed_at = now()
+                return ExecutionResult(
+                    plan.id,
+                    plan.goal_id,
+                    false,
+                    start_time,
+                    completed_at,
+                    0,
+                    length(plan.steps);
+                    resource_cost=0.0,
+                    step_results=step_results,
+                    error_messages=error_messages
+                )
             end
 
             # Execute the step
@@ -137,6 +151,26 @@ function execute(plan::Plan, kernel_interface)::ExecutionResult
         step_results=step_results,
         error_messages=error_messages
     )
+end
+
+"""
+    execute_with_feedback(plan::Plan, kernel_interface) -> Tuple{ExecutionResult, Dict}
+
+Execute a plan and return both result and feedback dict for OTRA loop.
+The feedback dict contains "approved" and "reason" fields.
+"""
+function execute_with_feedback(plan::Plan, kernel_interface)::Tuple{ExecutionResult, Dict{String, Any}}
+    result = execute(plan, kernel_interface)
+    
+    # Create feedback dict for OTRA processing
+    feedback = Dict{String, Any}(
+        "approved" => result.success,
+        "reason" => isempty(result.error_messages) ? "Success" : result.error_messages[1],
+        "plan_id" => plan.id,
+        "steps_completed" => result.steps_completed
+    )
+    
+    return (result, feedback)
 end
 
 """

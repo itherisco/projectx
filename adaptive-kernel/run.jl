@@ -281,6 +281,9 @@ safe_include("LinguisticInterface", "autonomy/LinguisticInterface.jl")
 safe_include("MissionDecomposer", "autonomy/MissionDecomposer.jl")
 # SuperNano Engine for local inference
 safe_include("SuperNanoEngine", "src/SuperNanoEngine.jl")
+# Goal-State Logic & Compliance Learning Protocol
+safe_include("OnlineLearning", "autonomy/OnlineLearning.jl")
+safe_include("GoalExecutor", "autonomy/GoalExecutor.jl")
 
 # 3. PERCEPTION & SENSORS (disabled - external connections)
 safe_include("PerceptionStream", "perception/PerceptionStream.jl")
@@ -399,6 +402,9 @@ end
 # safe_include("FederatedLearning", "federated/FederatedLearning.jl")  # Disabled - may make external connections
 safe_include("startup_procedures", "src/startup_procedures.jl")
 
+# LEP Token Protocol - Load after GoalExecutor for autonomous action authorization
+safe_include("LEPToken", "autonomy/LEPToken.jl")
+
 # Integrate ZMQBridge module - load after its dependencies are available
 # ZMQBridge requires ChatProtocol and SovereignReasoning to be in scope
 if safe_include("ZMQBridge", "kernel/ipc/ZMQBridge.jl")
@@ -419,6 +425,8 @@ using .LinguisticInterface
 using .MissionDecomposer
 using .MetacognitiveVetoGate
 using .SuperNanoEngine
+using .OnlineLearning
+using .GoalExecutor
 # using .ConsciousnessMetrics
 # using .ConsciousnessTelemetry
 # using .IoTBridge  # Disabled
@@ -783,25 +791,26 @@ while isopen(sensor_conn) && !eof(sensor_conn) && !SHUTDOWN_FLAG[]
                     "params" => Dict("cycle" => ctx.cycle_count, "status" => "nominal")
                 )
                 SocketConnector.send_action(heartbeat, socket_state)
-catch e
-                 @debug "Heartbeat failed - warden might be busy" error=e
-             end
+            catch e
+                @debug "Heartbeat failed - warden might be busy" error=e
+            end
 
-             # Step 2: Cool Down the Ambient Perception Polling Rate
-             # Force the perception engine to take a breath rather than burning cycles
-             if memory_is_critical()
-                 # Extended cooldown when memory is critically low
-                 sleep(1.5)
-             else
-                 sleep(5) # Throttled for dual-core simulation stability
-             end
-        catch e
-            @error "[SYSTEM] Fatal error in main loop" exception=(e, catch_backtrace())
+            # Step 2: Cool Down the Ambient Perception Polling Rate
+            # Force the perception engine to take a breath rather than burning cycles
+            if memory_is_critical()
+                # Extended cooldown when memory is critically low
+                sleep(1.5)
+            else
+                sleep(5) # Throttled for dual-core simulation stability
+            end
+        end
+    catch e
+        @error "[SYSTEM] Fatal error in main loop" exception=(e, catch_backtrace())
         exit_code = 1
     finally
         @info "[SYSTEM] Initiating shutdown sequence..."
         SHUTDOWN_FLAG[] = true
-        
+
         # Wait for spawned tasks to complete (Pattern B: Task Synchronization)
         for task in SPAWNED_TASKS
             try
@@ -810,7 +819,7 @@ catch e
                 @warn "Task failed during shutdown" error=e
             end
         end
-        
+
         if bridge !== nothing
             ZMQBridge.stop!(bridge)
         end
@@ -818,6 +827,49 @@ catch e
     end
     
     return exit_code
+end
+
+# ============================================================================
+# Autonomous Engine - Detached Async Task for Goal Execution
+# ============================================================================
+
+"""
+    start_autonomous_engine(goal::String, socket_state::SocketConnector.SocketState) -> Task
+
+Start the autonomous goal execution engine in a detached async task.
+This allows the UI to remain responsive while autonomy runs in the background.
+
+# Arguments
+- `goal::String`: The goal string to execute
+- `socket_state::SocketConnector.SocketState`: Socket connection to Warden
+
+# Returns
+- `Task`: The spawned async task for lifecycle management
+
+# Security
+- Uses LEP tokens for all actions requiring Warden sanction
+- Implements 5-second cooldown on crash for stability
+"""
+function start_autonomous_engine(goal::String, socket_state::SocketConnector.SocketState)::Task
+    task = @async begin
+        iteration = 0
+        while !SHUTDOWN_FLAG[]
+            iteration += 1
+            try
+                println("[AUTONOMY] Iteration $iteration for goal: $goal")
+                GoalExecutor.execute_autonomous_goal_with_warden(goal, socket_state; max_iterations=1, governor_sleep=5.0)
+            catch e
+                st = stacktrace(catch_backtrace())
+                @error "[AUTONOMY] Engine iteration failed" error=e stacktrace=st[1:min(5, length(st))]
+                # 5-second cooldown on crash for stability
+                sleep(5)
+            end
+        end
+        println("[AUTONOMY] Engine shutting down")
+    end
+    push!(SPAWNED_TASKS, task)
+    @info "[SYSTEM] Autonomous engine started as detached task"
+    return task
 end
 
 function main()

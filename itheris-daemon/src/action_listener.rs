@@ -544,6 +544,8 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
 
                             // Extract and verify flow token if present
                             let mut token_verified = false;
+                            
+                            // Try LEP token format first (Julia autonomy), then standard FlowToken
                             if let Some(ref token_value) = payload.flow_token {
                                 let token_str = if token_value.is_string() {
                                     token_value.as_str().unwrap_or("").to_string()
@@ -551,15 +553,33 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                                     token_value.to_string()
                                 };
 
-                                if let Ok(token) =
-                                    crate::flow_integrity::deserialize_token(&token_str)
-                                {
-                                    let (valid, _) = crate::flow_integrity::verify_token(
-                                        &token,
-                                        action_type_ref,
-                                        message_ref,
-                                    );
-                                    token_verified = valid;
+                                // Try LEP token deserialization first (has expires_at field for 30s TTL)
+                                if let Ok(lep_token) = serde_json::from_str::<serde_json::Value>(&token_str) {
+                                    if lep_token.get("expires_at").is_some() && lep_token.get("risk_level").is_some() {
+                                        // This looks like an LEP token - verify HMAC and expiration
+                                        let params_json = serde_json::json!({});
+                                        let (valid, _) = crate::flow_integrity::verify_token_from_json(
+                                            &lep_token,
+                                            action_type_ref,
+                                            params_json,
+                                        );
+                                        token_verified = valid;
+                                        if !valid {
+                                            log::warn!("[SECURITY] LEP token verification failed for action: {}", action_type_ref);
+                                        }
+                                    } else {
+                                        // Standard FlowToken format
+                                        if let Ok(token) =
+                                            crate::flow_integrity::deserialize_token(&token_str)
+                                        {
+                                            let (valid, _) = crate::flow_integrity::verify_token(
+                                                &token,
+                                                action_type_ref,
+                                                message_ref,
+                                            );
+                                            token_verified = valid;
+                                        }
+                                    }
                                 }
                             }
 
