@@ -480,11 +480,44 @@ end
 Transition to a new state with logging
 """
 function transition_state!(socket_state::SocketState, new_state::FailShutState)
-    old_state = socket_state.state
-    socket_state.state = new_state
+    if socket_state.state != new_state
+        @warn "SocketConnector state transition: $(socket_state.state) -> $new_state"
+        socket_state.state = new_state
+    end
+end
 
-    state_name = string(new_state)
-    @warn "SocketConnector state transition: $old_state -> $new_state"
+"""
+    check_connection_heartbeat(socket_state::SocketState) -> Bool
+
+Check if the cached socket connection is still alive via a lightweight heartbeat.
+Returns true if connection is valid, false if socket is broken or needs reconnection.
+Also handles EPIPE (broken pipe) detection for clean recovery.
+"""
+function check_connection_heartbeat(socket_state::SocketState)::Bool
+    socket = socket_state.cached_socket
+    if socket === nothing
+        return false
+    end
+    
+    try
+        # Check for EOF and socket validity without blocking
+        if eof(socket)
+            socket_state.cached_socket = nothing
+            return false
+        end
+        
+        # Non-blocking check - flush to detect EPIPE
+        flush(socket)
+        return true
+    catch e
+        error_msg = string(e)
+        # EPIPE detection - broken pipe means remote end closed connection
+        if occursin("EPIPE", error_msg) || occursin("broken pipe", lowercase(error_msg))
+            @debug "EPIPE detected - connection closed by remote"
+            socket_state.cached_socket = nothing
+        end
+        return false
+    end
 end
 
 """
@@ -733,11 +766,12 @@ function send_action(action::Dict{String, Any}, socket_state::SocketState)::Dict
     end
 
     try
-        # Reuse persistent socket when possible to reduce connect/teardown overhead.
-        socket = socket_state.cached_socket
-        if socket === nothing || eof(socket)
+        # Step 1: Heartbeat check - only reconnect if connection is broken
+        if !check_connection_heartbeat(socket_state)
             socket = connect_to_warden()
             socket_state.cached_socket = socket
+        else
+            socket = socket_state.cached_socket
         end
         if socket === nothing
             handle_socket_error!(socket_state, "Failed to connect to Warden")
@@ -1197,6 +1231,7 @@ export
     check_fail_shut,
     enter_sleep_loop,
     send_action,
+    check_connection_heartbeat,
     translate_thought_to_action,
     process_thought_buffer,
     listen_to_daemon,

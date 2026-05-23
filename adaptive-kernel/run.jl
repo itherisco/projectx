@@ -195,18 +195,29 @@ end
 const mem_monitor = AdaptiveMonitor(time())
 
 """
-    check_resources!(m::AdaptiveMonitor)
-Triggers GC only when memory is low, preventing performance stutter.
-"""
-function check_resources!(m::AdaptiveMonitor)
-    free_mem = Sys.free_memory()
+     check_resources!(m::AdaptiveMonitor)
+ Triggers GC only when memory is low, preventing performance stutter.
+ """
+ function check_resources!(m::AdaptiveMonitor)
+     free_mem = Sys.free_memory()
 
-    if free_mem < MEM_THRESHOLD_BYTES && (time() - m.last_gc_time) > 30.0
-        @info "[RESOURCE] Low memory detected" free_gb=(free_mem / 1024^3)
-        GC.gc(false)  # Incremental collection (fast)
-        m.last_gc_time = time()
-    end
-end
+     if free_mem < MEM_THRESHOLD_BYTES && (time() - m.last_gc_time) > 30.0
+         @info "[RESOURCE] Low memory detected" free_gb=(free_mem / 1024^3)
+         GC.gc(false)  # Incremental collection (fast)
+         m.last_gc_time = time()
+     end
+ end
+
+ """
+     memory_is_critical() -> Bool
+
+ Detect critical memory pressure for autonomy loop throttling.
+ Returns true when available memory is below the threshold.
+ """
+ function memory_is_critical()
+     free_mem = Sys.free_memory()
+     return free_mem < MEM_THRESHOLD_BYTES
+ end
 
 # 3. Asynchronous Heartbeat
 const HEARTBEAT_FILE = "/home/badra/.itheris/run/brain.heartbeat"
@@ -493,7 +504,7 @@ function integrated_main()
         ctx.sensory_buffer = nothing
     end
     
-    # Start ZMQ Bridge if available - blocking I/O pattern (Pattern A)
+# Start ZMQ Bridge if available - blocking I/O pattern (Pattern A)
     if isdefined(Main, :ZMQBridge)
         bridge = ZMQBridge.Bridge()
         ZMQBridge.start!(bridge, ctx)  # Spawns blocking receiver, returns immediately
@@ -502,9 +513,11 @@ function integrated_main()
         @warn "ZMQBridge not available - running without chat interface"
         bridge = nothing
     end
-    
+      
     runtime_state = CognitiveRuntime.create_runtime_state()
     
+    # Step 1: Initialize persistent socket state for connection caching
+    socket_state = SocketConnector.SocketState()
     println("[Daemon] Entering Sovereign ReAct Loop...")
     
     # Initialize federated learning if enabled
@@ -527,20 +540,19 @@ function integrated_main()
             ctx.world_ctx[:federated_config] = config
             ctx.world_ctx[:federated_enabled] = true
             
-println("[Federated] Receiver started on port 9000")
-            catch e
-                # FIX: Dynamic boundary guard - stack trace may have fewer than 5 elements on early errors
-                st = stacktrace(catch_backtrace())
-                @warn "Federated learning failed to start" error=e stacktrace=st[1:min(5, length(st))]
-                ctx.world_ctx[:federated_enabled] = false
-            end
+            println("[Federated] Receiver started on port 9000")
+        catch e
+            # FIX: Dynamic boundary guard - stack trace may have fewer than 5 elements on early errors
+            st = stacktrace(catch_backtrace())
+            @warn "Federated learning failed to start" error=e stacktrace=st[1:min(5, length(st))]
+            ctx.world_ctx[:federated_enabled] = false
+        end
     end
 
     println("\n[SocketRelay] Starting cognitive listener...")
     # Spawn background listener for Warden's relayed TUI messages (tracked for lifecycle)
     listener_task = Threads.@spawn begin
         try
-            socket_state = SocketConnector.SocketState()
             conn = SocketConnector.connect_to_warden()
             if conn !== nothing
                 # IMMEDIATE HANDSHAKE: Send READY status right after connection
@@ -640,13 +652,19 @@ println("[Federated] Receiver started on port 9000")
                                 network=network
                                 mem_pressure=round(mem_pressure, digits=2)
                              
-                             # Proactive Threshold Evaluation
-                             if load_avg > 0.90
-                                 @warn "[PROACTIVE] Cognitive layer detected critical system saturation. Preparing mitigation sequence..."
-                                 # Trigger internal mitigation - log and adjust behavior
-                                 ctx.world_ctx[:mitigation_active] = true
-                             end
-                         elseif get(msg, "intent", "") == "maintenance"
+# Proactive Threshold Evaluation
+                              if load_avg > 0.90
+                                  @warn "[PROACTIVE] Cognitive layer detected critical system saturation. Preparing mitigation sequence..."
+                                  # Trigger internal mitigation - log and adjust behavior
+                                  ctx.world_ctx[:mitigation_active] = true
+                              end
+                              
+                              # Step 2: Memory pressure cooling - throttle perception polling when critical
+                              if mem_pressure !== nothing && mem_pressure > 0.85
+                                  @info "[AUTONOMY] Memory pressure high - throttling perception polling"
+                                  sleep(1.5)
+                              end
+                          elseif get(msg, "intent", "") == "maintenance"
                             payload = get(msg, "payload", Dict())
                             if get(payload, "operation", "") == "julia_gc_compact"
                                 @info "🧹 [BRAIN] Maintenance request received: julia_gc_compact. Executing GC..."
@@ -679,11 +697,16 @@ GC.gc(false)  # Incremental collection (fast)
             sensor_conn = SocketConnector.connect_to_sensor()
             if sensor_conn !== nothing
                 @info "[AUTONOMY] Connected to sensor socket for ambient perception"
-                while isopen(sensor_conn) && !eof(sensor_conn) && !SHUTDOWN_FLAG[]
-                    line = SocketConnector._timed_readline(sensor_conn; timeout_secs=5.0)
-                    if isempty(line)
-                        continue
-                    end
+while isopen(sensor_conn) && !eof(sensor_conn) && !SHUTDOWN_FLAG[]
+                     line = SocketConnector._timed_readline(sensor_conn; timeout_secs=5.0)
+                     if isempty(line)
+                         # Step 2: Cool Down the Ambient Perception Polling Rate
+                         # Force the perception engine to take a breath rather than burning cycles
+                         if memory_is_critical()
+                             sleep(1.5)
+                         end
+                         continue
+                     end
                     
                     try
                         msg = JSON.parse(line)
@@ -705,20 +728,26 @@ GC.gc(false)  # Incremental collection (fast)
                                 network=network
                                 mem_pressure=round(mem_pressure, digits=2)
                             
-                            # Proactive Threshold Evaluation
-                            if load_avg > 0.90
-                                @warn "[PROACTIVE] Cognitive layer detected critical system saturation"
-                                ctx.world_ctx[:mitigation_active] = true
-                            end
-                        end
-                    catch e
-                        @warn "[AUTONOMY] Failed to parse sensor message" error=e
-                    end
-                end
-            else
-                @warn "[AUTONOMY] Could not connect to sensor socket - ambient perception unavailable"
-end
-            catch e
+# Proactive Threshold Evaluation
+                             if load_avg > 0.90
+                                 @warn "[PROACTIVE] Cognitive layer detected critical system saturation"
+                                 ctx.world_ctx[:mitigation_active] = true
+                             end
+                              
+                             # Step 2: Memory pressure cooling - throttle perception polling when critical
+                             if mem_pressure !== nothing && mem_pressure > 0.85
+                                 @info "[AUTONOMY] Memory pressure high - throttling perception polling"
+                                 sleep(1.5)
+                             end
+                         end
+                     catch e
+                         @warn "[AUTONOMY] Failed to parse sensor message" error=e
+                     end
+                 end
+             else
+                 @warn "[AUTONOMY] Could not connect to sensor socket - ambient perception unavailable"
+             end
+        catch e
                 st = stacktrace(catch_backtrace())
                 @error "[AUTONOMY] Sensor listener failed" error=e stacktrace=st[1:min(5, length(st))]
             end
@@ -745,23 +774,29 @@ end
             check_resources!(mem_monitor)
             update_heartbeat_async()
 
-# 2. TELEMETRY / HEARTBEAT
-        try
-            heartbeat = Dict(
-                "intent" => "heartbeat",
-                "target" => "warden",
-                "requested_by" => "julia_heartbeat",
-                "params" => Dict("cycle" => ctx.cycle_count, "status" => "nominal")
-            )
-            SocketConnector.send_action(heartbeat, SocketConnector.SocketState())
-            catch e
-                @debug "Heartbeat failed - warden might be busy" error=e
-            end
+            # 2. TELEMETRY / HEARTBEAT
+            try
+                heartbeat = Dict(
+                    "intent" => "heartbeat",
+                    "target" => "warden",
+                    "requested_by" => "julia_heartbeat",
+                    "params" => Dict("cycle" => ctx.cycle_count, "status" => "nominal")
+                )
+                SocketConnector.send_action(heartbeat, socket_state)
+catch e
+                 @debug "Heartbeat failed - warden might be busy" error=e
+             end
 
-            sleep(5) # Throttled for dual-core simulation stability
-        end
-    catch e
-        @error "[SYSTEM] Fatal error in main loop" exception=(e, catch_backtrace())
+             # Step 2: Cool Down the Ambient Perception Polling Rate
+             # Force the perception engine to take a breath rather than burning cycles
+             if memory_is_critical()
+                 # Extended cooldown when memory is critically low
+                 sleep(1.5)
+             else
+                 sleep(5) # Throttled for dual-core simulation stability
+             end
+        catch e
+            @error "[SYSTEM] Fatal error in main loop" exception=(e, catch_backtrace())
         exit_code = 1
     finally
         @info "[SYSTEM] Initiating shutdown sequence..."
