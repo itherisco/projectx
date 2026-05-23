@@ -1,8 +1,8 @@
 // capabilities/recon.rs - Rust-side reconnaissance module
 // Simulates network reconnaissance for the Red Team Claws module
 
-use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReconTarget {
@@ -68,14 +68,17 @@ pub fn execute_scan(target: &str, scan_type: ScanType) -> ReconResult {
 
     let mut services = HashMap::new();
     for &port in &open_ports {
-        services.insert(port, match port {
-            22 => "SSH".to_string(),
-            53 => "DNS".to_string(),
-            80 => "HTTP".to_string(),
-            443 => "HTTPS".to_string(),
-            8080 => "HTTP-Proxy".to_string(),
-            _ => "Unknown".to_string(),
-        });
+        services.insert(
+            port,
+            match port {
+                22 => "SSH".to_string(),
+                53 => "DNS".to_string(),
+                80 => "HTTP".to_string(),
+                443 => "HTTPS".to_string(),
+                8080 => "HTTP-Proxy".to_string(),
+                _ => "Unknown".to_string(),
+            },
+        );
     }
 
     // Add additional ports for deep scans

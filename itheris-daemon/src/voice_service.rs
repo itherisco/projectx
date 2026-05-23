@@ -11,10 +11,10 @@
 //! - Communicates with ZMQ server for command injection
 //! - Supports both cloud APIs and local models
 
+use reqwest;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use reqwest;
 
 /// Voice service configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -76,14 +76,11 @@ impl VoiceConfig {
             tts_provider: std::env::var("ITHERIS_TTS_PROVIDER")
                 .unwrap_or_else(|_| "groq".to_string()),
             api_key: std::env::var("ITHERIS_GROQ_API_KEY").ok(),
-            tts_voice: std::env::var("ITHERIS_TTS_VOICE")
-                .unwrap_or_else(|_| "nova".to_string()),
-            tts_model: std::env::var("ITHERIS_TTS_MODEL")
-                .unwrap_or_else(|_| "tts-1".to_string()),
+            tts_voice: std::env::var("ITHERIS_TTS_VOICE").unwrap_or_else(|_| "nova".to_string()),
+            tts_model: std::env::var("ITHERIS_TTS_MODEL").unwrap_or_else(|_| "tts-1".to_string()),
             stt_model: std::env::var("ITHERIS_STT_MODEL")
                 .unwrap_or_else(|_| "whisper-1".to_string()),
-            wake_word: std::env::var("ITHERIS_WAKE_WORD")
-                .unwrap_or_else(|_| "itheris".to_string()),
+            wake_word: std::env::var("ITHERIS_WAKE_WORD").unwrap_or_else(|_| "itheris".to_string()),
             sample_rate: std::env::var("ITHERIS_SAMPLE_RATE")
                 .ok()
                 .and_then(|v| v.parse().ok())
@@ -170,7 +167,10 @@ impl VoiceService {
             return Ok(String::new());
         }
 
-        let api_key = self.config.api_key.as_ref()
+        let api_key = self
+            .config
+            .api_key
+            .as_ref()
             .ok_or("API key not configured")?;
 
         // Use Groq API for STT (faster, cheaper)
@@ -183,12 +183,16 @@ impl VoiceService {
         // Create multipart form
         let form = reqwest::multipart::Form::new()
             .text("model", self.config.stt_model.clone())
-            .part("file", reqwest::multipart::Part::bytes(audio_data.to_vec())
-                .file_name("audio.wav")
-                .mime_str("audio/wav")
-                .map_err(|e| e.to_string())?);
+            .part(
+                "file",
+                reqwest::multipart::Part::bytes(audio_data.to_vec())
+                    .file_name("audio.wav")
+                    .mime_str("audio/wav")
+                    .map_err(|e| e.to_string())?,
+            );
 
-        let response = self.client
+        let response = self
+            .client
             .post(url)
             .header("Authorization", format!("Bearer {}", api_key))
             .multipart(form)
@@ -197,12 +201,16 @@ impl VoiceService {
             .map_err(|e| format!("STT request failed: {}", e))?;
 
         if !response.status().is_success() {
-            let error_text = response.text().await
+            let error_text = response
+                .text()
+                .await
                 .unwrap_or_else(|_| "Unknown error".to_string());
             return Err(format!("STT API error: {}", error_text));
         }
 
-        let result: STTResponse = response.json().await
+        let result: STTResponse = response
+            .json()
+            .await
             .map_err(|e| format!("Failed to parse STT response: {}", e))?;
 
         Ok(result.text)
@@ -214,7 +222,10 @@ impl VoiceService {
             return Ok(Vec::new());
         }
 
-        let api_key = self.config.api_key.as_ref()
+        let api_key = self
+            .config
+            .api_key
+            .as_ref()
             .ok_or("API key not configured")?;
 
         // Use Groq/OpenAI TTS
@@ -232,7 +243,8 @@ impl VoiceService {
 
         *self.is_speaking.lock().unwrap() = true;
 
-        let response = self.client
+        let response = self
+            .client
             .post(url)
             .header("Authorization", format!("Bearer {}", api_key))
             .header("Content-Type", "application/json")
@@ -244,12 +256,16 @@ impl VoiceService {
         *self.is_speaking.lock().unwrap() = false;
 
         if !response.status().is_success() {
-            let error_text = response.text().await
+            let error_text = response
+                .text()
+                .await
                 .unwrap_or_else(|_| "Unknown error".to_string());
             return Err(format!("TTS API error: {}", error_text));
         }
 
-        let audio_data = response.bytes().await
+        let audio_data = response
+            .bytes()
+            .await
             .map_err(|e| format!("Failed to read TTS audio: {}", e))?;
 
         Ok(audio_data.to_vec())
@@ -259,11 +275,11 @@ impl VoiceService {
     pub fn check_wake_word(&self, transcript: &str) -> bool {
         let transcript_lower = transcript.to_lowercase();
         let wake_word_lower = self.config.wake_word.to_lowercase();
-        
-        transcript_lower.contains(&wake_word_lower) ||
-        transcript_lower.contains("hey itheris") ||
-        transcript_lower.contains("ok itheris") ||
-        transcript_lower.contains("hello itheris")
+
+        transcript_lower.contains(&wake_word_lower)
+            || transcript_lower.contains("hey itheris")
+            || transcript_lower.contains("ok itheris")
+            || transcript_lower.contains("hello itheris")
     }
 
     /// Strip wake word from transcript
@@ -325,14 +341,14 @@ impl Clone for VoiceService {
 /// This service provides the API integration
 pub fn start_voice_service() -> Option<VoiceService> {
     let config = VoiceConfig::from_env();
-    
+
     if !config.enabled {
         log::info!("Voice service disabled via configuration");
         return None;
     }
 
     let service = VoiceService::new(config)?;
-    
+
     if service.is_available() {
         log::info!(
             "🎤 Voice service initialized (STT: {}, TTS: {})",

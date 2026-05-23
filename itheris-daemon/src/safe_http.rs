@@ -15,7 +15,10 @@
 //! - **TLS Required**: HTTPS enforced
 //! - **Timeout**: Prevents hanging connections
 
-use reqwest::{Client, Method, header::{HeaderMap, HeaderName, HeaderValue}};
+use reqwest::{
+    header::{HeaderMap, HeaderName, HeaderValue},
+    Client, Method,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::RwLock;
@@ -184,18 +187,16 @@ impl SafeHttp {
 
     /// Check URL is allowed
     pub fn check_url(&self, url_str: &str) -> Result<Url, HttpError> {
-        let url = Url::parse(url_str)
-            .map_err(|e| HttpError::UrlNotAllowed(e.to_string()))?;
+        let url = Url::parse(url_str).map_err(|e| HttpError::UrlNotAllowed(e.to_string()))?;
 
         // Check HTTPS
         if self.config.require_https && url.scheme() != "https" {
-            return Err(HttpError::UrlNotAllowed(
-                "HTTPS required".to_string(),
-            ));
+            return Err(HttpError::UrlNotAllowed("HTTPS required".to_string()));
         }
 
         // Get domain
-        let host = url.host_str()
+        let host = url
+            .host_str()
             .ok_or_else(|| HttpError::UrlNotAllowed("No host".to_string()))?;
 
         // Check domain whitelist
@@ -211,15 +212,14 @@ impl SafeHttp {
 
     /// Check rate limit for domain
     fn check_rate_limit(&self, domain: &str) -> Result<(), HttpError> {
-        let mut limiters = self.rate_limiters.write()
+        let mut limiters = self
+            .rate_limiters
+            .write()
             .map_err(|_| HttpError::RateLimited("Lock error".to_string()))?;
 
-        let limiter = limiters
-            .entry(domain.to_string())
-            .or_insert_with(|| DomainRateLimiter::new(
-                self.config.rate_limit,
-                self.config.rate_limit_window,
-            ));
+        let limiter = limiters.entry(domain.to_string()).or_insert_with(|| {
+            DomainRateLimiter::new(self.config.rate_limit, self.config.rate_limit_window)
+        });
 
         if !limiter.allow() {
             return Err(HttpError::RateLimited(format!(
@@ -264,7 +264,9 @@ impl SafeHttp {
         }
 
         // 4. Execute
-        let response = req_builder.send().await
+        let response = req_builder
+            .send()
+            .await
             .map_err(|e| HttpError::RequestFailed(e.to_string()))?;
 
         // 5. Check status
@@ -279,7 +281,9 @@ impl SafeHttp {
         }
 
         // 7. Get body with size limit
-        let body = response.text().await
+        let body = response
+            .text()
+            .await
             .map_err(|e| HttpError::RequestFailed(e.to_string()))?;
 
         if body.len() > self.config.max_response_size {
@@ -317,9 +321,7 @@ impl SafeHttp {
         let request = HttpRequest {
             url: url.to_string(),
             method: HttpMethod::POST,
-            headers: HashMap::from([
-                ("Content-Type".to_string(), "application/json".to_string()),
-            ]),
+            headers: HashMap::from([("Content-Type".to_string(), "application/json".to_string())]),
             body: Some(body.to_string()),
             timeout_secs: self.config.timeout_secs,
         };
@@ -335,9 +337,8 @@ impl SafeHttp {
 // Global HTTP client
 use once_cell::sync::Lazy;
 
-static SAFE_HTTP: Lazy<RwLock<SafeHttp>> = Lazy::new(|| {
-    RwLock::new(SafeHttp::new().expect("Failed to create SafeHttp"))
-});
+static SAFE_HTTP: Lazy<RwLock<SafeHttp>> =
+    Lazy::new(|| RwLock::new(SafeHttp::new().expect("Failed to create SafeHttp")));
 
 /// Initialize global HTTP client
 pub fn init() {

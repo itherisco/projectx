@@ -13,7 +13,7 @@
 //! - **Budget Enforcement**: Tasks limited by metabolic budget
 //! - **Audit Trail**: All tasks logged
 
-use crate::jwt_auth::{Role, JWTAuth};
+use crate::jwt_auth::{JWTAuth, Role};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::collections::{BinaryHeap, HashMap};
@@ -200,14 +200,14 @@ impl TaskRateLimiter {
     fn allow(&mut self) -> bool {
         let now = Instant::now();
         let window_start = now - StdDuration::from_secs(self.window_secs);
-        
+
         // Remove old requests
         self.requests.retain(|&t| t > window_start);
-        
+
         if self.requests.len() >= self.max_requests {
             return false;
         }
-        
+
         self.requests.push(now);
         true
     }
@@ -241,12 +241,10 @@ impl Ord for Task {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         // Higher priority comes first in BinaryHeap
         match self.priority.cmp(&other.priority) {
-            std::cmp::Ordering::Equal => {
-                match self.created_at.cmp(&other.created_at) {
-                    std::cmp::Ordering::Equal => self.id.cmp(&other.id).reverse(),
-                    ord => ord.reverse(),
-                }
-            }
+            std::cmp::Ordering::Equal => match self.created_at.cmp(&other.created_at) {
+                std::cmp::Ordering::Equal => self.id.cmp(&other.id).reverse(),
+                ord => ord.reverse(),
+            },
             ord => ord,
         }
     }
@@ -254,7 +252,12 @@ impl Ord for Task {
 
 impl TaskOrchestrator {
     /// Create new orchestrator
-    pub fn new(budget_total: f64, budget_reset_secs: u64, rate_limit: u32, rate_window_secs: u64) -> Self {
+    pub fn new(
+        budget_total: f64,
+        budget_reset_secs: u64,
+        rate_limit: u32,
+        rate_window_secs: u64,
+    ) -> Self {
         Self {
             tasks: HashMap::new(),
             pending_queue: BinaryHeap::new(),
@@ -288,10 +291,11 @@ impl TaskOrchestrator {
         };
 
         // Check permissions
-        let has_permission = claims.roles.iter().any(|r| {
-            matches!(r, Role::Admin | Role::User | Role::Service)
-        });
-        
+        let has_permission = claims
+            .roles
+            .iter()
+            .any(|r| matches!(r, Role::Admin | Role::User | Role::Service));
+
         if !has_permission {
             return Err(TaskError::InsufficientPermissions);
         }
@@ -310,9 +314,9 @@ impl TaskOrchestrator {
         // Create task
         self.task_counter += 1;
         let task_id = format!("task_{}_{}", Utc::now().timestamp(), self.task_counter);
-        
+
         let now = Utc::now().timestamp() as u64;
-        
+
         let task = Task {
             id: task_id.clone(),
             name: request.name.clone(),
@@ -349,14 +353,14 @@ impl TaskOrchestrator {
     /// Get next pending task (for workers)
     pub fn get_next_task(&mut self) -> Option<Task> {
         let task = self.pending_queue.pop()?;
-        
+
         // Update status
         if let Some(t) = self.tasks.get_mut(&task.id) {
             t.status = TaskStatus::Running;
             t.started_at = Some(Utc::now().timestamp() as u64);
             return Some(t.clone());
         }
-        
+
         None
     }
 
@@ -378,7 +382,7 @@ impl TaskOrchestrator {
         } else {
             TaskStatus::Completed
         };
-        
+
         task.completed_at = Some(Utc::now().timestamp() as u64);
         task.actual_cost = Some(OrderedFloat(actual_cost));
         task.error = error.clone();
@@ -400,7 +404,9 @@ impl TaskOrchestrator {
     /// Cancel a task
     pub fn cancel_task(&mut self, task_id: &str, auth_token: &str) -> Result<(), TaskError> {
         // Authenticate
-        let claims = self.auth.validate_token(auth_token)
+        let claims = self
+            .auth
+            .validate_token(auth_token)
             .map_err(|_| TaskError::AuthRequired)?;
 
         let task = self
@@ -421,7 +427,11 @@ impl TaskOrchestrator {
 
     /// Get budget status
     pub fn get_budget_status(&self) -> (f64, f64, f64) {
-        (self.budget.total, self.budget.used, self.budget.total - self.budget.used)
+        (
+            self.budget.total,
+            self.budget.used,
+            self.budget.total - self.budget.used,
+        )
     }
 
     /// Get pending count
@@ -439,18 +449,21 @@ impl Default for TaskOrchestrator {
 // Global orchestrator
 use once_cell::sync::Lazy;
 
-static TASK_ORCHESTRATOR: Lazy<RwLock<TaskOrchestrator>> = Lazy::new(|| {
-    RwLock::new(TaskOrchestrator::with_defaults())
-});
+static TASK_ORCHESTRATOR: Lazy<RwLock<TaskOrchestrator>> =
+    Lazy::new(|| RwLock::new(TaskOrchestrator::with_defaults()));
 
 /// Initialize orchestrator
 pub fn init(budget: f64, reset_secs: u64, rate_limit: u32, rate_window: u64) {
-    *TASK_ORCHESTRATOR.write().unwrap() = TaskOrchestrator::new(budget, reset_secs, rate_limit, rate_window);
+    *TASK_ORCHESTRATOR.write().unwrap() =
+        TaskOrchestrator::new(budget, reset_secs, rate_limit, rate_window);
 }
 
 /// Submit task
 pub fn submit_task(request: &TaskRequest, auth_token: &str) -> Result<TaskResult, TaskError> {
-    TASK_ORCHESTRATOR.write().unwrap().submit_task(request, auth_token)
+    TASK_ORCHESTRATOR
+        .write()
+        .unwrap()
+        .submit_task(request, auth_token)
 }
 
 /// Get next task
@@ -459,8 +472,16 @@ pub fn get_next_task() -> Option<Task> {
 }
 
 /// Complete task
-pub fn complete_task(task_id: &str, result: Option<String>, error: Option<String>, cost: f64) -> Result<TaskResult, TaskError> {
-    TASK_ORCHESTRATOR.write().unwrap().complete_task(task_id, result, error, cost)
+pub fn complete_task(
+    task_id: &str,
+    result: Option<String>,
+    error: Option<String>,
+    cost: f64,
+) -> Result<TaskResult, TaskError> {
+    TASK_ORCHESTRATOR
+        .write()
+        .unwrap()
+        .complete_task(task_id, result, error, cost)
 }
 
 /// Get task
@@ -470,7 +491,10 @@ pub fn get_task(task_id: &str) -> Option<Task> {
 
 /// Cancel task
 pub fn cancel_task(task_id: &str, auth_token: &str) -> Result<(), TaskError> {
-    TASK_ORCHESTRATOR.write().unwrap().cancel_task(task_id, auth_token)
+    TASK_ORCHESTRATOR
+        .write()
+        .unwrap()
+        .cancel_task(task_id, auth_token)
 }
 
 /// Get budget status
@@ -485,11 +509,13 @@ mod tests {
     #[test]
     fn test_task_submission() {
         let mut orchestrator = TaskOrchestrator::with_defaults();
-        
+
         // Create auth token
-        let token = orchestrator.auth.create_token("test_user", vec![Role::User], HashMap::new())
+        let token = orchestrator
+            .auth
+            .create_token("test_user", vec![Role::User], HashMap::new())
             .unwrap();
-        
+
         let request = TaskRequest {
             name: "Test Task".to_string(),
             description: "Test".to_string(),
@@ -498,7 +524,7 @@ mod tests {
             priority: TaskPriority::Normal,
             estimated_cost: 10.0,
         };
-        
+
         let result = orchestrator.submit_task(&request, &token).unwrap();
         assert!(result.success);
     }
@@ -506,10 +532,12 @@ mod tests {
     #[test]
     fn test_budget_enforcement() {
         let mut orchestrator = TaskOrchestrator::new(50.0, 3600, 100, 60);
-        
-        let token = orchestrator.auth.create_token("test_user", vec![Role::User], HashMap::new())
+
+        let token = orchestrator
+            .auth
+            .create_token("test_user", vec![Role::User], HashMap::new())
             .unwrap();
-        
+
         let request = TaskRequest {
             name: "Expensive Task".to_string(),
             description: "Test".to_string(),
@@ -518,7 +546,7 @@ mod tests {
             priority: TaskPriority::Normal,
             estimated_cost: 100.0, // More than budget
         };
-        
+
         let result = orchestrator.submit_task(&request, &token);
         assert!(matches!(result, Err(TaskError::BudgetExceeded)));
     }

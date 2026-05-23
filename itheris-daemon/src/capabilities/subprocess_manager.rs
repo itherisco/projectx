@@ -2,36 +2,77 @@
 // Safe subprocess execution with validation and logging
 // Receives commands from Julia Brain via IPC and returns results
 
+use log::{info, warn};
+use serde::{Deserialize, Serialize};
 use std::process::{Command, Stdio};
 use std::time::Instant;
-use serde::{Deserialize, Serialize};
-use log::{info, warn};
 
 // Command allowlist - only these commands can be executed
 const ALLOWED_COMMANDS: &[&str] = &[
-    "echo", "date", "hostname", "uname", "uptime",
-    "whoami", "pwd", "ls", "cat", "head", "tail",
-    "wc", "grep", "find", "ps", "df", "du",
-    "env", "printenv", "id", "last", "w",
-    "ifconfig", "ip", "netstat", "ss", "route",
-    "arp", "dnsdomainname",
-    "python3", "python", "perl", "ruby",
-    "git", "svn",
-    "nmap",  // For recon module simulation
+    "echo",
+    "date",
+    "hostname",
+    "uname",
+    "uptime",
+    "whoami",
+    "pwd",
+    "ls",
+    "cat",
+    "head",
+    "tail",
+    "wc",
+    "grep",
+    "find",
+    "ps",
+    "df",
+    "du",
+    "env",
+    "printenv",
+    "id",
+    "last",
+    "w",
+    "ifconfig",
+    "ip",
+    "netstat",
+    "ss",
+    "route",
+    "arp",
+    "dnsdomainname",
+    "python3",
+    "python",
+    "perl",
+    "ruby",
+    "git",
+    "svn",
+    "nmap", // For recon module simulation
 ];
 
 // Dangerous patterns that are always blocked
 const DANGEROUS_PATTERNS: &[&str] = &[
-    "rm -rf", "rm -rf ", "rm -rf\t",
-    "mkfs", "fdisk", "dd if=",
-    "chmod -R 777", "chmod -R 777 ",
-    "chown root", "passwd root",
-    "iptables", "ufw",
-    "systemctl stop", "systemctl disable", "systemctl mask",
-    "shutdown", "reboot", "init 0", "init 6",
+    "rm -rf",
+    "rm -rf ",
+    "rm -rf\t",
+    "mkfs",
+    "fdisk",
+    "dd if=",
+    "chmod -R 777",
+    "chmod -R 777 ",
+    "chown root",
+    "passwd root",
+    "iptables",
+    "ufw",
+    "systemctl stop",
+    "systemctl disable",
+    "systemctl mask",
+    "shutdown",
+    "reboot",
+    "init 0",
+    "init 6",
     "kill -9 1",
-    "eval ", "exec ",
-    "su ", "sudo ",
+    "eval ",
+    "exec ",
+    "su ",
+    "sudo ",
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -87,17 +128,22 @@ pub fn validate_command(cmd: &str) -> Result<(), String> {
     }
 
     // Extract the base command
-    let base_cmd = cmd_trimmed.split_whitespace().next()
+    let base_cmd = cmd_trimmed
+        .split_whitespace()
+        .next()
         .ok_or_else(|| "Empty command".to_string())?;
-    
+
     // Check against allowlist
     if !ALLOWED_COMMANDS.contains(&base_cmd) {
         return Err("SECURITY: Command not in allowlist".to_string());
     }
 
     // SECURITY: Enhanced shell metacharacter checks with strict mode
-    let dangerous_chars = [';', '|', '&', '`', '$', '(', ')', '{', '}', '<', '>', '\n', '\r', '\0'];
-    let char_count: std::collections::HashMap<char, usize> = cmd_trimmed.chars()
+    let dangerous_chars = [
+        ';', '|', '&', '`', '$', '(', ')', '{', '}', '<', '>', '\n', '\r', '\0',
+    ];
+    let char_count: std::collections::HashMap<char, usize> = cmd_trimmed
+        .chars()
         .filter(|c| dangerous_chars.contains(c))
         .fold(std::collections::HashMap::new(), |mut acc, c| {
             *acc.entry(c).or_insert(0) += 1;
@@ -107,7 +153,10 @@ pub fn validate_command(cmd: &str) -> Result<(), String> {
     // Block commands with ANY shell metacharacters (strict mode)
     if !char_count.is_empty() {
         let chars: Vec<char> = char_count.keys().cloned().collect();
-        return Err(format!("SECURITY: Shell metacharacters detected: {:?}", chars));
+        return Err(format!(
+            "SECURITY: Shell metacharacters detected: {:?}",
+            chars
+        ));
     }
 
     // SECURITY: Block command substitution attempts
@@ -142,7 +191,7 @@ fn execute_validated_command(req: SubprocessRequest) -> SubprocessResult {
     // SECURITY FIX: Tokenize command and execute directly, NOT through shell
     // Parse command into program and arguments
     let parts: Vec<&str> = req.command.split_whitespace().collect();
-    
+
     if parts.is_empty() {
         return SubprocessResult {
             success: false,
@@ -195,9 +244,7 @@ fn execute_validated_command(req: SubprocessRequest) -> SubprocessResult {
 }
 
 /// Handle a subprocess request from Julia Brain
-pub fn handle_subprocess_request(
-    req: SubprocessRequest,
-) -> SubprocessResult {
+pub fn handle_subprocess_request(req: SubprocessRequest) -> SubprocessResult {
     info!(
         "SubprocessManager: Received command request {}: {}",
         req.execution_id, req.command

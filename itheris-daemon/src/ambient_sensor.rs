@@ -84,10 +84,14 @@ impl<T: TelemetryWriter> AmbientSensorManager<T> {
                 let payload = serde_json::json!({
                     "intent": "ambient_perception",
                     "payload": &snapshot
-                }).to_string();
+                })
+                .to_string();
 
                 if let Err(e) = self.bridge_writer.send(payload.clone()) {
-                    log::error!("[AUTONOMY] Failed to pipe ambient telemetry to Cortex: {}", e);
+                    log::error!(
+                        "[AUTONOMY] Failed to pipe ambient telemetry to Cortex: {}",
+                        e
+                    );
                 }
             }
 
@@ -100,7 +104,10 @@ impl<T: TelemetryWriter> AmbientSensorManager<T> {
         *self.running.lock().await = false;
     }
 
-    async fn gather_workspace_telemetry(&self, _previous: &Option<WorkspaceSnapshot>) -> WorkspaceSnapshot {
+    async fn gather_workspace_telemetry(
+        &self,
+        _previous: &Option<WorkspaceSnapshot>,
+    ) -> WorkspaceSnapshot {
         let active_window = self.get_active_window().await;
         let network_connected = self.check_network_connectivity().await;
         let system_load_average = self.get_load_average().await;

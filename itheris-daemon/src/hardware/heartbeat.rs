@@ -6,6 +6,7 @@
 //! GPIO Pin mapping (BCM numbering):
 //! - GPIO6 (Pin 31) -> HEARTBEAT_OUT (i9->CM4)
 
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -13,7 +14,6 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
 use thiserror::Error;
-use serde::{Deserialize, Serialize};
 
 /// GPIO sysfs base path
 const GPIO_SYSFS_PATH: &str = "/sys/class/gpio";
@@ -32,16 +32,16 @@ const HEARTBEAT_PERIOD_US: u64 = 10_000;
 pub enum HeartbeatError {
     #[error("Failed to export GPIO: {0}")]
     ExportError(String),
-    
+
     #[error("Failed to configure GPIO direction: {0}")]
     DirectionError(String),
-    
+
     #[error("Failed to write GPIO value: {0}")]
     WriteError(String),
-    
+
     #[error("Heartbeat thread error: {0}")]
     ThreadError(String),
-    
+
     #[error("GPIO not available (running in non-privileged environment)")]
     NotAvailable,
 }
@@ -104,31 +104,31 @@ impl GpioController {
             pin,
             exported: false,
         };
-        
+
         // Try to export the GPIO pin
         controller.try_export()?;
-        
+
         Ok(controller)
     }
-    
+
     /// Try to export the GPIO pin
     fn try_export(&self) -> Result<(), HeartbeatError> {
         let gpio_path = format!("{}/gpio{}", GPIO_SYSFS_PATH, self.pin);
-        
+
         // Check if already exported
         if Path::new(&gpio_path).exists() {
             log::debug!("GPIO {} already exported", self.pin);
             return Ok(());
         }
-        
+
         // Try to export the pin
         let export_path = format!("{}/export", GPIO_SYSFS_PATH);
-        
+
         match std::fs::write(&export_path, format!("{}\n", self.pin)) {
             Ok(_) => {
                 log::info!("✅ GPIO {} exported successfully", self.pin);
                 Ok(())
-            },
+            }
             Err(e) => {
                 // In non-privileged environment, GPIO access may not be available
                 if e.kind() == std::io::ErrorKind::PermissionDenied {
@@ -138,34 +138,37 @@ impl GpioController {
                     log::warn!("⚠️ GPIO sysfs not found - running in software simulation mode");
                     return Err(HeartbeatError::NotAvailable);
                 }
-                
+
                 // Other errors - try software mode
-                log::warn!("⚠️ GPIO export error: {} - running in software simulation mode", e);
+                log::warn!(
+                    "⚠️ GPIO export error: {} - running in software simulation mode",
+                    e
+                );
                 Err(HeartbeatError::ExportError(e.to_string()))
             }
         }
     }
-    
+
     /// Set GPIO direction to output
     pub fn set_output(&self) -> Result<(), HeartbeatError> {
         let direction_path = format!("{}/gpio{}/direction", GPIO_SYSFS_PATH, self.pin);
-        
+
         match std::fs::write(&direction_path, "out\n") {
             Ok(_) => {
                 log::debug!("GPIO {} set to output", self.pin);
                 Ok(())
-            },
+            }
             Err(e) => {
                 log::warn!("GPIO direction write error: {}", e);
                 Err(HeartbeatError::DirectionError(e.to_string()))
             }
         }
     }
-    
+
     /// Write GPIO value (0 or 1)
     pub fn write_value(&self, value: u8) -> Result<(), HeartbeatError> {
         let value_path = format!("{}/gpio{}/value", GPIO_SYSFS_PATH, self.pin);
-        
+
         std::fs::write(&value_path, format!("{}\n", value))
             .map_err(|e| HeartbeatError::WriteError(e.to_string()))
     }
@@ -203,24 +206,22 @@ impl HeartbeatGenerator {
                 } else {
                     None
                 }
-            },
-            Err(HeartbeatError::NotAvailable) => {
-                None
-            },
+            }
+            Err(HeartbeatError::NotAvailable) => None,
             Err(e) => {
                 log::warn!("GPIO initialization failed: {}, using software mode", e);
                 None
             }
         };
-        
+
         let hardware_available = gpio.is_some();
-        
+
         if hardware_available {
             log::info!("✅ Heartbeat GPIO initialized (Pin GPIO{})", config.pin);
         } else {
             log::info!("📋 Heartbeat running in software simulation mode");
         }
-        
+
         Ok(HeartbeatGenerator {
             config,
             running: Arc::new(AtomicBool::new(false)),
@@ -229,74 +230,79 @@ impl HeartbeatGenerator {
             thread_handle: None,
         })
     }
-    
+
     /// Start the heartbeat generator
     pub fn start(&mut self) -> Result<(), HeartbeatError> {
         if self.running.load(Ordering::SeqCst) {
             log::warn!("Heartbeat already running");
             return Ok(());
         }
-        
+
         self.running.store(true, Ordering::SeqCst);
-        
+
         let running = self.running.clone();
         let cycles = self.cycles.clone();
         let gpio = self.gpio.take(); // Take ownership for the thread
-        
+
         // Calculate timing
         let period_us = HEARTBEAT_PERIOD_US;
         let high_us = (period_us as f64 * self.config.duty_cycle) as u64;
         let low_us = period_us - high_us;
-        
+
         self.thread_handle = Some(thread::spawn(move || {
             let mut gpio = gpio;
-            
+
             while running.load(Ordering::SeqCst) {
                 // Set GPIO HIGH (if available)
                 if let Some(ref mut ctrl) = gpio {
                     let _ = ctrl.write_value(1);
                 }
-                
+
                 // High period
                 thread::sleep(Duration::from_micros(high_us));
-                
+
                 // Set GPIO LOW (if available)
                 if let Some(ref mut ctrl) = gpio {
                     let _ = ctrl.write_value(0);
                 }
-                
+
                 // Low period
                 thread::sleep(Duration::from_micros(low_us));
-                
+
                 // Increment cycle counter
                 cycles.fetch_add(1, Ordering::SeqCst);
             }
-            
+
             // Return GPIO controller on thread exit
             // Note: In practice, we can't return it easily, so we just drop it
         }));
-        
-        log::info!("💓 Heartbeat generator started ({} Hz)", self.config.frequency_hz);
+
+        log::info!(
+            "💓 Heartbeat generator started ({} Hz)",
+            self.config.frequency_hz
+        );
         Ok(())
     }
-    
+
     /// Stop the heartbeat generator
     pub fn stop(&mut self) {
         if !self.running.load(Ordering::SeqCst) {
             return;
         }
-        
+
         self.running.store(false, Ordering::SeqCst);
-        
+
         // Wait for thread to finish
         if let Some(handle) = self.thread_handle.take() {
             let _ = handle.join();
         }
-        
-        log::info!("🛑 Heartbeat generator stopped ({} cycles)", 
-                   self.cycles.load(Ordering::SeqCst));
+
+        log::info!(
+            "🛑 Heartbeat generator stopped ({} cycles)",
+            self.cycles.load(Ordering::SeqCst)
+        );
     }
-    
+
     /// Get the current state
     pub fn state(&self) -> HeartbeatState {
         HeartbeatState {
@@ -319,14 +325,14 @@ static HEARTBEAT_GENERATOR: Mutex<Option<HeartbeatGenerator>> = Mutex::new(None)
 /// Initialize the heartbeat subsystem
 pub fn init_heartbeat() -> Result<HeartbeatConfig, HeartbeatError> {
     let config = HeartbeatConfig::default();
-    
+
     let generator = HeartbeatGenerator::new(config.clone())?;
-    
+
     // Store in mutex first (protected), then start to ensure thread-safety
     let mut guard = HEARTBEAT_GENERATOR.lock().unwrap();
     *guard = Some(generator);
     guard.as_mut().unwrap().start()?;
-    
+
     log::info!("💓 Heartbeat subsystem initialized");
     Ok(config)
 }
@@ -350,18 +356,28 @@ pub fn stop_heartbeat() {
 
 /// Get heartbeat state
 pub fn get_heartbeat_state() -> HeartbeatState {
-    HEARTBEAT_GENERATOR.lock().unwrap().as_ref().map(|g| g.state()).unwrap_or_default()
+    HEARTBEAT_GENERATOR
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|g| g.state())
+        .unwrap_or_default()
 }
 
 /// Check if heartbeat is running
 pub fn is_heartbeat_running() -> bool {
-    HEARTBEAT_GENERATOR.lock().unwrap().as_ref().map(|g| g.state().running).unwrap_or(false)
+    HEARTBEAT_GENERATOR
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|g| g.state().running)
+        .unwrap_or(false)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
     #[test]
     fn test_heartbeat_config_default() {
         let config = HeartbeatConfig::default();
@@ -370,7 +386,7 @@ mod tests {
         assert_eq!(config.duty_cycle, 0.5);
         assert_eq!(config.voltage, 3.3);
     }
-    
+
     #[test]
     fn test_heartbeat_state_default() {
         let state = HeartbeatState::default();
@@ -378,7 +394,7 @@ mod tests {
         assert_eq!(state.cycles, 0);
         assert!(!state.hardware_available);
     }
-    
+
     #[test]
     fn test_heartbeat_timing() {
         // Verify heartbeat timing calculations
@@ -386,7 +402,7 @@ mod tests {
         let duty_cycle = 0.5;
         let high_us = (period_us as f64 * duty_cycle) as u64;
         let low_us = period_us - high_us;
-        
+
         assert_eq!(high_us, 5000);
         assert_eq!(low_us, 5000);
     }

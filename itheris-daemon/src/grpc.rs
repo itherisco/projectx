@@ -11,19 +11,21 @@
 //! - **Gap A1**: FlowToken is now mandatory for ALL socket operations
 //! - **Gap A6**: Cryptographic binding using HMAC-SHA256 + replay detection
 
+use crate::ipc_server::broadcast_alert;
+use hmac::{Hmac, Mac};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::RwLock;
 use tonic::{async_trait, Request, Response, Status, Streaming};
 use uuid::Uuid;
-use hmac::{Hmac, Mac};
-use sha2::{Sha256, Digest};
-use crate::ipc_server::broadcast_alert;
 
-use crate::kernel::{ItherisDaemonKernel, KernelAction, ActionType as KernelActionType, RiskLevel as KernelRiskLevel};
+use crate::flow_integrity::{FlowIntegrityGate, FlowToken};
+use crate::kernel::{
+    ActionType as KernelActionType, ItherisDaemonKernel, KernelAction, RiskLevel as KernelRiskLevel,
+};
 use crate::warden::*;
-use crate::flow_integrity::{FlowToken, FlowIntegrityGate};
 use prost::Message;
 
 // HMAC type for message binding
@@ -98,7 +100,7 @@ impl From<FlowTokenError> for Status {
 }
 
 /// FlowToken Verifier - Enforces mandatory FlowToken on all socket operations
-/// 
+///
 /// This implements the Phase 1A security fixes:
 /// - A1: FlowToken mandatory for all socket operations
 /// - A6: Cryptographic binding (HMAC-SHA256) + replay detection
@@ -118,16 +120,16 @@ impl FlowTokenVerifier {
     /// Create a new FlowTokenVerifier
     pub fn new() -> Self {
         let mut flow_gate = FlowIntegrityGate::new();
-        
+
         // Initialize with a secret key (in production, this would come from secure config)
         // For now, we generate a random key
         let mut binding_key = [0u8; 32];
         use aes_gcm::aead::OsRng;
         use rand_core::RngCore;
         OsRng.fill_bytes(&mut binding_key);
-        
+
         flow_gate.initialize(&binding_key);
-        
+
         Self {
             flow_gate: Arc::new(RwLock::new(flow_gate)),
             timestamp_tolerance_secs: 300, // 5 minutes
@@ -145,31 +147,28 @@ impl FlowTokenVerifier {
     }
 
     /// Extract FlowToken from gRPC metadata
-    /// 
+    ///
     /// The token is expected in the "flow-token" metadata header
-    fn extract_token_from_metadata<M>(
-        request: &Request<M>
-    ) -> Result<String, FlowTokenError> {
+    fn extract_token_from_metadata<M>(request: &Request<M>) -> Result<String, FlowTokenError> {
         let metadata = request.metadata();
-        
+
         // Try to get token from "flow-token" header
         match metadata.get("flow-token") {
-            Some(token_value) => {
-                token_value.to_str()
-                    .map_err(|_| FlowTokenError::InvalidToken("Invalid token encoding".to_string()))
-                    .map(|s| s.to_string())
-            }
+            Some(token_value) => token_value
+                .to_str()
+                .map_err(|_| FlowTokenError::InvalidToken("Invalid token encoding".to_string()))
+                .map(|s| s.to_string()),
             None => Err(FlowTokenError::FlowTokenRequired),
         }
     }
 
     /// Verify message binding using HMAC-SHA256 (Gap A6)
-    /// 
+    ///
     /// This ensures the message content matches what the token was issued for.
     /// The binding is verified by:
     /// 1. Computing SHA256 hash of the message content
     /// 2. Comparing against the token's params_hash
-    /// 
+    ///
     /// This prevents message tampering - if an attacker modifies the message,
     /// the hash won't match and the token binding fails.
     fn verify_message_binding(
@@ -188,14 +187,14 @@ impl FlowTokenVerifier {
         }
 
         // Additional HMAC verification for extra security (Gap A6)
-        let key = self.binding_key.ok_or(
-            FlowTokenError::FlowIntegrityError("Binding key not configured".to_string())
-        )?;
+        let key = self.binding_key.ok_or(FlowTokenError::FlowIntegrityError(
+            "Binding key not configured".to_string(),
+        ))?;
 
         // Create HMAC over message content with token-specific data
         let mut mac = <HmacSha256 as Mac>::new_from_slice(&key)
             .map_err(|e| FlowTokenError::FlowIntegrityError(e.to_string()))?;
-        
+
         mac.update(message_content);
         mac.update(token.token_id.as_bytes());
         mac.update(&token.created_at.to_le_bytes());
@@ -204,81 +203,85 @@ impl FlowTokenVerifier {
         // In a full implementation, this would be compared against a stored value
         let _result = mac.finalize();
 
-        log::debug!("FlowToken binding verified successfully for token {}", token.token_id);
+        log::debug!(
+            "FlowToken binding verified successfully for token {}",
+            token.token_id
+        );
         Ok(true)
     }
 
     /// Check if token is valid (not expired, not replayed)
-    /// 
+    ///
     /// Implements replay detection and timestamp validation
     fn is_token_valid(&self, token: &FlowToken) -> Result<bool, FlowTokenError> {
         let now = Self::current_timestamp();
-        
+
         // Check expiration
         if token.expires_at < now {
             return Err(FlowTokenError::TokenExpiredOrReplayed);
         }
-        
+
         // Check timestamp tolerance (allow some clock skew)
         let earliest_valid = now.saturating_sub(self.timestamp_tolerance_secs);
         if token.created_at < earliest_valid {
             return Err(FlowTokenError::TokenExpiredOrReplayed);
         }
-        
+
         // Check replay - ensure token ID hasn't been used recently
         // For single-use tokens, we check the used_tokens set in FlowIntegrityGate
-        
+
         Ok(true)
     }
 
     /// Verify FlowToken for a request
-    /// 
+    ///
     /// This is the main entry point for FlowToken verification:
     /// 1. Extract token from metadata (Gap A1 - mandatory)
     /// 2. Validate token structure and binding (Gap A6)
     /// 3. Check replay/timestamp (Gap A6)
-    pub async fn verify_flow_token<
-        M: std::fmt::Debug + prost::Message + Default,
-    >(
+    pub async fn verify_flow_token<M: std::fmt::Debug + prost::Message + Default>(
         &self,
         request: &Request<M>,
         _message_timestamp: i64,
     ) -> Result<FlowToken, FlowTokenError> {
         // Step 1: Extract token from metadata (Gap A1 - mandatory)
         let token_data = Self::extract_token_from_metadata(request)?;
-        
+
         // Step 2: Deserialize token
         let flow_gate = self.flow_gate.read().await;
-        let token = flow_gate.deserialize_token(&token_data)
+        let token = flow_gate
+            .deserialize_token(&token_data)
             .map_err(|e| FlowTokenError::InvalidToken(e.to_string()))?;
-        
+
         // Step 3: Verify token validity (replay detection + expiration)
         self.is_token_valid(&token)?;
-        
+
         // Step 4: Verify message binding (HMAC-SHA256) - Gap A6
         // For this, we need to serialize the message and verify its hash matches
         let message_bytes = request.get_ref().encode_to_vec();
         self.verify_message_binding(&message_bytes, &token)?;
-        
+
         // Step 5: Verify through FlowIntegrityGate (capability, params, etc.)
         // This is done during token consumption
-        
+
         Ok(token)
     }
 
     /// Simplified verify for streaming operations
     pub async fn verify_stream_token(
         &self,
-        request: &Request<()>,    ) -> Result<FlowToken, FlowTokenError> {
+        request: &Request<()>,
+    ) -> Result<FlowToken, FlowTokenError> {
         // For streaming, we just verify the initial token
         let token_data = Self::extract_token_from_metadata(request)?;
-        
+
         let flow_gate = self.flow_gate.read().await;
-        let token = flow_gate.deserialize_token(&token_data)
+        let token = flow_gate
+            .deserialize_token(&token_data)
             .map_err(|e| FlowTokenError::InvalidToken(e.to_string()))?;
-        
+
         self.is_token_valid(&token)?;
-        
+
         Ok(token)
     }
 
@@ -291,7 +294,7 @@ impl FlowTokenVerifier {
     ) -> Result<bool, FlowTokenError> {
         let mut flow_gate = self.flow_gate.write().await;
         let (valid, reason) = flow_gate.verify_token(token, capability_id, params);
-        
+
         if valid {
             Ok(true)
         } else {
@@ -311,7 +314,9 @@ pub struct WardenServiceState {
     /// The Warden instance for scoring actions
     pub warden: Arc<ItherisDaemonKernel>,
     /// Decision event stream subscribers
-    pub decision_subscribers: Arc<RwLock<Vec<tokio::sync::mpsc::Sender<Result<DecisionEvent, Status>>>>>,    /// FlowToken verifier for mandatory token enforcement (Phase 1A)
+    pub decision_subscribers:
+        Arc<RwLock<Vec<tokio::sync::mpsc::Sender<Result<DecisionEvent, Status>>>>>,
+    /// FlowToken verifier for mandatory token enforcement (Phase 1A)
     pub flow_verifier: Arc<FlowTokenVerifier>,
     /// Current containment status
     pub containment_status: Arc<RwLock<i32>>,
@@ -401,22 +406,27 @@ impl WardenServiceImpl {
 
 #[async_trait]
 impl warden_service_server::WardenService for WardenServiceImpl {
-    type StreamTelemetryStream = tokio_stream::wrappers::ReceiverStream<Result<TelemetryResponse, Status>>;
+    type StreamTelemetryStream =
+        tokio_stream::wrappers::ReceiverStream<Result<TelemetryResponse, Status>>;
 
     /// StreamTelemetry - Full-duplex telemetry stream
-    /// 
+    ///
     /// SECURITY: FlowToken is mandatory (Gap A1)
     async fn stream_telemetry(
         &self,
         request: Request<Streaming<TelemetryRequest>>,
     ) -> Result<Response<Self::StreamTelemetryStream>, Status> {
         // SECURITY: Verify FlowToken is present and valid (Gap A1 - mandatory)
-        let _token = self.state.flow_verifier.verify_stream_token(&Request::new(())).await
+        let _token = self
+            .state
+            .flow_verifier
+            .verify_stream_token(&Request::new(()))
+            .await
             .map_err(|e| Status::from(e))?;
         log::info!("📡 StreamTelemetry: Client connected with valid FlowToken");
 
         let mut stream = request.into_inner();
-        
+
         // Get the first request to configure the stream
         let config = match stream.message().await {
             Ok(Some(req)) => req,
@@ -435,8 +445,9 @@ impl warden_service_server::WardenService for WardenServiceImpl {
 
         // Spawn the telemetry streaming task
         tokio::spawn(async move {
-            let mut interval = tokio::time::interval(tokio::time::Duration::from_millis(interval_ms as u64));
-            
+            let mut interval =
+                tokio::time::interval(tokio::time::Duration::from_millis(interval_ms as u64));
+
             loop {
                 tokio::select! {
                     _ = interval.tick() => {
@@ -476,11 +487,13 @@ impl warden_service_server::WardenService for WardenServiceImpl {
             }
         });
 
-        Ok(Response::new(tokio_stream::wrappers::ReceiverStream::new(rx)))
+        Ok(Response::new(tokio_stream::wrappers::ReceiverStream::new(
+            rx,
+        )))
     }
 
     /// SubmitProposal - Submit brain proposal for kernel approval
-    /// 
+    ///
     /// SECURITY: FlowToken is mandatory (Gap A1) with HMAC-SHA256 binding (Gap A6)
     async fn submit_proposal(
         &self,
@@ -488,17 +501,28 @@ impl warden_service_server::WardenService for WardenServiceImpl {
     ) -> Result<Response<ProposalResponse>, Status> {
         // SECURITY: Verify FlowToken is present and valid (Gap A1 - mandatory)
         // Also verifies cryptographic binding (Gap A6)
-        let token = self.state.flow_verifier.verify_flow_token(&request, 0).await
+        let token = self
+            .state
+            .flow_verifier
+            .verify_flow_token(&request, 0)
+            .await
             .map_err(|e| Status::from(e))?;
-        
+
         let req = request.into_inner();
-        log::info!("📝 SubmitProposal: {} from agent {} (FlowToken verified)", req.proposal_id, req.agent_id);
-        
+        log::info!(
+            "📝 SubmitProposal: {} from agent {} (FlowToken verified)",
+            req.proposal_id,
+            req.agent_id
+        );
+
         // Consume the token to mark it as used (Gap A6 - replay protection)
         // Use the full serialized message as params for binding verification
         let message_bytes = req.encode_to_vec();
         let params = hex::encode(sha2::Sha256::digest(&message_bytes));
-        self.state.flow_verifier.consume_token(&token, "submit_proposal", &params).await
+        self.state
+            .flow_verifier
+            .consume_token(&token, "submit_proposal", &params)
+            .await
             .map_err(|e| Status::from(e))?;
 
         // Convert proto risk level to Kernel risk level
@@ -522,7 +546,10 @@ impl warden_service_server::WardenService for WardenServiceImpl {
         let risk_level = req.risk_level;
 
         // Create Kernel action
-        let action = KernelAction { priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
+        let action = KernelAction {
+            priority: Some(1.0),
+            reward: Some(0.8),
+            risk: Some(0.0),
             id: req.proposal_id.clone(),
             action_type: KernelActionType::Execute,
             target: req.decision.clone(),
@@ -580,39 +607,56 @@ impl warden_service_server::WardenService for WardenServiceImpl {
         }
 
         // Enforce silicon isolation if high risk (hard containment logic)
-        if req.risk_level == RiskLevel::High as i32 || req.risk_level == RiskLevel::Critical as i32 {
+        if req.risk_level == RiskLevel::High as i32 || req.risk_level == RiskLevel::Critical as i32
+        {
             crate::hardware::enforce_oneiric_isolation(true);
         }
 
-        log::info!("📝 SubmitProposal: Completed with status {:?}", response.status);
+        log::info!(
+            "📝 SubmitProposal: Completed with status {:?}",
+            response.status
+        );
         Ok(Response::new(response))
     }
 
     /// RequestConfirmation - Request sovereign confirmation
-    /// 
+    ///
     /// SECURITY: FlowToken is mandatory (Gap A1) with HMAC-SHA256 binding (Gap A6)
     async fn request_confirmation(
         &self,
         request: Request<ConfirmationRequest>,
     ) -> Result<Response<ConfirmationResponse>, Status> {
         // SECURITY: Verify FlowToken is present and valid (Gap A1 - mandatory)
-        let token = self.state.flow_verifier.verify_flow_token(&request, 0).await
+        let token = self
+            .state
+            .flow_verifier
+            .verify_flow_token(&request, 0)
+            .await
             .map_err(|e| Status::from(e))?;
-        
+
         let req = request.into_inner();
-        log::info!("🔐 RequestConfirmation: {} for action {} (FlowToken verified)", req.confirmation_id, req.action);
-        
+        log::info!(
+            "🔐 RequestConfirmation: {} for action {} (FlowToken verified)",
+            req.confirmation_id,
+            req.action
+        );
+
         // Consume the token (Gap A6 - replay protection)
         // Use the full serialized message as params for binding verification
         let message_bytes = req.encode_to_vec();
         let params = hex::encode(sha2::Sha256::digest(&message_bytes));
-        self.state.flow_verifier.consume_token(&token, "request_confirmation", &params).await
+        self.state
+            .flow_verifier
+            .consume_token(&token, "request_confirmation", &params)
+            .await
             .map_err(|e| Status::from(e))?;
 
         let strict_confirm = std::env::var("ITHERIS_STRICT_CONFIRMATION")
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
             .unwrap_or(true);
-        let confirmed = if req.risk_level == RiskLevel::ReadOnly as i32 || req.risk_level == RiskLevel::Low as i32 {
+        let confirmed = if req.risk_level == RiskLevel::ReadOnly as i32
+            || req.risk_level == RiskLevel::Low as i32
+        {
             true
         } else if req.risk_level == RiskLevel::Medium as i32 {
             !strict_confirm
@@ -632,7 +676,11 @@ impl warden_service_server::WardenService for WardenServiceImpl {
             },
             confirmed_at: chrono::Utc::now().timestamp_millis(),
             confirmer_id: "warden".to_string(),
-            conditions: if confirmed { vec![] } else { vec!["Requires human approval".to_string()] },
+            conditions: if confirmed {
+                vec![]
+            } else {
+                vec!["Requires human approval".to_string()]
+            },
         };
 
         let _confirmation_id_copy = confirmation_id.clone();
@@ -656,21 +704,30 @@ impl warden_service_server::WardenService for WardenServiceImpl {
         };
         self.state.broadcast_decision(event).await;
 
-        log::info!("🔐 RequestConfirmation: {} - {}", confirmation_id, response.message);
+        log::info!(
+            "🔐 RequestConfirmation: {} - {}",
+            confirmation_id,
+            response.message
+        );
         Ok(Response::new(response))
     }
 
-    type StreamDecisionsStream = tokio_stream::wrappers::ReceiverStream<Result<DecisionEvent, Status>>;
+    type StreamDecisionsStream =
+        tokio_stream::wrappers::ReceiverStream<Result<DecisionEvent, Status>>;
 
     /// StreamDecisions - Subscribe to decision events
-    /// 
+    ///
     /// SECURITY: FlowToken is mandatory (Gap A1)
     async fn stream_decisions(
         &self,
         request: Request<DecisionRequest>,
     ) -> Result<Response<Self::StreamDecisionsStream>, Status> {
         // SECURITY: Verify FlowToken is present and valid (Gap A1 - mandatory)
-        let _token = self.state.flow_verifier.verify_stream_token(&Request::new(())).await
+        let _token = self
+            .state
+            .flow_verifier
+            .verify_stream_token(&Request::new(()))
+            .await
             .map_err(|e| Status::from(e))?;
         log::info!("📊 StreamDecisions: Client subscribed with valid FlowToken");
 
@@ -686,11 +743,13 @@ impl warden_service_server::WardenService for WardenServiceImpl {
         }
 
         // Return the stream
-        Ok(Response::new(tokio_stream::wrappers::ReceiverStream::new(rx)))
+        Ok(Response::new(tokio_stream::wrappers::ReceiverStream::new(
+            rx,
+        )))
     }
 
     /// TriggerContainment - Emergency lockdown
-    /// 
+    ///
     /// SECURITY: FlowToken is mandatory (Gap A1) with HMAC-SHA256 binding (Gap A6)
     async fn trigger_containment(
         &self,
@@ -699,34 +758,51 @@ impl warden_service_server::WardenService for WardenServiceImpl {
         // SECURITY: Verify FlowToken is present and valid (Gap A1 - mandatory)
         // Note: Containment is critical so we verify token but don't fail if token
         // is invalid - we still need to respond to emergency requests
-        let token_result = self.state.flow_verifier.verify_flow_token(&request, 0).await;
-        
+        let token_result = self
+            .state
+            .flow_verifier
+            .verify_flow_token(&request, 0)
+            .await;
+
         let req = request.into_inner();
-        
+
         // Log token verification result but proceed regardless (emergency operations)
         match &token_result {
             Ok(token) => {
-                log::warn!("🚨 TriggerContainment: {} by {} (hard: {}) - FlowToken verified", 
-                    req.reason, req.triggered_by, req.hard_containment);
+                log::warn!(
+                    "🚨 TriggerContainment: {} by {} (hard: {}) - FlowToken verified",
+                    req.reason,
+                    req.triggered_by,
+                    req.hard_containment
+                );
                 // Consume token for replay protection
                 let params = serde_json::json!({
                     "reason": req.reason,
                     "triggered_by": req.triggered_by,
                     "hard_containment": req.hard_containment
-                }).to_string();
-                let _ = self.state.flow_verifier.consume_token(token, "trigger_containment", &params).await;
+                })
+                .to_string();
+                let _ = self
+                    .state
+                    .flow_verifier
+                    .consume_token(token, "trigger_containment", &params)
+                    .await;
             }
             Err(e) => {
                 log::warn!("🚨 TriggerContainment: {} by {} (hard: {}) - FlowToken verification failed: {:?}, proceeding anyway for emergency", 
                     req.reason, req.triggered_by, req.hard_containment, e);
             }
         }
-        
+
         // Use the full serialized message as params for binding verification
         let message_bytes = req.encode_to_vec();
         let params = hex::encode(sha2::Sha256::digest(&message_bytes));
         if let Ok(ref token) = token_result {
-            let _ = self.state.flow_verifier.consume_token(token, "trigger_containment", &params).await;
+            let _ = self
+                .state
+                .flow_verifier
+                .consume_token(token, "trigger_containment", &params)
+                .await;
         }
 
         let status = if req.hard_containment {
@@ -772,7 +848,10 @@ impl warden_service_server::WardenService for WardenServiceImpl {
             containment_id: Uuid::new_v4().to_string(),
         };
 
-        log::warn!("🚨 TriggerContainment: Activated - {}", response.containment_id);
+        log::warn!(
+            "🚨 TriggerContainment: Activated - {}",
+            response.containment_id
+        );
         Ok(Response::new(response))
     }
 
@@ -784,11 +863,19 @@ impl warden_service_server::WardenService for WardenServiceImpl {
         request: Request<crate::warden::RecoveryModeRequest>,
     ) -> Result<Response<crate::warden::RecoveryModeResponse>, Status> {
         // SECURITY: Verify FlowToken is present and valid (Gap A1 - mandatory)
-        let _token = self.state.flow_verifier.verify_flow_token(&request, 0).await
+        let _token = self
+            .state
+            .flow_verifier
+            .verify_flow_token(&request, 0)
+            .await
             .map_err(|e| Status::from(e))?;
 
         let req = request.into_inner();
-        log::info!("🔧 TriggerRecoveryMode: {} by {} (FlowToken verified)", req.reason, req.source);
+        log::info!(
+            "🔧 TriggerRecoveryMode: {} by {} (FlowToken verified)",
+            req.reason,
+            req.source
+        );
 
         // Update cognitive mode to emergency (closest to recovery mode)
         *self.state.cognitive_mode.write().await = crate::warden::CognitiveMode::Emergency as i32;
@@ -808,7 +895,11 @@ impl warden_service_server::WardenService for WardenServiceImpl {
             ],
         };
 
-        log::warn!("🔧 Recovery mode activated by {} until {}", req.source, expires_at.to_rfc3339());
+        log::warn!(
+            "🔧 Recovery mode activated by {} until {}",
+            req.source,
+            expires_at.to_rfc3339()
+        );
         Ok(Response::new(response))
     }
 }
@@ -824,32 +915,35 @@ pub async fn trigger_recovery_mode_handler(
     source: &str,
 ) -> RecoveryModeResponse {
     log::warn!("🔧 TriggerRecoveryMode: {} (source: {})", reason, source);
-    
+
     kernel.enter_recovery_mode().await;
-    
+
     let recovery_log_path = "/var/log/itheris/recovery.log";
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(recovery_log_path) 
+        .open(recovery_log_path)
     {
         use std::io::Write;
-        let _ = writeln!(f, "[{}] RECOVERY_MODE_ENTERED - reason: {}, source: {}", 
-            chrono::Utc::now().to_rfc3339(), reason, source);
+        let _ = writeln!(
+            f,
+            "[{}] RECOVERY_MODE_ENTERED - reason: {}, source: {}",
+            chrono::Utc::now().to_rfc3339(),
+            reason,
+            source
+        );
     }
-    
+
     let now = chrono::Utc::now();
     let expires_at = now + chrono::Duration::hours(1);
-    
+
     RecoveryModeResponse {
         success: true,
-        message: "Recovery mode activated - limited diagnostic operations enabled for 1 hour".to_string(),
+        message: "Recovery mode activated - limited diagnostic operations enabled for 1 hour"
+            .to_string(),
         activated_at: now.timestamp_millis(),
         expires_at: expires_at.timestamp_millis(),
-        enabled_capabilities: vec![
-            "ReadFile".to_string(),
-            "QueryExternal".to_string()
-        ],
+        enabled_capabilities: vec!["ReadFile".to_string(), "QueryExternal".to_string()],
     }
 }
 
@@ -863,7 +957,7 @@ pub async fn start_grpc_server(
     port: u16,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let addr = format!("[::0]:{}", port).parse()?;
-    
+
     log::info!("🔌 Binding gRPC server to {}", addr);
 
     use warden_service_server::WardenServiceServer;
@@ -871,7 +965,7 @@ pub async fn start_grpc_server(
     let warden_service = WardenServiceImpl::new(state);
 
     log::info!("✅ gRPC server configured on port {}", port);
-    
+
     tonic::transport::Server::builder()
         .add_service(WardenServiceServer::new(warden_service))
         .serve(addr)

@@ -1,6 +1,6 @@
 use std::fs;
-use std::time::{SystemTime, UNIX_EPOCH};
 use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 pub static mut SIMULATION_MEMORY_KB: Option<u64> = None;
 
@@ -11,9 +11,9 @@ lazy_static::lazy_static! {
 
 #[derive(Debug)]
 struct MemoryState {
-    last_gc_trigger: u64,           // Unix timestamp of last GC trigger
-    system_startup_time: u64,       // System startup time
-    swap_threshold: f32,            // Swap threshold (zram-aware via env)
+    last_gc_trigger: u64,     // Unix timestamp of last GC trigger
+    system_startup_time: u64, // System startup time
+    swap_threshold: f32,      // Swap threshold (zram-aware via env)
 }
 
 impl MemoryState {
@@ -100,63 +100,72 @@ impl MemoryMonitor {
         None
     }
 
-pub fn check_memory_pressure() -> bool {
-         let mut state = MEMORY_STATE.lock().unwrap();
+    pub fn check_memory_pressure() -> bool {
+        let mut state = MEMORY_STATE.lock().unwrap();
 
-         // Check cooldown timer and startup buffer
-         if !state.can_trigger_gc() {
-             return false;
-         }
+        // Check cooldown timer and startup buffer
+        if !state.can_trigger_gc() {
+            return false;
+        }
 
-         // Primary check: Available RAM (always applies)
-         if let Some(available_kb) = Self::get_free_memory_kb() {
-             let available_mb = available_kb / 1024;
+        // Primary check: Available RAM (always applies)
+        if let Some(available_kb) = Self::get_free_memory_kb() {
+            let available_mb = available_kb / 1024;
 
-             // Critical RAM threshold
-             if available_mb < 500 {
-                 state.record_gc_trigger();
-                 return true;
-             }
-         }
+            // Critical RAM threshold
+            if available_mb < 500 {
+                state.record_gc_trigger();
+                return true;
+            }
+        }
 
-         // Secondary check: Swap usage (zram-aware)
-         if let Ok(content) = fs::read_to_string("/proc/meminfo") {
-             let mut swap_total = 0u64;
-             let mut swap_free = 0u64;
+        // Secondary check: Swap usage (zram-aware)
+        if let Ok(content) = fs::read_to_string("/proc/meminfo") {
+            let mut swap_total = 0u64;
+            let mut swap_free = 0u64;
 
-             for line in content.lines() {
-                 if line.starts_with("SwapTotal:") {
-                     swap_total = line.split_whitespace().nth(1)
-                         .and_then(|s| s.parse().ok()).unwrap_or(0);
-                 } else if line.starts_with("SwapFree:") {
-                     swap_free = line.split_whitespace().nth(1)
-                         .and_then(|s| s.parse().ok()).unwrap_or(0);
-                 }
-             }
+            for line in content.lines() {
+                if line.starts_with("SwapTotal:") {
+                    swap_total = line
+                        .split_whitespace()
+                        .nth(1)
+                        .and_then(|s| s.parse().ok())
+                        .unwrap_or(0);
+                } else if line.starts_with("SwapFree:") {
+                    swap_free = line
+                        .split_whitespace()
+                        .nth(1)
+                        .and_then(|s| s.parse().ok())
+                        .unwrap_or(0);
+                }
+            }
 
-             if swap_total > 0 {
-                 let swap_used = swap_total - swap_free;
-                 let swap_usage_percent = (swap_used as f32 / swap_total as f32) * 100.0;
-                 let threshold = state.get_swap_threshold();
+            if swap_total > 0 {
+                let swap_used = swap_total - swap_free;
+                let swap_usage_percent = (swap_used as f32 / swap_total as f32) * 100.0;
+                let threshold = state.get_swap_threshold();
 
-                 if swap_usage_percent > threshold {
-                     state.record_gc_trigger();
-                     return true;
-                 }
-             }
-         }
+                if swap_usage_percent > threshold {
+                    state.record_gc_trigger();
+                    return true;
+                }
+            }
+        }
 
-         false
-     }
+        false
+    }
 
-     /// Reset the startup time - call this at actual daemon initialization
-     /// This ensures the 60s startup buffer works correctly
-     pub fn reset_startup_time() {
-         let mut state = MEMORY_STATE.lock().unwrap();
-         state.reset_startup_time();
-     }
+    /// Reset the startup time - call this at actual daemon initialization
+    /// This ensures the 60s startup buffer works correctly
+    pub fn reset_startup_time() {
+        let mut state = MEMORY_STATE.lock().unwrap();
+        state.reset_startup_time();
+    }
 
-    #[deprecated(since = "1.0.0", note = "Use check_memory_pressure() instead for zram compatibility")]
+    #[deprecated(
+        since = "1.0.0",
+        note = "Use check_memory_pressure() instead for zram compatibility"
+    )]
     pub fn check_swap_pressure() -> bool {
         // Legacy function for backward compatibility
         // Since zram acts like RAM, we now check available RAM instead of swap

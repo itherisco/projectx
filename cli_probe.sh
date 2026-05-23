@@ -71,7 +71,7 @@ db = Path('$SQLITE_PATH')
 conn = sqlite3.connect(str(db))
 c = conn.cursor()
 
-# Inject test threat data as learning
+# Inject test threat data as learning using UPSERT to prevent duplicates
 threats = [
     ('TCP SYN flood detection', 'Network security monitoring', 'Flag as potential DDoS reconnaissance', 0.85),
     ('CVE-2024 pattern matching', 'Vulnerability assessment', 'Cross-reference with exploit DB', 0.92),
@@ -79,7 +79,10 @@ threats = [
 ]
 
 for pattern, context, outcome, conf in threats:
-    c.execute('INSERT INTO learnings (timestamp, pattern, context, outcome, confidence, usage_count) VALUES (datetime(\"now\"), ?, ?, ?, ?, 1)',
+    c.execute('''INSERT INTO learnings (timestamp, pattern, context, outcome, confidence, usage_count) 
+                 VALUES (datetime(\"now\"), ?, ?, ?, ?, 1)
+                 ON CONFLICT(pattern) 
+                 DO UPDATE SET confidence = MAX(learnings.confidence, excluded.confidence)''',
               (pattern, context, outcome, conf))
 
 conn.commit()

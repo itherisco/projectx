@@ -154,10 +154,7 @@ impl Default for LEPConfig {
                 "format_disk".to_string(),
                 "bypass_security".to_string(),
             ],
-            always_allow: vec![
-                "observe_status".to_string(),
-                "read_logs".to_string(),
-            ],
+            always_allow: vec!["observe_status".to_string(), "read_logs".to_string()],
         }
     }
 }
@@ -182,13 +179,23 @@ impl RiskClassifier {
             history: Vec::new(),
             capability_risk: HashMap::new(),
         };
-        
+
         // Default thresholds
-        classifier.trust_thresholds.insert(RiskLevel::ReadOnly, TrustLevel::Restricted);
-        classifier.trust_thresholds.insert(RiskLevel::Low, TrustLevel::Limited);
-        classifier.trust_thresholds.insert(RiskLevel::Medium, TrustLevel::Standard);
-        classifier.trust_thresholds.insert(RiskLevel::High, TrustLevel::Full);
-        classifier.trust_thresholds.insert(RiskLevel::Critical, TrustLevel::Full);
+        classifier
+            .trust_thresholds
+            .insert(RiskLevel::ReadOnly, TrustLevel::Restricted);
+        classifier
+            .trust_thresholds
+            .insert(RiskLevel::Low, TrustLevel::Limited);
+        classifier
+            .trust_thresholds
+            .insert(RiskLevel::Medium, TrustLevel::Standard);
+        classifier
+            .trust_thresholds
+            .insert(RiskLevel::High, TrustLevel::Full);
+        classifier
+            .trust_thresholds
+            .insert(RiskLevel::Critical, TrustLevel::Full);
 
         // Default capability risks
         classifier.init_default_capabilities();
@@ -199,48 +206,59 @@ impl RiskClassifier {
     /// Initialize default capability risk levels
     fn init_default_capabilities(&mut self) {
         // Read-only capabilities
-        self.capability_risk.insert("observe_cpu".to_string(), RiskLevel::ReadOnly);
-        self.capability_risk.insert("observe_memory".to_string(), RiskLevel::ReadOnly);
-        self.capability_risk.insert("observe_network".to_string(), RiskLevel::ReadOnly);
-        self.capability_risk.insert("observe_filesystem".to_string(), RiskLevel::ReadOnly);
-        self.capability_risk.insert("observe_processes".to_string(), RiskLevel::ReadOnly);
+        self.capability_risk
+            .insert("observe_cpu".to_string(), RiskLevel::ReadOnly);
+        self.capability_risk
+            .insert("observe_memory".to_string(), RiskLevel::ReadOnly);
+        self.capability_risk
+            .insert("observe_network".to_string(), RiskLevel::ReadOnly);
+        self.capability_risk
+            .insert("observe_filesystem".to_string(), RiskLevel::ReadOnly);
+        self.capability_risk
+            .insert("observe_processes".to_string(), RiskLevel::ReadOnly);
 
         // Low risk
-        self.capability_risk.insert("read_file".to_string(), RiskLevel::Low);
-        self.capability_risk.insert("safe_http_request".to_string(), RiskLevel::Low);
+        self.capability_risk
+            .insert("read_file".to_string(), RiskLevel::Low);
+        self.capability_risk
+            .insert("safe_http_request".to_string(), RiskLevel::Low);
 
         // Medium risk
-        self.capability_risk.insert("safe_shell".to_string(), RiskLevel::Medium);
-        self.capability_risk.insert("write_file".to_string(), RiskLevel::Medium);
-        self.capability_risk.insert("send_email".to_string(), RiskLevel::Medium);
+        self.capability_risk
+            .insert("safe_shell".to_string(), RiskLevel::Medium);
+        self.capability_risk
+            .insert("write_file".to_string(), RiskLevel::Medium);
+        self.capability_risk
+            .insert("send_email".to_string(), RiskLevel::Medium);
 
         // High risk
-        self.capability_risk.insert("delete_file".to_string(), RiskLevel::High);
-        self.capability_risk.insert("modify_system".to_string(), RiskLevel::High);
-        self.capability_risk.insert("execute_command".to_string(), RiskLevel::High);
+        self.capability_risk
+            .insert("delete_file".to_string(), RiskLevel::High);
+        self.capability_risk
+            .insert("modify_system".to_string(), RiskLevel::High);
+        self.capability_risk
+            .insert("execute_command".to_string(), RiskLevel::High);
 
         // Critical
-        self.capability_risk.insert("delete_system".to_string(), RiskLevel::Critical);
-        self.capability_risk.insert("format_disk".to_string(), RiskLevel::Critical);
-        self.capability_risk.insert("bypass_security".to_string(), RiskLevel::Critical);
+        self.capability_risk
+            .insert("delete_system".to_string(), RiskLevel::Critical);
+        self.capability_risk
+            .insert("format_disk".to_string(), RiskLevel::Critical);
+        self.capability_risk
+            .insert("bypass_security".to_string(), RiskLevel::Critical);
     }
 
     /// Calculate LEP score using the veto equation
-    /// 
+    ///
     /// Score = priority × (reward - risk)
-    /// 
+    ///
     /// Negative scores result in automatic veto.
-    pub fn calculate_lep_score(
-        &self,
-        priority: f64,
-        reward: f64,
-        risk: f64,
-    ) -> f64 {
+    pub fn calculate_lep_score(&self, priority: f64, reward: f64, risk: f64) -> f64 {
         priority * (reward * self.config.reward_weight - risk * self.config.risk_weight)
     }
 
     /// Classify an action using LEP veto equation
-    /// 
+    ///
     /// # Arguments
     /// * `capability_id` - The capability to execute
     /// * `params` - Action parameters
@@ -257,10 +275,14 @@ impl RiskClassifier {
     ) -> Result<Classification, RiskError> {
         // Validate parameters
         if priority < 0.0 {
-            return Err(RiskError::InvalidParams("Priority must be non-negative".to_string()));
+            return Err(RiskError::InvalidParams(
+                "Priority must be non-negative".to_string(),
+            ));
         }
         if reward < 0.0 || reward > 1.0 {
-            return Err(RiskError::InvalidParams("Reward must be 0.0-1.0".to_string()));
+            return Err(RiskError::InvalidParams(
+                "Reward must be 0.0-1.0".to_string(),
+            ));
         }
         if risk < 0.0 || risk > 1.0 {
             return Err(RiskError::InvalidParams("Risk must be 0.0-1.0".to_string()));
@@ -270,7 +292,12 @@ impl RiskClassifier {
         let reason;
 
         // Check always-veto list
-        if self.config.always_veto.iter().any(|c| capability_id.contains(c)) {
+        if self
+            .config
+            .always_veto
+            .iter()
+            .any(|c| capability_id.contains(c))
+        {
             return Ok(Classification {
                 risk_level: RiskLevel::Critical,
                 trust_required: TrustLevel::Full,
@@ -282,7 +309,11 @@ impl RiskClassifier {
         }
 
         // Check always-allow list
-        let always_allow = self.config.always_allow.iter().any(|c| capability_id.contains(c));
+        let always_allow = self
+            .config
+            .always_allow
+            .iter()
+            .any(|c| capability_id.contains(c));
         if always_allow {
             return Ok(Classification {
                 risk_level: RiskLevel::ReadOnly,
@@ -295,18 +326,19 @@ impl RiskClassifier {
         }
 
         // Get base risk from capability
-        let base_risk = self.capability_risk
+        let base_risk = self
+            .capability_risk
             .get(capability_id)
             .copied()
             .unwrap_or(RiskLevel::Medium);
 
         // Assess parameter risk
         let param_risk = self.assess_param_risk(params, &mut risk_factors);
-        
+
         // Calculate final risk
         let risk_value = base_risk.to_numeric() as f64 * 10.0 + param_risk;
         let final_risk: f64 = risk_value.min(100.0);
-        
+
         // Determine risk level
         let risk_level = if final_risk >= 40.0 {
             RiskLevel::Critical
@@ -321,7 +353,8 @@ impl RiskClassifier {
         };
 
         // Get trust threshold
-        let trust_required = self.trust_thresholds
+        let trust_required = self
+            .trust_thresholds
             .get(&risk_level)
             .copied()
             .unwrap_or(TrustLevel::Full);
@@ -381,10 +414,9 @@ impl RiskClassifier {
 
         // Check for sensitive paths
         let sensitive_paths = [
-            "/etc", "/proc", "/sys", "/root", "/var/log",
-            "/home", "/.ssh", "/.aws",
+            "/etc", "/proc", "/sys", "/root", "/var/log", "/home", "/.ssh", "/.aws",
         ];
-        
+
         for path in &sensitive_paths {
             if params_lower.contains(path) {
                 risk += 20.0;
@@ -428,17 +460,13 @@ impl RiskClassifier {
 
     /// Get recent classifications
     pub fn recent_classifications(&self, count: usize) -> Vec<Classification> {
-        self.history
-            .iter()
-            .rev()
-            .take(count)
-            .cloned()
-            .collect()
+        self.history.iter().rev().take(count).cloned().collect()
     }
 
     /// Set capability risk level
     pub fn set_capability_risk(&mut self, capability_id: &str, risk_level: RiskLevel) {
-        self.capability_risk.insert(capability_id.to_string(), risk_level);
+        self.capability_risk
+            .insert(capability_id.to_string(), risk_level);
     }
 }
 
@@ -452,9 +480,8 @@ impl Default for RiskClassifier {
 use once_cell::sync::Lazy;
 use std::sync::RwLock;
 
-static RISK_CLASSIFIER: Lazy<RwLock<RiskClassifier>> = Lazy::new(|| {
-    RwLock::new(RiskClassifier::new())
-});
+static RISK_CLASSIFIER: Lazy<RwLock<RiskClassifier>> =
+    Lazy::new(|| RwLock::new(RiskClassifier::new()));
 
 /// Initialize global classifier
 pub fn init() {
@@ -469,17 +496,26 @@ pub fn classify(
     reward: f64,
     risk: f64,
 ) -> Result<Classification, RiskError> {
-    RISK_CLASSIFIER.write().unwrap().classify(capability_id, params, priority, reward, risk)
+    RISK_CLASSIFIER
+        .write()
+        .unwrap()
+        .classify(capability_id, params, priority, reward, risk)
 }
 
 /// Simple risk classification
 pub fn classify_simple(capability_id: &str) -> RiskLevel {
-    RISK_CLASSIFIER.write().unwrap().classify_simple(capability_id)
+    RISK_CLASSIFIER
+        .write()
+        .unwrap()
+        .classify_simple(capability_id)
 }
 
 /// Get trust threshold
 pub fn get_trust_threshold(risk_level: RiskLevel) -> TrustLevel {
-    RISK_CLASSIFIER.read().unwrap().get_trust_threshold(risk_level)
+    RISK_CLASSIFIER
+        .read()
+        .unwrap()
+        .get_trust_threshold(risk_level)
 }
 
 // =============================================================================
@@ -508,14 +544,14 @@ impl Default for CallerIdentity {
 }
 
 /// Assess action risk dynamically based on action type, target, and caller identity
-/// 
+///
 /// This replaces the hardcoded Medium risk classification that was bypassing
 /// High/Critical security checks.
-/// 
+///
 /// # Risk Classification Rules:
 /// - ExecuteProcess/SpawnProcess → Critical (requires mandatory approval)
 /// - WriteFile → High (requires mandatory approval)
-/// - ReadFile → Medium 
+/// - ReadFile → Medium
 /// - NetworkRequest → High (requires mandatory approval)
 /// - ModifyState → High (requires mandatory approval)
 /// - QueryExternal → Medium
@@ -523,14 +559,10 @@ impl Default for CallerIdentity {
 pub fn assess_action_risk(action_type: &str, target: &str, caller: &CallerIdentity) -> RiskLevel {
     let base_risk = match action_type {
         // CRITICAL - Execute processes, spawn children
-        "SHELL" | "Execute" | "EXECUTE" | "SPAWN_PROCESS" | "SpawnProcess" => {
-            RiskLevel::Critical
-        }
+        "SHELL" | "Execute" | "EXECUTE" | "SPAWN_PROCESS" | "SpawnProcess" => RiskLevel::Critical,
         // HIGH - Write operations, state modification, network
-        "WRITE" | "WriteFile" | "WRITE_FILE" | "NETWORK" | "NetworkRequest" | "NETWORK_REQUEST" | 
-        "MODIFY" | "ModifyState" | "MODIFY_STATE" => {
-            RiskLevel::High
-        }
+        "WRITE" | "WriteFile" | "WRITE_FILE" | "NETWORK" | "NetworkRequest" | "NETWORK_REQUEST"
+        | "MODIFY" | "ModifyState" | "MODIFY_STATE" => RiskLevel::High,
         // MEDIUM - Read operations, queries
         "READ" | "ReadFile" | "READ_FILE" | "QUERY" | "QueryExternal" | "QUERY_EXTERNAL" => {
             RiskLevel::Medium
@@ -541,13 +573,13 @@ pub fn assess_action_risk(action_type: &str, target: &str, caller: &CallerIdenti
 
     // Analyze target/parameters for additional risk factors
     let target_lower = target.to_lowercase();
-    
+
     // Check for critical system paths that elevate risk
     let critical_paths = ["/etc", "/proc", "/sys", "/root", "/boot", "/dev"];
     let _sensitive_paths = ["/var/log", "/home", "/.ssh", "/.aws", "/.config"];
-    
+
     let mut risk_level = base_risk;
-    
+
     // Elevate risk for critical system paths
     for path in &critical_paths {
         if target_lower.contains(path) {
@@ -560,35 +592,35 @@ pub fn assess_action_risk(action_type: &str, target: &str, caller: &CallerIdenti
             break;
         }
     }
-    
+
     // Check for dangerous command patterns that elevate to Critical
     let dangerous_patterns = [
-        "rm -rf", "dd if=", "mkfs", "> /dev/", "| sh", "; rm", 
-        "curl |", "wget |", "bash -c", "exec ", "&& rm",
+        "rm -rf", "dd if=", "mkfs", "> /dev/", "| sh", "; rm", "curl |", "wget |", "bash -c",
+        "exec ", "&& rm",
     ];
-    
+
     for pattern in &dangerous_patterns {
         if target_lower.contains(pattern) {
             risk_level = RiskLevel::Critical;
             break;
         }
     }
-    
+
     // Privileged callers can reduce risk assessment by one level (but not below Medium)
     if caller.is_privileged || caller.trust_level == TrustLevel::Full {
         risk_level = match risk_level {
-            RiskLevel::Critical => RiskLevel::Critical,  // Never reduce Critical
-            RiskLevel::High => RiskLevel::Medium,        // Full trust can reduce High
-            RiskLevel::Medium => RiskLevel::Medium,      // Already minimum
+            RiskLevel::Critical => RiskLevel::Critical, // Never reduce Critical
+            RiskLevel::High => RiskLevel::Medium,       // Full trust can reduce High
+            RiskLevel::Medium => RiskLevel::Medium,     // Already minimum
             other => other,
         };
     }
-    
+
     risk_level
 }
 
 /// Check if an action requires mandatory High/Critical approval gate
-/// 
+///
 /// This ensures that High and Critical actions require explicit approval
 /// before execution, preventing bypass of security checks.
 pub fn requires_mandatory_approval(risk_level: RiskLevel) -> bool {
@@ -617,12 +649,12 @@ pub fn validate_action_risk(
     caller: &CallerIdentity,
 ) -> (bool, String, RiskLevel) {
     let risk_level = assess_action_risk(action_type, target, caller);
-    
+
     let requires_approval = requires_mandatory_approval(risk_level);
-    
+
     if requires_approval {
         (
-            true,  // Allow to proceed to approval gate
+            true, // Allow to proceed to approval gate
             format!(
                 "Action requires mandatory approval: {} (Risk: {:?})",
                 get_approval_requirement(risk_level),
@@ -646,11 +678,11 @@ mod tests {
     #[test]
     fn test_lep_score() {
         let classifier = RiskClassifier::new();
-        
+
         // Positive score
         let score = classifier.calculate_lep_score(5.0, 80.0, 20.0);
         assert!(score > 0.0);
-        
+
         // Negative score (should veto)
         let score = classifier.calculate_lep_score(5.0, 20.0, 80.0);
         assert!(score < 0.0);
@@ -659,21 +691,23 @@ mod tests {
     #[test]
     fn test_veto() {
         let mut classifier = RiskClassifier::new();
-        
+
         // High risk, low reward should veto
-        let result = classifier.classify("safe_shell", r#"{"command": "rm -rf /"}"#, 5.0, 0.1, 0.9)
+        let result = classifier
+            .classify("safe_shell", r#"{"command": "rm -rf /"}"#, 5.0, 0.1, 0.9)
             .unwrap();
-        
+
         assert!(result.vetoed);
     }
 
     #[test]
     fn test_always_veto() {
         let mut classifier = RiskClassifier::new();
-        
-        let result = classifier.classify("delete_system", r#"{}"#, 1.0, 1.0, 0.0)
+
+        let result = classifier
+            .classify("delete_system", r#"{}"#, 1.0, 1.0, 0.0)
             .unwrap();
-        
+
         assert!(result.vetoed);
     }
 }

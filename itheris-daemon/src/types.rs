@@ -6,7 +6,7 @@
 //! These types prevent memory corruption at the FFI boundary by ensuring
 //! both sides use compatible memory layouts.
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 /// Brain output from Julia cognitive processing
 /// Mirrors: IntegrationActionProposal from Julia types.jl
@@ -175,7 +175,7 @@ impl KernelDecision {
             timestamp: chrono::Utc::now().timestamp(),
         }
     }
-    
+
     /// Create a rejection decision
     pub fn rejected(reason: String) -> Self {
         KernelDecision {
@@ -225,13 +225,13 @@ impl IpcMessage {
             payload,
         }
     }
-    
+
     /// Serialize a BrainOutput to IPC message
     pub fn from_brain_output(output: &BrainOutput) -> Self {
         let payload = serde_json::to_vec(output).unwrap_or_default();
         IpcMessage::new(IpcMessageType::BrainOutput, payload)
     }
-    
+
     /// Deserialize a BrainOutput from IPC message
     pub fn to_brain_output(&self) -> Option<BrainOutput> {
         if self.msg_type != IpcMessageType::BrainOutput {
@@ -239,13 +239,13 @@ impl IpcMessage {
         }
         serde_json::from_slice(&self.payload).ok()
     }
-    
+
     /// Serialize a CapabilityRequest to IPC message
     pub fn from_capability_request(request: &CapabilityRequest) -> Self {
         let payload = serde_json::to_vec(request).unwrap_or_default();
         IpcMessage::new(IpcMessageType::CapabilityRequest, payload)
     }
-    
+
     /// Deserialize a CapabilityRequest from IPC message
     pub fn to_capability_request(&self) -> Option<CapabilityRequest> {
         if self.msg_type != IpcMessageType::CapabilityRequest {
@@ -253,13 +253,13 @@ impl IpcMessage {
         }
         serde_json::from_slice(&self.payload).ok()
     }
-    
+
     /// Serialize a Thought to IPC message
     pub fn from_thought(thought: &Thought) -> Self {
         let payload = serde_json::to_vec(thought).unwrap_or_default();
         IpcMessage::new(IpcMessageType::Thought, payload)
     }
-    
+
     /// Deserialize a Thought from IPC message
     pub fn to_thought(&self) -> Option<Thought> {
         if self.msg_type != IpcMessageType::Thought {
@@ -274,7 +274,7 @@ static SEQUENCE_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::Atomi
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
     #[test]
     fn test_brain_output_creation() {
         let output = BrainOutput::new(
@@ -285,23 +285,23 @@ mod tests {
             0.2,
             "Test reasoning".to_string(),
         );
-        
+
         assert_eq!(output.capability_id, "test_capability");
         assert!((output.confidence - 0.9).abs() < 0.001);
         assert!((output.risk - 0.2).abs() < 0.001);
     }
-    
+
     #[test]
     fn test_capability_request_creation() {
         let request = CapabilityRequest::new(
             "write_file".to_string(),
             "{\"path\": \"/tmp/test\"}".to_string(),
         );
-        
+
         assert_eq!(request.capability_id, "write_file");
         assert!(!request.request_id.is_empty());
     }
-    
+
     #[test]
     fn test_ipc_message_roundtrip() {
         let output = BrainOutput::new(
@@ -312,14 +312,14 @@ mod tests {
             0.3,
             "Test".to_string(),
         );
-        
+
         let msg = IpcMessage::from_brain_output(&output);
         let recovered = msg.to_brain_output();
-        
+
         assert!(recovered.is_some());
         assert_eq!(recovered.unwrap().capability_id, "test_cap");
     }
-    
+
     #[test]
     fn test_thought_creation() {
         let thought = Thought {
@@ -331,12 +331,12 @@ mod tests {
             perception_hash: 12345,
             cycle: 100,
         };
-        
+
         assert_eq!(thought.action, 2);
         assert_eq!(thought.probs.len(), 4);
         assert!((thought.value - 0.8).abs() < 0.001);
     }
-    
+
     #[test]
     fn test_thought_ipc_roundtrip() {
         let thought = Thought {
@@ -348,10 +348,10 @@ mod tests {
             perception_hash: 54321,
             cycle: 200,
         };
-        
+
         let msg = IpcMessage::from_thought(&thought);
         let recovered = msg.to_thought();
-        
+
         assert!(recovered.is_some());
         let recovered_thought = recovered.unwrap();
         assert_eq!(recovered_thought.action, 1);

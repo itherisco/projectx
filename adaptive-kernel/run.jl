@@ -3,10 +3,17 @@
 # ITHERIS Adaptive Kernel - Main Entry Point (Cognitive Fortress Edition)
 """
 
-# SOVEREIGN OFFLINE MODE: Prevent any external network calls
-ENV["JULIA_OFFLINE"] = get(ENV, "JULIA_OFFLINE", "true")
-ENV["JULIA_PKG_OFFLINE"] = get(ENV, "JULIA_PKG_OFFLINE", "true")
-# ENV["JULIA_PRECOMPILATION"] = "false"
+# ============================================================================
+# FIX 1: Hardened Network Suppression - ABSOLUTE TOP BEFORE ANY MODULES LOAD
+# These MUST be at the very top before any modules are loaded
+# ============================================================================
+
+# 1. Disable Julia's package server pings (critical for preventing AWS pings)
+ENV["JULIA_PKG_SERVER"] = ""
+ENV["JULIA_PKG_OFFLINE"] = "true"
+
+# 2. Disable telemetry and update checks
+ENV["JULIA_NO_VERIFY_HOSTS"] = "**"
 
 # Set flow integrity secret for kernel initialization
 ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "default-test-secret-2026")
@@ -196,7 +203,7 @@ function check_resources!(m::AdaptiveMonitor)
 
     if free_mem < MEM_THRESHOLD_BYTES && (time() - m.last_gc_time) > 30.0
         @info "[RESOURCE] Low memory detected" free_gb=(free_mem / 1024^3)
-        GC.gc()
+        GC.gc(false)  # Incremental collection (fast)
         m.last_gc_time = time()
     end
 end
@@ -643,7 +650,7 @@ println("[Federated] Receiver started on port 9000")
                             payload = get(msg, "payload", Dict())
                             if get(payload, "operation", "") == "julia_gc_compact"
                                 @info "🧹 [BRAIN] Maintenance request received: julia_gc_compact. Executing GC..."
-                                GC.gc()
+GC.gc(false)  # Incremental collection (fast)
                             end
                         elseif get(msg, "intent", "") == "execute_capability" && get(msg, "target", "") == "trigger_dream_cycle"
                             @info "Dream cycle trigger received from Warden - disabled in local-only mode"

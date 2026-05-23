@@ -9,37 +9,37 @@
 //! This module provides the HardwareGuard struct that wraps all subsystems
 //! and ensures proper initialization and cleanup.
 
-pub mod watchdog;
+pub mod emergency_gpio;
 pub mod heartbeat;
 pub mod kill_chain;
-pub mod panic_handler;
-pub mod memory_protector;
 pub mod memory;
+pub mod memory_protector;
+pub mod panic_handler;
 pub mod thermal;
-pub mod emergency_gpio;
 pub mod tpm;
+pub mod watchdog;
 
-pub use memory::MemoryMonitor;
-pub use thermal::ThermalMonitor;
 pub use kill_chain::{execute_kill_chain, is_kill_chain_triggered};
+pub use memory::MemoryMonitor;
 pub use memory_protector::enforce_oneiric_isolation;
+pub use thermal::ThermalMonitor;
 
 use heartbeat::HeartbeatState;
-use watchdog::{get_watchdog_status, kick_watchdog, WatchdogStatus};
+use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use thiserror::Error;
-use serde::{Serialize, Deserialize};
+use watchdog::{get_watchdog_status, kick_watchdog, WatchdogStatus};
 
 /// Hardware initialization errors
 #[derive(Error, Debug)]
 pub enum HardwareError {
     #[error("Watchdog initialization failed: {0}")]
     WatchdogError(String),
-    
+
     #[error("Heartbeat initialization failed: {0}")]
     HeartbeatError(String),
-    
+
     #[error("Hardware not available")]
     NotAvailable,
 }
@@ -82,7 +82,7 @@ impl Default for HardwareConfig {
     fn default() -> Self {
         HardwareConfig {
             watchdog_timeout_secs: 1, // 500ms (rounded to 1s for Linux watchdog)
-            heartbeat_pin: 6,       // GPIO6 (Pin 31)
+            heartbeat_pin: 6,         // GPIO6 (Pin 31)
             heartbeat_frequency_hz: 100.0,
             heartbeat_duty_cycle: 0.5,
         }
@@ -93,7 +93,7 @@ impl Default for HardwareConfig {
 static HARDWARE_INITIALIZED: AtomicBool = AtomicBool::new(false);
 
 /// Initialize all hardware subsystems
-/// 
+///
 /// This must be called after secure boot completes but before the main loop starts.
 /// It initializes:
 /// - Watchdog timer
@@ -102,18 +102,18 @@ static HARDWARE_INITIALIZED: AtomicBool = AtomicBool::new(false);
 /// - Panic handler
 pub fn init_hardware() -> Result<HardwareConfig, HardwareError> {
     log::info!("🔧 Initializing hardware subsystems...");
-    
+
     // Initialize watchdog
     match watchdog::init_watchdog() {
         Ok(_) => {
             log::info!("   ✓ Watchdog initialized");
-        },
+        }
         Err(e) => {
             log::warn!("   ⚠️ Watchdog initialization warning: {}", e);
             // Continue in software simulation mode
         }
     }
-    
+
     // Initialize heartbeat
     let heartbeat_res = match heartbeat::init_heartbeat() {
         Ok(config) => {
@@ -124,43 +124,46 @@ pub fn init_hardware() -> Result<HardwareConfig, HardwareError> {
                 heartbeat_duty_cycle: config.duty_cycle,
                 ..Default::default()
             })
-        },
+        }
         Err(e) => {
             log::warn!("   ⚠️ Heartbeat initialization warning: {}", e);
             // Continue in software simulation mode
             Ok::<HardwareConfig, HardwareError>(HardwareConfig::default())
         }
     };
-    
+
     // Initialize emergency GPIO
     match emergency_gpio::init_emergency_gpio() {
         Ok(state) => {
-            log::info!("   ✓ Emergency GPIO initialized (available: {})", state.hardware_available);
-        },
+            log::info!(
+                "   ✓ Emergency GPIO initialized (available: {})",
+                state.hardware_available
+            );
+        }
         Err(e) => {
             log::warn!("   ⚠️ Emergency GPIO initialization warning: {}", e);
         }
     }
-    
+
     // Register panic handler (this sets up the kill chain)
     match panic_handler::register_panic_handler() {
         Ok(_) => {
             log::info!("   ✓ Panic handler registered");
-        },
+        }
         Err(e) => {
             log::warn!("   ⚠️ Panic handler registration warning: {}", e);
         }
     }
-    
+
     // Mark as initialized
     HARDWARE_INITIALIZED.store(true, Ordering::SeqCst);
-    
+
     log::info!("✅ Hardware subsystem initialization complete");
     heartbeat_res
 }
 
 /// Kick the watchdog timer
-/// 
+///
 /// This must be called every 500ms in the main loop to prevent timeout.
 /// If the watchdog is not available (non-privileged environment), this is a no-op.
 pub fn hardware_kick_watchdog() {
@@ -182,7 +185,7 @@ pub fn is_hardware_available() -> bool {
 }
 
 /// HardwareGuard - RAII wrapper for hardware resources
-/// 
+///
 /// This struct ensures proper cleanup when the application exits.
 /// On drop, it stops the heartbeat generator and closes the watchdog.
 pub struct HardwareGuard {
@@ -197,19 +200,19 @@ impl HardwareGuard {
             active: Arc::new(AtomicBool::new(true)),
         }
     }
-    
+
     /// Kick the watchdog (delegate to hardware module)
     #[inline]
     pub fn kick_watchdog(&self) {
         hardware_kick_watchdog();
     }
-    
+
     /// Get hardware status
     #[inline]
     pub fn status(&self) -> HardwareStatus {
         get_hardware_status()
     }
-    
+
     /// Check if hardware is available
     #[inline]
     pub fn is_available(&self) -> bool {
@@ -226,10 +229,10 @@ impl Default for HardwareGuard {
 impl Drop for HardwareGuard {
     fn drop(&mut self) {
         self.active.store(false, Ordering::SeqCst);
-        
+
         // Stop heartbeat gracefully
         heartbeat::stop_heartbeat();
-        
+
         log::info!("🛑 Hardware resources released");
     }
 }
@@ -243,7 +246,7 @@ pub fn init_hardware_guard() -> Result<HardwareGuard, HardwareError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
     #[test]
     fn test_hardware_config_default() {
         let config = HardwareConfig::default();
@@ -252,7 +255,7 @@ mod tests {
         assert_eq!(config.heartbeat_frequency_hz, 100.0);
         assert_eq!(config.heartbeat_duty_cycle, 0.5);
     }
-    
+
     #[test]
     fn test_hardware_status_default() {
         let status = HardwareStatus::default();
@@ -260,7 +263,7 @@ mod tests {
         assert!(!status.heartbeat.running);
         assert!(!status.fully_available);
     }
-    
+
     #[test]
     fn test_hardware_guard_creation() {
         let guard = HardwareGuard::new();

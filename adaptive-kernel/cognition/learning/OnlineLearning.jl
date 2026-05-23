@@ -15,6 +15,15 @@ using SQLite
 using DataFrames
 using DBInterface
 
+# ============================================================================
+# EPISODIC MEMORY - Singleton Database Connection
+# ============================================================================
+
+# Singleton database connection for episodic memory
+const _MEMORY_DB_LOCK = ReentrantLock()
+const _MEMORY_DB_PATH = get(ENV, "ITHERIS_MEMORY_DB", abspath(joinpath(@__DIR__, "..", "..", "..", "persistence", "episodic_memory.sqlite")))
+const _MEMORY_DB_REF = Ref{Union{SQLite.DB, Nothing}}(nothing)
+
 # Try to import Flux and Zygote for automatic differentiation
 const ZYGOTE_AVAILABLE = try
     using Zygote
@@ -2198,27 +2207,49 @@ function replay_high_rpe_memories(
 end
 
 """
-    init_memory()::Dict{String, Any}
+    get_memory_db()::SQLite.DB
 
-    Initialize the SQLite database for episodic memory.
-    Returns a dictionary containing the database connection.
+Get or create the singleton database connection for episodic memory.
+Uses a lock to ensure thread-safe initialization.
 """
+function get_memory_db()::SQLite.DB
+    lock(_MEMORY_DB_LOCK) do
+        if _MEMORY_DB_REF[] === nothing
+            # Ensure directory exists
+            mkpath(dirname(_MEMORY_DB_PATH))
+            
+            # Create connection with WAL mode for better concurrency
+            db = SQLite.DB(_MEMORY_DB_PATH)
+            SQLite.execute(db, "PRAGMA journal_mode=WAL")
+            SQLite.execute(db, "PRAGMA busy_timeout=5000")  # 5 second timeout
+            
+            # Create table if it doesn't exist
+            SQLite.execute(db, """
+                CREATE TABLE IF NOT EXISTS action_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    action_type TEXT,
+                    target TEXT,
+                    success INTEGER,
+                    result_summary TEXT
+                )
+            """)
+            
+            # Create index for faster queries
+            SQLite.execute(db, """
+                CREATE INDEX IF NOT EXISTS idx_action_type 
+                ON action_logs(action_type, success, timestamp DESC)
+            """)
+            
+            _MEMORY_DB_REF[] = db
+        end
+        return _MEMORY_DB_REF[]::SQLite.DB
+    end
+end
+
+# Keep init_memory for backward compatibility
 function init_memory()::Dict{String, Any}
-    db_path = "episodic_memory.sqlite"
-    db = SQLite.DB(db_path)
-    
-    # Create table if it doesn't exist
-    SQLite.execute(db, """
-        CREATE TABLE IF NOT EXISTS action_logs (
-            timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
-            action_type TEXT,
-            target TEXT,
-            success INTEGER,
-            result_summary TEXT
-        )
-    """)
-    
-    return Dict("db" => db, "path" => db_path)
+    return Dict("db" => get_memory_db(), "path" => _MEMORY_DB_PATH)
 end
 
 """
@@ -2226,15 +2257,37 @@ end
 
     Log the outcome of an action to the episodic memory database.
     This function closes the learning loop by recording successes and failures.
+    Uses retry logic for database locks.
 """
 function log_outcome(action_type::String, target::String, success::Bool, result_summary::String)
-    # Initialize memory if needed
-    mem = init_memory()
-    db = mem["db"]
+    max_retries = 3
+    base_retry_delay = 0.1
     
-    # Insert the action log
-    stmt = SQLite.Stmt(db, "INSERT INTO action_logs (action_type, target, success, result_summary) VALUES (?, ?, ?, ?)")
-    SQLite.execute(stmt, (action_type, target, Int(success), result_summary))
+    for attempt in 1:max_retries
+        try
+            db = get_memory_db()
+            
+            # Insert the action log with transaction
+            SQLite.transaction(db) do
+                stmt = SQLite.Stmt(db, "INSERT INTO action_logs (action_type, target, success, result_summary) VALUES (?, ?, ?, ?)")
+                SQLite.execute(stmt, (action_type, target, Int(success), result_summary))
+            end
+            
+            return  # Success
+        catch e
+            if e isa SQLite.SQLiteException && occursin("locked", lowercase(string(e)))
+                if attempt < max_retries
+                    @warn "Database locked, retrying ($attempt/$max_retries)"
+                    sleep(base_retry_delay * attempt)  # Linear backoff
+                else
+                    @error "Failed to log outcome after $max_retries attempts: $e"
+                end
+            else
+                @error "Failed to log outcome: $e"
+                rethrow(e)
+            end
+        end
+    end
 end
 
 """
@@ -2244,20 +2297,23 @@ end
     This function is used to inject past failures into the LLM context to prevent repeating mistakes.
 """
 function query_past_mistakes(action_type::String)::DataFrame
-    # Initialize memory if needed
-    mem = init_memory()
-    db = mem["db"]
-    
-    # Query the last 3 failed attempts for this action type
-    query = "SELECT target, result_summary FROM action_logs WHERE action_type = ? AND success = 0 ORDER BY timestamp DESC LIMIT 3"
-    results = DBInterface.execute(db, query, (action_type,)) |> DataFrame
-    
-    return results
+    try
+        db = get_memory_db()
+        
+        # Query the last 3 failed attempts for this action type
+        query = "SELECT target, result_summary FROM action_logs WHERE action_type = ? AND success = 0 ORDER BY timestamp DESC LIMIT 3"
+        results = DBInterface.execute(db, query, (action_type,)) |> DataFrame
+        
+        return results
+    catch e
+        @warn "Failed to query past mistakes: $e"
+        return DataFrame()  # Return empty DataFrame on error
+    end
 end
 
 # Export additional functions
 export EpisodicRingBuffer,get_prioritized_batch,get_random_batch,train_batch!,
        compute_policy_entropy,replay_high_rpe_memories,
-       init_memory, log_outcome, query_past_mistakes
+       init_memory, get_memory_db, log_outcome, query_past_mistakes
 
 end # module OnlineLearning

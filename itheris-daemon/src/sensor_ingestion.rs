@@ -547,10 +547,7 @@ impl SensorIngestion {
             *running = true;
         }
 
-        log::info!(
-            "Sensor ingestion socket listening at {}",
-            self.socket_path
-        );
+        log::info!("Sensor ingestion socket listening at {}", self.socket_path);
 
         // Set up SIGINT handler for graceful shutdown
         let running = self.running.clone();

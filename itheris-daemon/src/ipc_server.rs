@@ -6,27 +6,31 @@
 //! Socket paths are derived from ITHERIS_SOCKET_PATH environment variable,
 //! providing a single source of truth for all socket configuration.
 
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::sync::OnceLock;
 use std::time::Duration;
 use std::time::Instant;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
-use tokio::io::{AsyncWriteExt, BufReader, AsyncBufReadExt};
+use tokio::sync::{broadcast, Mutex, Semaphore};
 use tokio::time::timeout;
-use tokio::sync::{Semaphore, broadcast, Mutex};
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
-use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::kernel::{ItherisDaemonKernel, KernelAction, ActionType, RiskLevel};
+use crate::kernel::{ActionType, ItherisDaemonKernel, KernelAction, RiskLevel};
 
 /// Get the base directory for sockets from ITHERIS_SOCKET_PATH
 /// Returns /run/itheris if not set (canonical default per SOP), or the directory containing the socket
 fn get_socket_base_dir() -> String {
     std::env::var("ITHERIS_SOCKET_PATH")
         .ok()
-        .and_then(|path| std::path::Path::new(&path).parent().map(|p| p.to_string_lossy().to_string()))
+        .and_then(|path| {
+            std::path::Path::new(&path)
+                .parent()
+                .map(|p| p.to_string_lossy().to_string())
+        })
         .unwrap_or_else(|| {
             // Canonical default: /run/itheris (per SOP for system-wide IPC)
             "/run/itheris".to_string()
@@ -122,14 +126,14 @@ pub async fn broadcast_memory_pressure(state: MemoryPressureState) {
         MemoryPressureState::CompactionCooldown => "COMPACTION_COOLDOWN",
         MemoryPressureState::AllClear => "ALL_CLEAR",
     };
-    
+
     let msg = serde_json::json!({
         "intent": "system_event",
         "type": "MEMORY_PRESSURE",
         "state": state_str,
         "timestamp": chrono::Utc::now().to_rfc3339()
     });
-    
+
     if let Ok(msg_str) = serde_json::to_string(&msg) {
         let mut bridge = get_julia_bridge().lock().await;
         if let Some(ref mut writer) = *bridge {
@@ -146,27 +150,36 @@ pub async fn start_memory_telemetry() {
     let pressure_threshold = 0.85_f64; // 85% memory pressure threshold
     let cooldown_threshold = 0.70_f64; // Return to normal below 70%
     let mut in_cooldown = false;
-    
-    log::info!("🧠 Memory telemetry started (pressure threshold: {:.0}%)", pressure_threshold * 100.0);
-    
+
+    log::info!(
+        "🧠 Memory telemetry started (pressure threshold: {:.0}%)",
+        pressure_threshold * 100.0
+    );
+
     let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(5));
-    
+
     loop {
         interval.tick().await;
-        
+
         sys.refresh_memory();
         let used_mem = sys.used_memory() as f64;
         let total_mem = sys.total_memory() as f64;
-        
+
         if total_mem > 0.0 {
             let load_ratio = used_mem / total_mem;
-            
+
             if !in_cooldown && load_ratio > pressure_threshold {
-                log::warn!("🚨 Memory pressure detected: {:.1}% - triggering COMPACTION_COOLDOWN", load_ratio * 100.0);
+                log::warn!(
+                    "🚨 Memory pressure detected: {:.1}% - triggering COMPACTION_COOLDOWN",
+                    load_ratio * 100.0
+                );
                 broadcast_memory_pressure(MemoryPressureState::CompactionCooldown).await;
                 in_cooldown = true;
             } else if in_cooldown && load_ratio < cooldown_threshold {
-                log::info!("✅ Memory pressure relieved: {:.1}% - triggering ALL_CLEAR", load_ratio * 100.0);
+                log::info!(
+                    "✅ Memory pressure relieved: {:.1}% - triggering ALL_CLEAR",
+                    load_ratio * 100.0
+                );
                 broadcast_memory_pressure(MemoryPressureState::AllClear).await;
                 in_cooldown = false;
             }
@@ -263,35 +276,35 @@ fn intent_to_action_type(intent: &str, target: &str) -> Option<ActionType> {
         "query_external" | "query" | "query_status" => Some(ActionType::QueryExternal),
         "user_message" | "perception_update" => Some(ActionType::ModifyState),
         "maintenance" => Some(ActionType::ModifyState),
-        _ => {
-            match target.to_lowercase().as_str() {
-                "nmap" | "shell" | "bash" | "command" => Some(ActionType::Execute),
-                "write_file" | "file_write" => Some(ActionType::WriteFile),
-                "read_file" | "file_read" => Some(ActionType::ReadFile),
-                "http" | "http_request" | "curl" => Some(ActionType::NetworkRequest),
-                _ => None,
-            }
-        }
+        _ => match target.to_lowercase().as_str() {
+            "nmap" | "shell" | "bash" | "command" => Some(ActionType::Execute),
+            "write_file" | "file_write" => Some(ActionType::WriteFile),
+            "read_file" | "file_read" => Some(ActionType::ReadFile),
+            "http" | "http_request" | "curl" => Some(ActionType::NetworkRequest),
+            _ => None,
+        },
     }
 }
 
 fn action_type_to_risk(action_type: &ActionType) -> RiskLevel {
     match action_type {
         ActionType::ReadFile => RiskLevel::Low,
-        ActionType::WriteFile | ActionType::NetworkRequest | ActionType::SpawnProcess => RiskLevel::High,
+        ActionType::WriteFile | ActionType::NetworkRequest | ActionType::SpawnProcess => {
+            RiskLevel::High
+        }
         ActionType::Execute => RiskLevel::Critical,
         _ => RiskLevel::Medium,
     }
 }
 
-async fn handle_request(
-    request: BrainRequest,
-    kernel: Arc<ItherisDaemonKernel>,
-) -> WardenResponse {
+async fn handle_request(request: BrainRequest, kernel: Arc<ItherisDaemonKernel>) -> WardenResponse {
     let intent_lower = request.intent.to_lowercase();
-    
+
     // Relay user messages and perception updates to Julia Brain
-    if intent_lower == "user_message" || intent_lower == "perception_update" || intent_lower == "ambient_perception" {
+    if intent_lower == "user_message"
+        || intent_lower == "perception_update"
+        || intent_lower == "ambient_perception"
+    {
         let mut bridge = get_julia_bridge().lock().await;
         if let Some(ref mut julia_writer) = *bridge {
             let relay_msg = serde_json::json!({
@@ -299,7 +312,9 @@ async fn handle_request(
                 "payload": request.params
             });
             if let Ok(relay_str) = serde_json::to_string(&relay_msg) {
-                let _ = julia_writer.write_all(format!("{}\n", relay_str).as_bytes()).await;
+                let _ = julia_writer
+                    .write_all(format!("{}\n", relay_str).as_bytes())
+                    .await;
             }
         }
         return WardenResponse::sanctioned(serde_json::json!("Relayed to brain"));
@@ -316,27 +331,42 @@ async fn handle_request(
         if let Some(ref params) = request.params {
             // Validate epoch is within reasonable bounds (prevent overflow/injection)
             let epoch = params.get("epoch").and_then(|v| v.as_u64()).unwrap_or(0);
-            if epoch > 100_000 { return WardenResponse::vetoed("Invalid epoch value"); }
-            
+            if epoch > 100_000 {
+                return WardenResponse::vetoed("Invalid epoch value");
+            }
+
             // Validate loss is within reasonable bounds (prevent NaN/Inf display issues)
             let loss = params.get("loss").and_then(|v| v.as_f64());
             if let Some(l) = loss {
-                if !l.is_finite() { return WardenResponse::vetoed("Invalid loss value (NaN/Inf)"); }
+                if !l.is_finite() {
+                    return WardenResponse::vetoed("Invalid loss value (NaN/Inf)");
+                }
             }
-            
-            log::info!("🧠 Training telemetry received - epoch: {}, loss: {:?}",
-                epoch, loss);
+
+            log::info!(
+                "🧠 Training telemetry received - epoch: {}, loss: {:?}",
+                epoch,
+                loss
+            );
         }
         return WardenResponse::sanctioned(serde_json::json!({"status": "logged"}));
     }
 
     let action_type = match intent_to_action_type(&request.intent, &request.target) {
         Some(at) => at,
-        None => return WardenResponse::vetoed(&format!("Unknown intent/target: {}/{}", request.intent, request.target)),
+        None => {
+            return WardenResponse::vetoed(&format!(
+                "Unknown intent/target: {}/{}",
+                request.intent, request.target
+            ))
+        }
     };
 
     let risk_level = action_type_to_risk(&action_type);
-    let action = KernelAction { priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
+    let action = KernelAction {
+        priority: Some(1.0),
+        reward: Some(0.8),
+        risk: Some(0.0),
         id: uuid::Uuid::new_v4().to_string(),
         action_type,
         target: request.target.clone(),
@@ -356,162 +386,159 @@ async fn handle_request(
     }
 }
 
-async fn handle_connection(
-    stream: UnixStream,
-    kernel: Arc<ItherisDaemonKernel>,
-) {
+async fn handle_connection(stream: UnixStream, kernel: Arc<ItherisDaemonKernel>) {
     let _connection_id = CONNECTION_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
     ACTIVE_CONNECTIONS.fetch_add(1, Ordering::Relaxed);
-    
+
     let (reader, writer) = tokio::io::split(stream);
     let mut broadcast_rx = get_ipc_broadcast().subscribe();
 
     let mut reader = BufReader::new(reader);
     let mut line = String::new();
-    
+
     enum ConnectionEnd {
         Normal(tokio::io::WriteHalf<UnixStream>),
         JuliaBridge,
     }
     let mut connection_end = ConnectionEnd::Normal(writer);
-    
+
     loop {
         line.clear();
         tokio::select! {
-            // Handle incoming requests from client
-            read_res = timeout(READ_TIMEOUT, reader.read_line(&mut line)) => {
-                match read_res {
-                    Ok(Ok(0)) => break,
-                    Ok(Ok(_)) => {
-                        let trimmed = line.trim();
-                        if let Ok(request) = serde_json::from_str::<BrainRequest>(trimmed) {
-                            TOTAL_REQUESTS.fetch_add(1, Ordering::Relaxed);
+                    // Handle incoming requests from client
+                    read_res = timeout(READ_TIMEOUT, reader.read_line(&mut line)) => {
+                        match read_res {
+                            Ok(Ok(0)) => break,
+                            Ok(Ok(_)) => {
+                                let trimmed = line.trim();
+                                if let Ok(request) = serde_json::from_str::<BrainRequest>(trimmed) {
+                                    TOTAL_REQUESTS.fetch_add(1, Ordering::Relaxed);
 
-                            // Identification logic: connections from "julia_brain" own the bridge
-                            if request.requested_by == "julia_brain" {
-                                // This connection is the brain. We need its writer to be globally accessible
-                                // for relaying messages from other clients.
-                                let mut bridge = get_julia_bridge().lock().await;
-                                if bridge.is_none() {
-                                    // Move writer to global bridge - this is now the julia_brain connection
-                                    if let ConnectionEnd::Normal(w) = connection_end {
-                                        *bridge = Some(w);
-                                        connection_end = ConnectionEnd::JuliaBridge;
-                                    }
-                                    // Release lock BEFORE processing the first request to prevent deadlock
-                                    drop(bridge);
+                                    // Identification logic: connections from "julia_brain" own the bridge
+                                    if request.requested_by == "julia_brain" {
+                                        // This connection is the brain. We need its writer to be globally accessible
+                                        // for relaying messages from other clients.
+                                        let mut bridge = get_julia_bridge().lock().await;
+                                        if bridge.is_none() {
+                                            // Move writer to global bridge - this is now the julia_brain connection
+                                            if let ConnectionEnd::Normal(w) = connection_end {
+                                                *bridge = Some(w);
+                                                connection_end = ConnectionEnd::JuliaBridge;
+                                            }
+                                            // Release lock BEFORE processing the first request to prevent deadlock
+                                            drop(bridge);
 
-                                    // Handle the first request (typically heartbeat) before persistent loop
-                                    let start = Instant::now();
-                                    let response = handle_request(request, kernel.clone()).await;
-                                    if let Ok(resp_json) = serde_json::to_string(&response) {
-                                        let mut bridge_lock = get_julia_bridge().lock().await;
-                                        if let Some(ref mut julia_writer) = *bridge_lock {
-                                            let _ = julia_writer.write_all(format!("{}\n", resp_json).as_bytes()).await;
-                                        }
-                                    }
-                                    let elapsed = start.elapsed();
-                                    log::info!("IPC latency (first): {}ms", elapsed.as_millis());
-
-                                    // Current task now only reads from julia_brain and writes responses via bridge
-                                    loop {
-                                        line.clear();
-                                        if let Ok(Ok(n)) = timeout(READ_TIMEOUT, reader.read_line(&mut line)).await {
-                                            if n == 0 { break; }
-                                            let trimmed = line.trim();
-                                            if let Ok(request) = serde_json::from_str::<BrainRequest>(trimmed) {
-                                                TOTAL_REQUESTS.fetch_add(1, Ordering::Relaxed);
-                                                let start = Instant::now();
-                                                let response = handle_request(request, kernel.clone()).await;
-                                                if let Ok(resp_json) = serde_json::to_string(&response) {
-                                                    // Write via bridge to the julia_brain connection
-                                                    let mut bridge_lock = get_julia_bridge().lock().await;
-                                                    if let Some(ref mut julia_writer) = *bridge_lock {
-                                                        let _ = julia_writer.write_all(format!("{}\n", resp_json).as_bytes()).await;
-                                                    }
-                                                }
-                                                let elapsed = start.elapsed();
-                                                log::info!("IPC latency: {}ms", elapsed.as_millis());
-                                            } else {
-                                                log::error!("Malformed JSON message received from julia_brain: {}", trimmed);
-                                                let error_response = WardenResponse::error("Malformed JSON message");
-                                                if let Ok(resp_json) = serde_json::to_string(&error_response) {
-                                                    let mut bridge_lock = get_julia_bridge().lock().await;
-                                                    if let Some(ref mut julia_writer) = *bridge_lock {
-                                                        let _ = julia_writer.write_all(format!("{}\n", resp_json).as_bytes()).await;
-                                                    }
+                                            // Handle the first request (typically heartbeat) before persistent loop
+                                            let start = Instant::now();
+                                            let response = handle_request(request, kernel.clone()).await;
+                                            if let Ok(resp_json) = serde_json::to_string(&response) {
+                                                let mut bridge_lock = get_julia_bridge().lock().await;
+                                                if let Some(ref mut julia_writer) = *bridge_lock {
+                                                    let _ = julia_writer.write_all(format!("{}\n", resp_json).as_bytes()).await;
                                                 }
                                             }
+                                            let elapsed = start.elapsed();
+                                            log::info!("IPC latency (first): {}ms", elapsed.as_millis());
+
+                                            // Current task now only reads from julia_brain and writes responses via bridge
+                                            loop {
+                                                line.clear();
+                                                if let Ok(Ok(n)) = timeout(READ_TIMEOUT, reader.read_line(&mut line)).await {
+                                                    if n == 0 { break; }
+                                                    let trimmed = line.trim();
+                                                    if let Ok(request) = serde_json::from_str::<BrainRequest>(trimmed) {
+                                                        TOTAL_REQUESTS.fetch_add(1, Ordering::Relaxed);
+                                                        let start = Instant::now();
+                                                        let response = handle_request(request, kernel.clone()).await;
+                                                        if let Ok(resp_json) = serde_json::to_string(&response) {
+                                                            // Write via bridge to the julia_brain connection
+                                                            let mut bridge_lock = get_julia_bridge().lock().await;
+                                                            if let Some(ref mut julia_writer) = *bridge_lock {
+                                                                let _ = julia_writer.write_all(format!("{}\n", resp_json).as_bytes()).await;
+                                                            }
+                                                        }
+                                                        let elapsed = start.elapsed();
+                                                        log::info!("IPC latency: {}ms", elapsed.as_millis());
+                                                    } else {
+                                                        log::error!("Malformed JSON message received from julia_brain: {}", trimmed);
+                                                        let error_response = WardenResponse::error("Malformed JSON message");
+                                                        if let Ok(resp_json) = serde_json::to_string(&error_response) {
+                                                            let mut bridge_lock = get_julia_bridge().lock().await;
+                                                            if let Some(ref mut julia_writer) = *bridge_lock {
+                                                                let _ = julia_writer.write_all(format!("{}\n", resp_json).as_bytes()).await;
+                                                            }
+                                                        }
+                                                    }
+                                                } else {
+                                                    break;
+                                                }
+                                            }
+                                            // Clean up bridge when julia_brain disconnects
+                                            let mut bridge_lock = get_julia_bridge().lock().await;
+                                            bridge_lock.take();
                                         } else {
-                                            break;
+                                            // Bridge already taken - still handle this request as a normal connection
+                                            // This allows short-lived connections to work even if persistent listener exists
+                                            drop(bridge);
+                                            let start = Instant::now();
+                                            let response = handle_request(request, kernel.clone()).await;
+                                            if let Ok(resp_json) = serde_json::to_string(&response) {
+                                                if let ConnectionEnd::Normal(ref mut w) = connection_end {
+                                                    let _ = w.write_all(format!("{}\n", resp_json).as_bytes()).await;
+                                                }
+                                            }
+        let elapsed = start.elapsed();
+                                             log::info!("IPC latency: {}ms", elapsed.as_millis());
                                         }
+                                    } else {
+                                        let start = Instant::now();
+                                        let response = handle_request(request, kernel.clone()).await;
+                                        if let Ok(resp_json) = serde_json::to_string(&response) {
+                                            if let ConnectionEnd::Normal(ref mut w) = connection_end {
+                                                if let Err(_) = w.write_all(format!("{}\n", resp_json).as_bytes()).await {
+                                                    break;
+                                                }
+                                            }
+                                        }
+                                        let elapsed = start.elapsed();
+                                        log::info!("IPC latency: {}ms", elapsed.as_millis());
                                     }
-                                    // Clean up bridge when julia_brain disconnects
-                                    let mut bridge_lock = get_julia_bridge().lock().await;
-                                    bridge_lock.take();
                                 } else {
-                                    // Bridge already taken - still handle this request as a normal connection
-                                    // This allows short-lived connections to work even if persistent listener exists
-                                    drop(bridge);
-                                    let start = Instant::now();
-                                    let response = handle_request(request, kernel.clone()).await;
-                                    if let Ok(resp_json) = serde_json::to_string(&response) {
+                                    log::error!("Malformed JSON message received: {}", trimmed);
+                                    let error_response = WardenResponse::error("Malformed JSON message");
+                                    if let Ok(resp_json) = serde_json::to_string(&error_response) {
                                         if let ConnectionEnd::Normal(ref mut w) = connection_end {
                                             let _ = w.write_all(format!("{}\n", resp_json).as_bytes()).await;
                                         }
                                     }
-let elapsed = start.elapsed();
-                                     log::info!("IPC latency: {}ms", elapsed.as_millis());
                                 }
-                            } else {
-                                let start = Instant::now();
-                                let response = handle_request(request, kernel.clone()).await;
-                                if let Ok(resp_json) = serde_json::to_string(&response) {
-                                    if let ConnectionEnd::Normal(ref mut w) = connection_end {
-                                        if let Err(_) = w.write_all(format!("{}\n", resp_json).as_bytes()).await {
-                                            break;
-                                        }
+                            }
+                            _ => break,
+                        }
+                    }
+                    // Handle spontaneous alerts (Broadcasting)
+                    broadcast_res = broadcast_rx.recv() => {
+                        match broadcast_res {
+                            Ok(msg) => {
+                                if let ConnectionEnd::Normal(ref mut w) = connection_end {
+                                    if let Err(_) = w.write_all(format!("{}\n", msg).as_bytes()).await {
+                                        break;
                                     }
                                 }
-                                let elapsed = start.elapsed();
-                                log::info!("IPC latency: {}ms", elapsed.as_millis());
                             }
-                        } else {
-                            log::error!("Malformed JSON message received: {}", trimmed);
-                            let error_response = WardenResponse::error("Malformed JSON message");
-                            if let Ok(resp_json) = serde_json::to_string(&error_response) {
-                                if let ConnectionEnd::Normal(ref mut w) = connection_end {
-                                    let _ = w.write_all(format!("{}\n", resp_json).as_bytes()).await;
-                                }
-                            }
+                            Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                            Err(_) => break,
                         }
                     }
-                    _ => break,
                 }
-            }
-            // Handle spontaneous alerts (Broadcasting)
-            broadcast_res = broadcast_rx.recv() => {
-                match broadcast_res {
-                    Ok(msg) => {
-                        if let ConnectionEnd::Normal(ref mut w) = connection_end {
-                            if let Err(_) = w.write_all(format!("{}\n", msg).as_bytes()).await {
-                                break;
-                            }
-                        }
-                    }
-                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                    Err(_) => break,
-                }
-            }
-        }
     }
-    
+
     // Explicitly flush and shutdown the writer to release the file descriptor
     // Only shutdown if not a julia_bridge (that writer was moved to the bridge)
     if let ConnectionEnd::Normal(mut w) = connection_end {
         let _ = w.shutdown().await;
     }
-    
+
     ACTIVE_CONNECTIONS.fetch_sub(1, Ordering::Relaxed);
 }
 
@@ -538,9 +565,13 @@ fn cleanup_all_sockets() {
 
 /// Create and bind a Unix socket listener with proper permissions
 /// Includes directory existence check with backoff retry
-async fn create_socket_listener(socket_path: &str, kernel: Arc<ItherisDaemonKernel>, gate: Arc<Semaphore>) {
+async fn create_socket_listener(
+    socket_path: &str,
+    kernel: Arc<ItherisDaemonKernel>,
+    gate: Arc<Semaphore>,
+) {
     let path = PathBuf::from(socket_path);
-    
+
     // Wait for parent directory to exist (with backoff) - ensure IPC directory is ready
     let parent = match path.parent() {
         Some(p) => p.to_path_buf(),
@@ -549,23 +580,30 @@ async fn create_socket_listener(socket_path: &str, kernel: Arc<ItherisDaemonKern
             return;
         }
     };
-    
+
     // Retry directory creation with exponential backoff
     let mut retries = 0;
     let max_retries = 5;
     while !parent.exists() && retries < max_retries {
-        log::warn!("Waiting for IPC directory {} (attempt {}/{})...", 
-                   parent.display(), retries + 1, max_retries);
+        log::warn!(
+            "Waiting for IPC directory {} (attempt {}/{})...",
+            parent.display(),
+            retries + 1,
+            max_retries
+        );
         std::thread::sleep(std::time::Duration::from_millis(100 * (1 << retries)));
         let _ = std::fs::create_dir_all(&parent);
         retries += 1;
     }
-    
+
     if !parent.exists() {
-        log::error!("IPC directory does not exist after retries: {}", parent.display());
+        log::error!(
+            "IPC directory does not exist after retries: {}",
+            parent.display()
+        );
         return;
     }
-    
+
     if path.exists() {
         let _ = std::fs::remove_file(&path);
     }
@@ -618,7 +656,11 @@ pub async fn start_ipc_server(kernel: Arc<ItherisDaemonKernel>) -> Result<(), St
 
     // Spawn handlers for Actions and Bridge sockets only
     // Sensor socket is excluded - ambient sensor writes to it, Julia reads from it
-    let server_sockets = vec![ipc_socket_path(), socket_path_actions(), socket_path_bridge()];
+    let server_sockets = vec![
+        ipc_socket_path(),
+        socket_path_actions(),
+        socket_path_bridge(),
+    ];
 
     for sock_path in server_sockets {
         let kernel_clone = kernel.clone();

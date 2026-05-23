@@ -1,6 +1,6 @@
+use log::warn;
 use std::fs;
 use std::path::Path;
-use log::warn;
 
 pub struct ThermalMonitor {
     hwmon_path: Option<String>,
@@ -13,7 +13,10 @@ impl ThermalMonitor {
         if hwmon_path.is_none() {
             warn!("⚠️ No hwmon thermal sensors found in /sys/class/hwmon/");
         }
-        Self { hwmon_path, simulation_temp: None }
+        Self {
+            hwmon_path,
+            simulation_temp: None,
+        }
     }
 
     fn find_hwmon_path() -> Option<String> {

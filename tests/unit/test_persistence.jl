@@ -125,7 +125,7 @@ try
     
     # Test 6: Save learning
     println("  Test 6: Saving learnings...")
-    learning_id = SQLiteMemory.saveLearning("pattern1", "context1", "success"; confidence=0.8, db_path=test_db)
+    learning_id, _ = SQLiteMemory.saveLearning("pattern1", "context1", "success"; confidence=0.8, db_path=test_db)
     @test learning_id > 0
     println("  ✓ Learning saved (ID: $learning_id)")
     
@@ -135,8 +135,23 @@ try
     @test length(learnings) >= 1
     println("  ✓ Found $(length(learnings)) learnings")
     
-    # Test 8: Persistence across "restart"
-    println("  Test 8: Testing database persistence...")
+    # Test 8: Deduplication - save same pattern twice
+    println("  Test 8: Testing deduplication (upsert)...")
+    
+    # Save same pattern with lower confidence
+    SQLiteMemory.saveLearning("test_dup_pattern", "ctx", "outcome1"; confidence=0.5, db_path=test_db)
+    learnings = SQLiteMemory.findLearnings("test_dup_pattern"; min_confidence=0.0, db_path=test_db)
+    @test length(learnings) == 1  # Still only 1 entry
+    
+    # Save same pattern again with higher confidence - should update (MAX)
+    SQLiteMemory.saveLearning("test_dup_pattern", "ctx", "outcome2"; confidence=0.9, db_path=test_db)
+    learnings = SQLiteMemory.findLearnings("test_dup_pattern"; min_confidence=0.0, db_path=test_db)
+    @test length(learnings) == 1  # Still only 1 entry (no duplicate)
+    @test learnings[1].confidence >= 0.9  # MAX logic: kept highest confidence
+    println("  ✓ Deduplication works - duplicate patterns merged with MAX confidence")
+    
+    # Test 9: Persistence across "restart"
+    println("  Test 9: Testing database persistence...")
     # Re-initialize should find existing data
     db2 = SQLiteMemory.init_memory_db(test_db)
     stats2 = SQLiteMemory.getExperienceStats(; db_path=test_db)

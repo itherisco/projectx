@@ -462,13 +462,7 @@ impl ItherisDaemonKernel {
                     ActionType::ModifyState,
                 ],
             ),
-            (
-                "test_user",
-                vec![
-                    ActionType::Execute,
-                    ActionType::ReadFile,
-                ],
-            ),
+            ("test_user", vec![ActionType::Execute, ActionType::ReadFile]),
         ];
         let mut caps = self.capabilities.write().await;
         for (identity, actions) in default_caps {

@@ -72,7 +72,8 @@ pub struct ShellConfig {
 impl Default for ShellConfig {
     fn default() -> Self {
         let home = std::env::var("HOME").unwrap_or_else(|_| "/home/badra".to_string());
-        let project_root = std::env::var("ITHERIS_PROJECT_ROOT").unwrap_or_else(|_| format!("{}/projectx", home));
+        let project_root =
+            std::env::var("ITHERIS_PROJECT_ROOT").unwrap_or_else(|_| format!("{}/projectx", home));
         let mut allowed_dirs = Vec::new();
         allowed_dirs.push("/tmp".to_string());
         allowed_dirs.push("/var/tmp".to_string());
@@ -112,9 +113,7 @@ impl SafeShell {
 
     /// Create with custom config
     pub fn with_config(config: ShellConfig) -> Self {
-        Self {
-            config,
-        }
+        Self { config }
     }
 
     /// Check command contains only allowed characters [a-zA-Z0-9_\-./\s]
@@ -123,12 +122,17 @@ impl SafeShell {
         for ch in command.chars() {
             // Allow: alphanumeric, underscore, hyphen, dot, slash, whitespace
             let is_allowed = ch.is_ascii_alphanumeric()
-                || ch == '_' || ch == '-' || ch == '.' || ch == '/' || ch == ' ';
-            
+                || ch == '_'
+                || ch == '-'
+                || ch == '.'
+                || ch == '/'
+                || ch == ' ';
+
             if !is_allowed {
-                return Err(SafeShellError::InjectionDetected(
-                    format!("Character not allowed in command: '{}' (0x{:02X})", ch, ch as u32),
-                ));
+                return Err(SafeShellError::InjectionDetected(format!(
+                    "Character not allowed in command: '{}' (0x{:02X})",
+                    ch, ch as u32
+                )));
             }
         }
         Ok(())
@@ -138,13 +142,13 @@ impl SafeShell {
     fn check_path(&self, path: &str) -> Result<(), SafeShellError> {
         // Blocked path prefixes
         let blocked_prefixes = [
-            "/etc",      // System config
-            "/proc",     // Process info
-            "/sys",      // Kernel info
-            "/root",     // Root home
-            "/var/log",  // Logs
-            "/home/",    // Home directories (except allowed ones)
-            "/dev",      // Devices
+            "/etc",     // System config
+            "/proc",    // Process info
+            "/sys",     // Kernel info
+            "/root",    // Root home
+            "/var/log", // Logs
+            "/home/",   // Home directories (except allowed ones)
+            "/dev",     // Devices
         ];
 
         for prefix in &blocked_prefixes {
@@ -157,9 +161,10 @@ impl SafeShell {
 
         // Check allowed directories
         let canonical = Path::new(path);
-        let is_allowed = self.config.allowed_dirs.iter().any(|dir| {
-            canonical.starts_with(dir) || canonical.to_string_lossy().starts_with(dir)
-        });
+        let is_allowed =
+            self.config.allowed_dirs.iter().any(|dir| {
+                canonical.starts_with(dir) || canonical.to_string_lossy().starts_with(dir)
+            });
 
         if !is_allowed {
             return Err(SafeShellError::DirectoryNotAllowed(
@@ -173,7 +178,7 @@ impl SafeShell {
     /// Extract command from input
     fn extract_command(&self, input: &str) -> Result<String, SafeShellError> {
         let trimmed = input.trim();
-        
+
         // Check length
         if trimmed.len() > self.config.max_command_length {
             return Err(SafeShellError::ExecutionFailed(
@@ -184,9 +189,7 @@ impl SafeShell {
         // Extract base command (first word)
         let parts: Vec<&str> = trimmed.split_whitespace().collect();
         if parts.is_empty() {
-            return Err(SafeShellError::ExecutionFailed(
-                "Empty command".to_string(),
-            ));
+            return Err(SafeShellError::ExecutionFailed("Empty command".to_string()));
         }
 
         let cmd = parts[0];
@@ -221,7 +224,11 @@ impl SafeShell {
 
         let parts: Vec<&str> = validated_cmd.split_whitespace().collect();
         let cmd = parts[0];
-        let args = if parts.len() > 1 { &parts[1..] } else { &[][..] };
+        let args = if parts.len() > 1 {
+            &parts[1..]
+        } else {
+            &[][..]
+        };
 
         // 4. Execute directly (no shell interpolation)
         let output = Command::new(cmd)

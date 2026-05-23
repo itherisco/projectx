@@ -3,11 +3,11 @@
 //! Manages conversation history and session state for chat interactions.
 //! Provides in-memory storage with TTL-based cleanup.
 
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
-use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
 
 const SESSION_TTL_SECONDS: u64 = 3600; // 1 hour
 const MAX_MESSAGES_PER_SESSION: usize = 50;
@@ -78,7 +78,7 @@ impl ChatSession {
     pub fn add_message(&mut self, message: ChatMessage) {
         self.messages.push(message);
         self.last_activity = Instant::now();
-        
+
         // Trim to max messages
         if self.messages.len() > MAX_MESSAGES_PER_SESSION {
             let excess = self.messages.len() - MAX_MESSAGES_PER_SESSION;
@@ -90,7 +90,7 @@ impl ChatSession {
     pub fn get_context_messages(&self) -> Vec<super::llm_client::Message> {
         // Get last N messages for context
         let start_idx = self.messages.len().saturating_sub(MAX_CONTEXT_MESSAGES);
-        
+
         self.messages[start_idx..]
             .iter()
             .map(|msg| super::llm_client::Message {
@@ -144,9 +144,9 @@ impl SessionManager {
     /// Create or get existing session
     pub fn get_or_create(&self, session_id: &str) -> Option<ChatSession> {
         self.cleanup_if_needed();
-        
+
         let mut sessions = self.sessions.write().ok()?;
-        
+
         if let Some(session) = sessions.get_mut(session_id) {
             // Update last activity
             session.last_activity = Instant::now();
@@ -163,9 +163,9 @@ impl SessionManager {
     /// Get session if it exists and is not expired
     pub fn get(&self, session_id: &str) -> Option<ChatSession> {
         self.cleanup_if_needed();
-        
+
         let mut sessions = self.sessions.write().ok()?;
-        
+
         if let Some(session) = sessions.get_mut(session_id) {
             if session.is_expired() {
                 log::info!("Session {} expired, removing", session_id);
@@ -186,7 +186,7 @@ impl SessionManager {
             Ok(s) => s,
             Err(_) => return false,
         };
-        
+
         if let Some(session) = sessions.get_mut(session_id) {
             session.add_message(message);
             true
@@ -205,19 +205,19 @@ impl SessionManager {
             Ok(s) => s,
             Err(_) => return false,
         };
-        
+
         sessions.remove(session_id).is_some()
     }
 
     /// Get all active sessions
     pub fn list_sessions(&self) -> Vec<String> {
         self.cleanup_if_needed();
-        
+
         let sessions = match self.sessions.read() {
             Ok(s) => s,
             Err(_) => return Vec::new(),
         };
-        
+
         sessions.keys().cloned().collect()
     }
 
@@ -227,7 +227,7 @@ impl SessionManager {
             Ok(s) => s,
             Err(_) => return 0,
         };
-        
+
         sessions.len()
     }
 
@@ -237,7 +237,7 @@ impl SessionManager {
             let last = self.last_cleanup.read().unwrap();
             last.elapsed() > Duration::from_secs(300) // Cleanup every 5 minutes
         };
-        
+
         if should_cleanup {
             self.cleanup();
         }
@@ -248,7 +248,7 @@ impl SessionManager {
             Ok(s) => s,
             Err(_) => return,
         };
-        
+
         let before_count = sessions.len();
         sessions.retain(|id, session| {
             if session.is_expired() {
@@ -258,12 +258,12 @@ impl SessionManager {
                 true
             }
         });
-        
+
         let removed = before_count - sessions.len();
         if removed > 0 {
             log::info!("Cleaned up {} expired sessions", removed);
         }
-        
+
         if let Ok(mut last) = self.last_cleanup.write() {
             *last = Instant::now();
         }
@@ -292,7 +292,7 @@ mod tests {
         let mut session = ChatSession::new("test-123");
         let msg = ChatMessage::new("user", "Hello");
         session.add_message(msg);
-        
+
         assert_eq!(session.messages.len(), 1);
         assert_eq!(session.messages[0].role, "user");
         assert_eq!(session.messages[0].content, "Hello");
@@ -301,23 +301,23 @@ mod tests {
     #[test]
     fn test_session_manager() {
         let manager = SessionManager::new();
-        
+
         // Create session
         let session = manager.get_or_create("session-1").unwrap();
         assert_eq!(session.session_id, "session-1");
-        
+
         // Add message
         let msg = ChatMessage::new("user", "Test");
         assert!(manager.add_message("session-1", msg));
-        
+
         // Get session
         let session = manager.get("session-1").unwrap();
         assert_eq!(session.messages.len(), 1);
-        
+
         // List sessions
         let sessions = manager.list_sessions();
         assert_eq!(sessions.len(), 1);
-        
+
         // Remove session
         assert!(manager.remove("session-1"));
         assert!(manager.get("session-1").is_none());

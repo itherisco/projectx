@@ -6,9 +6,9 @@
 //! 2. **Cgroup Resource Caps** - Metabolic budget enforcement
 //! 3. **Memory Boundary Guards** - Ring buffer protection
 
-pub mod seccomp;
 pub mod cgroup;
 pub mod memory;
+pub mod seccomp;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -18,9 +18,9 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use thiserror::Error;
 
 // Re-export constants
-pub use seccomp::{SeccompFilter, SeccompProfile, IsolationTier, PolicyValidator};
 pub use cgroup::{CgroupConfig, CgroupManager, CgroupUsage};
-pub use memory::{MemoryGuard, MemoryGuardConfig, MemoryValidator, RingBuffer, AccessResult};
+pub use memory::{AccessResult, MemoryGuard, MemoryGuardConfig, MemoryValidator, RingBuffer};
+pub use seccomp::{IsolationTier, PolicyValidator, SeccompFilter, SeccompProfile};
 
 #[allow(dead_code)]
 static SECCOMP_VIOLATION_LOGGED: AtomicBool = AtomicBool::new(false);
@@ -29,13 +29,23 @@ pub static LAST_VIOLATION: AtomicU32 = AtomicU32::new(0);
 
 /// Protected paths that should never be accessed
 static PROTECTED_PATHS: [&str; 10] = [
-    "/etc/shadow", "/etc/passwd", "/etc/gshadow", "/etc/group", "/boot",
-    "/root", "/proc/sys", "/sys/kernel/security", "/dev/mem", "/dev/kmem",
+    "/etc/shadow",
+    "/etc/passwd",
+    "/etc/gshadow",
+    "/etc/group",
+    "/boot",
+    "/root",
+    "/proc/sys",
+    "/sys/kernel/security",
+    "/dev/mem",
+    "/dev/kmem",
 ];
 
 /// Check if a path is protected
 pub fn is_protected_path(path: &str) -> bool {
-    PROTECTED_PATHS.iter().any(|&protected| path.starts_with(protected))
+    PROTECTED_PATHS
+        .iter()
+        .any(|&protected| path.starts_with(protected))
 }
 
 #[derive(Error, Debug)]
@@ -140,8 +150,12 @@ impl ViolationLogger {
 
 /// Log seccomp violation
 pub fn log_seccomp_violation(syscall: u32, reason: &str) {
-    log::warn!("[SECCOMP VIOLATION] {} ({}) - {}", 
-        ViolationLogger::syscall_name(syscall), syscall, reason);
+    log::warn!(
+        "[SECCOMP VIOLATION] {} ({}) - {}",
+        ViolationLogger::syscall_name(syscall),
+        syscall,
+        reason
+    );
 }
 
 /// Log path veto event
@@ -165,20 +179,29 @@ impl IsolationManager {
             layers: HashMap::new(),
         };
 
-        audit.layers.insert("seccomp".to_string(), serde_json::json!({
-            "enabled": self.config.enable_seccomp,
-            "profile": self.config.seccomp_profile,
-        }));
+        audit.layers.insert(
+            "seccomp".to_string(),
+            serde_json::json!({
+                "enabled": self.config.enable_seccomp,
+                "profile": self.config.seccomp_profile,
+            }),
+        );
 
-        audit.layers.insert("cgroup".to_string(), serde_json::json!({
-            "enabled": self.config.enable_cgroup,
-            "config": self.config.cgroup_config,
-        }));
+        audit.layers.insert(
+            "cgroup".to_string(),
+            serde_json::json!({
+                "enabled": self.config.enable_cgroup,
+                "config": self.config.cgroup_config,
+            }),
+        );
 
-        audit.layers.insert("memory_guard".to_string(), serde_json::json!({
-            "enabled": self.config.enable_memory_guard,
-            "config": self.config.memory_guard,
-        }));
+        audit.layers.insert(
+            "memory_guard".to_string(),
+            serde_json::json!({
+                "enabled": self.config.enable_memory_guard,
+                "config": self.config.memory_guard,
+            }),
+        );
 
         Ok(audit)
     }
@@ -218,24 +241,54 @@ impl TrustLevel {
                 &["read:memory", "read:status", "read:files", "query:system"]
             }
             TrustLevel::Level2Restricted => &[
-                "read:memory", "read:status", "read:files", "query:system",
-                "execute:read_only", "network:outbound_limited",
+                "read:memory",
+                "read:status",
+                "read:files",
+                "query:system",
+                "execute:read_only",
+                "network:outbound_limited",
             ],
             TrustLevel::Level3Supervised => &[
-                "read:memory", "read:status", "read:files", "write:temp",
-                "query:system", "execute:read_only", "execute:script_limited",
-                "network:outbound", "confirm:required",
+                "read:memory",
+                "read:status",
+                "read:files",
+                "write:temp",
+                "query:system",
+                "execute:read_only",
+                "execute:script_limited",
+                "network:outbound",
+                "confirm:required",
             ],
             TrustLevel::Level4Autonomous => &[
-                "read:memory", "read:status", "read:files", "write:temp", "write:workspace",
-                "query:system", "execute:read_only", "execute:script", "execute:shell_limited",
-                "network:outbound", "network:inbound_limited", "confirm:high_risk",
+                "read:memory",
+                "read:status",
+                "read:files",
+                "write:temp",
+                "write:workspace",
+                "query:system",
+                "execute:read_only",
+                "execute:script",
+                "execute:shell_limited",
+                "network:outbound",
+                "network:inbound_limited",
+                "confirm:high_risk",
             ],
             TrustLevel::Level5Sovereign => &[
-                "read:memory", "read:status", "read:files", "write:temp",
-                "write:workspace", "write:system_config", "query:system",
-                "execute:read_only", "execute:script", "execute:shell", "execute:privileged",
-                "network:outbound", "network:inbound", "confirm:none", "override:security",
+                "read:memory",
+                "read:status",
+                "read:files",
+                "write:temp",
+                "write:workspace",
+                "write:system_config",
+                "query:system",
+                "execute:read_only",
+                "execute:script",
+                "execute:shell",
+                "execute:privileged",
+                "network:outbound",
+                "network:inbound",
+                "confirm:none",
+                "override:security",
             ],
         }
     }
@@ -261,8 +314,12 @@ impl TrustLevel {
             TrustLevel::Level0Lockdown => "Total Lockdown - Read-only, no execution",
             TrustLevel::Level1ReadOnly => "Read-only - System queries only",
             TrustLevel::Level2Restricted => "Restricted - Limited execution, outbound network",
-            TrustLevel::Level3Supervised => "Supervised - Script execution, confirmation for high-risk",
-            TrustLevel::Level4Autonomous => "Autonomous - Full execution, high-risk requires confirm",
+            TrustLevel::Level3Supervised => {
+                "Supervised - Script execution, confirmation for high-risk"
+            }
+            TrustLevel::Level4Autonomous => {
+                "Autonomous - Full execution, high-risk requires confirm"
+            }
             TrustLevel::Level5Sovereign => "Sovereign - Full autonomous execution, no restrictions",
         }
     }
@@ -292,8 +349,18 @@ pub fn security_veto(
 ) -> SecurityVetoResult {
     let required_level = match required_capabilities.len() {
         0 => TrustLevel::Level1ReadOnly,
-        _ if required_capabilities.iter().any(|c| c.starts_with("execute:shell") || c.starts_with("execute:privileged")) => TrustLevel::Level5Sovereign,
-        _ if required_capabilities.iter().any(|c| c.starts_with("network:inbound")) => TrustLevel::Level4Autonomous,
+        _ if required_capabilities
+            .iter()
+            .any(|c| c.starts_with("execute:shell") || c.starts_with("execute:privileged")) =>
+        {
+            TrustLevel::Level5Sovereign
+        }
+        _ if required_capabilities
+            .iter()
+            .any(|c| c.starts_with("network:inbound")) =>
+        {
+            TrustLevel::Level4Autonomous
+        }
         _ => TrustLevel::Level3Supervised,
     };
 
@@ -302,7 +369,10 @@ pub fn security_veto(
             approved: false,
             trust_level,
             required_level,
-            reason: format!("Trust level too low. Required: {}, Current: {}", required_level, trust_level),
+            reason: format!(
+                "Trust level too low. Required: {}, Current: {}",
+                required_level, trust_level
+            ),
             required_capabilities: required_capabilities.to_vec(),
         };
     }
@@ -355,7 +425,7 @@ fn check_in_container() -> bool {
 /// Verify isolation status
 pub fn verify_isolation() -> IsolationResult<IsolationStatus> {
     let in_container = check_in_container();
-    
+
     let status = IsolationStatus {
         timestamp: Utc::now(),
         is_isolated: true, // Simplified for modular version
@@ -364,7 +434,7 @@ pub fn verify_isolation() -> IsolationResult<IsolationStatus> {
         net_ns_isolated: true,
         in_cgroup: in_container || !in_container, // Always true for now
     };
-    
+
     Ok(status)
 }
 
@@ -382,7 +452,13 @@ pub fn verify_legality() -> IsolationResult<IsolationStatus> {
 pub extern "C" fn isolation_within_budget() -> i32 {
     let config = CgroupConfig::default();
     match config.get_usage() {
-        Ok(usage) => if usage.within_budget { 1 } else { 0 },
+        Ok(usage) => {
+            if usage.within_budget {
+                1
+            } else {
+                0
+            }
+        }
         Err(_) => -1,
     }
 }

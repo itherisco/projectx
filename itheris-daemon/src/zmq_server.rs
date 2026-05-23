@@ -14,17 +14,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
-use zmq::{Context, PUB, REP};
 use uuid::Uuid;
+use zmq::{Context, PUB, REP};
 
 static LAST_HEARTBEAT: AtomicU64 = AtomicU64::new(0);
 const HEALTH_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 const MAX_BIND_RETRIES: u32 = 5;
 
-use crate::kernel::{ItherisDaemonKernel, KernelAction, ActionType, RiskLevel};
-use crate::safe_shell;
+use crate::chat_session::{ChatMessage, SessionManager};
+use crate::kernel::{ActionType, ItherisDaemonKernel, KernelAction, RiskLevel};
 use crate::llm_client::LLMClient;
-use crate::chat_session::{SessionManager, ChatMessage};
+use crate::safe_shell;
 
 // Read ZMQ ports from environment variables with defaults
 // Telemetry broadcast on 5555 (for GUI SUB socket)
@@ -33,18 +33,21 @@ pub fn chat_port() -> u16 {
     std::env::var("ITHERIS_ZMQ_CHAT_PORT")
         .ok()
         .and_then(|p| p.parse().ok())
-        .unwrap_or(5557)  // Use 5557 to avoid conflict with Julia on 5555/5556
+        .unwrap_or(5557) // Use 5557 to avoid conflict with Julia on 5555/5556
 }
 
 pub fn metrics_port() -> u16 {
     std::env::var("ITHERIS_ZMQ_METRICS_PORT")
         .ok()
         .and_then(|p| p.parse().ok())
-        .unwrap_or(5558)  // Use 5558 to avoid conflict with Julia on 5555/5556
+        .unwrap_or(5558) // Use 5558 to avoid conflict with Julia on 5555/5556
 }
 
 fn is_controlled_launch_target(app: &str) -> bool {
-    matches!(app, "xterm" | "firefox" | "gedit" | "chromium" | "google-chrome")
+    matches!(
+        app,
+        "xterm" | "firefox" | "gedit" | "chromium" | "google-chrome"
+    )
 }
 
 fn exponential_backoff(attempt: u32) -> Duration {
@@ -72,34 +75,71 @@ fn handle_controlled_chat_message_with_kernel(
     }
 
     // Determine action type and risk level based on command
-    let (action_type, risk_level, capability_id) = if let Some(app_raw) = trimmed.strip_prefix("Launch ") {
-        let app = app_raw.trim();
-        if !is_controlled_launch_target(app) {
-            return (
-                false,
-                format!("controlled_policy:launch_not_allowed:{}", app),
+    let (action_type, risk_level, capability_id) =
+        if let Some(app_raw) = trimmed.strip_prefix("Launch ") {
+            let app = app_raw.trim();
+            if !is_controlled_launch_target(app) {
+                return (
+                    false,
+                    format!("controlled_policy:launch_not_allowed:{}", app),
+                );
+            }
+            (
+                ActionType::SpawnProcess,
+                RiskLevel::Medium,
+                format!("launch:{}", app),
+            )
+        } else {
+            let cmd = trimmed.split_whitespace().next().unwrap_or("");
+            let allowed = matches!(
+                cmd,
+                "echo"
+                    | "pwd"
+                    | "date"
+                    | "hostname"
+                    | "ping"
+                    | "ls"
+                    | "cat"
+                    | "whoami"
+                    | "uname"
+                    | "head"
+                    | "tail"
+                    | "wc"
+                    | "sort"
+                    | "uniq"
+                    | "grep"
+                    | "ps"
+                    | "top"
+                    | "df"
+                    | "du"
+                    | "free"
+                    | "uptime"
+                    | "id"
+                    | "groups"
+                    | "which"
+                    | "whereis"
+                    | "stat"
+                    | "file"
             );
-        }
-        (ActionType::SpawnProcess, RiskLevel::Medium, format!("launch:{}", app))
-    } else {
-        let cmd = trimmed.split_whitespace().next().unwrap_or("");
-        let allowed = matches!(cmd, 
-            "echo" | "pwd" | "date" | "hostname" | "ping" | "ls" | "cat" | "whoami" | "uname" | 
-            "head" | "tail" | "wc" | "sort" | "uniq" | "grep" | "ps" | "top" | "df" | "du" |
-            "free" | "uptime" | "id" | "groups" | "which" | "whereis" | "stat" | "file"
-        );
-        if !allowed {
-            return (
-                false,
-                format!("controlled_policy:command_not_allowed:{}", cmd),
-            );
-        }
-        (ActionType::Execute, RiskLevel::Low, format!("shell:{}", cmd))
-    };
+            if !allowed {
+                return (
+                    false,
+                    format!("controlled_policy:command_not_allowed:{}", cmd),
+                );
+            }
+            (
+                ActionType::Execute,
+                RiskLevel::Low,
+                format!("shell:{}", cmd),
+            )
+        };
 
     // Create kernel action for approval
     // Using test_user identity which has Execute capability registered
-    let action = KernelAction { priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
+    let action = KernelAction {
+        priority: Some(1.0),
+        reward: Some(0.8),
+        risk: Some(0.0),
         id: format!("zmq_{}_{}", session_id, Uuid::new_v4()),
         action_type,
         target: capability_id,
@@ -118,10 +158,7 @@ fn handle_controlled_chat_message_with_kernel(
         let execution_result = if let Some(app_raw) = trimmed.strip_prefix("Launch ") {
             match std::process::Command::new(app_raw.trim()).spawn() {
                 Ok(_child) => (true, format!("launched: {}", app_raw.trim())),
-                Err(e) => (
-                    false,
-                    format!("launch_failed: {}", e),
-                ),
+                Err(e) => (false, format!("launch_failed: {}", e)),
             }
         } else {
             match safe_shell::execute(trimmed) {
@@ -129,13 +166,18 @@ fn handle_controlled_chat_message_with_kernel(
                     if exec_result.success {
                         (true, exec_result.stdout.trim().to_string())
                     } else {
-                        (false, format!("command_failed: {}", exec_result.stderr.trim()))
+                        (
+                            false,
+                            format!("command_failed: {}", exec_result.stderr.trim()),
+                        )
                     }
                 }
                 Err(e) => {
                     let denial_code = match e.to_string().as_str() {
                         s if s.contains("injection") => "safe_shell:injection_detected",
-                        s if s.contains("path") || s.contains("directory") => "safe_shell:path_not_allowed",
+                        s if s.contains("path") || s.contains("directory") => {
+                            "safe_shell:path_not_allowed"
+                        }
                         s if s.contains("not allowed") => "safe_shell:command_not_allowed",
                         _ => "safe_shell:execution_failed",
                     };
@@ -203,11 +245,11 @@ pub fn start_zmq_metrics_publisher(kernel: Arc<ItherisDaemonKernel>) {
     thread::spawn(move || {
         let ctx = Context::new();
         let publisher = ctx.socket(PUB).expect("Failed to create PUB socket");
-        
+
         let _ = publisher.set_linger(1000);
         let _ = publisher.set_rcvhwm(1000);
         let _ = publisher.set_sndhwm(1000);
-        
+
         let mut bind_success = false;
         for attempt in 0..MAX_BIND_RETRIES {
             match publisher.bind(&format!("tcp://*:{}", metrics_port())) {
@@ -228,7 +270,7 @@ pub fn start_zmq_metrics_publisher(kernel: Arc<ItherisDaemonKernel>) {
                 }
             }
         }
-        
+
         if !bind_success {
             log::error!(
                 "ZMQ metrics publisher disabled: failed to bind to port {} after {} attempts",
@@ -238,34 +280,50 @@ pub fn start_zmq_metrics_publisher(kernel: Arc<ItherisDaemonKernel>) {
             return;
         }
 
-        log::info!("ZMQ metrics publisher bound to tcp://*:{}; broadcasting telemetry every 200ms", metrics_port());
+        log::info!(
+            "ZMQ metrics publisher bound to tcp://*:{}; broadcasting telemetry every 200ms",
+            metrics_port()
+        );
 
         loop {
             thread::sleep(Duration::from_millis(200));
 
             let stats = kernel.get_stats_blocking();
             let julia_healthy = kernel.check_julia_heartbeat_blocking();
-            
-            LAST_HEARTBEAT.store(chrono::Utc::now().timestamp_millis() as u64, Ordering::Relaxed);
-            
+
+            LAST_HEARTBEAT.store(
+                chrono::Utc::now().timestamp_millis() as u64,
+                Ordering::Relaxed,
+            );
+
             let (cpu_usage, mem_info) = collect_system_metrics();
-            
+
             // Calculate memory percentage
             let memory_pct = if mem_info.1 > 0 {
                 (mem_info.0 as f32 / mem_info.1 as f32) * 100.0
             } else {
                 0.0
             };
-            
+
             // Build dashboard telemetry format for itheris_gui.py
             let dashboard_telemetry = DashboardTelemetry {
                 cpu_usage: cpu_usage,
                 memory_used_pct: memory_pct,
-                julia_status: if julia_healthy { "ACTIVE".to_string() } else { "OFFLINE".to_string() },
-                log_line: format!("[{}] Warden alive. Cycles: {}, Trust: {}", 
+                julia_status: if julia_healthy {
+                    "ACTIVE".to_string()
+                } else {
+                    "OFFLINE".to_string()
+                },
+                log_line: format!(
+                    "[{}] Warden alive. Cycles: {}, Trust: {}",
                     chrono::Utc::now().to_rfc3339(),
                     stats.approved + stats.blocked,
-                    if stats.warden_healthy { "STANDARD" } else { "RESTRICTED" }),
+                    if stats.warden_healthy {
+                        "STANDARD"
+                    } else {
+                        "RESTRICTED"
+                    }
+                ),
             };
 
             let payload = serde_json::to_string(&dashboard_telemetry).unwrap_or_else(|_| {
@@ -304,9 +362,17 @@ fn collect_system_metrics() -> (f32, (u64, u64)) {
     if let Ok(content) = std::fs::read_to_string("/proc/meminfo") {
         for line in content.lines() {
             if line.starts_with("MemTotal:") {
-                mem_total_kb = line.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+                mem_total_kb = line
+                    .split_whitespace()
+                    .nth(1)
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0);
             } else if line.starts_with("MemAvailable:") {
-                let available = line.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+                let available = line
+                    .split_whitespace()
+                    .nth(1)
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0);
                 mem_used_kb = mem_total_kb.saturating_sub(available);
             }
         }
@@ -322,7 +388,10 @@ pub fn start_zmq_chat_server(
     llm_client: Option<LLMClient>,
     session_manager: Arc<SessionManager>,
 ) {
-    log::info!("Starting ZMQ chat server on port {} (with kernel approval)", chat_port());
+    log::info!(
+        "Starting ZMQ chat server on port {} (with kernel approval)",
+        chat_port()
+    );
 
     thread::spawn(move || {
         let kernel_ref = kernel.clone();
@@ -334,7 +403,7 @@ pub fn start_zmq_chat_server(
         let _ = chat_socket.set_sndtimeo(5000);
         let _ = chat_socket.set_rcvhwm(1000);
         let _ = chat_socket.set_sndhwm(1000);
-        
+
         let mut bind_success = false;
         for attempt in 0..MAX_BIND_RETRIES {
             match chat_socket.bind(&format!("tcp://*:{}", chat_port())) {
@@ -355,7 +424,7 @@ pub fn start_zmq_chat_server(
                 }
             }
         }
-        
+
         if !bind_success {
             log::error!(
                 "ZMQ chat server disabled: failed to bind to port {} after {} attempts",
@@ -366,7 +435,7 @@ pub fn start_zmq_chat_server(
         }
 
         log::info!("ZMQ chat server bound to tcp://*:{}", chat_port());
-        
+
         let mut last_health_check = Instant::now();
 
         loop {
@@ -377,7 +446,10 @@ pub fn start_zmq_chat_server(
                         "Received bytes (not UTF-8): {:?}",
                         &bytes[..bytes.len().min(20)]
                     );
-                    LAST_HEARTBEAT.store(chrono::Utc::now().timestamp_millis() as u64, Ordering::Relaxed);
+                    LAST_HEARTBEAT.store(
+                        chrono::Utc::now().timestamp_millis() as u64,
+                        Ordering::Relaxed,
+                    );
                     let msg_str = String::from_utf8_lossy(&bytes);
                     msg_str.to_string()
                 }
@@ -388,9 +460,12 @@ pub fn start_zmq_chat_server(
                 }
             };
 
-            LAST_HEARTBEAT.store(chrono::Utc::now().timestamp_millis() as u64, Ordering::Relaxed);
+            LAST_HEARTBEAT.store(
+                chrono::Utc::now().timestamp_millis() as u64,
+                Ordering::Relaxed,
+            );
             log::debug!("Received: {}", msg);
-            
+
             if last_health_check.elapsed() >= HEALTH_CHECK_INTERVAL {
                 last_health_check = Instant::now();
                 let _ = health_check(&kernel_ref);
@@ -424,7 +499,7 @@ pub fn start_zmq_chat_server(
 
                     // Get or create session for conversation history
                     let session = session_manager.get_or_create(session_id);
-                    
+
                     // Add user message to session
                     let user_msg = ChatMessage::new("user", content);
                     session_manager.add_message(session_id, user_msg.clone());
@@ -432,20 +507,28 @@ pub fn start_zmq_chat_server(
                     // Generate LLM response if available
                     let response_content = if let Some(ref llm) = llm_client {
                         // Build context from session history
-                        let context_messages = session.as_ref()
+                        let context_messages = session
+                            .as_ref()
                             .map(|s| s.get_context_messages())
                             .unwrap_or_default();
-                        
+
                         // Call LLM using Tokio runtime (needed in this synchronous thread context)
-                        let rt = tokio::runtime::Runtime::new().expect("Failed to create Tokio runtime");
+                        let rt =
+                            tokio::runtime::Runtime::new().expect("Failed to create Tokio runtime");
                         match rt.block_on(llm.chat(context_messages)) {
                             Ok(llm_response) => {
-                                log::info!("LLM response generated ({} tokens)", llm_response.tokens_used);
+                                log::info!(
+                                    "LLM response generated ({} tokens)",
+                                    llm_response.tokens_used
+                                );
                                 llm_response.content
                             }
                             Err(e) => {
                                 log::error!("LLM request failed: {}", e);
-                                format!("I'm having trouble connecting to my language model. Error: {}", e)
+                                format!(
+                                    "I'm having trouble connecting to my language model. Error: {}",
+                                    e
+                                )
                             }
                         }
                     } else {
@@ -455,7 +538,7 @@ pub fn start_zmq_chat_server(
                             kernel_ref.clone(),
                             session_id,
                         );
-                        
+
                         if approved {
                             format!("Command executed: {}", reason)
                         } else {
@@ -551,16 +634,26 @@ pub fn start_zmq_server(
         const MAX_ZMQ_FALLBACK_ATTEMPTS: u16 = 10;
 
         // Find available ports for ZMQ
-        let chat_port_actual = find_available_zmq_port(chat_port(), MAX_ZMQ_FALLBACK_ATTEMPTS).await;
-        let metrics_port_actual = find_available_zmq_port(metrics_port(), MAX_ZMQ_FALLBACK_ATTEMPTS).await;
+        let chat_port_actual =
+            find_available_zmq_port(chat_port(), MAX_ZMQ_FALLBACK_ATTEMPTS).await;
+        let metrics_port_actual =
+            find_available_zmq_port(metrics_port(), MAX_ZMQ_FALLBACK_ATTEMPTS).await;
 
         let original_chat_port = chat_port();
         let original_metrics_port = metrics_port();
         if chat_port_actual != original_chat_port {
-            log::warn!("⚠️ ZMQ chat server using fallback port {} (original {} in use)", chat_port_actual, original_chat_port);
+            log::warn!(
+                "⚠️ ZMQ chat server using fallback port {} (original {} in use)",
+                chat_port_actual,
+                original_chat_port
+            );
         }
         if metrics_port_actual != original_metrics_port {
-            log::warn!("⚠️ ZMQ metrics server using fallback port {} (original {} in use)", metrics_port_actual, original_metrics_port);
+            log::warn!(
+                "⚠️ ZMQ metrics server using fallback port {} (original {} in use)",
+                metrics_port_actual,
+                original_metrics_port
+            );
         }
 
         log::info!(

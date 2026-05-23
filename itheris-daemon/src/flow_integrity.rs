@@ -17,16 +17,16 @@
 
 use aes_gcm::aead::{Aead, KeyInit, OsRng};
 use aes_gcm::Aes256Gcm;
-use rand_core::RngCore;
 use chrono::Utc;
+use constant_time_eq::constant_time_eq;
 use hmac::{Hmac, Mac};
 use once_cell::sync::Lazy;
+use rand_core::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::sync::RwLock;
 use thiserror::Error;
-use constant_time_eq::constant_time_eq;
 
 // HMAC type
 type HmacSha256 = Hmac<Sha256>;
@@ -254,7 +254,7 @@ impl FlowIntegrityGate {
     }
 
     /// Issue a flow token
-    /// 
+    ///
     /// # Arguments
     /// * `capability_id` - What capability this token authorizes
     /// * `params` - Execution parameters (JSON string)
@@ -310,19 +310,20 @@ impl FlowIntegrityGate {
         };
 
         // Store token
-        self.active_tokens.insert(token.token_id.clone(), token.clone());
+        self.active_tokens
+            .insert(token.token_id.clone(), token.clone());
         self.stats.tokens_issued += 1;
 
         Ok(token)
     }
 
     /// Verify a flow token
-    /// 
+    ///
     /// # Arguments
     /// * `token` - The token to verify
     /// * `capability_id` - Expected capability ID (for anti-redirect)
     /// * `params` - Execution parameters (for integrity check)
-    /// 
+    ///
     /// # Returns
     /// (is_valid, reason)
     pub fn verify_token(
@@ -350,10 +351,13 @@ impl FlowIntegrityGate {
         // 3. Verify capability (anti-redirect)
         if token.capability_id != capability_id {
             self.stats.tokens_rejected += 1;
-            return (false, format!(
-                "Capability mismatch: expected {}, got {}",
-                capability_id, token.capability_id
-            ));
+            return (
+                false,
+                format!(
+                    "Capability mismatch: expected {}, got {}",
+                    capability_id, token.capability_id
+                ),
+            );
         }
 
         // 4. Verify parameters (anti-tampering)
@@ -383,7 +387,7 @@ impl FlowIntegrityGate {
         // 6. Mark as used (single-use enforcement)
         self.used_tokens.insert(token.token_id.clone());
         self.active_tokens.remove(&token.token_id);
-        
+
         self.stats.tokens_verified += 1;
 
         (true, "OK".to_string())
@@ -392,7 +396,7 @@ impl FlowIntegrityGate {
     /// Cleanup expired tokens
     pub fn cleanup(&mut self) -> usize {
         let now = Utc::now().timestamp() as u64;
-        
+
         let expired: Vec<String> = self
             .active_tokens
             .iter()
@@ -408,14 +412,19 @@ impl FlowIntegrityGate {
         let _cutoff = now - 3600;
         if self.used_tokens.len() > 1000 {
             // Very simplified cleanup since we can't borrow self in retain
-            let to_remove: Vec<String> = self.used_tokens.iter().take(self.used_tokens.len() - 1000).cloned().collect();
+            let to_remove: Vec<String> = self
+                .used_tokens
+                .iter()
+                .take(self.used_tokens.len() - 1000)
+                .cloned()
+                .collect();
             for id in to_remove {
                 self.used_tokens.remove(&id);
             }
         }
 
         self.stats.tokens_expired += expired.len() as u64;
-        
+
         expired.len()
     }
 
@@ -448,7 +457,10 @@ impl FlowIntegrityGate {
                 }
                 Err(e) => {
                     // FAIL-CLOSED: Encryption failure = panic - never fall back to plaintext
-                    panic!("SECURITY CRITICAL: AES-GCM encryption failed for token serialization: {}", e);
+                    panic!(
+                        "SECURITY CRITICAL: AES-GCM encryption failed for token serialization: {}",
+                        e
+                    );
                 }
             }
         }
@@ -462,18 +474,20 @@ impl FlowIntegrityGate {
         let decrypted_json = if let Ok(combined) = hex::decode(data) {
             if combined.len() >= 12 {
                 if let Some(key) = self.secret_key {
-                    let cipher = Aes256Gcm::new_from_slice(&key)
-                        .map_err(|e| FlowIntegrityError::VerificationFailed(format!("Invalid key: {}", e)))?;
+                    let cipher = Aes256Gcm::new_from_slice(&key).map_err(|e| {
+                        FlowIntegrityError::VerificationFailed(format!("Invalid key: {}", e))
+                    })?;
                     let (nonce_bytes, ciphertext) = combined.split_at(12);
                     let nonce = aes_gcm::Nonce::from_slice(nonce_bytes);
 
                     match cipher.decrypt(nonce, ciphertext) {
-                        Ok(plaintext) => String::from_utf8(plaintext)
-                            .map_err(|e| FlowIntegrityError::VerificationFailed(format!("Invalid UTF-8: {}", e)))?,
+                        Ok(plaintext) => String::from_utf8(plaintext).map_err(|e| {
+                            FlowIntegrityError::VerificationFailed(format!("Invalid UTF-8: {}", e))
+                        })?,
                         Err(_) => {
                             // Decryption failed - return Unauthorized status
                             return Err(FlowIntegrityError::VerificationFailed(
-                                "Token decryption failed - invalid or tampered token".to_string()
+                                "Token decryption failed - invalid or tampered token".to_string(),
                             ));
                         }
                     }
@@ -512,9 +526,8 @@ impl Default for FlowIntegrityGate {
 }
 
 // Global flow gate instance
-static FLOW_GATE: Lazy<RwLock<FlowIntegrityGate>> = Lazy::new(|| {
-    RwLock::new(FlowIntegrityGate::new())
-});
+static FLOW_GATE: Lazy<RwLock<FlowIntegrityGate>> =
+    Lazy::new(|| RwLock::new(FlowIntegrityGate::new()));
 
 /// Initialize flow gate with secret
 pub fn init(secret: &[u8; 32]) {
@@ -527,13 +540,23 @@ pub fn is_initialized() -> bool {
 }
 
 /// Issue a flow token
-pub fn issue_token(capability_id: &str, params: &str, risk_level: RiskLevel) -> Result<FlowToken, FlowIntegrityError> {
-    FLOW_GATE.write().unwrap().issue_token(capability_id, params, risk_level)
+pub fn issue_token(
+    capability_id: &str,
+    params: &str,
+    risk_level: RiskLevel,
+) -> Result<FlowToken, FlowIntegrityError> {
+    FLOW_GATE
+        .write()
+        .unwrap()
+        .issue_token(capability_id, params, risk_level)
 }
 
 /// Verify a flow token
 pub fn verify_token(token: &FlowToken, capability_id: &str, params: &str) -> (bool, String) {
-    FLOW_GATE.write().unwrap().verify_token(token, capability_id, params)
+    FLOW_GATE
+        .write()
+        .unwrap()
+        .verify_token(token, capability_id, params)
 }
 
 /// Serialize token for Julia
@@ -611,7 +634,7 @@ impl FlowIntegrityGate {
     }
 
     /// Sign a request with HMAC-SHA256
-    /// 
+    ///
     /// The signature covers: nonce|timestamp|capability_id|params|flow_token_id
     pub fn sign_request(
         &self,
@@ -672,11 +695,14 @@ impl FlowIntegrityGate {
             return Ok(false);
         }
 
-        Ok(constant_time_eq(computed.as_bytes(), request.signature_hex.as_bytes()))
+        Ok(constant_time_eq(
+            computed.as_bytes(),
+            request.signature_hex.as_bytes(),
+        ))
     }
 
     /// Sign a response with HMAC-SHA256
-    /// 
+    ///
     /// The signature covers: nonce|timestamp|success|response_data
     pub fn sign_response(
         &self,
@@ -719,7 +745,10 @@ impl FlowIntegrityGate {
             return Ok(false);
         }
 
-        Ok(constant_time_eq(computed.as_bytes(), response.signature_hex.as_bytes()))
+        Ok(constant_time_eq(
+            computed.as_bytes(),
+            response.signature_hex.as_bytes(),
+        ))
     }
 
     /// Create a signed request
@@ -732,13 +761,8 @@ impl FlowIntegrityGate {
         let nonce = Self::generate_nonce();
         let timestamp = Utc::now().timestamp() as u64;
 
-        let signature_hex = self.sign_request(
-            &nonce,
-            timestamp,
-            capability_id,
-            params,
-            flow_token_id,
-        )?;
+        let signature_hex =
+            self.sign_request(&nonce, timestamp, capability_id, params, flow_token_id)?;
 
         Ok(SignedRequest {
             nonce,
@@ -759,12 +783,7 @@ impl FlowIntegrityGate {
     ) -> Result<SignedResponse, SigningError> {
         let timestamp = Utc::now().timestamp() as u64;
 
-        let signature_hex = self.sign_response(
-            nonce,
-            timestamp,
-            success,
-            response_data,
-        )?;
+        let signature_hex = self.sign_response(nonce, timestamp, success, response_data)?;
 
         Ok(SignedResponse {
             nonce: nonce.to_string(),
@@ -843,9 +862,10 @@ mod tests {
         OsRng.fill_bytes(&mut secret);
         gate.initialize(&secret);
 
-        let token = gate.issue_token("safe_shell", r#"{"command": "echo test"}"#, RiskLevel::Low)
+        let token = gate
+            .issue_token("safe_shell", r#"{"command": "echo test"}"#, RiskLevel::Low)
             .unwrap();
-        
+
         assert!(!token.token_id.is_empty());
         assert_eq!(token.capability_id, "safe_shell");
     }
@@ -858,11 +878,12 @@ mod tests {
         gate.initialize(&secret);
 
         let params = r#"{"command": "echo test"}"#;
-        let token = gate.issue_token("safe_shell", params, RiskLevel::Low)
+        let token = gate
+            .issue_token("safe_shell", params, RiskLevel::Low)
             .unwrap();
 
         let (valid, _) = gate.verify_token(&token, "safe_shell", params);
-        
+
         assert!(valid);
     }
 
@@ -874,12 +895,13 @@ mod tests {
         gate.initialize(&secret);
 
         let params = r#"{"command": "echo test"}"#;
-        let token = gate.issue_token("safe_shell", params, RiskLevel::Low)
+        let token = gate
+            .issue_token("safe_shell", params, RiskLevel::Low)
             .unwrap();
 
         // Try to use for different capability
         let (valid, _) = gate.verify_token(&token, "safe_http", params);
-        
+
         assert!(!valid);
     }
 
@@ -891,7 +913,8 @@ mod tests {
         gate.initialize(&secret);
 
         let params = r#"{"command": "echo test"}"#;
-        let token = gate.issue_token("safe_shell", params, RiskLevel::Low)
+        let token = gate
+            .issue_token("safe_shell", params, RiskLevel::Low)
             .unwrap();
 
         // First use should succeed
@@ -907,7 +930,7 @@ mod tests {
     fn test_nonce_generation() {
         let nonce1 = generate_nonce();
         let nonce2 = generate_nonce();
-        
+
         assert_eq!(nonce1.len(), 32); // 16 bytes = 32 hex chars
         assert_ne!(nonce1, nonce2); // Should be unique
     }
@@ -920,15 +943,14 @@ mod tests {
         gate.initialize(&secret);
 
         let params = r#"{"command": "echo test"}"#;
-        let token = gate.issue_token("safe_shell", params, RiskLevel::Low)
+        let token = gate
+            .issue_token("safe_shell", params, RiskLevel::Low)
             .unwrap();
 
         // Create signed request
-        let request = gate.create_signed_request(
-            "safe_shell",
-            params,
-            &token.token_id,
-        ).unwrap();
+        let request = gate
+            .create_signed_request("safe_shell", params, &token.token_id)
+            .unwrap();
 
         assert!(!request.nonce.is_empty());
         assert!(!request.signature_hex.is_empty());
@@ -947,13 +969,11 @@ mod tests {
         gate.initialize(&secret);
 
         let nonce = generate_nonce();
-        
+
         // Create signed response
-        let response = gate.create_signed_response(
-            &nonce,
-            true,
-            "{\"result\": \"success\"}",
-        ).unwrap();
+        let response = gate
+            .create_signed_response(&nonce, true, "{\"result\": \"success\"}")
+            .unwrap();
 
         assert_eq!(response.nonce, nonce);
         assert!(response.success);
@@ -967,7 +987,7 @@ mod tests {
     #[test]
     fn test_timestamp_validation() {
         let now = current_timestamp();
-        
+
         // Current timestamp should be valid
         assert!(validate_timestamp(now, 60).is_ok());
 

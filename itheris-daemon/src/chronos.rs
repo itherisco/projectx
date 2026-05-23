@@ -3,13 +3,13 @@
 //! Implements proactive triggers for Level 4 Autonomy.
 //! Schedules background tasks and triggers initiative protocols.
 
-use chrono::{DateTime, Utc, Timelike};
-use std::collections::BinaryHeap;
+use crate::voice::speak;
+use chrono::{DateTime, Timelike, Utc};
 use std::cmp::Ordering;
+use std::collections::BinaryHeap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use uuid::Uuid;
-use crate::voice::speak;
 
 /// A scheduled proactive task
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,7 +25,9 @@ pub struct ProactiveTask {
 impl Ord for ProactiveTask {
     fn cmp(&self, other: &Self) -> Ordering {
         // Earlier tasks come first
-        other.schedule_at.cmp(&self.schedule_at)
+        other
+            .schedule_at
+            .cmp(&self.schedule_at)
             .then_with(|| self.priority.cmp(&other.priority))
     }
 }
@@ -62,7 +64,11 @@ impl Chronos {
 
     /// Schedule a task
     pub fn schedule(&mut self, task: ProactiveTask) {
-        log::info!("⏳ Scheduled proactive task: {} for {}", task.name, task.schedule_at);
+        log::info!(
+            "⏳ Scheduled proactive task: {} for {}",
+            task.name,
+            task.schedule_at
+        );
         self.tasks.push(task);
     }
 
@@ -102,7 +108,10 @@ impl Chronos {
     /// Add a morning briefing task
     pub fn add_morning_briefing(&mut self) {
         let now = Utc::now();
-        let briefing_time = now.with_hour(8).and_then(|t| t.with_minute(0)).unwrap_or(now);
+        let briefing_time = now
+            .with_hour(8)
+            .and_then(|t| t.with_minute(0))
+            .unwrap_or(now);
 
         // If it's already past 8 AM today, schedule for tomorrow
         let briefing_time = if briefing_time <= now {
@@ -166,7 +175,10 @@ async fn trigger_proactive_script(script_path: &str) -> Result<(), String> {
     crate::ipc_server::broadcast_alert("CHRONOS", &format!("Executing: {}", script_path));
 
     if script_path.contains("morning_briefing") {
-        crate::ipc_server::broadcast_alert("BRIEFING", "MORNING BRIEFING: System Healthy. Recon complete. Startup Act review pending.");
+        crate::ipc_server::broadcast_alert(
+            "BRIEFING",
+            "MORNING BRIEFING: System Healthy. Recon complete. Startup Act review pending.",
+        );
     }
 
     Ok(())

@@ -15,7 +15,7 @@
 //! - Memory-safe cleanup with zeroing of sensitive data
 //! - Cross-session data leak prevention
 
-use base64::{Engine as _, engine::general_purpose};
+use base64::{engine::general_purpose, Engine as _};
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use dashmap::DashMap;
 use serde::{Deserialize, Serialize};
@@ -27,7 +27,7 @@ use std::time::Instant;
 use uuid::Uuid;
 
 use crate::jwt_auth::{Claims, JWTAuth, Role};
-use crate::user_store::{UserStore, User, UserPreferences, UserStoreError};
+use crate::user_store::{User, UserPreferences, UserStore, UserStoreError};
 
 const DEFAULT_SLIDING_WINDOW_SECS: u64 = 3600;
 const DEFAULT_MAX_LIFETIME_SECS: u64 = 86400;
@@ -148,7 +148,8 @@ impl SecureSession {
 
     pub fn needs_refresh(&self) -> bool {
         let now = Utc::now();
-        let grace_deadline = self.expires_at + ChronoDuration::seconds(DEFAULT_GRACE_PERIOD_SECS as i64);
+        let grace_deadline =
+            self.expires_at + ChronoDuration::seconds(DEFAULT_GRACE_PERIOD_SECS as i64);
         now > self.expires_at && now <= grace_deadline
     }
 
@@ -249,19 +250,23 @@ impl SecureSessionManager {
     fn extract_jti_from_token(&self, token: &str) -> Result<String, SecureSessionError> {
         let parts: Vec<&str> = token.split('.').collect();
         if parts.len() != 3 {
-            return Err(SecureSessionError::InvalidToken("Invalid token format".to_string()));
+            return Err(SecureSessionError::InvalidToken(
+                "Invalid token format".to_string(),
+            ));
         }
 
         let payload = parts[1];
         let padding_needed = (4 - payload.len() % 4) % 4;
         let padded = format!("{}{}", payload, "=".repeat(padding_needed));
-        let decoded = general_purpose::STANDARD.decode(&padded)
-            .map_err(|e| SecureSessionError::InvalidToken(format!("Failed to decode token: {e}")))?;
+        let decoded = general_purpose::STANDARD.decode(&padded).map_err(|e| {
+            SecureSessionError::InvalidToken(format!("Failed to decode token: {e}"))
+        })?;
 
         let claims_json: serde_json::Value = serde_json::from_slice(&decoded)
             .map_err(|e| SecureSessionError::InvalidToken(format!("Invalid token payload: {e}")))?;
 
-        claims_json.get("jti")
+        claims_json
+            .get("jti")
             .and_then(|v| v.as_str())
             .map(|s| s.to_string())
             .ok_or_else(|| SecureSessionError::InvalidToken("Missing jti in token".to_string()))
@@ -284,13 +289,19 @@ impl SecureSessionManager {
         let username = username.as_ref();
         self.cleanup_expired_sessions();
 
-        let user = self.user_store.authenticate(username, password)
+        let user = self
+            .user_store
+            .authenticate(username, password)
             .map_err(|e| SecureSessionError::Authentication(e.to_string()))?;
 
         let user_lock = self.get_user_lock(&user.id);
-        let _guard = user_lock.lock().map_err(|_| SecureSessionError::LockPoisoned)?;
+        let _guard = user_lock
+            .lock()
+            .map_err(|_| SecureSessionError::LockPoisoned)?;
 
-        let session_count = self.user_sessions.get(&user.id)
+        let session_count = self
+            .user_sessions
+            .get(&user.id)
             .map(|s| s.len())
             .unwrap_or(0);
 
@@ -298,29 +309,30 @@ impl SecureSessionManager {
             self.remove_oldest_session(&user.id);
         }
 
-        let token = self.jwt_auth.create_token(
-            &user.id,
-            vec![Role::User],
-            std::collections::HashMap::new()
-        ).map_err(|e| SecureSessionError::Authentication(e.to_string()))?;
+        let token = self
+            .jwt_auth
+            .create_token(&user.id, vec![Role::User], std::collections::HashMap::new())
+            .map_err(|e| SecureSessionError::Authentication(e.to_string()))?;
 
         let jti = self.extract_jti_from_token(&token)?;
         let token_version = self.session_version_counter.fetch_add(1, Ordering::Relaxed);
 
-        let profile = self.user_store.get_profile(&user.id)?
-            .unwrap_or_else(|| crate::user_store::UserProfile {
+        let profile = self.user_store.get_profile(&user.id)?.unwrap_or_else(|| {
+            crate::user_store::UserProfile {
                 user_id: user.id.clone(),
                 display_name: None,
                 email: None,
                 preferences: UserPreferences::default(),
                 created_at: Utc::now(),
                 updated_at: Utc::now(),
-            });
+            }
+        });
 
         let claims = Claims {
             sub: user.id.clone(),
             roles: vec![Role::User],
-            exp: (Utc::now() + ChronoDuration::seconds(DEFAULT_SLIDING_WINDOW_SECS as i64)).timestamp(),
+            exp: (Utc::now() + ChronoDuration::seconds(DEFAULT_SLIDING_WINDOW_SECS as i64))
+                .timestamp(),
             iat: Utc::now().timestamp(),
             nbf: Utc::now().timestamp(),
             iss: "ITHERIS-Warden".to_string(),
@@ -339,15 +351,22 @@ impl SecureSessionManager {
 
         self.store_session(&session)?;
 
-        log::info!("User {} logged in, session {}", username, session.session_id);
+        log::info!(
+            "User {} logged in, session {}",
+            username,
+            session.session_id
+        );
 
         Ok((token, session))
     }
 
     fn store_session(&self, session: &SecureSession) -> Result<(), SecureSessionError> {
-        self.sessions.insert(session.session_id.clone(), session.clone());
-        self.token_to_session.insert(session.token_jti.clone(), session.session_id.clone());
-        self.user_sessions.entry(session.user_id.clone())
+        self.sessions
+            .insert(session.session_id.clone(), session.clone());
+        self.token_to_session
+            .insert(session.token_jti.clone(), session.session_id.clone());
+        self.user_sessions
+            .entry(session.user_id.clone())
             .or_insert_with(Vec::new)
             .push(session.session_id.clone());
         Ok(())
@@ -364,7 +383,9 @@ impl SecureSessionManager {
 
     fn cleanup_expired_sessions(&self) {
         let now = Utc::now();
-        let expired: Vec<String> = self.sessions.iter()
+        let expired: Vec<String> = self
+            .sessions
+            .iter()
             .filter(|entry| {
                 let session = entry.value();
                 now > session.expires_at || now > session.max_expires_at
@@ -387,11 +408,14 @@ impl SecureSessionManager {
     }
 
     fn remove_oldest_session(&self, user_id: &str) {
-        let session_ids: Vec<String> = self.user_sessions.get(user_id)
+        let session_ids: Vec<String> = self
+            .user_sessions
+            .get(user_id)
             .map(|s| s.iter().cloned().collect())
             .unwrap_or_default();
 
-        let oldest_session_id = session_ids.iter()
+        let oldest_session_id = session_ids
+            .iter()
             .filter_map(|session_id| self.sessions.get(session_id))
             .min_by_key(|session| session.created_at)
             .map(|session| session.session_id.clone());
@@ -400,7 +424,8 @@ impl SecureSessionManager {
             if let Some(session) = self.sessions.remove(&oldest) {
                 let session = session.1;
                 self.token_to_session.remove(&session.token_jti);
-                self.revoked_token_versions.insert(session.token_jti, session.token_version);
+                self.revoked_token_versions
+                    .insert(session.token_jti, session.token_version);
                 if let Some(mut sessions) = self.user_sessions.get_mut(&session.user_id) {
                     sessions.retain(|s| s != &oldest);
                 }
@@ -409,15 +434,22 @@ impl SecureSessionManager {
         }
     }
 
-    pub fn validate_session(&self, session_id: impl AsRef<str>) -> Result<SecureSession, SecureSessionError> {
+    pub fn validate_session(
+        &self,
+        session_id: impl AsRef<str>,
+    ) -> Result<SecureSession, SecureSessionError> {
         let session_id = session_id.as_ref();
 
-        let session = self.sessions.get(session_id)
+        let session = self
+            .sessions
+            .get(session_id)
             .ok_or_else(|| SecureSessionError::SessionNotFound(session_id.to_string()))?;
 
         let session = session.value().clone();
 
-        if self.revoked_token_versions.get(&session.token_jti)
+        if self
+            .revoked_token_versions
+            .get(&session.token_jti)
             .map(|v| *v == session.token_version)
             .unwrap_or(false)
         {
@@ -439,7 +471,8 @@ impl SecureSessionManager {
         let mut updated_session = session;
         updated_session.touch();
 
-        self.sessions.insert(updated_session.session_id.clone(), updated_session.clone());
+        self.sessions
+            .insert(updated_session.session_id.clone(), updated_session.clone());
 
         Ok(updated_session)
     }
@@ -447,7 +480,9 @@ impl SecureSessionManager {
     pub fn refresh_token(&self, session_id: impl AsRef<str>) -> Result<String, SecureSessionError> {
         let session_id = session_id.as_ref();
 
-        let session = self.sessions.get(session_id)
+        let session = self
+            .sessions
+            .get(session_id)
             .ok_or_else(|| SecureSessionError::SessionNotFound(session_id.to_string()))?;
 
         let session = session.value().clone();
@@ -456,30 +491,41 @@ impl SecureSessionManager {
             if session.is_expired() {
                 return Err(SecureSessionError::SessionExpired);
             }
-            return Err(SecureSessionError::Internal("Token does not need refresh".to_string()));
+            return Err(SecureSessionError::Internal(
+                "Token does not need refresh".to_string(),
+            ));
         }
 
-        let new_token = self.jwt_auth.create_token(
-            &session.user_id,
-            vec![Role::User],
-            std::collections::HashMap::new()
-        ).map_err(|e| SecureSessionError::Authentication(e.to_string()))?;
+        let new_token = self
+            .jwt_auth
+            .create_token(
+                &session.user_id,
+                vec![Role::User],
+                std::collections::HashMap::new(),
+            )
+            .map_err(|e| SecureSessionError::Authentication(e.to_string()))?;
 
         let new_jti = self.extract_jti_from_token(&new_token)?;
         let new_version = self.session_version_counter.fetch_add(1, Ordering::Relaxed);
 
-        self.revoked_token_versions.insert(session.token_jti.clone(), session.token_version);
+        self.revoked_token_versions
+            .insert(session.token_jti.clone(), session.token_version);
 
         let mut updated_session = session;
         updated_session.token_jti = new_jti;
         updated_session.token_version = new_version;
         let now = Utc::now();
-        updated_session.expires_at = now + ChronoDuration::seconds(DEFAULT_SLIDING_WINDOW_SECS as i64);
+        updated_session.expires_at =
+            now + ChronoDuration::seconds(DEFAULT_SLIDING_WINDOW_SECS as i64);
         updated_session.last_activity = Instant::now();
         updated_session.request_count += 1;
 
-        self.sessions.insert(updated_session.session_id.clone(), updated_session.clone());
-        self.token_to_session.insert(updated_session.token_jti.clone(), updated_session.session_id.clone());
+        self.sessions
+            .insert(updated_session.session_id.clone(), updated_session.clone());
+        self.token_to_session.insert(
+            updated_session.token_jti.clone(),
+            updated_session.session_id.clone(),
+        );
 
         Ok(new_token)
     }
@@ -487,34 +533,55 @@ impl SecureSessionManager {
     pub fn logout(&self, session_id: impl AsRef<str>) -> Result<(), SecureSessionError> {
         let session_id = session_id.as_ref();
 
-        let session = self.sessions.remove(session_id)
+        let session = self
+            .sessions
+            .remove(session_id)
             .map(|(_, s)| s)
             .ok_or_else(|| SecureSessionError::SessionNotFound(session_id.to_string()))?;
 
         self.token_to_session.remove(&session.token_jti);
-        self.revoked_token_versions.insert(session.token_jti.clone(), session.token_version);
+        self.revoked_token_versions
+            .insert(session.token_jti.clone(), session.token_version);
 
         if let Some(mut sessions) = self.user_sessions.get_mut(&session.user_id) {
             sessions.retain(|s| s != session_id);
         }
 
-        self.user_store.revoke_token(&session.token_jti, session.expires_at)?;
+        self.user_store
+            .revoke_token(&session.token_jti, session.expires_at)?;
 
-        log::info!("User {} logged out, session {}", session.username, session_id);
+        log::info!(
+            "User {} logged out, session {}",
+            session.username,
+            session_id
+        );
 
         Ok(())
     }
 
-    pub fn validate_token(&self, token: impl AsRef<str>) -> Result<SecureSession, SecureSessionError> {
+    pub fn validate_token(
+        &self,
+        token: impl AsRef<str>,
+    ) -> Result<SecureSession, SecureSessionError> {
         self.cleanup_expired_sessions();
 
         let token = token.as_ref();
 
-        let claims = self.jwt_auth.validate_token(token)
+        let claims = self
+            .jwt_auth
+            .validate_token(token)
             .map_err(|e| SecureSessionError::InvalidToken(e.to_string()))?;
 
-        if self.revoked_token_versions.get(&claims.jti)
-            .map(|v| *v == claims.extra.get("token_version").and_then(|v| v.as_u64()).unwrap_or(0))
+        if self
+            .revoked_token_versions
+            .get(&claims.jti)
+            .map(|v| {
+                *v == claims
+                    .extra
+                    .get("token_version")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0)
+            })
             .unwrap_or(false)
         {
             return Err(SecureSessionError::TokenRevoked);
@@ -524,24 +591,24 @@ impl SecureSessionManager {
             return self.validate_session(session_id.value().clone());
         }
 
-        let user = self.user_store.get_user(&claims.sub)?
+        let user = self
+            .user_store
+            .get_user(&claims.sub)?
             .ok_or_else(|| SecureSessionError::UserNotFound(claims.sub.clone()))?;
 
         let profile = self.user_store.get_profile(&user.id)?;
-        let preferences = profile.as_ref()
+        let preferences = profile
+            .as_ref()
             .map(|p| p.preferences.clone())
             .unwrap_or_default();
 
-        let token_version = claims.extra.get("token_version").and_then(|v| v.as_u64()).unwrap_or(1);
+        let token_version = claims
+            .extra
+            .get("token_version")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(1);
 
-        let session = SecureSession::new(
-            &claims,
-            &user,
-            preferences,
-            None,
-            None,
-            token_version,
-        );
+        let session = SecureSession::new(&claims, &user, preferences, None, None, token_version);
 
         self.store_session(&session)?;
 
@@ -552,16 +619,24 @@ impl SecureSessionManager {
 
     pub fn list_sessions(&self) -> Vec<SecureSession> {
         self.cleanup_expired_sessions();
-        self.sessions.iter().map(|entry| entry.value().clone()).collect()
+        self.sessions
+            .iter()
+            .map(|entry| entry.value().clone())
+            .collect()
     }
 
     pub fn session_count(&self) -> usize {
         self.sessions.len()
     }
 
-    pub fn revoke_all_user_sessions(&self, user_id: impl AsRef<str>) -> Result<usize, SecureSessionError> {
+    pub fn revoke_all_user_sessions(
+        &self,
+        user_id: impl AsRef<str>,
+    ) -> Result<usize, SecureSessionError> {
         let user_id = user_id.as_ref();
-        let session_ids: Vec<String> = self.user_sessions.get(user_id)
+        let session_ids: Vec<String> = self
+            .user_sessions
+            .get(user_id)
             .map(|s| s.iter().cloned().collect())
             .unwrap_or_default();
 
@@ -602,7 +677,9 @@ mod tests {
     #[test]
     fn test_login_success() {
         let (manager, _temp) = create_test_manager();
-        let (token, session) = manager.login("testuser", "testpass123", None, None).unwrap();
+        let (token, session) = manager
+            .login("testuser", "testpass123", None, None)
+            .unwrap();
         assert!(!token.is_empty());
         assert_eq!(session.username, "testuser");
     }
@@ -610,7 +687,9 @@ mod tests {
     #[test]
     fn test_session_expiry() {
         let (manager, _temp) = create_test_manager();
-        let (_, session) = manager.login("testuser", "testpass123", None, None).unwrap();
+        let (_, session) = manager
+            .login("testuser", "testpass123", None, None)
+            .unwrap();
         assert!(!session.is_expired());
     }
 
@@ -619,7 +698,9 @@ mod tests {
         let (manager, _temp) = create_test_manager();
 
         for i in 0..5 {
-            let (token, session) = manager.login("testuser", "testpass123", None, None).unwrap();
+            let (token, session) = manager
+                .login("testuser", "testpass123", None, None)
+                .unwrap();
             assert!(!token.is_empty());
         }
 
@@ -631,11 +712,16 @@ mod tests {
     #[test]
     fn test_logout_removes_session() {
         let (manager, _temp) = create_test_manager();
-        let (_, session) = manager.login("testuser", "testpass123", None, None).unwrap();
+        let (_, session) = manager
+            .login("testuser", "testpass123", None, None)
+            .unwrap();
 
         manager.logout(&session.session_id).unwrap();
 
         let result = manager.validate_session(&session.session_id);
-        assert!(matches!(result, Err(SecureSessionError::SessionNotFound(_))));
+        assert!(matches!(
+            result,
+            Err(SecureSessionError::SessionNotFound(_))
+        ));
     }
 }

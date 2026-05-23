@@ -27,7 +27,7 @@ impl Default for CgroupConfig {
         Self {
             name: "julia_brain_vm".to_string(),
             cpu_max_percent: 50.0,
-            memory_max_bytes: 4 * 1024 * 1024 * 1024, // 4GB
+            memory_max_bytes: 4 * 1024 * 1024 * 1024,  // 4GB
             memory_swap_max_bytes: 1024 * 1024 * 1024, // 1GB
             pids_max: 10,
             io_weight: 100,
@@ -45,9 +45,18 @@ impl CgroupConfig {
         let mut settings = HashMap::new();
         let cpu_value = (self.cpu_max_percent * 10000.0) as u64;
         settings.insert("cpu.max".to_string(), format!("{} 100000", cpu_value));
-        settings.insert("cpu.weight".to_string(), format!("{}", (self.cpu_max_percent * 100.0) as u16));
-        settings.insert("memory.max".to_string(), format!("{}", self.memory_max_bytes));
-        settings.insert("memory.swap.max".to_string(), format!("{}", self.memory_swap_max_bytes));
+        settings.insert(
+            "cpu.weight".to_string(),
+            format!("{}", (self.cpu_max_percent * 100.0) as u16),
+        );
+        settings.insert(
+            "memory.max".to_string(),
+            format!("{}", self.memory_max_bytes),
+        );
+        settings.insert(
+            "memory.swap.max".to_string(),
+            format!("{}", self.memory_swap_max_bytes),
+        );
         settings.insert("memory.oom.group".to_string(), "1".to_string());
         settings.insert("pids.max".to_string(), format!("{}", self.pids_max));
         settings.insert("io.weight".to_string(), format!("{}", self.io_weight));
@@ -59,7 +68,11 @@ impl CgroupConfig {
 
         if !path.exists() {
             fs::create_dir_all(&path).map_err(|e| {
-                IsolationError::CgroupError(format!("Failed to create cgroup {}: {}", path.display(), e))
+                IsolationError::CgroupError(format!(
+                    "Failed to create cgroup {}: {}",
+                    path.display(),
+                    e
+                ))
             })?;
         }
 
@@ -67,7 +80,11 @@ impl CgroupConfig {
             let file_path = path.join(&key);
             if file_path.exists() {
                 fs::write(&file_path, &value).map_err(|e| {
-                    IsolationError::CgroupError(format!("Failed to write {}: {}", file_path.display(), e))
+                    IsolationError::CgroupError(format!(
+                        "Failed to write {}: {}",
+                        file_path.display(),
+                        e
+                    ))
                 })?;
             }
         }
@@ -93,8 +110,11 @@ impl CgroupConfig {
         if let Ok(content) = fs::read_to_string(path.join("cpu.stat")) {
             for line in content.lines() {
                 if line.starts_with("usage_usec ") {
-                    usage.cpu_usage_us = line.split_whitespace().nth(1)
-                        .and_then(|s| s.parse().ok()).unwrap_or(0);
+                    usage.cpu_usage_us = line
+                        .split_whitespace()
+                        .nth(1)
+                        .and_then(|s| s.parse().ok())
+                        .unwrap_or(0);
                 }
             }
         }

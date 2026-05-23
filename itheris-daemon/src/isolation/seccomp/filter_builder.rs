@@ -97,9 +97,7 @@ impl SeccompFilter {
         // Load syscall number into accumulator
         instructions.push(SeccompBpfInstruction::new(
             0x20, // BPF_LD | BPF_W | BPF_ABS
-            0,
-            0,
-            0, // offset 0 = seccomp_data.nr
+            0, 0, 0, // offset 0 = seccomp_data.nr
         ));
 
         // Block fork - no process spawning
@@ -168,14 +166,47 @@ impl SeccompFilter {
         instructions.push(SeccompBpfInstruction::new(0x20, 0, 0, 0));
 
         // Allow JIT syscalls
-        for syscall in &[SYS_READ, SYS_WRITE, SYS_CLOSE, SYS_IOCTL, SYS_DUP, SYS_DUP2,
-                SYS_MMAP, SYS_MPROTECT, SYS_BRK, SYS_GETPID, SYS_GETUID, SYS_GETGID,
-                SYS_GETTID, SYS_UNAME, SYS_CLOCK_GETTIME, SYS_GETTIMEOFDAY, SYS_TIME,
-                SYS_RT_SIGACTION, SYS_RT_SIGPROCMASK, SYS_NANOSLEEP, SYS_CLONE,
-                SYS_EXIT, SYS_EXIT_GROUP, SYS_READLINK, SYS_GETCWD, SYS_OPEN,
-                SYS_STAT, SYS_FSTAT, SYS_EPOLL_CREATE1, SYS_EPOLL_CTL, SYS_EPOLL_WAIT,
-                SYS_NEWFSTATAT, SYS_PREAD64, SYS_PWRITE64, SYS_READV, SYS_WRITEV,
-                SYS_PIPE2, SYS_EVENTFD, SYS_FUTEX] {
+        for syscall in &[
+            SYS_READ,
+            SYS_WRITE,
+            SYS_CLOSE,
+            SYS_IOCTL,
+            SYS_DUP,
+            SYS_DUP2,
+            SYS_MMAP,
+            SYS_MPROTECT,
+            SYS_BRK,
+            SYS_GETPID,
+            SYS_GETUID,
+            SYS_GETGID,
+            SYS_GETTID,
+            SYS_UNAME,
+            SYS_CLOCK_GETTIME,
+            SYS_GETTIMEOFDAY,
+            SYS_TIME,
+            SYS_RT_SIGACTION,
+            SYS_RT_SIGPROCMASK,
+            SYS_NANOSLEEP,
+            SYS_CLONE,
+            SYS_EXIT,
+            SYS_EXIT_GROUP,
+            SYS_READLINK,
+            SYS_GETCWD,
+            SYS_OPEN,
+            SYS_STAT,
+            SYS_FSTAT,
+            SYS_EPOLL_CREATE1,
+            SYS_EPOLL_CTL,
+            SYS_EPOLL_WAIT,
+            SYS_NEWFSTATAT,
+            SYS_PREAD64,
+            SYS_PWRITE64,
+            SYS_READV,
+            SYS_WRITEV,
+            SYS_PIPE2,
+            SYS_EVENTFD,
+            SYS_FUTEX,
+        ] {
             Self::add_allow_check(&mut instructions, *syscall);
         }
 

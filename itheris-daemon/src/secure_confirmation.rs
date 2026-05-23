@@ -14,10 +14,10 @@
 //! - **WDT Integration**: Watchdog timer for fail-closed isolation
 
 use aes_gcm::aead::OsRng;
-use rand_core::RngCore;
 use chrono::Utc;
 use hmac::{Hmac, Mac};
 use once_cell::sync::Lazy;
+use rand_core::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use std::collections::HashMap;
@@ -165,26 +165,26 @@ impl RateLimiter {
     fn check(&mut self, token: &str, max_attempts: u32, window_secs: u64) -> bool {
         let now = Instant::now();
         let entry = self.attempts.entry(token.to_string()).or_insert((0, None));
-        
+
         // Reset if window expired
         if let Some(last_reset) = entry.1 {
             if now.duration_since(last_reset).as_secs() > window_secs {
                 *entry = (0, None);
             }
         }
-        
+
         if entry.0 >= max_attempts {
             return false;
         }
-        
+
         entry.0 += 1;
         if entry.1.is_none() {
             entry.1 = Some(now);
         }
-        
+
         true
     }
-    
+
     fn reset(&mut self, token: &str) {
         self.attempts.remove(token);
     }
@@ -271,9 +271,9 @@ impl SecureConfirmationGate {
 
         let mut mac = HmacSha256::new_from_slice(&secret)
             .map_err(|e| ConfirmationError::InvalidToken(e.to_string()))?;
-        
+
         mac.update(token_data.as_bytes());
-        
+
         let result = mac.finalize();
         Ok(hex::encode(result.into_bytes()))
     }
@@ -317,11 +317,15 @@ impl SecureConfirmationGate {
 
         // Generate token
         let token = Self::generate_token();
-        
+
         // Create token data for signing
         let token_data = format!(
             "{}|{}|{}|{}|{}",
-            token, request.proposal_id, request.capability_id, now, now + timeout
+            token,
+            request.proposal_id,
+            request.capability_id,
+            now,
+            now + timeout
         );
 
         // Sign
@@ -367,13 +371,27 @@ impl SecureConfirmationGate {
         }
 
         // Get token
-        let (confirmation_token, confirmation_proposal_id, confirmation_capability_id, confirmation_created_at, confirmation_expires_at, confirmation_signature) = {
+        let (
+            confirmation_token,
+            confirmation_proposal_id,
+            confirmation_capability_id,
+            confirmation_created_at,
+            confirmation_expires_at,
+            confirmation_signature,
+        ) = {
             let confirmation = self
                 .pending
                 .get(token)
                 .ok_or_else(|| ConfirmationError::TokenNotFound(token.to_string()))?;
 
-            (confirmation.token.clone(), confirmation.proposal_id.clone(), confirmation.capability_id.clone(), confirmation.created_at, confirmation.expires_at, confirmation.signature.clone())
+            (
+                confirmation.token.clone(),
+                confirmation.proposal_id.clone(),
+                confirmation.capability_id.clone(),
+                confirmation.created_at,
+                confirmation.expires_at,
+                confirmation.signature.clone(),
+            )
         };
 
         // Check expiration
@@ -449,7 +467,7 @@ impl SecureConfirmationGate {
     /// Check confirmation status
     pub fn check_status(&mut self, token: &str) -> Result<ConfirmationStatus, ConfirmationError> {
         let now = Utc::now().timestamp() as u64;
-        
+
         if let Some(confirmation) = self.pending.get_mut(token) {
             // Check expiration
             if confirmation.expires_at < now {
@@ -465,7 +483,7 @@ impl SecureConfirmationGate {
     /// Cleanup expired tokens
     pub fn cleanup(&mut self) -> usize {
         let now = Utc::now().timestamp() as u64;
-        
+
         let expired: Vec<String> = self
             .pending
             .iter()
@@ -481,7 +499,8 @@ impl SecureConfirmationGate {
         }
 
         // Remove expired tokens
-        self.pending.retain(|_, c| c.status == ConfirmationStatus::Pending);
+        self.pending
+            .retain(|_, c| c.status == ConfirmationStatus::Pending);
 
         expired.len()
     }
@@ -507,9 +526,8 @@ impl Default for SecureConfirmationGate {
 }
 
 // Global gate
-static CONFIRMATION_GATE: Lazy<RwLock<SecureConfirmationGate>> = Lazy::new(|| {
-    RwLock::new(SecureConfirmationGate::new())
-});
+static CONFIRMATION_GATE: Lazy<RwLock<SecureConfirmationGate>> =
+    Lazy::new(|| RwLock::new(SecureConfirmationGate::new()));
 
 /// Initialize gate with secret
 pub fn init(secret: &[u8; 32]) {
@@ -517,8 +535,13 @@ pub fn init(secret: &[u8; 32]) {
 }
 
 /// Request confirmation
-pub fn request_confirmation(request: &ConfirmationRequest) -> Result<ConfirmationResult, ConfirmationError> {
-    CONFIRMATION_GATE.write().unwrap().request_confirmation(request)
+pub fn request_confirmation(
+    request: &ConfirmationRequest,
+) -> Result<ConfirmationResult, ConfirmationError> {
+    CONFIRMATION_GATE
+        .write()
+        .unwrap()
+        .request_confirmation(request)
 }
 
 /// Confirm action
@@ -563,7 +586,7 @@ mod tests {
 
         let result = gate.request_confirmation(&request).unwrap();
         assert!(result.token.is_some());
-        
+
         // Confirm
         let confirmed = gate.confirm(result.token.as_ref().unwrap()).unwrap();
         assert!(confirmed.confirmed);
@@ -586,7 +609,7 @@ mod tests {
         };
 
         let result = gate.request_confirmation(&request).unwrap();
-        
+
         // Deny
         let denied = gate.deny(result.token.as_ref().unwrap()).unwrap();
         assert!(!denied.confirmed);

@@ -24,8 +24,8 @@
 //! }
 //! ```
 
-use std::path::Path;
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 
 /// Validation severity levels
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -208,9 +208,18 @@ impl ConfigValidator {
     /// Validate socket paths
     async fn validate_socket_paths(&self, result: &mut ValidationResult) {
         let socket_paths = vec![
-            ("ITHERIS_SOCKET_PATH", "/home/badra/.itheris/run/itheris.sock"),
-            ("ITHERIS_ACTIONS_SOCKET_PATH", "/home/badra/.itheris/run/itheris_actions.sock"),
-            ("ITHERIS_BRIDGE_SOCKET_PATH", "/home/badra/.itheris/run/itheris_bridge.sock"),
+            (
+                "ITHERIS_SOCKET_PATH",
+                "/home/badra/.itheris/run/itheris.sock",
+            ),
+            (
+                "ITHERIS_ACTIONS_SOCKET_PATH",
+                "/home/badra/.itheris/run/itheris_actions.sock",
+            ),
+            (
+                "ITHERIS_BRIDGE_SOCKET_PATH",
+                "/home/badra/.itheris/run/itheris_bridge.sock",
+            ),
         ];
 
         for (env_var, default) in socket_paths {
@@ -225,7 +234,10 @@ impl ConfigValidator {
                             severity: ValidationSeverity::Error,
                             category: "sockets".to_string(),
                             message: format!("Socket directory does not exist: {}", dir.display()),
-                            suggestion: Some(format!("Create directory: mkdir -p {}", dir.display())),
+                            suggestion: Some(format!(
+                                "Create directory: mkdir -p {}",
+                                dir.display()
+                            )),
                         });
                     }
                 } else {
@@ -240,8 +252,13 @@ impl ConfigValidator {
                                 result.add_issue(ValidationIssue {
                                     severity: ValidationSeverity::Error,
                                     category: "sockets".to_string(),
-                                    message: format!("No write permission for socket directory: {}", dir.display()),
-                                    suggestion: Some("Fix permissions: chmod 755 <directory>".to_string()),
+                                    message: format!(
+                                        "No write permission for socket directory: {}",
+                                        dir.display()
+                                    ),
+                                    suggestion: Some(
+                                        "Fix permissions: chmod 755 <directory>".to_string(),
+                                    ),
                                 });
                             }
                         }
@@ -332,7 +349,9 @@ impl ConfigValidator {
                 severity: ValidationSeverity::Warning,
                 category: "network".to_string(),
                 message: "No external network connectivity detected".to_string(),
-                suggestion: Some("Check network connection or set ITHERIS_OFFLINE_MODE=1".to_string()),
+                suggestion: Some(
+                    "Check network connection or set ITHERIS_OFFLINE_MODE=1".to_string(),
+                ),
             });
         }
     }
@@ -340,8 +359,8 @@ impl ConfigValidator {
     /// Validate file permissions
     async fn validate_permissions(&self, result: &mut ValidationResult) {
         // Check that secrets are not world-readable
-        let data_dir = std::env::var("ITHERIS_DATA_DIR")
-            .unwrap_or_else(|_| "~/.itheris".to_string());
+        let data_dir =
+            std::env::var("ITHERIS_DATA_DIR").unwrap_or_else(|_| "~/.itheris".to_string());
 
         let secrets_path = Path::new(&data_dir).join("secrets");
         if secrets_path.exists() {
@@ -356,7 +375,9 @@ impl ConfigValidator {
                             severity: ValidationSeverity::Error,
                             category: "permissions".to_string(),
                             message: "Secrets directory is world-readable".to_string(),
-                            suggestion: Some("Fix permissions: chmod 700 ~/.itheris/secrets".to_string()),
+                            suggestion: Some(
+                                "Fix permissions: chmod 700 ~/.itheris/secrets".to_string(),
+                            ),
                         });
                     }
                 }
@@ -396,7 +417,10 @@ impl ConfigValidator {
                     result.add_issue(ValidationIssue {
                         severity: ValidationSeverity::Warning,
                         category: "resources".to_string(),
-                        message: format!("Low memory: {}MB available of {}MB total", available_mb, total_mb),
+                        message: format!(
+                            "Low memory: {}MB available of {}MB total",
+                            available_mb, total_mb
+                        ),
                         suggestion: Some("Close other applications or add swap space".to_string()),
                     });
                 }
@@ -407,22 +431,27 @@ impl ConfigValidator {
                         severity: ValidationSeverity::Error,
                         category: "resources".to_string(),
                         message: "Critical low memory: less than 256MB available".to_string(),
-                        suggestion: Some("System may not have enough memory to run ITHERIS".to_string()),
+                        suggestion: Some(
+                            "System may not have enough memory to run ITHERIS".to_string(),
+                        ),
                     });
                 }
             }
         }
 
         // Check disk space
-        let log_dir = std::env::var("ITHERIS_LOG_DIR")
-            .unwrap_or_else(|_| "/var/log/itheris".to_string());
+        let log_dir =
+            std::env::var("ITHERIS_LOG_DIR").unwrap_or_else(|_| "/var/log/itheris".to_string());
 
         if let Some(available_mb) = check_disk_space(&log_dir).await {
             if available_mb < 100 {
                 result.add_issue(ValidationIssue {
                     severity: ValidationSeverity::Warning,
                     category: "resources".to_string(),
-                    message: format!("Low disk space: {}MB available in log directory", available_mb),
+                    message: format!(
+                        "Low disk space: {}MB available in log directory",
+                        available_mb
+                    ),
                     suggestion: Some("Clean up old logs or expand storage".to_string()),
                 });
             }
@@ -439,7 +468,7 @@ impl ConfigValidator {
         println!("\n📋 Configuration Validation Report");
         println!("==================================");
 
-for issue in &result.issues {
+        for issue in &result.issues {
             let icon = match issue.severity {
                 ValidationSeverity::Info => "ℹ️",
                 ValidationSeverity::Warning => "⚠️",
@@ -447,7 +476,8 @@ for issue in &result.issues {
                 ValidationSeverity::Critical => "🚨",
             };
 
-            println!("{} [{}] {}: {}",
+            println!(
+                "{} [{}] {}: {}",
                 icon,
                 issue.category.to_uppercase(),
                 match issue.severity {
@@ -460,8 +490,10 @@ for issue in &result.issues {
             );
         }
 
-        println!("\nSummary: {} warnings, {} errors, {} critical",
-            result.warnings, result.errors, result.critical);
+        println!(
+            "\nSummary: {} warnings, {} errors, {} critical",
+            result.warnings, result.errors, result.critical
+        );
 
         if result.can_start() {
             println!("✅ Configuration valid - can start");
@@ -481,8 +513,8 @@ impl Default for ConfigValidator {
 async fn check_disk_space(path: &str) -> Option<u64> {
     #[cfg(unix)]
     {
-        use std::ffi::CString;
         use libc::statvfs;
+        use std::ffi::CString;
 
         let path_c = CString::new(path).ok()?;
         let mut stat: statvfs = unsafe { std::mem::zeroed() };

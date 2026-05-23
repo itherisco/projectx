@@ -412,7 +412,10 @@ impl Orchestrator {
         use sha2::Sha256;
         type HmacSha256 = Hmac<Sha256>;
 
-        let payload = format!("{}{}{}{}", token.token_id, token.claw_id, token.task_id, token.issued_at);
+        let payload = format!(
+            "{}{}{}{}",
+            token.token_id, token.claw_id, token.task_id, token.issued_at
+        );
         let mut mac = match HmacSha256::new_from_slice(self.token_secret.as_bytes()) {
             Ok(m) => m,
             Err(_) => return Err("HMAC verification failed".to_string()),
@@ -478,7 +481,10 @@ impl Orchestrator {
 
         type HmacSha256 = Hmac<Sha256>;
 
-        let payload = format!("{}{}{}{}", token.token_id, token.claw_id, token.task_id, token.issued_at);
+        let payload = format!(
+            "{}{}{}{}",
+            token.token_id, token.claw_id, token.task_id, token.issued_at
+        );
 
         let mut mac = match HmacSha256::new_from_slice(self.token_secret.as_bytes()) {
             Ok(m) => m,

@@ -24,7 +24,7 @@ impl Default for MemoryGuardConfig {
         Self {
             enabled: true,
             max_address: 0x7fffffffffff, // User space limit
-            min_address: 0x10000,       // Minimum valid address
+            min_address: 0x10000,        // Minimum valid address
             allow_exec: true,
         }
     }
@@ -106,9 +106,8 @@ impl<'a> MemoryValidator<'a> {
 
     /// Check for overflow potential
     pub fn check_overflow(&self, base: usize, offset: usize, size: usize) -> bool {
-        base.checked_add(offset).map_or(true, |new_base| {
-            new_base.checked_add(size).is_none()
-        })
+        base.checked_add(offset)
+            .map_or(true, |new_base| new_base.checked_add(size).is_none())
     }
 }
 
@@ -140,8 +139,8 @@ impl RingBuffer {
             return 0;
         }
 
-        // Note: This implementation uses interior mutability via atomic but 
-        // buffer writes still need &mut. For production use, consider 
+        // Note: This implementation uses interior mutability via atomic but
+        // buffer writes still need &mut. For production use, consider
         // using a Mutex or unsafe cell for interior mutability.
         // This is a simplified version.
         unimplemented!("RingBuffer write requires interior mutability - use with caution")

@@ -9,13 +9,14 @@
 //!   - Telemetry is broadcast to all connected Julia clients via channel
 
 use std::path::PathBuf;
-use tokio::net::{UnixListener, UnixStream};
-use tokio::io::AsyncWriteExt;
-use tokio::sync::broadcast;
 use std::time::Duration;
+use tokio::io::AsyncWriteExt;
+use tokio::net::{UnixListener, UnixStream};
+use tokio::sync::broadcast;
 
 /// Global broadcast sender for sensor telemetry
-static SENSOR_BROADCAST: std::sync::OnceLock<broadcast::Sender<String>> = std::sync::OnceLock::new();
+static SENSOR_BROADCAST: std::sync::OnceLock<broadcast::Sender<String>> =
+    std::sync::OnceLock::new();
 
 /// Get or initialize the sensor broadcast channel
 pub fn get_sensor_broadcast() -> &'static broadcast::Sender<String> {
@@ -25,7 +26,6 @@ pub fn get_sensor_broadcast() -> &'static broadcast::Sender<String> {
     })
 }
 
-
 /// Send telemetry to all connected Julia clients
 pub fn send_sensor_telemetry(message: &str) {
     if let Some(tx) = SENSOR_BROADCAST.get() {
@@ -33,15 +33,14 @@ pub fn send_sensor_telemetry(message: &str) {
     }
 }
 
-
 /// Handle a client connection - broadcast telemetry to all clients
 async fn handle_sensor_client(stream: UnixStream) {
     let (reader, mut writer) = tokio::io::split(stream);
     let mut broadcast_rx = get_sensor_broadcast().subscribe();
-    
+
     // Initial connection message
     let _ = writer.write_all(b"CONNECTED\n").await;
-    
+
     loop {
         // Only wait for broadcast messages - readers can be handled separately if needed
         tokio::select! {
@@ -64,7 +63,6 @@ async fn handle_sensor_client(stream: UnixStream) {
     }
 }
 
-
 /// Create socket directory if needed and bind listener
 fn create_sensor_listener(socket_path: &str) -> std::io::Result<UnixListener> {
     let path = PathBuf::from(socket_path);
@@ -73,7 +71,11 @@ fn create_sensor_listener(socket_path: &str) -> std::io::Result<UnixListener> {
         std::fs::create_dir_all(parent).map_err(|e| {
             std::io::Error::new(
                 e.kind(),
-                format!("Failed to create sensor directory {}: {}", parent.display(), e),
+                format!(
+                    "Failed to create sensor directory {}: {}",
+                    parent.display(),
+                    e
+                ),
             )
         })?;
     }
@@ -90,7 +92,6 @@ fn create_sensor_listener(socket_path: &str) -> std::io::Result<UnixListener> {
     UnixListener::bind(&path)
 }
 
-
 /// Start the sensor server that Julia connects to
 pub async fn start_sensor_server() {
     let socket_path = crate::ipc_server::socket_path_sensor();
@@ -103,7 +104,7 @@ pub async fn start_sensor_server() {
         }
     };
     log::info!("📡 Sensor server listening on {}", socket_path);
-    
+
     loop {
         match listener.accept().await {
             Ok((stream, _)) => {
@@ -141,8 +142,8 @@ pub fn broadcast_consciousness_metrics(
         "cycle_count": cycle_count,
         "trust_level": "STANDARD",
         "alert_level": "GREEN"
-    }).to_string();
-    
+    })
+    .to_string();
+
     send_sensor_telemetry(&payload);
 }
-

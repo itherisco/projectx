@@ -37,144 +37,134 @@
 //! | safe_http_request | adaptive-kernel/capabilities/safe_http_request.jl | safe_http.rs | ✅ Complete |
 
 // Public exports
+pub mod action_listener;
+pub mod ambient_sensor; // Ambient environmental sensing for autonomy
+pub mod bridge_protocol; // Itheris Bridge Protocol - Unix socket at /run/itheris/itheris.sock
+pub mod capabilities;
+pub mod chat_session; // Chat session management and conversation history
+pub mod chronos;
 pub mod config; // Legacy configuration
 pub mod config_manager; // Unified ConfigManager with fail-fast validation
-pub mod secrets;
-pub mod jwt_auth;
-pub mod flow_integrity;
-pub mod risk_classifier;
-pub mod secure_confirmation;
-pub mod task_orchestrator;
-pub mod safe_shell;
-pub mod safe_http;
-pub mod ffi; // FFI bridge for Julia interop
-pub mod shared_memory; // Shared memory ring buffer for IPC
-pub mod emergency; // Emergency halt and seal mechanism (Phase 6)
-pub mod zmq_server; // ZeroMQ server for GUI communication
-pub mod lego_discovery; // Lego device discovery (Phase 3A - Gap C1, C4)
-pub mod kernel;
-pub mod secure_boot;
-pub mod types;
-pub mod isolation;
-pub mod warden;
-pub mod hardware;
-pub mod grpc;
-pub mod voice;
-pub mod action_listener;
-pub mod bridge_protocol; // Itheris Bridge Protocol - Unix socket at /run/itheris/itheris.sock
-pub mod chronos;
-pub mod sensor_ingestion;
-pub mod scope; // Scope enforcement - Rules of Engagement (RoE)
-pub mod ipc_server; // Unix Domain Socket server for Julia brain communication
-pub mod orchestrator; // OpenClaw dispatch engine - replaces Integrator.jl
-pub mod scheduler; // Proactive scheduler - cron and sensor events
-pub mod nano_llm_client; // NanoLLM IPC client - Unix socket to Julia brain
-pub mod unix_ipc; // Unix Socket IPC Server - ExecuteSandbox, LoadPlugin, Search, GetLocation, Notify
-pub mod file_reader; // File reading utility through kernel approval system
-pub mod health; // Health check system for production observability
-pub mod shutdown; // Graceful shutdown handling for SIGTERM/SIGINT
 pub mod config_validate; // Configuration validation at startup
-pub mod ambient_sensor; // Ambient environmental sensing for autonomy
-pub mod sensor_server; // Sensor broadcast server for Julia telemetry
-pub mod sse_server; // SSE streaming server for browser clients
+pub mod emergency; // Emergency halt and seal mechanism (Phase 6)
+pub mod ffi; // FFI bridge for Julia interop
+pub mod file_reader; // File reading utility through kernel approval system
+pub mod flow_integrity;
+pub mod grpc;
+pub mod hardware;
+pub mod health; // Health check system for production observability
+pub mod ipc_server; // Unix Domain Socket server for Julia brain communication
+pub mod isolation;
+pub mod jwt_auth;
+pub mod kernel;
+pub mod lego_discovery; // Lego device discovery (Phase 3A - Gap C1, C4)
 pub mod llm_client; // LLM client for chat responses (Groq API)
-pub mod chat_session; // Chat session management and conversation history
-pub mod user_store; // User database with SQLite backend
-pub mod user_session; // User session lifecycle management with JWT
+pub mod nano_llm_client; // NanoLLM IPC client - Unix socket to Julia brain
+pub mod orchestrator; // OpenClaw dispatch engine - replaces Integrator.jl
+pub mod risk_classifier;
+pub mod safe_http;
+pub mod safe_shell;
+pub mod scheduler; // Proactive scheduler - cron and sensor events
+pub mod scope; // Scope enforcement - Rules of Engagement (RoE)
+pub mod secrets;
+pub mod secure_boot;
+pub mod secure_confirmation;
 pub mod secure_session; // Enhanced session management with concurrency and security
+pub mod sensor_ingestion;
+pub mod sensor_server; // Sensor broadcast server for Julia telemetry
+pub mod shared_memory; // Shared memory ring buffer for IPC
+pub mod shutdown; // Graceful shutdown handling for SIGTERM/SIGINT
+pub mod sse_server; // SSE streaming server for browser clients
+pub mod task_orchestrator;
+pub mod types;
+pub mod unix_ipc; // Unix Socket IPC Server - ExecuteSandbox, LoadPlugin, Search, GetLocation, Notify
+pub mod user_session; // User session lifecycle management with JWT
+pub mod user_store; // User database with SQLite backend
+pub mod voice;
 pub mod voice_service; // STT/TTS voice integration service
-pub mod capabilities; // Capability modules (subprocess_manager, recon)
+pub mod warden;
+pub mod zmq_server; // ZeroMQ server for GUI communication // Capability modules (subprocess_manager, recon)
 
 // Re-export orchestrator types
+pub use bridge_protocol::{BridgeAction, BridgeResult, LegoManifest};
 pub use orchestrator::{
-    Orchestrator, 
-    ClawRegistry, 
-    ClawManifest, 
-    ClawResult, 
-    TaskRequest as ClawTaskRequest, 
-    FlowToken as ClawFlowToken,
+    ClawManifest, ClawRegistry, ClawResult, FlowToken as ClawFlowToken, Orchestrator,
+    TaskRequest as ClawTaskRequest,
 };
-pub use bridge_protocol::{LegoManifest, BridgeAction, BridgeResult};
 
 // Re-export commonly used types
-pub use secrets::{SecretsManager, SecretsError};
-pub use jwt_auth::{JWTAuth, AuthError, Claims, Role, AuthConfig};
+pub use emergency::{
+    can_proceed, emergency_seal, init_panic_handlers, is_halt_active, is_sealed,
+    trigger_emergency_halt, EmergencyError, EmergencyStatus,
+};
 pub use flow_integrity::{
-    FlowIntegrityGate, 
-    FlowIntegrityError, 
-    FlowToken, 
+    current_timestamp,
+    generate_nonce,
+    validate_timestamp,
+    FlowIntegrityError,
+    FlowIntegrityGate,
+    FlowToken,
     RiskLevel as FlowRiskLevel,
     // Request/Response Signing (Phase 4A)
     SignedRequest,
     SignedResponse,
     SigningError,
-    generate_nonce,
-    current_timestamp,
-    validate_timestamp,
 };
-pub use risk_classifier::{RiskClassifier, RiskError, RiskLevel, Classification};
-pub use secure_confirmation::{SecureConfirmationGate, ConfirmationError, ConfirmationRequest, ConfirmationResult};
-pub use task_orchestrator::{TaskOrchestrator, TaskError, Task, TaskRequest as CoreTaskRequest, TaskResult};
+pub use jwt_auth::{AuthConfig, AuthError, Claims, JWTAuth, Role};
+pub use risk_classifier::{Classification, RiskClassifier, RiskError, RiskLevel};
+pub use safe_http::{HttpError, HttpRequest, HttpResponse, SafeHttp};
 pub use safe_shell::{SafeShell, SafeShellError, ShellResult};
-pub use safe_http::{SafeHttp, HttpError, HttpRequest, HttpResponse};
-pub use emergency::{
-    trigger_emergency_halt, 
-    emergency_seal, 
-    init_panic_handlers, 
-    can_proceed, 
-    is_sealed, 
-    is_halt_active,
-    EmergencyStatus,
-    EmergencyError,
+pub use secrets::{SecretsError, SecretsManager};
+pub use secure_confirmation::{
+    ConfirmationError, ConfirmationRequest, ConfirmationResult, SecureConfirmationGate,
+};
+pub use task_orchestrator::{
+    Task, TaskError, TaskOrchestrator, TaskRequest as CoreTaskRequest, TaskResult,
 };
 
 // Re-export sensor ingestion types
 pub use sensor_ingestion::{
-    SensorIngestion, 
-    SensorData, 
-    SensorType, 
-    SensorEvent,
+    create_sensor_socket, parse_sensor_data, sensor_socket_path, to_sensor_event, SensorData,
+    SensorEvent, SensorIngestion, SensorIngestionError, SensorType, SensorValidationError,
     ValidatedSensorData,
-    SensorValidationError,
-    SensorIngestionError,
-    sensor_socket_path,
-    create_sensor_socket,
-    parse_sensor_data,
-    to_sensor_event,
 };
 
 // Re-export FFI functions for Julia interop
 pub use ffi::*;
 
 // Re-export scope enforcement types
-pub use scope::{ScopeEnforcer, ScopeError, ScopeValidationResult, ScopeConfig};
+pub use scope::{ScopeConfig, ScopeEnforcer, ScopeError, ScopeValidationResult};
 
 // Re-export violation tracking for TUI polling
 pub use isolation::{ViolationLogger, LAST_VIOLATION};
 
 // Re-export health check types
-pub use health::{HealthChecker, HealthReport, HealthStatus, ComponentHealth, start_health_server};
+pub use health::{start_health_server, ComponentHealth, HealthChecker, HealthReport, HealthStatus};
 
 // Re-export shutdown types
-pub use shutdown::{ShutdownManager, ShutdownSignal, ShutdownState, ExitCode, shutdown_signal};
+pub use shutdown::{shutdown_signal, ExitCode, ShutdownManager, ShutdownSignal, ShutdownState};
 
 // Re-export config validation types
-pub use config_validate::{ConfigValidator, ValidationResult, ValidationIssue, ValidationSeverity, validate_or_exit};
+pub use config_validate::{
+    validate_or_exit, ConfigValidator, ValidationIssue, ValidationResult, ValidationSeverity,
+};
 
 // Re-export user store types
-pub use user_store::{UserStore, User, UserProfile, UserPreferences, UserStoreError};
+pub use user_store::{User, UserPreferences, UserProfile, UserStore, UserStoreError};
 
 // Re-export user session types
-pub use user_session::{UserSessionManager, UserSession, SessionError};
+pub use user_session::{SessionError, UserSession, UserSessionManager};
 
 // Re-export secure session types
-pub use secure_session::{SecureSessionManager, SecureSession, SecureSessionError, SessionState, SessionDataContext};
+pub use secure_session::{
+    SecureSession, SecureSessionError, SecureSessionManager, SessionDataContext, SessionState,
+};
 
 // Re-export voice service types
-pub use voice_service::{VoiceService, VoiceConfig, start_voice_service};
+pub use voice_service::{start_voice_service, VoiceConfig, VoiceService};
 
 // Re-export ZMQ server types for IPC bridge
-pub use zmq_server::{TelemetryPacket, SystemHealth, MetricsMessage};
+pub use zmq_server::{MetricsMessage, SystemHealth, TelemetryPacket};
 
 // Utility functions
 pub async fn is_port_available(port: u16) -> bool {
@@ -183,4 +173,3 @@ pub async fn is_port_available(port: u16) -> bool {
         Err(_) => false,
     }
 }
-

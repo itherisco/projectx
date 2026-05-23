@@ -33,10 +33,10 @@ use std::sync::RwLock;
 use std::time::{Duration, Instant};
 use thiserror::Error;
 
-#[cfg(feature = "observability")]
-use tracing::{info, warn, error, debug};
 #[cfg(not(feature = "observability"))]
-use log::{info, warn, error, debug};
+use log::{debug, error, info, warn};
+#[cfg(feature = "observability")]
+use tracing::{debug, error, info, warn};
 
 // Type aliases
 type HmacSha256 = Hmac<Sha256>;
@@ -106,17 +106,17 @@ pub struct SecretsConfig {
 impl Default for SecretsConfig {
     fn default() -> Self {
         Self {
-            iterations: 3,        // Argon2id recommended minimum
-            memory_kb: 65536,     // 64 MB - GPU resistant
-            parallelism: 4,       // Use all CPU cores
-            token_ttl: 3600,     // 1 hour
-            max_secrets: 1000,   // Reasonable limit
+            iterations: 3,     // Argon2id recommended minimum
+            memory_kb: 65536,  // 64 MB - GPU resistant
+            parallelism: 4,    // Use all CPU cores
+            token_ttl: 3600,   // 1 hour
+            max_secrets: 1000, // Reasonable limit
         }
     }
 }
 
 /// The Warden Secrets Manager
-/// 
+///
 /// Provides secure, memory-safe secret storage with TPM 2.0 integration.
 /// All secrets are encrypted at rest and in memory.
 pub struct SecretsManager {
@@ -184,9 +184,9 @@ impl SecretsManager {
             .hash_password(passphrase.as_bytes(), &salt_string)
             .map_err(|e| SecretsError::KeyDerivationFailed(e.to_string()))?;
 
-        let hash_bytes = hash.hash.ok_or_else(|| {
-            SecretsError::KeyDerivationFailed("No hash output".to_string())
-        })?;
+        let hash_bytes = hash
+            .hash
+            .ok_or_else(|| SecretsError::KeyDerivationFailed("No hash output".to_string()))?;
 
         hash_bytes
             .as_bytes()
@@ -196,14 +196,18 @@ impl SecretsManager {
     }
 
     /// Unlock the vault with passphrase
-    /// 
+    ///
     /// # Arguments
     /// * `passphrase` - User passphrase (NOT stored)
     /// * `salt` - Optional salt for key derivation (for re-opening vault)
-    /// 
+    ///
     /// # Returns
     /// Base64-encoded salt that can be stored and used to re-open the vault
-    pub fn unlock(&mut self, passphrase: &str, salt: Option<&[u8]>) -> Result<String, SecretsError> {
+    pub fn unlock(
+        &mut self,
+        passphrase: &str,
+        salt: Option<&[u8]>,
+    ) -> Result<String, SecretsError> {
         // Generate or use provided salt
         let salt = match salt {
             Some(s) => s.to_vec(),
@@ -216,7 +220,7 @@ impl SecretsManager {
 
         // Derive key from passphrase
         let key = self.derive_key(passphrase, &salt)?;
-        
+
         // Store key (in secure memory)
         self.key = Some(key);
         self.unlocked = true;
@@ -301,19 +305,21 @@ impl SecretsManager {
     }
 
     /// Store a secret
-    /// 
+    ///
     /// # Arguments
     /// * `key` - Secret identifier
     /// * `value` - Secret value (plaintext)
     pub fn store(&mut self, key: &str, value: &str) -> Result<(), SecretsError> {
         self.check_auto_lock();
-        
+
         if !self.unlocked {
             return Err(SecretsError::VaultLocked);
         }
 
         if self.secrets.len() >= self.config.max_secrets {
-            return Err(SecretsError::EncryptionFailed("Max secrets exceeded".to_string()));
+            return Err(SecretsError::EncryptionFailed(
+                "Max secrets exceeded".to_string(),
+            ));
         }
 
         // Generate random salt for this secret
@@ -331,7 +337,9 @@ impl SecretsManager {
                 .unwrap_or_else(|_| {
                     // Fall back to monotonic runtime duration if system clock is invalid
                     // This can happen due to clock drift or time synchronization issues
-                    warn!("System time error during token creation - using fallback monotonic time");
+                    warn!(
+                        "System time error during token creation - using fallback monotonic time"
+                    );
                     Duration::from_secs(0)
                 })
                 .as_secs(),
@@ -339,7 +347,7 @@ impl SecretsManager {
         };
 
         self.secrets.insert(key.to_string(), secret);
-        
+
         // Also cache plaintext (cleared on lock)
         self.cache.insert(key.to_string(), value.to_string());
         self.last_activity = Instant::now();
@@ -348,11 +356,11 @@ impl SecretsManager {
     }
 
     /// Retrieve a secret
-    /// 
+    ///
     /// Returns empty string if not found (fail-closed).
     pub fn get(&mut self, key: &str) -> Result<String, SecretsError> {
         self.check_auto_lock();
-        
+
         if !self.unlocked {
             return Err(SecretsError::VaultLocked);
         }
@@ -364,7 +372,8 @@ impl SecretsManager {
         }
 
         // Get from encrypted store
-        let secret = self.secrets
+        let secret = self
+            .secrets
             .get(key)
             .ok_or_else(|| SecretsError::NotFound(key.to_string()))?;
 
@@ -406,7 +415,7 @@ impl SecretsManager {
     /// Remove a secret
     pub fn remove(&mut self, key: &str) -> Result<bool, SecretsError> {
         self.check_auto_lock();
-        
+
         if !self.unlocked {
             return Err(SecretsError::VaultLocked);
         }
@@ -456,7 +465,8 @@ impl Default for SecretsManager {
 }
 
 // Global secrets manager instance (thread-safe)
-static SECRETS_MANAGER: Lazy<RwLock<SecretsManager>> = Lazy::new(|| RwLock::new(SecretsManager::new()));
+static SECRETS_MANAGER: Lazy<RwLock<SecretsManager>> =
+    Lazy::new(|| RwLock::new(SecretsManager::new()));
 
 /// Initialize the global secrets manager
 pub fn init() {
@@ -466,7 +476,10 @@ pub fn init() {
 
 /// Unlock the global secrets manager
 pub fn unlock_global(passphrase: &str, salt: Option<&[u8]>) -> Result<String, SecretsError> {
-    SECRETS_MANAGER.write().map_err(|_e| SecretsError::VaultLocked)?.unlock(passphrase, salt)
+    SECRETS_MANAGER
+        .write()
+        .map_err(|_e| SecretsError::VaultLocked)?
+        .unlock(passphrase, salt)
 }
 
 /// Lock the global secrets manager
@@ -478,17 +491,26 @@ pub fn lock_global() {
 
 /// Store a secret in the global manager
 pub fn store_global(key: &str, value: &str) -> Result<(), SecretsError> {
-    SECRETS_MANAGER.write().map_err(|_e| SecretsError::VaultLocked)?.store(key, value)
+    SECRETS_MANAGER
+        .write()
+        .map_err(|_e| SecretsError::VaultLocked)?
+        .store(key, value)
 }
 
 /// Get a secret from the global manager
 pub fn get_global(key: &str) -> Result<String, SecretsError> {
-    SECRETS_MANAGER.write().map_err(|_e| SecretsError::VaultLocked)?.get(key)
+    SECRETS_MANAGER
+        .write()
+        .map_err(|_e| SecretsError::VaultLocked)?
+        .get(key)
 }
 
 /// Check if global manager is unlocked
 pub fn is_unlocked_global() -> bool {
-    SECRETS_MANAGER.read().map(|m| m.is_unlocked()).unwrap_or(false)
+    SECRETS_MANAGER
+        .read()
+        .map(|m| m.is_unlocked())
+        .unwrap_or(false)
 }
 
 /// Generate a cryptographically secure random token
@@ -500,7 +522,8 @@ pub fn generate_token(length: usize) -> String {
 
 /// Compute HMAC-SHA256
 pub fn hmac_sha256(key: &[u8], data: &[u8]) -> Vec<u8> {
-    let mut mac = <HmacSha256 as hmac::Mac>::new_from_slice(key).expect("HMAC can take key of any size");
+    let mut mac =
+        <HmacSha256 as hmac::Mac>::new_from_slice(key).expect("HMAC can take key of any size");
     mac.update(data);
     mac.finalize().into_bytes().to_vec()
 }
@@ -509,49 +532,53 @@ pub fn hmac_sha256(key: &[u8], data: &[u8]) -> Vec<u8> {
 pub fn verify_hmac(key: &[u8], data: &[u8], expected: &[u8]) -> bool {
     let computed = hmac_sha256(key, data);
 
-// =============================================================================
-// FlowToken Secret Management (Phase 1A - Gap A1)
-// =============================================================================
+    // =============================================================================
+    // FlowToken Secret Management (Phase 1A - Gap A1)
+    // =============================================================================
 
-/// Get the FlowToken secret key for HMAC-SHA256 binding
-/// 
-/// This is used by the FlowTokenVerifier to:
-/// - Verify cryptographic binding between messages and tokens (Gap A6)
-/// - Prevent message tampering
-/// 
-/// Returns a 32-byte key suitable for HMAC-SHA256
-#[allow(dead_code)]
-pub fn get_flow_token_secret() -> Option<[u8; 32]> {
-    // Try to get from global secrets manager first
-    if let Ok(secret_str) = get_global("flow_token_secret") {
-        if let Ok(secret_bytes) = hex::decode(&secret_str) {
-            if secret_bytes.len() == 32 {
-                let mut key = [0u8; 32];
-                key.copy_from_slice(&secret_bytes);
-                return Some(key);
+    /// Get the FlowToken secret key for HMAC-SHA256 binding
+    ///
+    /// This is used by the FlowTokenVerifier to:
+    /// - Verify cryptographic binding between messages and tokens (Gap A6)
+    /// - Prevent message tampering
+    ///
+    /// Returns a 32-byte key suitable for HMAC-SHA256
+    #[allow(dead_code)]
+    pub fn get_flow_token_secret() -> Option<[u8; 32]> {
+        // Try to get from global secrets manager first
+        if let Ok(secret_str) = get_global("flow_token_secret") {
+            if let Ok(secret_bytes) = hex::decode(&secret_str) {
+                if secret_bytes.len() == 32 {
+                    let mut key = [0u8; 32];
+                    key.copy_from_slice(&secret_bytes);
+                    return Some(key);
+                }
             }
         }
-    }
-    
-    // Fallback: generate a random key (for development/testing)
-    // In production, this should be set via secure configuration
-    None
-}
 
-/// Set the FlowToken secret key
-/// 
-/// # Arguments
-/// * `key` - A 32-byte key for HMAC-SHA256
-#[allow(dead_code)]
-pub fn set_flow_token_secret(key: &[u8; 32]) -> Result<(), SecretsError> {
-    let key_hex = hex::encode(key);
-    store_global("flow_token_secret", &key_hex)
-}
+        // Fallback: generate a random key (for development/testing)
+        // In production, this should be set via secure configuration
+        None
+    }
+
+    /// Set the FlowToken secret key
+    ///
+    /// # Arguments
+    /// * `key` - A 32-byte key for HMAC-SHA256
+    #[allow(dead_code)]
+    pub fn set_flow_token_secret(key: &[u8; 32]) -> Result<(), SecretsError> {
+        let key_hex = hex::encode(key);
+        store_global("flow_token_secret", &key_hex)
+    }
     // Constant-time comparison
     if computed.len() != expected.len() {
         return false;
     }
-    computed.iter().zip(expected.iter()).fold(0, |acc, (a, b)| acc | (a ^ b)) == 0
+    computed
+        .iter()
+        .zip(expected.iter())
+        .fold(0, |acc, (a, b)| acc | (a ^ b))
+        == 0
 }
 
 #[cfg(test)]
@@ -562,12 +589,12 @@ mod tests {
     fn test_encrypt_decrypt() {
         let mut manager = SecretsManager::new();
         let salt = manager.unlock("test_passphrase", None).unwrap();
-        
+
         manager.store("api_key", "secret_value").unwrap();
         let value = manager.get("api_key").unwrap();
-        
+
         assert_eq!(value, "secret_value");
-        
+
         // Lock and verify can't access
         manager.lock();
         assert!(manager.get("api_key").is_err());
@@ -577,7 +604,7 @@ mod tests {
     fn test_token_generation() {
         let token = generate_token(32);
         assert_eq!(token.len(), 64); // hex encoded
-        
+
         let token2 = generate_token(32);
         assert_ne!(token, token2); // Should be unique
     }
@@ -587,7 +614,7 @@ mod tests {
         let key = b"test_key";
         let data = b"test_data";
         let hmac = hmac_sha256(key, data);
-        
+
         assert!(verify_hmac(key, data, &hmac));
         assert!(!verify_hmac(key, b"tampered", &hmac));
     }
