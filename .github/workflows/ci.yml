@@ -841,8 +841,8 @@ jobs:
     - name: Cache Julia packages
       uses: julia-actions/cache@v1
 
-- name: Run performance benchmarks
-       run: |
+    - name: Run performance benchmarks
+      run: |
          cd adaptive-kernel
          julia --project=. -e '
          using Pkg; Pkg.resolve(); Pkg.instantiate()
@@ -1209,7 +1209,7 @@ jobs:
 
     - name: Write release readiness report
       run: |
-        cat > release_readiness_report.json <<EOF
+        cat > release_readiness_report.json <<RE EOF
         {
           "generated_at": "${{ github.run_id }}",
           "required_checks_job": "required-checks",
@@ -1232,7 +1232,7 @@ jobs:
              "performance_benchmarks": "${{ needs.performance-benchmarks.result }}"
            }
         }
-        EOF
+RE EOF
 
     - name: Upload release readiness report
       uses: actions/upload-artifact@v4
@@ -1297,22 +1297,7 @@ jobs:
         echo "coverage=${{ needs.coverage.result }}"
         echo "performance-benchmarks=${{ needs.performance-benchmarks.result }}"
         echo "test-summary=${{ needs.test-summary.result }}"
-        if [ "${{ needs.provider-preflight.result }}" != "success" ] || \
-           [ "${{ needs.startup-validation.result }}" != "success" ] || \
-           [ "${{ needs.ai-readiness-validation.result }}" != "success" ] || \
-           [ "${{ needs.trust-audit-integration.result }}" != "success" ] || \
-           [ "${{ needs.rust-build.result }}" != "success" ] || \
-           [ "${{ needs.julia-build.result }}" != "success" ] || \
-           [ "${{ needs.lint.result }}" != "success" ] || \
-           [ "${{ needs.static-analysis.result }}" != "success" ] || \
-           [ "${{ needs.test-unit.result }}" != "success" ] || \
-           [ "${{ needs.test-integration.result }}" != "success" ] || \
-           [ "${{ needs.test-cognitive-acceptance.result }}" != "success" ] || \
-           [ "${{ needs.test-stress.result }}" != "success" ] || \
-[ "${{ needs.test-security.result }}" != "success" ] || \
-            [ "${{ needs.coverage.result }}" != "success" ] || \
-            [ "${{ needs.test-summary.result }}" != "success" ] || \
-            [ "${{ needs.performance-benchmarks.result }}" != "success" ]; then
+        if [ "${{ needs.provider-preflight.result }}" != "success" ] ||            [ "${{ needs.startup-validation.result }}" != "success" ] ||            [ "${{ needs.ai-readiness-validation.result }}" != "success" ] ||            [ "${{ needs.trust-audit-integration.result }}" != "success" ] ||            [ "${{ needs.rust-build.result }}" != "success" ] ||            [ "${{ needs.julia-build.result }}" != "success" ] ||            [ "${{ needs.lint.result }}" != "success" ] ||            [ "${{ needs.static-analysis.result }}" != "success" ] ||            [ "${{ needs.test-unit.result }}" != "success" ] ||            [ "${{ needs.test-integration.result }}" != "success" ] ||            [ "${{ needs.test-cognitive-acceptance.result }}" != "success" ] ||            [ "${{ needs.test-stress.result }}" != "success" ] || [ "${{ needs.test-security.result }}" != "success" ] ||             [ "${{ needs.coverage.result }}" != "success" ] ||             [ "${{ needs.test-summary.result }}" != "success" ] ||             [ "${{ needs.performance-benchmarks.result }}" != "success" ]; then
           echo "One or more required jobs failed or were cancelled."
           # echo "::warning::Disallowed println usage detected"
         fi
