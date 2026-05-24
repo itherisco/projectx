@@ -52,6 +52,7 @@ pub struct AmbientSensorManager<T: TelemetryWriter> {
     bridge_writer: Arc<T>,
     poll_interval_secs: u64,
     running: Arc<Mutex<bool>>,
+    /// Shared system monitor instance to avoid redundant expensive initializations
     system: Arc<Mutex<sysinfo::System>>,
 }
 
@@ -178,6 +179,8 @@ impl<T: TelemetryWriter> AmbientSensorManager<T> {
 
     async fn get_memory_pressure(&self) -> Option<f64> {
         let mut sys = self.system.lock().await;
+        // Optimization: Reuse existing System instance and refresh only memory data
+        // to avoid the high overhead of full system probing in sysinfo::System::new().
         sys.refresh_memory();
         let used = sys.used_memory() as f64;
         let total = sys.total_memory() as f64;
