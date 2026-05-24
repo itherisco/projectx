@@ -68,25 +68,19 @@ fn create_sensor_listener(socket_path: &str) -> std::io::Result<UnixListener> {
     let path = PathBuf::from(socket_path);
 
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| {
-            std::io::Error::new(
-                e.kind(),
-                format!(
-                    "Failed to create sensor directory {}: {}",
-                    parent.display(),
-                    e
-                ),
-            )
-        })?;
+        // Try to create the directory, but don't fail if we can't
+        // (e.g., for /run/itheris when running as non-root)
+        if std::fs::create_dir_all(parent).is_err() {
+            log::warn!(
+                "Could not create sensor directory {} - may need root or directory exists",
+                parent.display()
+            );
+        }
     }
 
+    // Remove stale socket if it exists - ignore errors since the socket may have already been cleaned up
     if path.exists() {
-        std::fs::remove_file(&path).map_err(|e| {
-            std::io::Error::new(
-                e.kind(),
-                format!("Failed to remove existing socket {}: {}", path.display(), e),
-            )
-        })?;
+        let _ = std::fs::remove_file(&path);
     }
 
     UnixListener::bind(&path)

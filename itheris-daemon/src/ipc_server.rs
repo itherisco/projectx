@@ -23,6 +23,7 @@ use crate::kernel::{ActionType, ItherisDaemonKernel, KernelAction, RiskLevel};
 
 /// Get the base directory for sockets from ITHERIS_SOCKET_PATH
 /// Returns /run/itheris if not set (canonical default per SOP), or the directory containing the socket
+/// Falls back to user-writable directory if /run/itheris is not accessible
 fn get_socket_base_dir() -> String {
     std::env::var("ITHERIS_SOCKET_PATH")
         .ok()
@@ -31,9 +32,22 @@ fn get_socket_base_dir() -> String {
                 .parent()
                 .map(|p| p.to_string_lossy().to_string())
         })
-        .unwrap_or_else(|| {
+        .or_else(|| {
             // Canonical default: /run/itheris (per SOP for system-wide IPC)
-            "/run/itheris".to_string()
+            let canonical = "/run/itheris".to_string();
+            // Check if we can actually use this directory
+            if std::path::Path::new(&canonical).exists() && std::fs::metadata(&canonical).map(|m| m.is_dir()).unwrap_or(false) {
+                Some(canonical)
+            } else {
+                // Fallback to user-writable directory
+                std::env::var("HOME")
+                    .ok()
+                    .map(|home| format!("{}/.itheris/run", home))
+            }
+        })
+        .unwrap_or_else(|| {
+            // Ultimate fallback
+            "/tmp/itheris".to_string()
         })
 }
 
@@ -582,6 +596,9 @@ async fn create_socket_listener(
         }
     };
 
+    // Attempt to create the directory if needed
+    let _ = std::fs::create_dir_all(&parent);
+
     // Retry directory creation with exponential backoff
     let mut retries = 0;
     let max_retries = 5;
@@ -602,6 +619,8 @@ async fn create_socket_listener(
             "IPC directory does not exist after retries: {}",
             parent.display()
         );
+        log::warn!("Falling back to user-writable directory: {}/.itheris/run", 
+                   std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string()));
         return;
     }
 
