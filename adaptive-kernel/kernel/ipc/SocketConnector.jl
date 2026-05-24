@@ -296,7 +296,7 @@ Uses raw POSIX Unix domain sockets for zero-overhead communication.
 # Returns
 - `MultiplexedConnection`: Connection object with three raw Unix sockets
 """
-function init_multiplexed(base_path::String = SOCKET_BASE_DIR; sensor_callback = noop_sensor_callback, max_retries::Int=5, retry_delay::Float64=1.0)
+function init_multiplexed(base_path::String = SOCKET_BASE_DIR; sensor_callback = noop_sensor_callback, max_retries::Int=10, retry_delay::Float64=2.0)
     # Use the defined socket path constants for consistency
     path_actions = SOCKET_PATH_ACTIONS
     path_bridge  = SOCKET_PATH_BRIDGE

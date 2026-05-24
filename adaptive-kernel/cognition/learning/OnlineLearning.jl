@@ -23,6 +23,9 @@ using DBInterface
 const _MEMORY_DB_LOCK = ReentrantLock()
 const _MEMORY_DB_PATH = get(ENV, "ITHERIS_MEMORY_DB", abspath(joinpath(@__DIR__, "..", "..", "..", "persistence", "episodic_memory.sqlite")))
 const _MEMORY_DB_REF = Ref{Union{SQLite.DB, Nothing}}(nothing)
+# Track consecutive corruptions to detect persistent filesystem issues
+const _CONSECUTIVE_CORRUPTION_COUNT = Ref{Int}(0)
+const MAX_CONSECUTIVE_CORRUPTIONS = 3  # Abort after 3 consecutive failures
 
 # Try to import Flux and Zygote for automatic differentiation
 const ZYGOTE_AVAILABLE = try
@@ -38,6 +41,17 @@ const FLUX_AVAILABLE = try
 catch e
     false
 end
+
+# Try to import SQLiteMemory for threat pattern ingestion
+const SQLITEMEMORY_AVAILABLE = try
+    using SQLiteMemory
+    true
+catch e
+    false
+end
+
+# DBInterface alias for convenience (like SQLiteMemory.jl uses)
+const DBI = DBInterface
 
 # Include policy gradient extensions
 include(joinpath(@__DIR__, "PolicyGradient.jl"))
@@ -152,6 +166,9 @@ mutable struct LearningState
     # Meta-RL: sub-policy tracking
     sub_policy_effectiveness::Dict{String, Float32}
     
+    # Risk aversion for self-correction
+    risk_aversion::Float32
+    
     function LearningState(;
         base_learning_rate::Float32=0.01f0,
         curriculum_level::Int=1
@@ -173,7 +190,8 @@ mutable struct LearningState
             0.0f0,    # last_inference_cost
             1.0f0,    # policy_entropy
             0.5f0,    # entropy_threshold
-            Dict{String, Float32}()  # sub_policy_effectiveness
+            Dict{String, Float32}(),  # sub_policy_effectiveness
+            0.5f0     # risk_aversion
         )
     end
 end
@@ -650,14 +668,18 @@ function compute_actor_critic_loss(
     result["policy_loss"] = policy_loss
     result["value_loss"] = value_loss
     result["entropy"] = entropy
-    result["advantages"] = advantages
     
     return result
 end
 
-# ============================================================================
-# ZYGOTE GRADIENT COMPUTATION
-# ============================================================================
+"""
+    get_risk_threshold(state::LearningState)::Float32
+
+Get the current risk threshold from learning state.
+"""
+function get_risk_threshold(state::LearningState)::Float32
+    return state.risk_aversion
+end
 
 """
     compute_zygote_gradients(brain::IncrementalBrain, states, actions, rewards, next_states, dones)::Dict
@@ -2211,6 +2233,33 @@ function replay_high_rpe_memories(
 end
 
 """
+    verify_disk_writable(path::String)::Bool
+
+Verify the filesystem is actually writable before attempting database operations.
+Returns false if write test fails, indicating hardware/filesystem issues.
+"""
+function verify_disk_writable(path::String)::Bool
+    dir = dirname(path)
+    test_file = joinpath(dir, ".disk_test_$(randstring(8))")
+    try
+        # Test file creation and write
+        open(test_file, "w") do io
+            write(io, "health_check_")
+        end
+        # Test file read back
+        content = read(test_file, String)
+        # Test file deletion
+        rm(test_file, force=true)
+        return true
+    catch e
+        @error "Filesystem write test failed - disk may have hardware or permission issues" 
+            exception=(e, catch_backtrace()) 
+            path=path
+        return false
+    end
+end
+
+"""
     get_memory_db()::SQLite.DB
 
 Get or create the singleton database connection for episodic memory.
@@ -2224,11 +2273,18 @@ function get_memory_db()::SQLite.DB
         if !needs_reset
             # Check integrity of cached connection
             try
-                result = SQLite.execute(_MEMORY_DB_REF[], "PRAGMA integrity_check;")
-                rows = collect(result)
-                if isempty(rows) || rows[1][1] != "ok"
+                # Use DBInterface.execute for proper row iteration
+                # SQLite.execute().collect() returns incorrect fill(100) instead of parsed rows
+                integrity_ok = true
+                for row in DBInterface.execute(_MEMORY_DB_REF[], "PRAGMA integrity_check;")
+                    if hasproperty(row, :integrity_check) && row.integrity_check != "ok"
+                        integrity_ok = false
+                    end
+                    break
+                end
+                if !integrity_ok
                     needs_reset = true
-                    @error "Cached database connection corrupted, resetting" detail=!isempty(rows) ? rows[1][1] : "no result"
+                    @error "Cached database connection corrupted, resetting" detail="integrity check failed"
                 end
             catch e
                 # Check for disk I/O errors which indicate the connection is broken
@@ -2244,6 +2300,14 @@ function get_memory_db()::SQLite.DB
         end
         
         if needs_reset
+            # Check for persistent corruption before resetting
+            global _CONSECUTIVE_CORRUPTION_COUNT[] += 1
+            
+            if _CONSECUTIVE_CORRUPTION_COUNT[] >= MAX_CONSECUTIVE_CORRUPTIONS
+                @error "Too many consecutive corruptions ($(_CONSECUTIVE_CORRUPTION_COUNT[])). Stopping automatic recovery to prevent data loss."
+                error("Persistent database corruption detected - check filesystem health (disk space, hardware, permissions)")
+            end
+            
             # Close existing connection if any
             if _MEMORY_DB_REF[] !== nothing
                 try
@@ -2252,6 +2316,12 @@ function get_memory_db()::SQLite.DB
                     @warn "Failed to close corrupted database connection" exception=e
                 end
                 _MEMORY_DB_REF[] = nothing
+            end
+            
+            # Verify filesystem is writable BEFORE attempting reset
+            if !verify_disk_writable(_MEMORY_DB_PATH)
+                global _CONSECUTIVE_CORRUPTION_COUNT[] += 1
+                error("Cannot reinitialize database: filesystem at $(dirname(_MEMORY_DB_PATH)) is not writable. Check disk health.")
             end
             
             # Ensure directory exists
@@ -2272,71 +2342,37 @@ function get_memory_db()::SQLite.DB
                 end
             end
             
-            # Create connection with WAL mode for better concurrency
+            # Create connection with DELETE mode for better stability (WAL can cause issues under load)
             db = SQLite.DB(_MEMORY_DB_PATH)
-            SQLite.execute(db, "PRAGMA journal_mode=WAL")
+            SQLite.execute(db, "PRAGMA journal_mode=DELETE")  # More stable than WAL
             SQLite.execute(db, "PRAGMA busy_timeout=5000")  # 5 second timeout
             
             # Check database integrity
             integrity_ok = true
             try
-                result = SQLite.execute(db, "PRAGMA integrity_check;")
-                # SQLite.jl returns the result as an iterator - collect to safely check
-                rows = collect(result)
-                if isempty(rows) || rows[1][1] != "ok"
-                    integrity_ok = false
-                    detail_val = isempty(rows) ? "no result" : rows[1][1]
-                    @error "Database corruption detected" detail=detail_val
+                # Use DBInterface.execute for proper row iteration
+                # SQLite.execute().collect() returns incorrect fill(100) instead of parsed rows
+                for row in DBInterface.execute(db, "PRAGMA integrity_check;")
+                    if hasproperty(row, :integrity_check)
+                        detail_val = row.integrity_check
+                        if detail_val != "ok"
+                            integrity_ok = false
+                            @error "Database corruption detected" detail=detail_val
+                        end
+                    else
+                        integrity_ok = false
+                        @error "Database integrity check returned unexpected format" 
+                    end
+                    break
                 end
             catch e
                 integrity_ok = false
                 @error "Database integrity check failed" exception=e
             end
             
-            if !integrity_ok
-                @error "Database corruption detected, attempting WAL checkpoint recovery"
-                try
-                    SQLite.execute(db, "PRAGMA wal_checkpoint(TRUNCATE);")
-                    @info "WAL checkpoint completed, checking integrity again"
-                    # Reset integrity_ok before rechecking
-                    integrity_ok = false
-                    result2 = SQLite.execute(db, "PRAGMA integrity_check;")
-                    rows2 = collect(result2)
-                    if !isempty(rows2) && rows2[1][1] == "ok"
-                        @info "Database recovered successfully"
-                        integrity_ok = true
-                    else
-                        @warn "Database still corrupted after WAL checkpoint" detail=!isempty(rows2) ? rows2[1][1] : "no result"
-                    end
-                catch e2
-                    @warn "WAL checkpoint failed" exception=e2
-                end
-            end
-            
-            if !integrity_ok
-                @error "Database corruption unrecoverable, reinitializing"
-                # Close and delete the corrupted database to start fresh
-                try
-                    SQLite.close(db)
-                catch e
-                    @debug "Failed to close database during reset" exception=e
-                end
-                # Force remove all database files including WAL/SHM
-                for ext in ["", ".wal", ".shm"]
-                    path = _MEMORY_DB_PATH * ext
-                    if isfile(path)
-                        try
-                            rm(path, force=true)
-                        catch e
-                            @warn "Could not remove $path" exception=e
-                        end
-                    end
-                end
-                # Create a new database
-                db = SQLite.DB(_MEMORY_DB_PATH)
-                SQLite.execute(db, "PRAGMA journal_mode=WAL")
-                SQLite.execute(db, "PRAGMA busy_timeout=5000")
-                @info "Created new database after corruption"
+            # Reset corruption counter on successful integrity check
+            if integrity_ok
+                global _CONSECUTIVE_CORRUPTION_COUNT[] = 0
             end
             
             # Create table if it doesn't exist
@@ -2383,16 +2419,14 @@ function log_outcome(action_type::String, target::String, success::Bool, result_
         try
             db = get_memory_db()
             
-            # Insert the action log with transaction
-            SQLite.transaction(db) do
-                stmt = SQLite.Stmt(db, "INSERT INTO action_logs (action_type, target, success, result_summary) VALUES (?, ?, ?, ?)")
-                SQLite.execute(stmt, (action_type, target, Int(success), result_summary))
-            end
+            # Insert the action log using DBInterface for proper transaction handling
+            stmt = DBInterface.prepare(db, "INSERT INTO action_logs (action_type, target, success, result_summary) VALUES (?, ?, ?, ?)")
+            DBInterface.execute(stmt, (action_type, target, Int(success), result_summary))
             
             return  # Success
         catch e
             err_str = lowercase(string(e))
-            if e isa SQLite.SQLiteException && (occursin("locked", err_str) || occursin("malformed", err_str) || occursin("i/o error", err_str))
+            if e isa SQLite.SQLiteException && (occursin("locked", err_str) || occursin("malformed", err_str) || occursin("i/o error", err_str) || occursin("temporary storage", err_str))
                 if attempt < max_retries
                     @warn "Database issue ($err_str), retrying ($attempt/$max_retries)"
                     sleep(base_retry_delay * attempt)  # Linear backoff
@@ -2472,7 +2506,15 @@ function process_warden_feedback!(brain::IncrementalBrain, state::LearningState,
     # Ingest as threat pattern for future avoidance
     try
         db = get_memory_db()
-        SQLiteMemory.ingest_threat_pattern!(db, pattern, Float32(0.9))
+        if SQLITEMEMORY_AVAILABLE
+            SQLiteMemory.ingest_threat_pattern!(db, pattern, Float32(0.9))
+        else
+            # Fallback: save directly to learnings table
+            DBI.execute(db, """
+                INSERT INTO action_logs (action_type, target, success, result_summary)
+                VALUES (?, ?, ?, ?)
+            """, ("threat_pattern", pattern, 1, "ingested_threat"))
+        end
         feedback_result["learned"] = true
     catch e
         @warn "Failed to record feedback pattern: $e"

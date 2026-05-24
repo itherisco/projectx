@@ -8,6 +8,7 @@
 // ============================================================================
 // Ensure the canonical IPC socket is properly cleaned up on crash or exit
 
+use std::os::unix::process::ExitStatusExt; // For signal detection on Unix
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -684,8 +685,52 @@ impl ItherisDaemon {
     const MAX_SPAWN_RETRIES: u32 = 5;
     /// Base delay in seconds between retry attempts (exponential backoff)
     const BASE_RETRY_DELAY_SECS: u64 = 2;
+    /// Minimum available memory (KB) required to spawn Julia brain
+    const MIN_SPAWN_MEMORY_KB: u64 = 256 * 1024; // 256 MB
 
-    /// Spawn Julia brain subprocess with retry limiting and output capture
+    /// Check available system memory before spawning Julia brain
+    /// Returns Ok(()) if sufficient memory is available, Err with reason otherwise
+    async fn check_spawn_memory_availability(&self) -> Result<(), String> {
+        match tokio::fs::read_to_string("/proc/meminfo").await {
+            Ok(meminfo) => {
+                let mem_available = meminfo
+                    .lines()
+                    .find(|line| line.starts_with("MemAvailable:"))
+                    .and_then(|line| line.split_whitespace().nth(1))
+                    .and_then(|s| s.parse::<u64>().ok())
+                    .unwrap_or(0);
+
+                let mem_total = meminfo
+                    .lines()
+                    .find(|line| line.starts_with("MemTotal:"))
+                    .and_then(|line| line.split_whitespace().nth(1))
+                    .and_then(|s| s.parse::<u64>().ok())
+                    .unwrap_or(1);
+
+                let usage_percent = 100.0 - (mem_available as f64 / mem_total as f64 * 100.0);
+
+                // Critical: Less than 256MB available - abort spawn to prevent OOM
+                if mem_available < Self::MIN_SPAWN_MEMORY_KB {
+                    return Err(format!(
+                        "Insufficient memory: {} KB available, need {} KB minimum (system at {:.1}% usage)",
+                        mem_available, Self::MIN_SPAWN_MEMORY_KB, usage_percent
+                    ));
+                }
+
+                // Warning: 500MB or less - use reduced heap size
+                if mem_available <= 500 * 1024 {
+                    warn!(
+                        "⚠️ Low memory warning: {:.1}% usage ({:.1} MB available) - using conservative heap",
+                        usage_percent,
+                        mem_available as f64 / 1024.0
+                    );
+                }
+
+                Ok(())
+            }
+            Err(e) => Err(format!("Failed to read memory info: {}", e)),
+        }
+    }
     /// GUARANTEED SINGLETON: Uses global CORTEX_SPAWN_LOCK to prevent race conditions
     async fn spawn_julia_brain(&self) -> Result<(), String> {
         // Acquire GLOBAL lock to prevent concurrent Julia spawns (race condition protection)
@@ -721,6 +766,20 @@ impl ItherisDaemon {
             retries + 1,
             Self::MAX_SPAWN_RETRIES
         );
+
+        // ============================================================================
+        // MEMORY SAFETY CHECK - Prevent OOM during Julia spawn
+        // ============================================================================
+        self.check_spawn_memory_availability().await.map_err(|e| {
+            error!("🚨 Memory safety check failed: {}", e);
+            // Log to blackbox for durability
+            if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
+                use std::io::{BufWriter, Write};
+                let mut writer = BufWriter::new(f);
+                let _ = writeln!(writer, "[{}] 🚨 SPAWN_ABORT: {}", chrono::Utc::now().to_rfc3339(), e);
+            }
+            e
+        })?;
 
         // ============================================================================
         // CANONICAL KERNEL PATH - Use config with robust path resolution
@@ -774,17 +833,47 @@ impl ItherisDaemon {
         let config_read = self.config.read().await;
         let mut cmd = Command::new(&config_read.julia_path);
 
-        // ── Memory guardrail: cap the Julia GC heap ──────────────────────
+        // ── Memory guardrail: Dynamic heap sizing based on available memory ────────
         // Optimized for 4GB RAM Debian environment with ZRAM. Prevents
         // memory pressure and aggressive GC compaction. Adjust via env var
         // ITHERIS_JULIA_HEAP if model inference requires more headroom.
-        let heap_hint = std::env::var("ITHERIS_JULIA_HEAP").unwrap_or_else(|_| "750M".to_string());
-        info!("🧠 Julia startup: --heap-size-hint={}", heap_hint);
+        let (heap_hint, gc_hint) = {
+            // Read /proc/meminfo to determine dynamic heap size
+            let meminfo = tokio::fs::read_to_string("/proc/meminfo")
+                .await
+                .unwrap_or_default();
+            
+            let mem_available_kb = meminfo
+                .lines()
+                .find(|line| line.starts_with("MemAvailable:"))
+                .and_then(|line| line.split_whitespace().nth(1))
+                .and_then(|s| s.parse::<u64>().ok())
+                .unwrap_or(1024 * 1024); // Default 1GB
+            
+            let mem_available_mb = mem_available_kb / 1024;
+            
+            // Dynamic heap sizing: Reserve at least 1GB for system, scale remaining to Julia
+            // Formula: min(available - 1024, 1536) MB cap, with floor of 512MB
+            let dynamic_heap_mb = (mem_available_mb.saturating_sub(1024)).clamp(512, 1536);
+            
+            // Allow override via environment variable
+            let heap_hint = std::env::var("ITHERIS_JULIA_HEAP")
+                .unwrap_or_else(|_| format!("{}M", dynamic_heap_mb));
+            
+            // GC hint: 50% of heap for conservative GC triggers
+            let gc_hint = dynamic_heap_mb / 2;
+            
+            info!("🧠 Julia startup: --heap-size-hint={} (available: {} MB)", heap_hint, mem_available_mb);
+            info!("   → GC hint: {}M (50% of heap for conservative collection)", gc_hint);
+            
+            (heap_hint, format!("{}M", gc_hint))
+        };
+        
         cmd.arg(format!("--heap-size-hint={}", heap_hint))
             .arg("--threads=1") // Single thread on i3 dual-core to prevent GC thread panic
             .env("JULIA_NUM_THREADS", "1") // Prevent context-switching overhead
             .env("JULIA_NUM_GC_THREADS", "1") // Force single-threaded GC to avoid gc-stock.c crash on memory pressure
-            .env("JULIA_GC_HEAP_SIZE_HINT", "750M") // Conservative GC triggers for 4GB RAM
+            .env("JULIA_GC_HEAP_SIZE_HINT", &gc_hint) // Conservative GC triggers for 4GB RAM
             .env("ITHERIS_DAEMON_MODE", "true") // Signal to Julia that it's daemon-managed
             .env("ITHERIS_EXECUTION_MODE", config_read.get_execution_mode())
             // Pass SuperNano config from config to Julia
@@ -1037,12 +1126,52 @@ impl ItherisDaemon {
                                         match child.try_wait() {
                                             Ok(Some(status)) => {
                                                 // Julia process has exited - reap it
-                                                warn!("⚠️ Julia brain exited with status: {:?}", status);
+                                                let (exit_code, signal) = status.code()
+                                                    .map(|c| (c, None))
+                                                    .unwrap_or_else(|| (128 + status.signal().unwrap_or(0), Some(status.signal().unwrap_or(0))));
+                                                
+                                                // Detect memory-related crash: exit code 1 (generic error) or signal 9 (SIGKILL)
+                                                let is_oom_suspected = status.code() == Some(1) || 
+                                                    status.code() == Some(256) || // Unix exit 1 shifted
+                                                    status.signal() == Some(9);   // SIGKILL - OOM killer
+                                                
+                                                if is_oom_suspected {
+                                                    // Log memory state for diagnostics
+                                                    if let Ok(meminfo) = std::fs::read_to_string("/proc/meminfo") {
+                                                        let mem_available: Option<u64> = meminfo
+                                                            .lines()
+                                                            .find(|l| l.starts_with("MemAvailable:"))
+                                                            .and_then(|l| l.split_whitespace().nth(1))
+                                                            .and_then(|s| s.parse().ok());
+                                                        if let Some(mb) = mem_available.map(|kb| kb / 1024) {
+                                                            let sig_str = signal.map_or("none".to_string(), |s| s.to_string());
+                                                            error!("🚨 JULIA BRAIN CRASH SUSPECTED OOM (exit={}, sig={}) - system had {} MB available", 
+                                                                exit_code, sig_str, mb);
+                                                        }
+                                                    }
+                                                }
+                                                
+                                                warn!("⚠️ Julia brain exited with status: {:?} (code={}, signal={:?})", 
+                                                    status, exit_code, signal);
+                                                
+                                                // Log to blackbox for durability
                                                 if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
                                                     use std::io::{BufWriter, Write};
                                                     let mut writer = BufWriter::new(f);
+                                                    let _ = writeln!(writer, "[{}] 🚨 JULIA_EXIT - code={}, signal={:?}, oom_suspected={}", 
+                                                        chrono::Utc::now().to_rfc3339(), exit_code, signal, is_oom_suspected);
                                                     let _ = writer.flush();
                                                 }
+                                                
+                                                // On suspected OOM, trigger GC compression first
+                                                if is_oom_suspected {
+                                                    let warden_monitor = WardenMonitor::new(
+                                                        self.kernel.clone(), 
+                                                        self.compaction_circuit_breaker.clone()
+                                                    );
+                                                    warden_monitor.check_and_handle_memory().await;
+                                                }
+                                                
                                                 *julia_process = None;
                                                 drop(julia_process);
 

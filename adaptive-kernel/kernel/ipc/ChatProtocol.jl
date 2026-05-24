@@ -2,6 +2,11 @@ module ChatProtocol
 
 using JSON3, Dates, UUIDs
 
+# Re-export for backward compatibility - alias for parse_inbound
+# parse_input is an alias that was used in earlier versions and some
+# external integrations. It delegates to parse_inbound for consistency.
+export parse_input
+
 @enum InboundType chat_message=0 approval_response=1 ping=2 config_update=3 attention_ping=4
 
 # Map string to InboundType for parsing
@@ -39,6 +44,23 @@ function parse_inbound(raw::Vector{UInt8})::Union{ChatMessage,Nothing}
         nothing
     end
 end
+
+"""
+    parse_input(raw::Vector{UInt8}) -> Union{ChatMessage,Nothing}
+
+Alias for parse_inbound for backward compatibility.
+Parses raw bytes into a ChatMessage struct.
+
+See also: parse_inbound
+"""
+parse_input(raw::Vector{UInt8}) = parse_inbound(raw)
+
+"""
+    parse_input(raw::AbstractString) -> Union{ChatMessage,Nothing}
+
+Convenience method that accepts a string instead of bytes.
+"""
+parse_input(raw::AbstractString) = parse_inbound(Vector{UInt8}(codeunits(raw)))
 
 function response_frame(content::String, message_id::String;
                          proposal_id::String="",

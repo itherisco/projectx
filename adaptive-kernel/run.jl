@@ -181,43 +181,53 @@ verify_environment()
 const IS_OFFLINE = get(ENV, "JULIA_OFFLINE", "true") == "true"
 const ENABLE_WARDEN = !IS_OFFLINE && get(ENV, "ITHERIS_ENABLE_WARDEN", "false") == "true"
 
-# 2. Optimized Resource & Health Management
-
-# Configurable Memory Threshold
-# Uses ENV if available, defaults to 1.0 GB
-const MEM_THRESHOLD_GB = parse(Float64, get(ENV, "ITHERIS_MEMORY_THRESHOLD_GB", "1.0"))
-const MEM_THRESHOLD_BYTES = UInt64(MEM_THRESHOLD_GB * 1024^3)
-
-mutable struct AdaptiveMonitor
-    last_gc_time::Float64
-end
-
-const mem_monitor = AdaptiveMonitor(time())
+# ==============================================================================
+# Metabolic Governor - Dynamic Memory Management for Long-Running Autonomy
+# ==============================================================================
 
 """
-     check_resources!(m::AdaptiveMonitor)
- Triggers GC only when memory is low, preventing performance stutter.
- """
- function check_resources!(m::AdaptiveMonitor)
-     free_mem = Sys.free_memory()
+    get_free_memory_gb() -> Float64
 
-     if free_mem < MEM_THRESHOLD_BYTES && (time() - m.last_gc_time) > 30.0
-         @info "[RESOURCE] Low memory detected" free_gb=(free_mem / 1024^3)
-         GC.gc(false)  # Incremental collection (fast)
-         m.last_gc_time = time()
-     end
- end
+Read MemAvailable from /proc/meminfo for accurate lightweight OS memory reading.
+Returns available memory in gigabytes.
+"""
+function get_free_memory_gb()
+    try
+        meminfo = read("/proc/meminfo", String)
+        m = match(r"MemAvailable:\s+(\d+)\s+kB", meminfo)
+        if m !== nothing
+            return parse(Float64, m.captures[1]) / (1024^2)
+        end
+    catch e
+        @debug "[METABOLISM] Failed to read /proc/meminfo" error=e
+    end
+    return 1.0 # Fallback
+end
 
- """
-     memory_is_critical() -> Bool
+"""
+    metabolic_governor()
 
- Detect critical memory pressure for autonomy loop throttling.
- Returns true when available memory is below the threshold.
- """
- function memory_is_critical()
-     free_mem = Sys.free_memory()
-     return free_mem < MEM_THRESHOLD_BYTES
- end
+Metabolic Governor Logic - called at the end of each cognitive cycle.
+If memory gets low, autonomously pause, breathe, and clean the memory heap.
+"""
+function metabolic_governor()
+    free_gb = get_free_memory_gb()
+
+    if free_gb < 0.9  # If under 900MB free
+        @warn "⚠️ [METABOLISM] Memory critical ($free_gb GB). Triggering forced compaction..."
+        
+        # Force full garbage collection to destroy orphaned Dicts and Experience objects
+        GC.gc(true)
+        
+        # Force the CPU to sleep to let the OS reclaim the heap
+        sleep(2.0) 
+        
+        @info "♻️ [METABOLISM] Compaction complete. Resuming cognitive loop."
+    else
+        # Normal operation delay to prevent CPU pinning (adjust as needed)
+        sleep(0.1) 
+    end
+end
 
 # 3. Asynchronous Heartbeat
 const HEARTBEAT_FILE = "/home/badra/.itheris/run/brain.heartbeat"
@@ -712,15 +722,15 @@ GC.gc(false)  # Incremental collection (fast)
             if sensor_conn !== nothing
                 @info "[AUTONOMY] Connected to sensor socket for ambient perception"
 while isopen(sensor_conn) && !eof(sensor_conn) && !SHUTDOWN_FLAG[]
-                     line = SocketConnector._timed_readline(sensor_conn; timeout_secs=5.0)
-                     if isempty(line)
-                         # Step 2: Cool Down the Ambient Perception Polling Rate
-                         # Force the perception engine to take a breath rather than burning cycles
-                         if memory_is_critical()
-                             sleep(1.5)
-                         end
-                         continue
-                     end
+                      line = SocketConnector._timed_readline(sensor_conn; timeout_secs=5.0)
+                      if isempty(line)
+                          # Metabolic Governor: throttle perception polling when memory is critical
+                          free_gb = get_free_memory_gb()
+                          if free_gb < 0.9
+                              sleep(1.5)
+                          end
+                          continue
+                      end
                     
                     try
                         msg = JSON.parse(line)
@@ -784,8 +794,6 @@ while isopen(sensor_conn) && !eof(sensor_conn) && !SHUTDOWN_FLAG[]
                 st = stacktrace(catch_backtrace())
                 @warn "Cognitive cycle failure" error=e stacktrace=st[1:min(5, length(st))]
             end
-            # Adaptive resource management and health check
-            check_resources!(mem_monitor)
             update_heartbeat_async()
 
             # 2. TELEMETRY / HEARTBEAT
@@ -801,14 +809,8 @@ while isopen(sensor_conn) && !eof(sensor_conn) && !SHUTDOWN_FLAG[]
                 @debug "Heartbeat failed - warden might be busy" error=e
             end
 
-            # Step 2: Cool Down the Ambient Perception Polling Rate
-            # Force the perception engine to take a breath rather than burning cycles
-            if memory_is_critical()
-                # Extended cooldown when memory is critically low
-                sleep(1.5)
-            else
-                sleep(5) # Throttled for dual-core simulation stability
-            end
+            # Metabolic Governor: Dynamic memory check and throttling
+            metabolic_governor()
         end
     catch e
         @error "[SYSTEM] Fatal error in main loop" exception=(e, catch_backtrace())
