@@ -2218,14 +2218,126 @@ Uses a lock to ensure thread-safe initialization.
 """
 function get_memory_db()::SQLite.DB
     lock(_MEMORY_DB_LOCK) do
-        if _MEMORY_DB_REF[] === nothing
+        # Always verify integrity, even for cached connections
+        needs_reset = _MEMORY_DB_REF[] === nothing
+        
+        if !needs_reset
+            # Check integrity of cached connection
+            try
+                result = SQLite.execute(_MEMORY_DB_REF[], "PRAGMA integrity_check;")
+                rows = collect(result)
+                if isempty(rows) || rows[1][1] != "ok"
+                    needs_reset = true
+                    @error "Cached database connection corrupted, resetting" detail=!isempty(rows) ? rows[1][1] : "no result"
+                end
+            catch e
+                # Check for disk I/O errors which indicate the connection is broken
+                err_str = lowercase(string(e))
+                if occursin("i/o error", err_str) || occursin("locked", err_str)
+                    needs_reset = true
+                    @error "Cached connection has I/O or lock error, resetting" exception=e
+                else
+                    needs_reset = true
+                    @error "Integrity check on cached connection failed" exception=e
+                end
+            end
+        end
+        
+        if needs_reset
+            # Close existing connection if any
+            if _MEMORY_DB_REF[] !== nothing
+                try
+                    SQLite.close(_MEMORY_DB_REF[])
+                catch e
+                    @warn "Failed to close corrupted database connection" exception=e
+                end
+                _MEMORY_DB_REF[] = nothing
+            end
+            
             # Ensure directory exists
             mkpath(dirname(_MEMORY_DB_PATH))
+            
+            # Remove corrupt files if they exist
+            if isfile(_MEMORY_DB_PATH)
+                try
+                    rm(_MEMORY_DB_PATH, force=true)
+                catch e
+                    @warn "Could not remove corrupted database file" exception=e
+                end
+            end
+            for ext in [".wal", ".shm"]
+                path = _MEMORY_DB_PATH * ext
+                if isfile(path)
+                    rm(path, force=true)
+                end
+            end
             
             # Create connection with WAL mode for better concurrency
             db = SQLite.DB(_MEMORY_DB_PATH)
             SQLite.execute(db, "PRAGMA journal_mode=WAL")
             SQLite.execute(db, "PRAGMA busy_timeout=5000")  # 5 second timeout
+            
+            # Check database integrity
+            integrity_ok = true
+            try
+                result = SQLite.execute(db, "PRAGMA integrity_check;")
+                # SQLite.jl returns the result as an iterator - collect to safely check
+                rows = collect(result)
+                if isempty(rows) || rows[1][1] != "ok"
+                    integrity_ok = false
+                    detail_val = isempty(rows) ? "no result" : rows[1][1]
+                    @error "Database corruption detected" detail=detail_val
+                end
+            catch e
+                integrity_ok = false
+                @error "Database integrity check failed" exception=e
+            end
+            
+            if !integrity_ok
+                @error "Database corruption detected, attempting WAL checkpoint recovery"
+                try
+                    SQLite.execute(db, "PRAGMA wal_checkpoint(TRUNCATE);")
+                    @info "WAL checkpoint completed, checking integrity again"
+                    # Reset integrity_ok before rechecking
+                    integrity_ok = false
+                    result2 = SQLite.execute(db, "PRAGMA integrity_check;")
+                    rows2 = collect(result2)
+                    if !isempty(rows2) && rows2[1][1] == "ok"
+                        @info "Database recovered successfully"
+                        integrity_ok = true
+                    else
+                        @warn "Database still corrupted after WAL checkpoint" detail=!isempty(rows2) ? rows2[1][1] : "no result"
+                    end
+                catch e2
+                    @warn "WAL checkpoint failed" exception=e2
+                end
+            end
+            
+            if !integrity_ok
+                @error "Database corruption unrecoverable, reinitializing"
+                # Close and delete the corrupted database to start fresh
+                try
+                    SQLite.close(db)
+                catch e
+                    @debug "Failed to close database during reset" exception=e
+                end
+                # Force remove all database files including WAL/SHM
+                for ext in ["", ".wal", ".shm"]
+                    path = _MEMORY_DB_PATH * ext
+                    if isfile(path)
+                        try
+                            rm(path, force=true)
+                        catch e
+                            @warn "Could not remove $path" exception=e
+                        end
+                    end
+                end
+                # Create a new database
+                db = SQLite.DB(_MEMORY_DB_PATH)
+                SQLite.execute(db, "PRAGMA journal_mode=WAL")
+                SQLite.execute(db, "PRAGMA busy_timeout=5000")
+                @info "Created new database after corruption"
+            end
             
             # Create table if it doesn't exist
             SQLite.execute(db, """
@@ -2279,12 +2391,14 @@ function log_outcome(action_type::String, target::String, success::Bool, result_
             
             return  # Success
         catch e
-            if e isa SQLite.SQLiteException && occursin("locked", lowercase(string(e)))
+            err_str = lowercase(string(e))
+            if e isa SQLite.SQLiteException && (occursin("locked", err_str) || occursin("malformed", err_str) || occursin("i/o error", err_str))
                 if attempt < max_retries
-                    @warn "Database locked, retrying ($attempt/$max_retries)"
+                    @warn "Database issue ($err_str), retrying ($attempt/$max_retries)"
                     sleep(base_retry_delay * attempt)  # Linear backoff
                 else
                     @error "Failed to log outcome after $max_retries attempts: $e"
+                    rethrow(e)  # Always rethrow malformed errors after max retries
                 end
             else
                 @error "Failed to log outcome: $e"

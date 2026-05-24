@@ -565,10 +565,16 @@ function integrated_main()
             if conn !== nothing
                 # IMMEDIATE HANDSHAKE: Send READY status right after connection
                 # This prevents the 30s watchdog timeout in the Rust Warden
+                # Using BrainRequest format (intent/target required by Rust Warden)
                 ready_msg = Dict{String, Any}(
-                    "type" => "STATUS",
-                    "state" => "READY",
-                    "timestamp" => time()
+                    "intent" => "heartbeat",
+                    "target" => "warden",
+                    "requested_by" => "julia_brain",
+                    "params" => Dict{String, Any}(
+                        "status" => "READY",
+                        "type" => "STATUS",
+                        "timestamp" => time()
+                    )
                 )
                 write(conn, JSON.json(ready_msg) * "\n")
                 flush(conn)
