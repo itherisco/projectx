@@ -207,25 +207,30 @@ end
 """
     metabolic_governor()
 
-Metabolic Governor Logic - called at the end of each cognitive cycle.
+The Upgraded Metabolic Governor Logic - called at the end of each cognitive cycle.
 If memory gets low, autonomously pause, breathe, and clean the memory heap.
 """
 function metabolic_governor()
     free_gb = get_free_memory_gb()
 
-    if free_gb < 0.9  # If under 900MB free
-        @warn "⚠️ [METABOLISM] Memory critical ($free_gb GB). Triggering forced compaction..."
-        
-        # Force full garbage collection to destroy orphaned Dicts and Experience objects
+    # Raised threshold from 0.9 to 1.2 GB to give the SSD swap time to react
+    if free_gb < 1.2
+        @warn "⚠️ [METABOLISM] Memory critical ($free_gb GB). Triggering deep compaction..."
+
+        # 1. Clear Julia's internal heap
         GC.gc(true)
-        
-        # Force the CPU to sleep to let the OS reclaim the heap
-        sleep(2.0) 
-        
-        @info "♻️ [METABOLISM] Compaction complete. Resuming cognitive loop."
+
+        # 2. THE CRITICAL FIX: Force Linux libc to return the freed pages to the OS
+        # This is a direct C-call to malloc_trim(0)
+        ccall((:malloc_trim, "libc.so.6"), Cvoid, (Cint,), 0)
+
+        # 3. A longer sleep (5 seconds) to let the DRAM-less SSD flush its swap queue
+        sleep(5.0)
+
+        @info "♻️ [METABOLISM] Deep OS compaction complete. Resuming cognitive loop."
     else
         # Normal operation delay to prevent CPU pinning (adjust as needed)
-        sleep(0.1) 
+        sleep(0.1)
     end
 end
 
@@ -721,18 +726,18 @@ GC.gc(false)  # Incremental collection (fast)
             sensor_conn = SocketConnector.connect_to_sensor()
             if sensor_conn !== nothing
                 @info "[AUTONOMY] Connected to sensor socket for ambient perception"
-while isopen(sensor_conn) && !eof(sensor_conn) && !SHUTDOWN_FLAG[]
-                      line = SocketConnector._timed_readline(sensor_conn; timeout_secs=5.0)
-                      if isempty(line)
-                          # Metabolic Governor: throttle perception polling when memory is critical
-                          free_gb = get_free_memory_gb()
-                          if free_gb < 0.9
-                              sleep(1.5)
-                          end
-                          continue
-                      end
-                    
-                    try
+                while isopen(sensor_conn) && !eof(sensor_conn) && !SHUTDOWN_FLAG[]
+                    line = SocketConnector._timed_readline(sensor_conn; timeout_secs=5.0)
+                    if isempty(line)
+                        # Metabolic Governor: throttle perception polling when memory is critical
+                        free_gb = get_free_memory_gb()
+                        if free_gb < 1.2
+                            sleep(1.5)
+                        end
+                        continue
+                    end
+
+try
                         msg = JSON.parse(line)
                         if get(msg, "intent", "") == "ambient_perception"
                             payload = get(msg, "payload", Dict())
@@ -740,33 +745,33 @@ while isopen(sensor_conn) && !eof(sensor_conn) && !SHUTDOWN_FLAG[]
                             load_avg = get(payload, "system_load_average", 0.0)
                             network = get(payload, "network_connected", false)
                             mem_pressure = get(payload, "memory_pressure", nothing)
-                            
+
                             # Update world context for proactive decision making
                             ctx.world_ctx[:last_ambient_snapshot] = payload
                             ctx.world_ctx[:current_window] = active_window
                             ctx.world_ctx[:current_load] = load_avg
-                            
-                            @info "[AUTONOMY] Ambient perception received" 
-                                active_window=active_window 
+
+                            @info "[AUTONOMY] Ambient perception received"
+                                active_window=active_window
                                 load_avg=round(load_avg, digits=2)
                                 network=network
                                 mem_pressure=round(mem_pressure, digits=2)
-                            
+
 # Proactive Threshold Evaluation
-                             if load_avg > 0.90
-                                 @warn "[PROACTIVE] Cognitive layer detected critical system saturation"
-                                 ctx.world_ctx[:mitigation_active] = true
-                             end
-                              
-                             # Step 2: Memory pressure cooling - throttle perception polling when critical
-                             if mem_pressure !== nothing && mem_pressure > 0.85
-                                 @info "[AUTONOMY] Memory pressure high - throttling perception polling"
-                                 sleep(1.5)
-                             end
-                         end
-                     catch e
-                         @warn "[AUTONOMY] Failed to parse sensor message" error=e
-                     end
+                            if load_avg > 0.90
+                                @warn "[PROACTIVE] Cognitive layer detected critical system saturation"
+                                ctx.world_ctx[:mitigation_active] = true
+                            end
+
+                            # Step 2: Memory pressure cooling - throttle perception polling when critical
+                            if mem_pressure !== nothing && mem_pressure > 0.85
+                                @info "[AUTONOMY] Memory pressure high - throttling perception polling"
+                                sleep(1.5)
+                            end
+                        end
+                    catch e
+                        @warn "[AUTONOMY] Failed to parse sensor message" error=e
+                    end
                  end
              else
                  @warn "[AUTONOMY] Could not connect to sensor socket - ambient perception unavailable"

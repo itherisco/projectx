@@ -425,12 +425,15 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
         state_vec = scalar_values[1:min(5, length(scalar_values))]
         _learn!(rt, state_vec, capability_id, response)
 
-        rt.cycle_count += 1
+        rt.cycle_count += 1  # Increment before check
 
-        # Aggressive GC every 10 cycles for low-spec hardware
-        if rt.cycle_count % 10 == 0
+        # Stratified metabolic cleanup - full GC + malloc_trim every 50 cycles
+        if rt.cycle_count % 50 == 0
+            @info "♻️ [METABOLISM] Periodic deep loop compaction triggered."
+            GC.gc(true)  # Full collection (sweeps old generation)
+            ccall((:malloc_trim, "libc.so.6"), Cvoid, (Cint,), 0)
+        else
             GC.gc(false)  # Incremental collection (fast)
-            @debug "Memory optimization: GC triggered" cycle=rt.cycle_count free_mb=round(Int, Sys.free_memory() / 1024^2)
         end
 
         if rt.cycle_count % 20 == 0
@@ -501,11 +504,15 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
     state_vec = scalar_values[1:min(5, length(scalar_values))]
     _learn!(rt, state_vec, capability_id, response)
     
-    # Fix 3: Incremental GC sweep to mitigate memory redline
-    # false means incremental collection (fast), true means full collection (slow)
-    GC.gc(false)
-    
-    rt.cycle_count += 1
+    # Fix 3: Stratified metabolic cleanup - full GC every 50 cycles
+    rt.cycle_count += 1  # Increment first so counter starts at 1
+    if rt.cycle_count % 50 == 0
+        @info "♻️ [METABOLISM] Periodic deep loop compaction triggered."
+        GC.gc(true)  # Full collection (sweeps old generation)
+        ccall((:malloc_trim, "libc.so.6"), Cvoid, (Cint,), 0)
+    else
+        GC.gc(false)  # Incremental collection (fast)
+    end
     return rt
 end
 

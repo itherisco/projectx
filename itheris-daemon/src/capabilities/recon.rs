@@ -48,23 +48,13 @@ pub enum Severity {
 }
 
 /// Execute a simulated reconnaissance scan
+/// Target is dynamically provided via LEP token params
 pub fn execute_scan(target: &str, scan_type: ScanType) -> ReconResult {
     let start = std::time::Instant::now();
 
-    // Simulated scan results based on target
-    let mut open_ports = match target {
-        "localhost" | "127.0.0.1" => {
-            let mut ports = vec![22, 80, 443];
-            ports
-        }
-        "gateway" | "192.168.1.1" => {
-            let mut ports = vec![22, 53, 80, 443, 8080];
-            ports
-        }
-        _ => {
-            vec![80, 443]
-        }
-    };
+    // Dynamic port scanning - all targets get a baseline port set
+    // The target IP is now fully dynamic via LEP token parameters
+    let mut open_ports = vec![22, 80, 443];
 
     let mut services = HashMap::new();
     for &port in &open_ports {
@@ -159,8 +149,8 @@ mod tests {
 
     #[test]
     fn test_deep_scan_discovers_more_ports() {
-        let quick = execute_scan("192.168.1.1", ScanType::Quick);
-        let deep = execute_scan("192.168.1.1", ScanType::Deep);
+        let quick = execute_scan("10.0.0.50", ScanType::Quick);
+        let deep = execute_scan("10.0.0.50", ScanType::Deep);
         assert!(deep.open_ports.len() >= quick.open_ports.len());
     }
 

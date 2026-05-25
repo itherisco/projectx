@@ -168,7 +168,7 @@ pub use zmq_server::{MetricsMessage, SystemHealth, TelemetryPacket};
 
 // Utility functions
 pub async fn is_port_available(port: u16) -> bool {
-    match tokio::net::TcpListener::bind(format!("0.0.0.0:{}", port)).await {
+    match tokio::net::TcpListener::bind(format!("127.0.0.1:{}", port)).await {
         Ok(_) => true,
         Err(_) => false,
     }

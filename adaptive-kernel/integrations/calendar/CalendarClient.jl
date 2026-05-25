@@ -201,6 +201,7 @@ mutable struct CalendarClient
     config::CalendarConfig
     authenticated::Bool
     cache_db::Union{SQLite.DB,Nothing}
+    refresh_failed::Bool  # Circuit-breaker: prevent repeated refresh attempts
 end
 
 # ============================================================================
@@ -235,19 +236,10 @@ function CalendarClient(config::CalendarConfig)::CalendarClient
             notify_at TEXT,
             notified INTEGER DEFAULT 0
         )
-    """)
-    
-    client = CalendarClient(config, false, db)
-    
-    # Try to authenticate if refresh token available
-    if !isempty(config.google_refresh_token)
-        try
-            refresh_calendar_token!(client)
-        catch e
-            @warn "Failed to refresh calendar token" error=e
-        end
-    end
-    
+""")
+     
+    client = CalendarClient(config, false, db, false)
+     
     client
 end
 
@@ -337,7 +329,14 @@ end
     is_calendar_authenticated(client::CalendarClient) -> Bool
 """
 function is_calendar_authenticated(client::CalendarClient)::Bool
-    !client.authenticated && return false
+    if !client.authenticated
+        isempty(client.config.google_refresh_token) && return false
+        # Circuit-breaker: don't retry refresh if already failed
+        client.refresh_failed && return false
+        result = refresh_calendar_token!(client)
+        !result && (client.refresh_failed = true)
+        return result
+    end
     
     if now() > client.config.google_token_expiry
         return refresh_calendar_token!(client)

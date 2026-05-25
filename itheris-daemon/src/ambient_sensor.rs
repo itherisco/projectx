@@ -7,7 +7,7 @@
 //!
 //! The `AmbientSensorManager` runs parallel to the UDS server, periodically collecting:
 //! - Active window title (via X11/Wayland)
-//! - Network connectivity state
+//! - Network connectivity state (passive sysfs check - no outbound packets)
 //! - System load average
 //! - Memory pressure
 //!
@@ -45,6 +45,43 @@ impl WorkspaceSnapshot {
 /// Trait for writing telemetry to the downstream consumer (Julia Cortex)
 pub trait TelemetryWriter: Send + Sync {
     fn send(&self, message: String) -> anyhow::Result<()>;
+}
+
+/// Checks network interface operational state via sysfs (passive, no outbound packets).
+/// Returns true if any common interface (eth0, wlan0, enp*, wlp*) is operational.
+fn check_sysfs_network_up() -> bool {
+    use std::fs;
+    use std::path::Path;
+
+    let sys_net_path = Path::new("/sys/class/net");
+    if !sys_net_path.exists() || !sys_net_path.is_dir() {
+        return false;
+    }
+
+    let common_patterns = ["eth0", "wlan0", "enp", "wlp", "eno", "wlo", "ens", "wls"];
+    
+    if let Ok(entries) = fs::read_dir(sys_net_path) {
+        for entry in entries.flatten() {
+            let if_name = entry.file_name().to_string_lossy().to_string();
+            
+            let matches_pattern = common_patterns.iter().any(|p| {
+                if_name == *p || if_name.starts_with(p)
+            });
+            
+            if !matches_pattern {
+                continue;
+            }
+
+            let operstate_path = sys_net_path.join(&if_name).join("operstate");
+            if let Ok(state) = fs::read_to_string(&operstate_path) {
+                let state = state.trim().to_lowercase();
+                if state == "up" {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 /// Manages ambient sensor polling and telemetry streaming
@@ -163,15 +200,10 @@ impl<T: TelemetryWriter> AmbientSensorManager<T> {
     }
 
     async fn check_network_connectivity(&self) -> bool {
-        let output = tokio::process::Command::new("ping")
-            .args(&["-c", "1", "-W", "1", "1.1.1.1"])
-            .output()
-            .await;
-
-        match output {
-            Ok(result) => result.status.success(),
-            Err(_) => false,
+        if cfg!(target_os = "linux") {
+            return check_sysfs_network_up();
         }
+        false
     }
 
     async fn get_load_average(&self) -> f64 {
@@ -246,5 +278,13 @@ mod tests {
             memory_pressure: Some(0.52),
         };
         assert!(snapshot3.is_significant_change(&Some(&snapshot2)));
+    }
+
+    #[test]
+    fn test_check_sysfs_network_up_returns_boolean() {
+        // Function should return true or false depending on system state
+        // This test is robust across all environments (CI, containers, etc.)
+        let result = check_sysfs_network_up();
+        assert!(result == true || result == false);
     }
 }

@@ -189,6 +189,7 @@ mutable struct GmailClient
     config::EmailConfig
     authenticated::Bool
     cache_db::Union{SQLite.DB,Nothing}
+    refresh_failed::Bool  # Circuit-breaker: prevent repeated refresh attempts
 end
 
 """
@@ -234,19 +235,10 @@ function GmailClient(config::EmailConfig)::GmailClient
             action_items TEXT,
             generated_at TEXT
         )
-    """)
-    
-    client = GmailClient(config, false, db)
-    
-    # Try to authenticate if refresh token available
-    if !isempty(config.gmail_refresh_token)
-        try
-            refresh_token!(client)
-        catch e
-            @warn "Failed to refresh Gmail token" error=e
-        end
-    end
-    
+""")
+     
+    client = GmailClient(config, false, db, false)
+     
     client
 end
 
@@ -344,9 +336,15 @@ end
 Check if client is authenticated and token valid.
 """
 function is_authenticated(client::GmailClient)::Bool
-    !client.authenticated && return false
+    if !client.authenticated
+        isempty(client.config.gmail_refresh_token) && return false
+        # Circuit-breaker: don't retry refresh if already failed
+        client.refresh_failed && return false
+        result = refresh_token!(client)
+        !result && (client.refresh_failed = true)
+        return result
+    end
     
-    # Check if token expired
     if now() > client.config.gmail_token_expiry
         return refresh_token!(client)
     end

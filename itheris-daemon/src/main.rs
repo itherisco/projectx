@@ -501,6 +501,8 @@ pub struct ItherisDaemon {
     network_bootstrap_secs: u64,
     /// Circuit breaker for memory compaction to prevent compaction storms
     compaction_circuit_breaker: Arc<CompactionCircuitBreaker>,
+    /// Flag to track if Warden issued a policy kill (SIGKILL for security violation)
+    policy_kill_triggered: Arc<AtomicBool>,
 }
 
 impl ItherisDaemon {
@@ -518,12 +520,13 @@ impl ItherisDaemon {
             julia_spawn_retries: Arc::new(RwLock::new(0)),
             julia_last_spawn_attempt: Arc::new(RwLock::new(std::time::Instant::now())),
             julia_spawn_time: Arc::new(RwLock::new(None)),
-            network_bootstrap_secs: 300,
+            network_bootstrap_secs: 30, // Shortened from 300s - tightens feedback loop for network violations
             compaction_circuit_breaker: Arc::new(CompactionCircuitBreaker::new(
                 120, // 120 second cooldown between compaction attempts
                 3,   // max 3 failures before opening circuit
                 300, // 5 minute timeout before half-open transition
             )),
+            policy_kill_triggered: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -1130,11 +1133,12 @@ impl ItherisDaemon {
                                                     .map(|c| (c, None))
                                                     .unwrap_or_else(|| (128 + status.signal().unwrap_or(0), Some(status.signal().unwrap_or(0))));
                                                 
-                                                // Detect memory-related crash: exit code 1 (generic error) or signal 9 (SIGKILL)
-                                                let is_oom_suspected = status.code() == Some(1) || 
-                                                    status.code() == Some(256) || // Unix exit 1 shifted
-                                                    status.signal() == Some(9);   // SIGKILL - OOM killer
-                                                
+// Detect memory-related crash: exit code 1 (generic error) or signal 9 (SIGKILL)
+                                                // CRITICAL: Distinguish Warden policy kill from true OOM
+                                                let is_policy_kill = self.policy_kill_triggered.load(Ordering::SeqCst);
+                                                let is_oom_suspected = status.code() == Some(1) ||
+                                                    (status.signal() == Some(9) && !is_policy_kill); // SIGKILL - OOM killer (only if NOT policy kill)
+
                                                 if is_oom_suspected {
                                                     // Log memory state for diagnostics
                                                     if let Ok(meminfo) = std::fs::read_to_string("/proc/meminfo") {
@@ -1149,17 +1153,24 @@ impl ItherisDaemon {
                                                                 exit_code, sig_str, mb);
                                                         }
                                                     }
+}
+
+                                                if is_policy_kill {
+                                                    warn!("🛑 JULIA BRAIN KILLED BY WARDEN POLICY (network violation) - NOT an OOM crash");
+                                                    warn!("   See blackbox.log for network violation details - do not treat as memory issue");
+                                                    // Reset flag immediately after consuming it
+                                                    self.policy_kill_triggered.store(false, Ordering::SeqCst);
+                                                } else {
+                                                    warn!("⚠️ Julia brain exited with status: {:?} (code={}, signal={:?})", 
+                                                        status, exit_code, signal);
                                                 }
-                                                
-                                                warn!("⚠️ Julia brain exited with status: {:?} (code={}, signal={:?})", 
-                                                    status, exit_code, signal);
-                                                
+
                                                 // Log to blackbox for durability
                                                 if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
                                                     use std::io::{BufWriter, Write};
                                                     let mut writer = BufWriter::new(f);
-                                                    let _ = writeln!(writer, "[{}] 🚨 JULIA_EXIT - code={}, signal={:?}, oom_suspected={}", 
-                                                        chrono::Utc::now().to_rfc3339(), exit_code, signal, is_oom_suspected);
+                                                    let _ = writeln!(writer, "[{}] 🚨 JULIA_EXIT - code={}, signal={:?}, oom_suspected={}, policy_kill={}", 
+                                                        chrono::Utc::now().to_rfc3339(), exit_code, signal, is_oom_suspected, is_policy_kill);
                                                     let _ = writer.flush();
                                                 }
                                                 
@@ -1176,8 +1187,8 @@ impl ItherisDaemon {
                                                 drop(julia_process);
 
             // Log hint to check Julia output
-                                                 let log_dir = std::env::var("ITHERIS_LOG_DIR")
-                                                     .unwrap_or_else(|_| "/home/badra/.itheris/logs".to_string());
+let log_dir = std::env::var("ITHERIS_LOG_DIR")
+                                                    .unwrap_or_else(|_| "/home/badra/.itheris/logs".to_string());
                                                 info!("   📋 Check Julia logs for error details:");
                                                 info!("      - {}/julia_stdout.log", log_dir);
                                                 info!("      - {}/julia_stderr.log", log_dir);
@@ -1196,7 +1207,7 @@ impl ItherisDaemon {
                                                             error!("   System will continue without Julia brain functionality.");
                                                         }
                                                     }
-                                                }
+}
                                             }
                                             Ok(None) => {
                                                 // Process is still running - reset retry counter since it's healthy
@@ -1352,6 +1363,7 @@ impl ItherisDaemon {
         let julia_process_arc = self.julia_process.clone();
         let julia_spawn_time_arc = self.julia_spawn_time.clone();
         let bootstrap_secs = self.network_bootstrap_secs;
+        let policy_kill_triggered_arc = self.policy_kill_triggered.clone();
 
         tokio::spawn(async move {
             let mut check_interval = interval(Duration::from_secs(5));
@@ -1441,12 +1453,15 @@ impl ItherisDaemon {
                                                 break;
                                             }
 
-                                            // Issue SIGKILL
-                                            unsafe {
-                                                libc::kill(pid as i32, libc::SIGKILL);
-                                            }
+// Issue SIGKILL
+                                             unsafe {
+                                                 libc::kill(pid as i32, libc::SIGKILL);
+                                             }
 
-                                            // Log to blackbox
+                                             // CRITICAL: Mark this as a policy kill, not OOM
+                                             policy_kill_triggered_arc.store(true, Ordering::SeqCst);
+
+                                             // Log to blackbox
                                             if let Ok(f) = std::fs::OpenOptions::new()
                                                 .create(true)
                                                 .append(true)
@@ -1480,7 +1495,7 @@ impl ItherisDaemon {
 
 /// Check if a port is available for binding
 pub async fn is_port_available(port: u16) -> bool {
-    match tokio::net::TcpListener::bind(format!("0.0.0.0:{}", port)).await {
+    match tokio::net::TcpListener::bind(format!("127.0.0.1:{}", port)).await {
         Ok(_) => true,
         Err(e) => {
             debug!("Port {} is not available: {}", port, e);
@@ -1515,7 +1530,7 @@ async fn bind_to_available_port(
     max_fallback_attempts: u16,
 ) -> Result<(tokio::net::TcpListener, PortBindingResult), String> {
     // First try the preferred port
-    let addr = SocketAddr::from(([0, 0, 0, 0], preferred_port));
+    let addr = SocketAddr::from(([127, 0, 0, 1], preferred_port));
 
     match tokio::net::TcpListener::bind(addr).await {
         Ok(listener) => {
@@ -1535,7 +1550,7 @@ async fn bind_to_available_port(
 
             match find_available_port(preferred_port + 1, max_fallback_attempts).await {
                 Some(available_port) => {
-                    let addr = SocketAddr::from(([0, 0, 0, 0], available_port));
+                    let addr = SocketAddr::from(([127, 0, 0, 1], available_port));
                     match tokio::net::TcpListener::bind(addr).await {
                         Ok(listener) => {
                             warn!(
@@ -2382,7 +2397,7 @@ async fn start_http_server(
         .unwrap_or(true);
 
     if strict_http_port {
-        let addr = SocketAddr::from(([0, 0, 0, 0], port));
+        let addr = SocketAddr::from(([127, 0, 0, 1], port));
         let _listener = match tokio::net::TcpListener::bind(addr).await {
             Ok(listener) => {
                 info!(
@@ -2409,7 +2424,7 @@ async fn start_http_server(
     match bind_to_available_port(port, MAX_FALLBACK_ATTEMPTS).await {
         Ok((listener, binding_result)) => {
             let actual_port = binding_result.port;
-            let addr = SocketAddr::from(([0, 0, 0, 0], actual_port));
+            let addr = SocketAddr::from(([127, 0, 0, 1], actual_port));
 
             if binding_result.required_fallback {
                 warn!(
