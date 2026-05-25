@@ -165,7 +165,7 @@ Apply a reasoning template to the given context and query the Sovereign Cortex v
 # Example
 ```julia
 # Security analysis
-response = ask_with_template(:security, "Failed login attempt from 192.168.1.100")
+response = ask_with_template(:security, "Failed login attempt detected")
 
 # Optimization suggestion
 response = ask_with_template(:optimization, "RAM usage at 95%, CPU at 80%")

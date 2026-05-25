@@ -114,9 +114,11 @@ Propose an action to the Warden for safety validation.
 
 # Example
 ```julia
+# Target read from ITHERIS_RECON_TARGET environment variable (LEP token pattern)
+target = get(ENV, "ITHERIS_RECON_TARGET", "localhost")
 success = SocketClient.propose_action(
     "autonomous_recon", 
-    "192.168.1.1", 
+    target,
     priority=5, 
     metadata=Dict("reason" => "initial_discovery")
 )

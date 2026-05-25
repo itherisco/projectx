@@ -246,6 +246,24 @@ If experiencing "Compaction Storm" (repeated GC messages):
 
 For detailed memory troubleshooting, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
+### Julia System Image Optimization (AOT Compilation)
+
+To eliminate Julia JIT compilation overhead and reduce boot time from seconds to milliseconds:
+
+```bash
+# Build the system image (one-time setup)
+./scripts/build_sysimage.sh
+
+# The Rust daemon will auto-detect and use itheris_ultra.so on next startup
+./run_itheris.sh --no-tui
+```
+
+**Benefits:**
+- **Instant Boot**: Drops Julia startup time from seconds to milliseconds
+- **RAM Reduction**: Pre-compiled code loads efficiently without JIT spikes
+
+**Output:** `adaptive-kernel/itheris_ultra.so`
+
 ## Development Status
 
 | Phase | Status | Description |

@@ -928,7 +928,8 @@ Execute a Lego by name with the given payload
 
 # Example
 ```julia
-result = execute_lego("nmap", Dict("ip" => "192.168.1.1"), socket_state)
+target = get(ENV, "ITHERIS_RECON_TARGET", "localhost")
+result = execute_lego("nmap", Dict("ip" => target), socket_state)
 if result["status"] == "sanctioned"
     println("Result: ", result["result"])
 end

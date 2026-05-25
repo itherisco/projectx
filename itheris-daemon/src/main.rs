@@ -8,6 +8,14 @@
 // ============================================================================
 // Ensure the canonical IPC socket is properly cleaned up on crash or exit
 
+// Switch Allocators (The Secret Weapon)
+#[cfg(feature = "mimalloc")]
+use mimalloc::MiMalloc;
+
+#[cfg(feature = "mimalloc")]
+#[global_allocator]
+static GLOBAL: MiMalloc = MiMalloc;
+
 use std::os::unix::process::ExitStatusExt; // For signal detection on Unix
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;

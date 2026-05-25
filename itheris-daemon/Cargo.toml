@@ -146,6 +146,7 @@ libloading = "0.8"
 serial_test = "3.4.0"
 sysinfo = "0.31"
 futures = "0.3.32"
+mimalloc = { version = "0.1", optional = true }
 
 [build-dependencies]
 tonic-build = "0.12"
@@ -153,6 +154,13 @@ tonic-build = "0.12"
 [dev-dependencies]
 mockall = "0.12"
 rand = "0.9"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
 
 [features]
 default = ["audit"]
@@ -166,12 +174,7 @@ observability = [
     "opentelemetry-otlp"
 ]
 tpm = ["dep:tss-esapi"]
-
-[profile.release]
-opt-level = 3
-lto = true
-codegen-units = 1
-panic = "abort"
+mimalloc = ["dep:mimalloc"]
 
 [profile.dev]
 opt-level = 0

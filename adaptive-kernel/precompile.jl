@@ -52,17 +52,17 @@ SQLite.close(db)
 println("[Precompile] Core precompilation complete!")
 """
 
-# Generate system image
+# Generate system image (output to itheris_ultra.so for daemon compatibility)
 try
     create_sysimage(
         packages;
-        sysimage_path="itheris-sys.so",
+        sysimage_path="itheris_ultra.so",
         precompile_execution_file=precompile_script,
         cpu_target="generic"
     )
-    println("[Precompile] System image created: itheris-sys.so")
-    println("  Size: $(round(filesize("itheris-sys.so") / 1024^2, digits=1)) MB")
-    println("  Use with: julia --sysimage=itheris-sys.so --project=. src/run.jl")
+    println("[Precompile] System image created: itheris_ultra.so")
+    println("  Size: $(round(filesize("itheris_ultra.so") / 1024^2, digits=1)) MB")
+    println("  Use with: julia --sysimage=itheris_ultra.so --project=. src/run.jl")
 catch e
     println("[Precompile] Precompilation failed: ", e)
     println("  Continuing with standard startup (slower)")

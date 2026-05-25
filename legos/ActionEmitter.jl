@@ -18,7 +18,7 @@
 #
 # Usage:
 #   using .ActionEmitter
-#   ActionEmitter.emit_action("192.168.1.100", 8080)
+#   ActionEmitter.emit_action(target, 8080)  # target from ITHERIS_RECON_TARGET
 #
 # ============================================================================
 
@@ -124,7 +124,8 @@ This function decides whether to launch a follow-up task based on the port.
 
 # Example
 ```julia
-emit_action("192.168.1.100", 8080)
+target = get(ENV, "ITHERIS_RECON_TARGET", "localhost")
+emit_action(target, 8080)
 # If port 8080 is in ACTION_MAP, launches async task for HTTP enumeration
 ```
 """

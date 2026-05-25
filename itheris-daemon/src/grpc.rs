@@ -952,11 +952,13 @@ pub async fn trigger_recovery_mode_handler(
 // =============================================================================
 
 /// Build and start the gRPC server
+/// SECURITY: Binds to 127.0.0.1 only - the Warden must never listen on public interfaces
 pub async fn start_grpc_server(
     state: Arc<WardenServiceState>,
     port: u16,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let addr = format!("[::0]:{}", port).parse()?;
+    // HARD CODED to localhost - never expose to external network
+    let addr = format!("127.0.0.1:{}", port).parse()?;
 
     log::info!("🔌 Binding gRPC server to {}", addr);
 

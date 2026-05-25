@@ -425,15 +425,22 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
         state_vec = scalar_values[1:min(5, length(scalar_values))]
         _learn!(rt, state_vec, capability_id, response)
 
-        rt.cycle_count += 1  # Increment before check
-
-        # Stratified metabolic cleanup - full GC + malloc_trim every 50 cycles
+        rt.cycle_count += 1
+        
+        # The Stratified Metabolic Cleanup
         if rt.cycle_count % 50 == 0
-            @info "♻️ [METABOLISM] Periodic deep loop compaction triggered."
-            GC.gc(true)  # Full collection (sweeps old generation)
-            ccall((:malloc_trim, "libc.so.6"), Cvoid, (Cint,), 0)
+            @info "♻️ [METABOLISM] Cycle $(rt.cycle_count): Triggering deep loop compaction..."
+            
+            # 1. Full generational sweep (returns memory to OS)
+            GC.gc(true) 
+            
+            # 2. Direct hit to glibc to instantly collapse unmanaged BLAS/C arrays
+            ccall(:jl_malloc_trim, Cvoid, (Cint,), 0) 
+            
+            rt.cycle_count = 0 # Reset the counter
         else
-            GC.gc(false)  # Incremental collection (fast)
+            # Keep it fast and light for the other 49 cycles
+            GC.gc(false) 
         end
 
         if rt.cycle_count % 20 == 0
@@ -504,14 +511,22 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
     state_vec = scalar_values[1:min(5, length(scalar_values))]
     _learn!(rt, state_vec, capability_id, response)
     
-    # Fix 3: Stratified metabolic cleanup - full GC every 50 cycles
-    rt.cycle_count += 1  # Increment first so counter starts at 1
+    rt.cycle_count += 1
+    
+    # The Stratified Metabolic Cleanup
     if rt.cycle_count % 50 == 0
-        @info "♻️ [METABOLISM] Periodic deep loop compaction triggered."
-        GC.gc(true)  # Full collection (sweeps old generation)
-        ccall((:malloc_trim, "libc.so.6"), Cvoid, (Cint,), 0)
+        @info "♻️ [METABOLISM] Cycle $(rt.cycle_count): Triggering deep loop compaction..."
+        
+        # 1. Full generational sweep (returns memory to OS)
+        GC.gc(true) 
+        
+        # 2. Direct hit to glibc to instantly collapse unmanaged BLAS/C arrays
+        ccall(:jl_malloc_trim, Cvoid, (Cint,), 0) 
+        
+        rt.cycle_count = 0 # Reset the counter
     else
-        GC.gc(false)  # Incremental collection (fast)
+        # Keep it fast and light for the other 49 cycles
+        GC.gc(false) 
     end
     return rt
 end

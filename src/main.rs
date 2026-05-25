@@ -10,6 +10,13 @@ mod config;
 #[cfg(feature = "llama-cpp")]
 mod sovereign_cortex;
 
+#[cfg(feature = "mimalloc")]
+use mimalloc::MiMalloc;
+
+#[cfg(feature = "mimalloc")]
+#[global_allocator]
+static GLOBAL: MiMalloc = MiMalloc;
+
 use std::process::{Command, Stdio};
 use std::io::{Write, BufReader, BufRead};
 use std::sync::Arc;

@@ -3,6 +3,14 @@
 //! Full implementation of WardenService gRPC client with real-time telemetry,
 //! decision streaming, proposal submission, and emergency containment.
 
+// Switch Allocators (The Secret Weapon)
+#[cfg(feature = "mimalloc")]
+use mimalloc::MiMalloc;
+
+#[cfg(feature = "mimalloc")]
+#[global_allocator]
+static GLOBAL: MiMalloc = MiMalloc;
+
 use crossterm::{
     event::{self, Event, KeyCode},
     execute,

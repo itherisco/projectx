@@ -252,7 +252,7 @@ pub fn start_zmq_metrics_publisher(kernel: Arc<ItherisDaemonKernel>) {
 
         let mut bind_success = false;
         for attempt in 0..MAX_BIND_RETRIES {
-            match publisher.bind(&format!("tcp://*:{}", metrics_port())) {
+            match publisher.bind(&format!("tcp://127.0.0.1:{}", metrics_port())) {
                 Ok(_) => {
                     bind_success = true;
                     break;
@@ -281,7 +281,7 @@ pub fn start_zmq_metrics_publisher(kernel: Arc<ItherisDaemonKernel>) {
         }
 
         log::info!(
-            "ZMQ metrics publisher bound to tcp://*:{}; broadcasting telemetry every 200ms",
+            "ZMQ metrics publisher bound to tcp://127.0.0.1:{}; broadcasting telemetry every 200ms",
             metrics_port()
         );
 
@@ -406,7 +406,7 @@ pub fn start_zmq_chat_server(
 
         let mut bind_success = false;
         for attempt in 0..MAX_BIND_RETRIES {
-            match chat_socket.bind(&format!("tcp://*:{}", chat_port())) {
+            match chat_socket.bind(&format!("tcp://127.0.0.1:{}", chat_port())) {
                 Ok(_) => {
                     bind_success = true;
                     break;
@@ -434,7 +434,7 @@ pub fn start_zmq_chat_server(
             return;
         }
 
-        log::info!("ZMQ chat server bound to tcp://*:{}", chat_port());
+        log::info!("ZMQ chat server bound to tcp://127.0.0.1:{}", chat_port());
 
         let mut last_health_check = Instant::now();
 

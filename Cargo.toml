@@ -3,6 +3,13 @@ name = "itheris-warden"
 version = "0.1.0"
 edition = "2021"
 
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
 [dependencies]
 tokio = { version = "1.35", features = ["full"] }
 serde = { version = "1.0", features = ["derive"] }
@@ -22,6 +29,7 @@ opentelemetry-otlp = { version = "0.30", optional = true }
 
 # Use vendored OpenSSL to avoid system dependency issues
 openssl-sys = { version = "0.9", features = ["vendored"] }
+mimalloc = { version = "0.1", optional = true }
 
 [features]
 default = []
@@ -31,10 +39,8 @@ observability = [
     "opentelemetry",
     "opentelemetry-otlp"
 ]
-
-# Enable llama_cpp for quantized GGUF model inference (requires build deps)
-# Install: sudo apt install pkg-config libssl-dev llvm-dev clang
 llama-cpp = ["dep:llama_cpp"]
+mimalloc = ["dep:mimalloc"]
 
 [dependencies.llama_cpp]
 version = "0.3.2"

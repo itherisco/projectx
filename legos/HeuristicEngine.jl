@@ -24,6 +24,9 @@
 #   using .HeuristicEngine
 #   analyze_asset("192.168.1.100", "8080", "HTTP-Proxy")
 #   is_high_value_port(445)  # true
+#   # LEP pattern: read target from environment variable
+#   target = get(ENV, "ITHERIS_RECON_TARGET", "localhost")
+#   analyze_asset(target, "8080", "HTTP-Proxy")
 #
 # ============================================================================
 

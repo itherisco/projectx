@@ -87,17 +87,20 @@ end
     test_recon_proposal() -> Bool
 
 Test a reconnaissance action proposal.
+Target is read from ITHERIS_RECON_TARGET environment variable (defaults to localhost for safety).
 """
 function test_recon_proposal()::Bool
     println("\n" * "=" ^ 60)
     println("Testing Reconnaissance Proposal...")
     println("=" ^ 60)
     
-    success = propose_recon("192.168.1.1"; priority=5)
+    # Read target from environment - LEP token pattern: Julia Cortex provides target dynamically
+    target = get(ENV, "ITHERIS_RECON_TARGET", "localhost")
+    success = propose_recon(target; priority=5)
     
     if success
         println("✓ Reconnaissance proposal sent successfully")
-        println("  Target: 192.168.1.1")
+        println("  Target: $target")
         println("  Priority: 5")
     else
         println("✗ Failed to send reconnaissance proposal")
