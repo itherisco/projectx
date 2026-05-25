@@ -9,24 +9,24 @@
 //! - TPM quote generation for attestation
 //! - Fail-closed: operations fail gracefully without TPM
 
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use serde::{Serialize, Deserialize};
 
 /// TPM errors
 #[derive(Error, Debug)]
 pub enum TpmError {
     #[error("TPM not available")]
     NotAvailable,
-    
+
     #[error("PCR extension failed: {0}")]
     PcrExtendError(String),
-    
+
     #[error("Seal operation failed: {0}")]
     SealError(String),
-    
+
     #[error("Unseal operation failed: {0}")]
     UnsealError(String),
-    
+
     #[error("Quote generation failed: {0}")]
     QuoteError(String),
 }
@@ -91,8 +91,7 @@ pub struct TpmQuote {
 
 /// Check if TPM device is available
 pub fn is_tpm_available() -> bool {
-    std::path::Path::new("/dev/tpm0").exists() || 
-    std::path::Path::new("/dev/tpmrm0").exists()
+    std::path::Path::new("/dev/tpm0").exists() || std::path::Path::new("/dev/tpmrm0").exists()
 }
 
 /// Get TPM status
@@ -105,31 +104,38 @@ pub fn get_tpm_status() -> TpmStatus {
 }
 
 /// Extend PCR with data digest
-/// 
+///
 /// This is used to record memory sealing events in the TPM's chain of custody.
 pub fn extend_pcr(pcr_index: PcrIndex, _data: &[u8]) -> Result<(), TpmError> {
     if !is_tpm_available() {
         log::warn!("TPM not available, PCR extension skipped (software fallback)");
         return Ok(());
     }
-    
+
     #[cfg(feature = "tpm")]
     {
         // Real TPM implementation would use tss-esapi here
-        log::info!("Extending PCR {} with {} bytes of data", pcr_index as u8, data.len());
+        log::info!(
+            "Extending PCR {} with {} bytes of data",
+            pcr_index as u8,
+            data.len()
+        );
         // IMPLEMENTATION NOTE: TPM PCR extend requires 'tpm' feature flag and tss-esapi crate
     }
-    
+
     #[cfg(not(feature = "tpm"))]
     {
-        log::debug!("PCR extension simulated for index {} (TPM feature not enabled)", pcr_index as u8);
+        log::debug!(
+            "PCR extension simulated for index {} (TPM feature not enabled)",
+            pcr_index as u8
+        );
     }
-    
+
     Ok(())
 }
 
 /// Seal data with TPM
-/// 
+///
 /// Binds data to current PCR values. Data can only be unsealed if PCRs match.
 pub fn seal_data(data: &[u8], pcr_indices: &[PcrIndex]) -> Result<SealedData, TpmError> {
     if !is_tpm_available() {
@@ -142,62 +148,68 @@ pub fn seal_data(data: &[u8], pcr_indices: &[PcrIndex]) -> Result<SealedData, Tp
             policy_digest: vec![],
         });
     }
-    
+
     #[cfg(feature = "tpm")]
     {
         log::info!("Sealing {} bytes with TPM", data.len());
         // IMPLEMENTATION NOTE: TPM seal requires 'tpm' feature flag and tss-esapi crate
     }
-    
+
     Ok(SealedData {
         encrypted_blob: data.to_vec(),
-        pcr_values: pcr_indices.iter().map(|&i| (i as u8, vec![0u8; 32])).collect(),
+        pcr_values: pcr_indices
+            .iter()
+            .map(|&i| (i as u8, vec![0u8; 32]))
+            .collect(),
         sealed_at: current_timestamp(),
         policy_digest: vec![],
     })
 }
 
 /// Unseal data with TPM
-/// 
+///
 /// Verifies PCR values match before decrypting.
 pub fn unseal_data(sealed: &SealedData) -> Result<Vec<u8>, TpmError> {
     if !is_tpm_available() {
         log::warn!("TPM not available, using software fallback for unsealing");
         return Ok(sealed.encrypted_blob.clone());
     }
-    
+
     #[cfg(feature = "tpm")]
     {
         log::info!("Unsealing data sealed at {}", sealed.sealed_at);
         // IMPLEMENTATION NOTE: TPM unseal requires 'tpm' feature flag and tss-esapi crate
     }
-    
+
     Ok(sealed.encrypted_blob.clone())
 }
 
 /// Create TPM quote for attestation
-/// 
+///
 /// Generates a signed statement of current PCR values.
 pub fn create_quote(pcr_indices: &[PcrIndex]) -> Result<TpmQuote, TpmError> {
     if !is_tpm_available() {
         return Err(TpmError::NotAvailable);
     }
-    
+
     #[cfg(feature = "tpm")]
     {
         log::info!("Creating TPM quote for {} PCRs", pcr_indices.len());
         // IMPLEMENTATION NOTE: TPM quote requires 'tpm' feature flag and tss-esapi crate
     }
-    
+
     Ok(TpmQuote {
-        pcr_values: pcr_indices.iter().map(|&i| (i as u8, vec![0u8; 32])).collect(),
+        pcr_values: pcr_indices
+            .iter()
+            .map(|&i| (i as u8, vec![0u8; 32]))
+            .collect(),
         signature: vec![0u8; 64],
         timestamp: current_timestamp(),
     })
 }
 
 /// Record memory sealing event in PCR 17
-/// 
+///
 /// This should be called when kill chain is triggered to create
 /// an auditable record in the TPM.
 pub fn record_memory_seal_event(event_data: &[u8]) -> Result<(), TpmError> {
@@ -215,14 +227,14 @@ fn current_timestamp() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
     #[test]
     fn test_tpm_status_default() {
         let status = TpmStatus::default();
         assert!(!status.available);
         assert_eq!(status.pcr_count, 24);
     }
-    
+
     #[test]
     fn test_pcr_indices() {
         assert_eq!(PcrIndex::MemorySeal as u8, 17);

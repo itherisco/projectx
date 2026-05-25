@@ -101,9 +101,8 @@ impl LLMClient {
     /// Create new LLM client from environment
     pub fn new() -> Option<Self> {
         let api_key = std::env::var("ITHERIS_GROQ_API_KEY").ok()?;
-        
-        let model = std::env::var("GROQ_MODEL")
-            .unwrap_or_else(|_| DEFAULT_MODEL.to_string());
+
+        let model = std::env::var("GROQ_MODEL").unwrap_or_else(|_| DEFAULT_MODEL.to_string());
 
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(DEFAULT_TIMEOUT_SECS))
@@ -124,8 +123,7 @@ impl LLMClient {
 
     /// Create with explicit API key
     pub fn with_api_key(api_key: impl Into<String>) -> Option<Self> {
-        let model = std::env::var("GROQ_MODEL")
-            .unwrap_or_else(|_| DEFAULT_MODEL.to_string());
+        let model = std::env::var("GROQ_MODEL").unwrap_or_else(|_| DEFAULT_MODEL.to_string());
 
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(DEFAULT_TIMEOUT_SECS))
@@ -166,7 +164,8 @@ Security:
 - Respect scope boundaries
 - Log all actions for audit
 
-Respond concisely but completely. When executing commands, explain what you're doing."#.to_string()
+Respond concisely but completely. When executing commands, explain what you're doing."#
+            .to_string()
     }
 
     /// Check if LLM is available
@@ -194,8 +193,13 @@ Respond concisely but completely. When executing commands, explain what you're d
                 Ok(response) => return Ok(response),
                 Err(e) => {
                     if attempt < MAX_RETRIES - 1 {
-                        log::warn!("LLM request failed (attempt {}): {}, retrying...", attempt + 1, e);
-                        tokio::time::sleep(Duration::from_millis(500u64 * (attempt as u64 + 1))).await;
+                        log::warn!(
+                            "LLM request failed (attempt {}): {}, retrying...",
+                            attempt + 1,
+                            e
+                        );
+                        tokio::time::sleep(Duration::from_millis(500u64 * (attempt as u64 + 1)))
+                            .await;
                     } else {
                         return Err(e);
                     }
@@ -206,8 +210,13 @@ Respond concisely but completely. When executing commands, explain what you're d
         Err("Max retries exceeded".to_string())
     }
 
-    async fn try_chat(&self, url: &str, request: &ChatCompletionRequest) -> Result<LLMResponse, String> {
-        let response = self.client
+    async fn try_chat(
+        &self,
+        url: &str,
+        request: &ChatCompletionRequest,
+    ) -> Result<LLMResponse, String> {
+        let response = self
+            .client
             .post(url)
             .header("Authorization", format!("Bearer {}", self.api_key))
             .header("Content-Type", "application/json")
@@ -217,14 +226,18 @@ Respond concisely but completely. When executing commands, explain what you're d
             .map_err(|e| format!("HTTP request failed: {}", e))?;
 
         let status = response.status();
-        
+
         if !status.is_success() {
-            let error_text = response.text().await
+            let error_text = response
+                .text()
+                .await
                 .unwrap_or_else(|_| "Unknown error".to_string());
             return Err(format!("API error ({}): {}", status, error_text));
         }
 
-        let completion: ChatCompletionResponse = response.json().await
+        let completion: ChatCompletionResponse = response
+            .json()
+            .await
             .map_err(|e| format!("Failed to parse response: {}", e))?;
 
         if completion.choices.is_empty() {
@@ -232,11 +245,18 @@ Respond concisely but completely. When executing commands, explain what you're d
         }
 
         let choice = &completion.choices[0];
-        
+
         Ok(LLMResponse {
             content: choice.message.content.clone(),
-            tokens_used: completion.usage.as_ref().map(|u| u.total_tokens).unwrap_or(0),
-            finish_reason: choice.finish_reason.clone().unwrap_or_else(|| "unknown".to_string()),
+            tokens_used: completion
+                .usage
+                .as_ref()
+                .map(|u| u.total_tokens)
+                .unwrap_or(0),
+            finish_reason: choice
+                .finish_reason
+                .clone()
+                .unwrap_or_else(|| "unknown".to_string()),
         })
     }
 

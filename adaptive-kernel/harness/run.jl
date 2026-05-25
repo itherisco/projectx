@@ -5,12 +5,11 @@ using JSON
 using Dates
 using Statistics
 
+# Kernel.jl includes Persistence.jl internally - don't include separately to avoid redefinition errors
 include("../kernel/Kernel.jl")
-include("../src/Persistence/Persistence.jl")
 include("../memory/GoalLedger.jl")
 
 using .Kernel
-using .Persistence
 using .GoalLedger
 
 # Global registry (no UNSAFE_MODE - kernel sovereignty cannot be bypassed)
@@ -19,6 +18,7 @@ const CAPABILITY_REGISTRY = Dict{String, Any}()
 """
     load_registry(registry_file::String)
 Load capability metadata from JSON registry.
+Supports both nested format (with "capabilities" key) and flat format.
 """
 function load_registry(registry_file::String)
     if !isfile(registry_file)
@@ -27,7 +27,15 @@ function load_registry(registry_file::String)
     end
     
     registry_data = JSON.parsefile(registry_file)
-    for cap in values(registry_data)
+    
+    # Handle both nested format (with "capabilities" key) and flat format
+    caps = if haskey(registry_data, "capabilities")
+        registry_data["capabilities"]
+    else
+        values(registry_data)
+    end
+    
+    for cap in caps
         CAPABILITY_REGISTRY[cap["id"]] = cap
     end
     @info "Loaded $(length(CAPABILITY_REGISTRY)) capabilities"
@@ -51,18 +59,23 @@ function default_permission_handler(risk::Union{String, Float32})::Bool
 end
 
 """
-    execute_capability(cap_id::String, params::Dict{String,Any}=Dict())::Dict{String,Any}
+    execute_capability(cap_id::String, params::AbstractDict=Dict())::Dict{String,Any}
 Execute a capability by loading and invoking it.
 """
-function execute_capability(cap_id::String, params::Dict{String, Any}=Dict())::Dict{String, Any}
+function execute_capability(cap_id::String, params::AbstractDict=Dict{String, Any}())::Dict{String, Any}
+    # Convert any AbstractDict to Dict{String, Any}
+    if !(params isa Dict{String, Any})
+        params = Dict{String, Any}(string(k) => v for (k, v) in params)
+    end
+    
     cap_meta = get(CAPABILITY_REGISTRY, cap_id, nothing)
     
     if cap_meta === nothing
-        return Dict(
+        return Dict{String, Any}(
             "success" => false,
             "effect" => "Capability not found: $cap_id",
-            "actual_confidence" => 0.0,
-            "energy_cost" => 0.0
+            "actual_confidence" => 0.0f0,
+            "energy_cost" => 0.0f0
         )
     end
     
@@ -71,30 +84,53 @@ function execute_capability(cap_id::String, params::Dict{String, Any}=Dict())::D
     
     try
         if !isfile(cap_file)
-            return Dict(
+            return Dict{String, Any}(
                 "success" => false,
                 "effect" => "Capability file not found: $cap_file",
-                "actual_confidence" => 0.0,
-                "energy_cost" => 0.0
+                "actual_confidence" => 0.0f0,
+                "energy_cost" => 0.0f0
             )
         end
         
         # Include and execute
         include(cap_file)
         
-        # Get the module name (capitalized and cleaned)
-        module_name = titlecase(replace(cap_id, "_" => " ")) |> s -> replace(s, " " => "")
+        # Get the module name - try multiple conventions
+        # Convention 1: ObserveCPU (all caps after first letter)
+        module_name_v1 = titlecase(replace(cap_id, "_" => " ")) |> s -> replace(s, " " => "") |> s -> replace(s, r"([A-Z]+)([A-Z][a-z])" => s"\1\2")
+        # Convention 2: Keep uppercase acronyms like CPU
+        parts = split(cap_id, "_")
+        module_name_v2 = join([uppercasefirst(p) for p in parts])
         
-        # Dynamically retrieve and call the module
-        mod = getfield(Main, Symbol(module_name))
-        return mod.execute(params)
+        # Try both conventions
+        mod = nothing
+        for candidate in [module_name_v2, module_name_v1]  # Try v2 first (all parts capitalized)
+            try
+                mod = getfield(Main, Symbol(candidate))
+                break
+            catch
+                continue
+            end
+        end
+        
+        if mod === nothing
+            error("Could not find module for capability $cap_id. Tried: $module_name_v1, $module_name_v2")
+        end
+        result = mod.execute(params)
+        
+        # Ensure result is Dict{String, Any}
+        if !(result isa Dict{String, Any})
+            result = Dict{String, Any}(k => v for (k, v) in result)
+        end
+        return result
         
     catch e
-        return Dict(
+        return Dict{String, Any}(
             "success" => false,
             "effect" => "Execution error: $(string(e))",
-            "actual_confidence" => 0.0,
-            "energy_cost" => 0.0
+            "actual_confidence" => 0.0f0,
+            "energy_cost" => 0.0f0,
+            "error" => string(e)
         )
     end
 end

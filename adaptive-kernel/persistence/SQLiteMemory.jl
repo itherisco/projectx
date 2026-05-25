@@ -16,6 +16,7 @@ using SQLite
 using Dates
 using JSON3
 using Random
+using Base: ReentrantLock, lock
 import DBInterface: prepare, execute, close!
 
 # DBInterface is re-exported by SQLite.jl
@@ -79,113 +80,146 @@ function ensure_data_directory()
     end
 end
 
+# Cache for database connections to avoid lock issues
+const _db_cache = Dict{String, SQLite.DB}()
+const _db_lock = ReentrantLock()
+
 """
     init_memory_db(db_path::String=DEFAULT_DB_PATH)
 
 Initialize the SQLite database with required tables.
+Uses WAL mode for better concurrency.
 """
 function init_memory_db(db_path::String=DEFAULT_DB_PATH)
     ensure_data_directory()
     
-    db = SQLite.DB(db_path)
-    
-    # Create experiences table
-    SQLite.execute(db, """
-        CREATE TABLE IF NOT EXISTS experiences (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            timestamp TEXT NOT NULL,
-            prompt TEXT NOT NULL,
-            action TEXT NOT NULL,
-            result TEXT,
-            success INTEGER DEFAULT 1,
-            metadata TEXT,
-            category TEXT DEFAULT 'general'
-        )
-    """)
-    
-    # Create learnings table for patterns
-    SQLite.execute(db, """
-        CREATE TABLE IF NOT EXISTS learnings (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            timestamp TEXT NOT NULL,
-            pattern TEXT NOT NULL,
-            context TEXT,
-            outcome TEXT,
-            confidence REAL DEFAULT 0.5,
-            usage_count INTEGER DEFAULT 1
-        )
-    """)
-    
-    # Create index for faster queries
-    SQLite.execute(db, """
-        CREATE INDEX IF NOT EXISTS idx_experiences_timestamp
-        ON experiences(timestamp)
-    """)
+    lock(_db_lock) do
+        if haskey(_db_cache, db_path)
+            db = _db_cache[db_path]
+            # Verify connection is still valid
+            try
+                DBI.execute(db, "SELECT 1")
+                return db
+            catch
+                delete!(_db_cache, db_path)
+            end
+        end
+        
+        db = SQLite.DB(db_path)
+        
+        # Enable WAL mode for better concurrency
+        try
+            SQLite.execute(db, "PRAGMA journal_mode=WAL")
+            SQLite.execute(db, "PRAGMA synchronous=NORMAL")
+        catch
+        end
+        
+        # Create experiences table
+        SQLite.execute(db, """
+            CREATE TABLE IF NOT EXISTS experiences (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT NOT NULL,
+                prompt TEXT NOT NULL,
+                action TEXT NOT NULL,
+                result TEXT,
+                success INTEGER DEFAULT 1,
+                metadata TEXT,
+                category TEXT DEFAULT 'general'
+            )
+        """)
+        
+        # Create learnings table for patterns with UNIQUE constraint on pattern for deduplication
+        SQLite.execute(db, """
+            CREATE TABLE IF NOT EXISTS learnings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT NOT NULL,
+                pattern TEXT NOT NULL UNIQUE,
+                context TEXT,
+                outcome TEXT,
+                confidence REAL DEFAULT 0.5,
+                usage_count INTEGER DEFAULT 1
+            )
+        """)
+        
+        # Handle existing databases without the UNIQUE constraint - try to add it
+        try
+            SQLite.execute(db, "CREATE UNIQUE INDEX IF NOT EXISTS idx_learnings_pattern_unique ON learnings(pattern)")
+        catch e
+            @debug "Could not create unique index on learnings.pattern" e
+        end
+        
+        # Create index for faster queries
+        SQLite.execute(db, """
+            CREATE INDEX IF NOT EXISTS idx_experiences_timestamp
+            ON experiences(timestamp)
+        """)
 
-    SQLite.execute(db, """
-        CREATE INDEX IF NOT EXISTS idx_experiences_category
-        ON experiences(category)
-    """)
+        SQLite.execute(db, """
+            CREATE INDEX IF NOT EXISTS idx_experiences_category
+            ON experiences(category)
+        """)
 
-    SQLite.execute(db, """
-        CREATE INDEX IF NOT EXISTS idx_learnings_pattern
-        ON learnings(pattern)
-    """)
+        SQLite.execute(db, """
+            CREATE INDEX IF NOT EXISTS idx_learnings_pattern
+            ON learnings(pattern)
+        """)
 
-    # ============================================================================
-    # NEW TABLES FOR KNOWLEDGEBASE MIGRATION
-    # ============================================================================
+        # ============================================================================
+        # NEW TABLES FOR KNOWLEDGEBASE MIGRATION
+        # ============================================================================
 
-    # Restricted zones table (replaces knowledge_base.jsonl restricted_zones)
-    SQLite.execute(db, """
-        CREATE TABLE IF NOT EXISTS restricted_zones (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            target TEXT NOT NULL,
-            reason TEXT,
-            timestamp TEXT NOT NULL,
-            veto_count INTEGER DEFAULT 1
-        )
-    """)
+        # Restricted zones table (replaces knowledge_base.jsonl restricted_zones)
+        SQLite.execute(db, """
+            CREATE TABLE IF NOT EXISTS restricted_zones (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                target TEXT NOT NULL,
+                reason TEXT,
+                timestamp TEXT NOT NULL,
+                veto_count INTEGER DEFAULT 1
+            )
+        """)
 
-    # Knowledge entries table (replaces knowledge_base.jsonl lessons learned)
-    SQLite.execute(db, """
-        CREATE TABLE IF NOT EXISTS knowledge_entries (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            timestamp TEXT NOT NULL,
-            event TEXT NOT NULL,
-            data TEXT,
-            category TEXT DEFAULT 'general'
-        )
-    """)
+        # Knowledge entries table (replaces knowledge_base.jsonl lessons learned)
+        SQLite.execute(db, """
+            CREATE TABLE IF NOT EXISTS knowledge_entries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT NOT NULL,
+                event TEXT NOT NULL,
+                data TEXT,
+                category TEXT DEFAULT 'general'
+            )
+        """)
 
-    # Known devices table (replaces knowledge_base.jsonl device entries)
-    SQLite.execute(db, """
-        CREATE TABLE IF NOT EXISTS known_devices (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            ip TEXT NOT NULL,
-            vendor TEXT,
-            hostname TEXT,
-            discovered_at TEXT NOT NULL
-        )
-    """)
+        # Known devices table (replaces knowledge_base.jsonl device entries)
+        SQLite.execute(db, """
+            CREATE TABLE IF NOT EXISTS known_devices (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ip TEXT NOT NULL,
+                vendor TEXT,
+                hostname TEXT,
+                discovered_at TEXT NOT NULL
+            )
+        """)
 
-    # Create indexes for new tables
-    SQLite.execute(db, """
-        CREATE INDEX IF NOT EXISTS idx_restricted_zones_target
-        ON restricted_zones(target)
-    """)
+        # Create indexes for new tables
+        SQLite.execute(db, """
+            CREATE INDEX IF NOT EXISTS idx_restricted_zones_target
+            ON restricted_zones(target)
+        """)
 
-    SQLite.execute(db, """
-        CREATE INDEX IF NOT EXISTS idx_knowledge_entries_timestamp
-        ON knowledge_entries(timestamp)
-    """)
+        SQLite.execute(db, """
+            CREATE INDEX IF NOT EXISTS idx_knowledge_entries_timestamp
+            ON knowledge_entries(timestamp)
+        """)
 
-    SQLite.execute(db, """
-        CREATE INDEX IF NOT EXISTS idx_known_devices_ip
-        ON known_devices(ip)
-    """)
-
-    return db
+        SQLite.execute(db, """
+            CREATE INDEX IF NOT EXISTS idx_known_devices_ip
+            ON known_devices(ip)
+        """)
+        
+        _db_cache[db_path] = db
+        return db
+    end
 end
 
 # ============================================================================
@@ -397,49 +431,64 @@ end
 
 """
     saveLearning(pattern::String, context::String, outcome::String; 
-                   confidence::Float64=0.5)
+                   confidence::Float64=0.5, weight::Float64=0.5)
 
-Save a learned pattern or strategy.
+Save a learned pattern or strategy using SQLite upsert for deduplication.
+If the pattern already exists, the confidence/weight is updated using MAX()
+to remember the highest threat severity encountered.
 """
 function saveLearning(pattern::String, context::String, outcome::String;
                       confidence::Float64=0.5,
+                      weight::Float64=0.0,
                       db_path::String=DEFAULT_DB_PATH)
+    # Use WAL mode for better concurrency
     db = init_memory_db(db_path)
     
     timestamp = Dates.format(now(), "yyyy-mm-ddTHH:MM:SS")
     
-    # Check if pattern already exists - stream to get first match
-    existing = nothing
-    for row in DBI.execute(db, """
-        SELECT id, usage_count FROM learnings 
-        WHERE pattern = ? AND context = ?
-    """, (pattern, context))
-        existing = row
-        break
+    # Use SQLite upsert for deduplication - keeps highest confidence/weight
+    DBI.execute(db, """
+        INSERT INTO learnings (timestamp, pattern, context, outcome, confidence, usage_count)
+        VALUES (?, ?, ?, ?, ?, 1)
+        ON CONFLICT(pattern) 
+        DO UPDATE SET 
+            confidence = MAX(learnings.confidence, excluded.confidence),
+            outcome = excluded.outcome,
+            timestamp = excluded.timestamp,
+            usage_count = usage_count + 1
+    """, (timestamp, pattern, context, outcome, confidence))
+    
+    # Get the row id - works for both INSERT and UPDATE
+    for row in DBI.execute(db, "SELECT id, confidence FROM learnings WHERE pattern = ?", (pattern,))
+        return row.id, row.confidence
     end
     
-    if existing !== nothing
-        # Update existing learning
-        new_count = existing.usage_count + 1
-        new_confidence = min(1.0, confidence + (0.05 * new_count))  # Boost confidence with usage
-        
-        DBI.execute(db, """
-            UPDATE learnings 
-            SET outcome = ?, confidence = ?, usage_count = ?, timestamp = ?
-            WHERE id = ?
-        """, (outcome, new_confidence, new_count, timestamp, existing.id))
-        
-        return existing.id
-    else
-        # Insert new learning
-        DBI.execute(db, """
-            INSERT INTO learnings (timestamp, pattern, context, outcome, confidence, usage_count)
-            VALUES (?, ?, ?, ?, ?, ?)
-        """, (timestamp, pattern, context, outcome, confidence, 1))
-        
-        # Get the last inserted ID using SQLite's built-in function
-        return SQLite.last_insert_rowid(db)
-    end
+    return SQLite.last_insert_rowid(db), confidence
+end
+
+"""
+    ingest_threat_pattern!(db, pattern::String, weight::Float32)
+
+Ingest a threat pattern with deduplication. Updates weight using MAX() 
+to remember the highest threat severity.
+
+This is the recommended function for cybersecurity threat ingestion.
+"""
+function ingest_threat_pattern!(db::SQLite.DB, pattern::String, weight::Float32)
+    timestamp = Dates.format(now(), "yyyy-mm-ddTHH:MM:SS")
+    
+    sql = """
+        INSERT INTO learnings (timestamp, pattern, context, outcome, confidence, usage_count)
+        VALUES (?, ?, ?, ?, ?, 1)
+        ON CONFLICT(pattern) 
+        DO UPDATE SET 
+            confidence = MAX(learnings.confidence, excluded.confidence),
+            timestamp = excluded.timestamp,
+            usage_count = usage_count + 1
+    """
+    
+    stmt = DBI.prepare(db, sql)
+    DBI.execute(stmt, (timestamp, pattern, "threat", "known_threat", weight))
 end
 
 """
@@ -815,11 +864,13 @@ export
     getAllExperiences,
     getExperienceStats,
     saveLearning,
+    ingest_threat_pattern!,
     findLearnings,
     cleanupOldExperiences,
     getMemorySize,
     clearAllMemory,
     DEFAULT_DB_PATH,
+    DBI,
     # KnowledgeBase migration functions
     addRestrictedZone,
     isTargetRestricted,

@@ -12,13 +12,16 @@
 //! Commands are serialized JSON like: {"ExecuteSandbox": {"path": "...", "language": "julia"}}
 //! Responses are: {"success": true/false, "data": "...", "error": "..."}
 
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex, atomic::{AtomicU32, Ordering}};
-use std::os::unix::net::{UnixListener as StdUnixListener, UnixStream as StdUnixStream};
-use std::io::{Write as StdWrite, BufRead, BufReader};
-use serde::{Deserialize, Serialize};
 use libloading::{Library, Symbol};
 use log::debug;
+use serde::{Deserialize, Serialize};
+use std::io::{BufRead, BufReader, Write as StdWrite};
+use std::os::unix::net::{UnixListener as StdUnixListener, UnixStream as StdUnixStream};
+use std::path::PathBuf;
+use std::sync::{
+    atomic::{AtomicU32, Ordering},
+    Arc, Mutex,
+};
 
 use std::time::Duration;
 /// Legacy Berth-compatible IPC socket path.
@@ -95,7 +98,10 @@ impl PluginManager {
         Self { loaded: vec![] }
     }
 
-    pub unsafe fn load(&mut self, path: &str) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    pub unsafe fn load(
+        &mut self,
+        path: &str,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let lib = Library::new(path)?;
         if let Ok(init) = lib.get(b"initialize") {
             let init_fn: Symbol<fn()> = init;
@@ -118,66 +124,76 @@ use std::process::{Command, Stdio};
 
 pub struct Sandbox;
 impl Sandbox {
-/// Run a script with timeout and resource limits
+    /// Run a script with timeout and resource limits
     pub fn run_script(script_path: &str, lang: &str) -> Result<String, String> {
         let path = PathBuf::from(script_path);
-        
+
         // Check if path is in protected directories
         if crate::isolation::is_protected_path(&script_path) {
             // Log the path veto event
-            crate::isolation::log_path_veto(&script_path, "Attempted access to protected system directory");
+            crate::isolation::log_path_veto(
+                &script_path,
+                "Attempted access to protected system directory",
+            );
             debug!("Access to protected path denied: {}", script_path);
             return Err("Access to protected path denied".to_string());
         }
-          
+
         if !path.exists() {
             debug!("Script file not found: {}", script_path);
             return Err("Script file not found".to_string());
         }
-        
+
         let cmd = match lang.to_lowercase().as_str() {
             "julia" => "julia",
             "python" | "python3" => "python3",
             "bash" | "sh" => "bash",
             _ => return Err(format!("Unsupported language: {}", lang)),
         };
-        
+
         // Execute with timeout (30 seconds) and resource limits
         match Command::new(cmd)
             .arg(script_path)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .stdin(Stdio::null())  // No stdin
-            .spawn() {
-                Ok(mut child) => {
-                    use std::time::Instant;
-                    let start = Instant::now();
-                    loop {
-                        match child.try_wait() {
-                            Ok(Some(_status)) => {
-                                let cmd_output = match child.wait_with_output() { Ok(o) => o, Err(e) => { return Err(format!("Failed to get process output: {}", e)); } };
-                                let output_str = String::from_utf8_lossy(&cmd_output.stdout).to_string();
-                                return Ok(output_str);
-                            }
-                            Ok(None) => {
-                                if start.elapsed() >= Duration::from_secs(30) {
-                                    let _ = child.kill();
-                                    let _ = child.wait();
-                                    return Err(format!("Script execution timed out after 30 seconds"));
+            .stdin(Stdio::null()) // No stdin
+            .spawn()
+        {
+            Ok(mut child) => {
+                use std::time::Instant;
+                let start = Instant::now();
+                loop {
+                    match child.try_wait() {
+                        Ok(Some(_status)) => {
+                            let cmd_output = match child.wait_with_output() {
+                                Ok(o) => o,
+                                Err(e) => {
+                                    return Err(format!("Failed to get process output: {}", e));
                                 }
-                                std::thread::sleep(Duration::from_millis(100));
+                            };
+                            let output_str =
+                                String::from_utf8_lossy(&cmd_output.stdout).to_string();
+                            return Ok(output_str);
+                        }
+                        Ok(None) => {
+                            if start.elapsed() >= Duration::from_secs(30) {
+                                let _ = child.kill();
+                                let _ = child.wait();
+                                return Err(format!("Script execution timed out after 30 seconds"));
                             }
-                            Err(e) => {
-                                let error_str = format!("Failed to wait for process: {}", e);
-                                return Err(error_str);
-                            }
+                            std::thread::sleep(Duration::from_millis(100));
+                        }
+                        Err(e) => {
+                            let error_str = format!("Failed to wait for process: {}", e);
+                            return Err(error_str);
                         }
                     }
                 }
-                Err(e) => {
-                    return Err(format!("Failed to execute: {}", e));
-                }
             }
+            Err(e) => {
+                return Err(format!("Failed to execute: {}", e));
+            }
+        }
     }
 }
 
@@ -224,7 +240,7 @@ impl DataFetcher {
     pub fn fetch(url: &str) -> Result<String, String> {
         // Import the strict_fetch function from scope module
         use crate::scope::strict_fetch;
-        
+
         // Use the Warden's strict_fetch function for security
         strict_fetch(url)
     }
@@ -238,7 +254,7 @@ pub async fn notify(message: &str) -> Result<(), reqwest::Error> {
     let client = reqwest::Client::new();
     let topic = std::env::var("NTFY_TOPIC").unwrap_or_else(|_| "itheris_alerts".to_string());
     let url = format!("https://ntfy.sh/{}", topic);
-    
+
     client
         .post(&url)
         .body(message.to_string())
@@ -263,34 +279,32 @@ fn process_command(cmd: ItherisCommand, plugin_mgr: &mut PluginManager) -> Ither
             }
         }
         ItherisCommand::LoadPlugin { path } => {
-            match unsafe { plugin_mgr.load(&path) } as Result<(), Box<dyn std::error::Error + Send + Sync>> {
+            match unsafe { plugin_mgr.load(&path) }
+                as Result<(), Box<dyn std::error::Error + Send + Sync>>
+            {
                 Ok(_) => ItherisResponse::success("Plugin loaded"),
                 Err(e) => ItherisResponse::error(e.to_string()),
             }
         }
-        ItherisCommand::Search { query } => {
-            match Search::query(&query) {
-                Ok(res) => ItherisResponse::success(res),
-                Err(e) => ItherisResponse::error(e),
-            }
-        }
-        ItherisCommand::GetLocation => {
-            match Gps::get_location() {
-                Ok((lat, lon)) => ItherisResponse::success(format!("{},{}", lat, lon)),
-                Err(e) => ItherisResponse::error(e),
-            }
-        }
-        ItherisCommand::Notify { message: _ } => {
-            ItherisResponse::success("Notification queued")
-        }
-        ItherisCommand::FetchData { url } => {
-            match DataFetcher::fetch(&url) {
-                Ok(data) => ItherisResponse::success(data),
-                Err(e) => ItherisResponse::error(e),
-            }
-        }
+        ItherisCommand::Search { query } => match Search::query(&query) {
+            Ok(res) => ItherisResponse::success(res),
+            Err(e) => ItherisResponse::error(e),
+        },
+        ItherisCommand::GetLocation => match Gps::get_location() {
+            Ok((lat, lon)) => ItherisResponse::success(format!("{},{}", lat, lon)),
+            Err(e) => ItherisResponse::error(e),
+        },
+        ItherisCommand::Notify { message: _ } => ItherisResponse::success("Notification queued"),
+        ItherisCommand::FetchData { url } => match DataFetcher::fetch(&url) {
+            Ok(data) => ItherisResponse::success(data),
+            Err(e) => ItherisResponse::error(e),
+        },
         ItherisCommand::Heartbeat { energy, cycle } => {
-            log::info!("💓 Heartbeat received from Julia: energy={}, cycle={}", energy, cycle);
+            log::info!(
+                "💓 Heartbeat received from Julia: energy={}, cycle={}",
+                energy,
+                cycle
+            );
 
             // Test: Send a command back every 3 heartbeats
             // Use atomic counter for thread-safe access without unsafe
@@ -298,7 +312,9 @@ fn process_command(cmd: ItherisCommand, plugin_mgr: &mut PluginManager) -> Ither
             let count = COUNTER.fetch_add(1, Ordering::Relaxed) + 1;
             if count % 3 == 0 {
                 log::info!("🧠 Sending test command to Julia brain");
-                return ItherisResponse::success(r#"{"type":"HIPPOCAMPUS_SYNC","payload":{"test":true}}"#.to_string());
+                return ItherisResponse::success(
+                    r#"{"type":"HIPPOCAMPUS_SYNC","payload":{"test":true}}"#.to_string(),
+                );
             }
 
             ItherisResponse::success(format!("{{\"energy\": {}, \"cycle\": {}}}", energy, cycle))
@@ -309,7 +325,7 @@ fn process_command(cmd: ItherisCommand, plugin_mgr: &mut PluginManager) -> Ither
 /// Handle a single client connection - synchronous version
 fn handle_connection(mut stream: StdUnixStream, plugin_mgr: Arc<Mutex<PluginManager>>) {
     let reader = BufReader::new(stream.try_clone().unwrap());
-    
+
     for line in reader.lines() {
         match line {
             Ok(cmd_str) => {

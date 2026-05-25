@@ -1606,9 +1606,10 @@ mutable struct KernelConnection
 end
 
 """
-    Thought cycle message from Julia to Rust
+    IPCThoughtCycle - Message from Julia to Rust kernel for verification
+    Named differently from SharedTypes.ThoughtCycle to avoid type collision.
 """
-struct ThoughtCycle
+struct IPCThoughtCycle
     identity::String
     intent::String
     payload::Dict{String, Any}
@@ -1633,19 +1634,22 @@ end
     Connect to Rust kernel shared memory region
 """
 function connect_kernel()::KernelConnection
-    # Open or create shared memory
-    # O_RDWR = 0x02, O_CREAT = 0x200
-    # Security: Using 0o600 (owner read/write only) instead of 0o666 (world-readable/writable)
-    local SHM_PERMISSIONS = 0o600  # Secure: owner only
+    # Open existing shared memory (Rust daemon creates it)
+    # O_RDWR = 0x02 only - do NOT use O_CREAT as Rust is the creator
+    # This prevents race conditions and permission conflicts
     shm_fd = ccall(:shm_open, Int32, (Cstring, Int32, UInt32), 
-                   SHM_PATH, 0x02 | 0x200, SHM_PERMISSIONS)
+                   SHM_PATH, 0x02, 0o600)  # mode ignored when not creating
     
     if shm_fd < 0
-        error("Failed to open shared memory: $(Libc.errno())")
+        err = Libc.errno()
+        if err == 2  # ENOENT - shared memory not found
+            error("[IPC] Shared memory not found at $SHM_PATH - is the Rust daemon running?")
+        elseif err == 22  # EINVAL - stale or corrupted segment
+            error("[IPC] Shared memory segment appears corrupted - try restarting the daemon")
+        else
+            error("[IPC] Failed to open shared memory: $err")
+        end
     end
-    
-    # Set size
-    ccall(:ftruncate, Int32, (Int32, Int64), shm_fd, SHM_SIZE)
     
     # Map the memory: PROT_READ | PROT_WRITE = 3, MAP_SHARED = 1
     mapped = ccall(:mmap, Ptr{Cvoid}, 
@@ -1656,8 +1660,8 @@ function connect_kernel()::KernelConnection
         error("Failed to map shared memory: $(Libc.errno())")
     end
     
-    # Log security confirmation with permission info
-    println("[IPC] Connected to Rust kernel via shared memory (permissions: 0o$(string(SHM_PERMISSIONS, base=8)))")
+    # Log security confirmation
+    println("[IPC] Connected to Rust kernel via shared memory at $SHM_PATH")
     
     KernelConnection(shm_fd, mapped, true)
 end
@@ -1962,7 +1966,7 @@ end
 """
     Serialize a thought cycle to bytes (WITHOUT timestamp/sequence - added during signing)
 """
-function serialize_thought(thought::ThoughtCycle)::Vector{UInt8}
+function serialize_thought(thought::IPCThoughtCycle)::Vector{UInt8}
     data = Dict(
         "identity" => thought.identity,
         "intent" => thought.intent,
@@ -1975,9 +1979,9 @@ function serialize_thought(thought::ThoughtCycle)::Vector{UInt8}
 end
 
 """
-    Serialize thought and add timestamp/sequence header for signing
+     Serialize thought and add timestamp/sequence header for signing
 """
-function serialize_for_signing(thought::ThoughtCycle)::Vector{UInt8}
+function serialize_for_signing(thought::IPCThoughtCycle)::Vector{UInt8}
     payload = serialize_thought(thought)
     
     timestamp = _get_current_timestamp()
@@ -2058,7 +2062,7 @@ end
     with explicit bounds checking to prevent race conditions and buffer overflows.
 """
 function submit_thought(conn::KernelConnection, 
-                       thought::ThoughtCycle;
+                       thought::IPCThoughtCycle;
                        sign::Bool=true)::KernelResponse
     # Check if key is initialized when signing is requested
     if sign && !is_key_initialized()
@@ -2136,7 +2140,7 @@ end
     Submit without signing (for backward compatibility)
 """
 function submit_thought_unsigned(conn::KernelConnection, 
-                                 thought::ThoughtCycle)::KernelResponse
+                                  thought::IPCThoughtCycle)::KernelResponse
     submit_thought(conn, thought; sign=false)
 end
 
@@ -2152,12 +2156,12 @@ end
     - verify_signatures::Bool - Enable/disable signature verification (default: true)
     - check_timestamp::Bool - Check timestamp freshness (default: true)
     
-    Returns: Vector{ThoughtCycle} - Only verified messages
+    Returns: Vector{IPCThoughtCycle} - Only verified messages
 """
-function poll_entries(conn::KernelConnection; 
+function poll_entries(conn::KernelConnection;
                      verify_signatures::Bool=true,
-                     check_timestamp::Bool=true)::Vector{ThoughtCycle}
-    entries = ThoughtCycle[]
+                     check_timestamp::Bool=true)::Vector{IPCThoughtCycle}
+    entries = IPCThoughtCycle[]
     
     # SECURITY: Fail-secure - reject all if signature verification is required but key missing
     if verify_signatures && !is_key_initialized()
@@ -2451,6 +2455,7 @@ This is the primary initialization function that:
 1. Validates Rust library availability
 2. Calls kernel_ready to verify daemon readiness (with retry for synchronization)
 3. Establishes shared memory mapping
+4. Attempts automatic recovery if shared memory appears corrupted
 
 Returns: KernelConnection or nothing if initialization fails
 """
@@ -2461,7 +2466,14 @@ function init_kernel_connection()::Union{KernelConnection, Nothing}
         return nothing
     end
     
-    # Signal kernel ready and verify daemon readiness with retry
+    # Initialize the kernel FFI FIRST - this creates the shared memory segment
+    # The Rust daemon does NOT call kernel_init() - Julia must call it to create shared memory
+    println("[IPC] Initializing rust kernel via FFI...")
+    if !init_kernel_ffi()
+        println("[IPC] WARNING: Kernel FFI init returned non-zero (may already be initialized)")
+    end
+    
+    # Now signal kernel ready and verify daemon readiness with retry
     # This ensures the Rust daemon is fully bound before Julia attempts communication
     max_retries = 5
     ready = false
@@ -2480,14 +2492,46 @@ function init_kernel_connection()::Union{KernelConnection, Nothing}
         @warn "[IPC] Kernel ready check failed after $max_retries attempts, proceeding with connection attempt anyway"
     end
     
-    # Attempt to connect to shared memory
+    # Attempt to connect to shared memory with automatic recovery on corruption
     try
         conn = connect_kernel()
         println("[IPC] Kernel connection initialized successfully")
         return conn
     catch e
-        @warn "[IPC] Failed to connect to kernel shared memory" error=e
+        # Check if shared memory exists but is corrupted - attempt automatic recovery
+        if isfile(SHM_PATH) && (occursin("corrupted", string(e)) || occursin("EINVAL", string(e)))
+            @warn "[IPC] Shared memory appears corrupted - attempting automatic cleanup and retry"
+            try
+                reset_shared_memory()
+                sleep(0.5)  # Brief pause for cleanup
+                conn = connect_kernel()
+                println("[IPC] Kernel connection recovered successfully after cleanup")
+                return conn
+            catch e2
+                @warn "[IPC] Recovery failed - manual intervention required" error=e2
+            end
+        else
+            @warn "[IPC] Failed to connect to kernel shared memory" error=e
+        end
         return nothing
+    end
+end
+
+"""
+    reset_shared_memory()
+
+Unlink any existing stale shared memory segment. This should be called before
+starting the Rust daemon to ensure clean state.
+
+Note: This only removes the shared memory file - the Rust daemon must still
+be started separately to recreate and use the shared memory.
+"""
+function reset_shared_memory()
+    try
+        ccall(:shm_unlink, Cint, (Cstring,), SHM_PATH)
+        println("[IPC] Shared memory segment reset: $SHM_PATH - restart the Rust daemon")
+    catch e
+        println("[IPC] Could not unlink shared memory (may not exist): $e")
     end
 end
 
@@ -2523,10 +2567,9 @@ export safe_shm_write, safe_shm_read, is_shm_mapped, get_shm_info, reset_shm_mut
 export shm_send_to_kernel
 export BoundsCheckError, MutexError
 export SHM_PATH, SHM_SIZE, get_shm_info
-
 export connect_kernel, disconnect_kernel, submit_thought, generate_secret_key, _hmac_sha256, verify_signature_safe
-
 export init_secret_key, is_key_initialized, sign_message, verify_signature
+export reset_shared_memory  # Utility to clean up stale SHM segments
 
 # Ed25519 FFI exports
 export sign_message_ed25519, verify_message_ed25519, generate_keypair_ed25519
@@ -2534,7 +2577,7 @@ export get_secure_random, is_secure_random_available
 
 export SignatureError, KeyManagementError, SignatureVerificationError, ReplayAttackError
 
-export ThoughtCycle, KernelResponse, KernelConnection, IPCEntry
+export IPCThoughtCycle, KernelResponse, KernelConnection, IPCEntry
 
 export send_heartbeat, health_check
 

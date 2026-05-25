@@ -9,9 +9,13 @@ CONFIG_PATH="${HOME}/.itheris/itheris-config.json"
 if [ -f "$CONFIG_PATH" ]; then
     CONFIG_SOCKET=$(python3 -c "import json; print(json.load(open('$CONFIG_PATH'))['ipc']['base_socket_path'])" 2>/dev/null || echo "")
     if [ -n "$CONFIG_SOCKET" ]; then
-        export ITHERIS_SOCKET_PATH="$CONFIG_SOCKET"
-        export ITHERIS_HOME=$(dirname "$CONFIG_SOCKET")
-        export ITHERIS_RUN_DIR="${ITHERIS_HOME}"
+        # Verify the socket directory is writable, fallback if not
+        CONFIG_DIR=$(dirname "$CONFIG_SOCKET")
+        if [ -d "$CONFIG_DIR" ] && [ -w "$CONFIG_DIR" ]; then
+            export ITHERIS_SOCKET_PATH="$CONFIG_SOCKET"
+            export ITHERIS_HOME="${CONFIG_DIR}"
+            export ITHERIS_RUN_DIR="${ITHERIS_HOME}"
+        fi
     fi
 fi
 

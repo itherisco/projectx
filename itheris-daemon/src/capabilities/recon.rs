@@ -1,8 +1,8 @@
 // capabilities/recon.rs - Rust-side reconnaissance module
 // Simulates network reconnaissance for the Red Team Claws module
 
-use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReconTarget {
@@ -48,37 +48,28 @@ pub enum Severity {
 }
 
 /// Execute a simulated reconnaissance scan
+/// Target is dynamically provided via LEP token params
 pub fn execute_scan(target: &str, scan_type: ScanType) -> ReconResult {
     let start = std::time::Instant::now();
 
-    // Simulated scan results based on target
-    let (open_ports, services) = match target {
-        "localhost" | "127.0.0.1" => {
-            let mut ports = vec![22, 80, 443];
-            let mut svc = HashMap::new();
-            svc.insert(22, "SSH".to_string());
-            svc.insert(80, "HTTP".to_string());
-            svc.insert(443, "HTTPS".to_string());
-            (ports, svc)
-        }
-        "gateway" | "192.168.1.1" => {
-            let mut ports = vec![22, 53, 80, 443, 8080];
-            let mut svc = HashMap::new();
-            svc.insert(22, "SSH".to_string());
-            svc.insert(53, "DNS".to_string());
-            svc.insert(80, "HTTP".to_string());
-            svc.insert(443, "HTTPS".to_string());
-            svc.insert(8080, "HTTP-Proxy".to_string());
-            (ports, svc)
-        }
-        _ => {
-            let mut ports = vec![80, 443];
-            let mut svc = HashMap::new();
-            svc.insert(80, "HTTP".to_string());
-            svc.insert(443, "HTTPS".to_string());
-            (ports, svc)
-        }
-    };
+    // Dynamic port scanning - all targets get a baseline port set
+    // The target IP is now fully dynamic via LEP token parameters
+    let mut open_ports = vec![22, 80, 443];
+
+    let mut services = HashMap::new();
+    for &port in &open_ports {
+        services.insert(
+            port,
+            match port {
+                22 => "SSH".to_string(),
+                53 => "DNS".to_string(),
+                80 => "HTTP".to_string(),
+                443 => "HTTPS".to_string(),
+                8080 => "HTTP-Proxy".to_string(),
+                _ => "Unknown".to_string(),
+            },
+        );
+    }
 
     // Add additional ports for deep scans
     if matches!(scan_type, ScanType::Deep | ScanType::Standard) {
@@ -124,8 +115,6 @@ pub fn execute_scan(target: &str, scan_type: ScanType) -> ReconResult {
 
 /// Validate if a target is allowed for scanning
 pub fn validate_target(target: &str) -> Result<(), String> {
-    let blocked_targets = ["127.0.0.1", "localhost", "0.0.0.0", "::1"];
-
     // Block critical infrastructure targets
     let dangerous_patterns = [
         "127.0.0.1",
@@ -160,8 +149,8 @@ mod tests {
 
     #[test]
     fn test_deep_scan_discovers_more_ports() {
-        let quick = execute_scan("192.168.1.1", ScanType::Quick);
-        let deep = execute_scan("192.168.1.1", ScanType::Deep);
+        let quick = execute_scan("10.0.0.50", ScanType::Quick);
+        let deep = execute_scan("10.0.0.50", ScanType::Deep);
         assert!(deep.open_ports.len() >= quick.open_ports.len());
     }
 

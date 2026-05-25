@@ -7,6 +7,12 @@ into a self-directed autonomous system.
 Core Loop (100Hz):
     OBSERVE → GENERATE → SCHEDULE → SELECT → PLAN → EXECUTE → EVALUATE → LEARN
 
+NEW: OTRA (Observe-Think-Act-Reflect) Loop for Goal-State autonomy:
+    OBSERVE: Read SQLite memory for past experiences
+    THINK: Generate plan to reach Goal Vector  
+    ACT: Propose command to Warden
+    REFLECT: On denial, log failure, adjust weights, generate new strategy
+
 Integrates:
 - StateObserver: System state monitoring
 - GoalGenerator: Autonomous goal creation
@@ -21,6 +27,7 @@ Safety:
 - Max 50 proposals/day (rate limiting)
 - All actions approved by Warden/Kernel
 - LEP Veto Equation enforced
+- Self-Correction layer for denied actions
 """
 
 module GoalEngine
@@ -50,6 +57,15 @@ using .GoalMemory: store, get_recent, get_by_goal_type, learn, get_stats as memo
 # Import kernel interface for Warden/LEP validation
 include("../kernel/kernel_interface.jl")
 using .KernelInterface
+
+# Import Goal-State module for OTRA loop
+include("goal_state.jl")
+using .GoalState
+
+# Import OnlineLearning for self-correction feedback
+include("../cognition/learning/OnlineLearning.jl")
+using .OnlineLearning: process_warden_feedback!, generate_compliant_strategy!, 
+                       calculate_new_weights!, autonomous_learning_loop
 
 # ===== ENGINE STATE =====
 
@@ -254,5 +270,100 @@ function run_orchestration_loop!()
         sleep(0.01)
     end
 end
+
+# ===== OTRA LOOP - Goal-State Autonomous Loop =====
+
+"""
+    run_otra_loop(goal_vector::String; cycles::Int=100)
+
+Run the OTRA (Observe-Think-Act-Reflect) autonomous loop for Goal-State autonomy.
+This implements the self-correction layer with Warden feedback.
+
+# Arguments
+- `goal_vector`: The desired end-state (e.g., "Maintain memory optimization...")
+- `cycles`: Maximum iterations
+
+# Returns
+- Dict with status and learning metrics
+"""
+function run_otra_loop(goal_vector::String; cycles::Int=100)::Dict{String, Any}
+    println("[GoalEngine] Starting OTRA loop for: $goal_vector")
+    
+    result = Dict{String, Any}(
+        "goal" => goal_vector,
+        "cycles_executed" => 0,
+        "denials" => 0,
+        "recoveries" => 0,
+        "final_status" => "timeout"
+    )
+    
+    for cycle in 1:cycles
+        result["cycles_executed"] = cycle
+        
+        # Check self-correction cool-down
+        if SelfCorrection.check_status()
+            println("[OTRA] Cool-down in progress, waiting...")
+            sleep(1.0)
+            continue
+        end
+        
+        # OBSERVE: Read SQLite memory
+        observation = GoalState.observe(GoalState.GoalVector(goal_vector))
+        println("[OTRA] OBSERVE: $(length(observation.past_experiences)) experiences, $(length(observation.known_patterns)) patterns")
+        
+        # THINK: Generate plan to reach goal
+        proposal = GoalState.think(observation, GoalState.GoalVector(goal_vector))
+        println("[OTRA] THINK: $(length(proposal.action_sequence)) actions, confidence=$(round(proposal.confidence, digits=2))")
+        
+        # ACT: Propose to Warden
+        success, message, exec_result = GoalState.act(proposal)
+        println("[OTRA] ACT: success=$success")
+        
+        # REFLECT: Handle denial with self-correction
+        if !success
+            result["denials"] += 1
+            println("[OTRA] REFLECT: Denied - $message")
+            
+            # Log the denial into learnings table
+            GoalState.reflect(true, get(exec_result, "step_1", Dict()), message)
+            
+            # Process through OnlineLearning for weight adjustment
+            state = OnlineLearning.LearningState()
+            brain = OnlineLearning.IncrementalBrain()
+            
+            feedback = OnlineLearning.process_warden_feedback!(brain, state, 
+                                                              get(exec_result, "step_1", Dict()),
+                                                              Dict("approved" => false, "reason" => message))
+            
+            if feedback["learned"]
+                result["recoveries"] += 1
+                println("[OTRA] Self-corrected: generating compliant strategy")
+            end
+        else
+            result["final_status"] = "achieved"
+            println("[OTRA] Goal achieved!")
+            break
+        end
+    end
+    
+    return result
+end
+
+"""
+    start_otra(goal_vector::String; cycles::Int=100)
+
+Start the OTRA autonomous loop with a Goal Vector.
+"""
+function start_otra(goal_vector::String; cycles::Int=100)
+    println("=" ^ 60)
+    println(" ITHERIS Phase 6 - OTRA Autonomous Loop")
+    println(" Goal Vector: $goal_vector")
+    println("=" ^ 60)
+    
+    return run_otra_loop(goal_vector; cycles=cycles)
+end
+
+# Export new OTRA functions
+export run_otra_loop, start_otra
 
 end # module

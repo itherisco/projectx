@@ -24,8 +24,8 @@ try:
 except ImportError:
     RICH_AVAILABLE = False
 
-SOCKET_BASE = os.environ.get("ITHERIS_SOCKET_BASE", "/home/badra/.itheris/run")
-SOCKET_PATH = os.path.join(SOCKET_BASE, "itheris_actions.sock")
+SOCKET_BASE = os.environ.get("ITHERIS_SOCKET_BASE", "/run/itheris")
+SOCKET_PATH = os.environ.get("ITHERIS_SOCKET_PATH", os.path.join(SOCKET_BASE, "itheris_actions.sock"))
 if not os.path.exists(SOCKET_PATH):
     SOCKET_PATH = "/tmp/itheris/itheris.sock"
 SQLITE_PATH = Path.home() / ".itheris" / "data" / "itheris_memory.db"
@@ -391,6 +391,25 @@ def send_command_to_warden(payload, timeout: float = 5.0):
             return json.loads(response)
         except Exception as e:
             return {"error": str(e)}
+
+
+def send_action(intent: str, target: str, params: Optional[Dict] = None, timeout: float = 5.0) -> Dict[str, Any]:
+    """Send an action to the Itheris Brain using context manager pattern for proper socket cleanup."""
+    message = {
+        "intent": intent,
+        "target": target,
+        "params": params,
+        "requested_by": "JuliaBrain_Socket"
+    }
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        try:
+            s.settimeout(timeout)
+            s.connect(SOCKET_PATH)
+            s.sendall((json.dumps(message) + "\n").encode('utf-8'))
+            response = s.recv(65536).decode('utf-8')
+            return json.loads(response)
+        except Exception as e:
+            return {"error": str(e), "intent": intent}
 
 
 def main():

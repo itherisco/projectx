@@ -1,8 +1,9 @@
 module CognitiveRuntime
-
+  
 using Dates
 using Serialization
 using Random
+using JSON3
 
 include("../kernel/Kernel.jl")
 using .Kernel
@@ -14,7 +15,7 @@ include("../kernel/ipc/SocketConnector.jl")
 using .SocketConnector
 
 # Include SuperNano for local inference
-include("../../julia llm/SuperNano/SuperNano.jl")
+include(joinpath(@__DIR__, "..", "..", "julia llm", "SuperNano", "SuperNano.jl"))
 using .SuperNano
 
 const DEFAULT_STATE_DIR = joinpath(homedir(), ".itheris", "state")
@@ -137,8 +138,8 @@ function _build_perception(kernel::Kernel.KernelState)::Dict{String, Any}
         "confidence" => confidence,
         "system_uptime_hours" => uptime_hours,
         "user_activity_level" => user_activity,
-        "goal_context" => zeros(Float32, 8),
-        "recent_rewards" => zeros(Float32, 10),
+        "goal_context" => zeros(8),
+        "recent_rewards" => zeros(10),
         "time_budget_ms" => 100.0f0
     )
 end
@@ -239,13 +240,7 @@ function _boot_runtime()::RuntimeState
     @info "⚙️ [SUPERNANO] Hardware profile locked: $hw_profile"
 
     # Initialize kernel
-    kernel = Kernel.init_kernel(Dict{String, Any}(
-        "goals" => [Dict("id" => "runtime", "description" => "Run sovereign cognitive cycles", "priority" => 0.9)],
-        "observations" => Dict("cpu_load" => 0.1, "memory_usage" => 0.5, "disk_io" => 0.0, "network_latency" => 0.1),
-        "identities" => ["human_operator"],
-        "security_laws" => ["fail_closed"],
-        "sockets" => ["/run/itheris/itheris_actions.sock"]
-    ))
+    kernel = Kernel.init_kernel(Dict{String, Any}("goals" => [Dict("id" => "runtime", "description" => "Run sovereign cognitive cycles", "priority" => 0.9)], "observations" => Dict("cpu_load" => 0.1, "memory_usage" => 0.5, "disk_io" => 0.0, "network_latency" => 0.1), "identities" => ["human_operator"], "security_laws" => ["fail_closed"], "sockets" => ["/run/itheris/itheris_actions.sock"]))
     _load_kernel_state!(kernel)
 
     # Initialize brain
@@ -333,7 +328,15 @@ function _learn!(rt::RuntimeState, prev_state::Vector{Float32}, action_id::Strin
     rt.brain === nothing && return
     rt.learning_attempts += 1
     reward = get(result, "success", false) ? 0.8f0 : -0.2f0
-    next_state = _build_perception(rt.kernel)
+    # next_state for learning - use scalar values only
+    next_percept = _build_perception(rt.kernel)
+    next_state = Float32[]
+    for (k, v) in next_percept
+        if !(v isa AbstractArray) && v isa Number
+            push!(next_state, Float32(v))
+        end
+    end
+    next_state = next_state[1:min(5, length(next_state))]
     learned = Brain.learn_from_experience(rt.brain, prev_state, action_id, reward, next_state)
     if learned
         rt.learning_successes += 1
@@ -409,16 +412,28 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
         )
         response = SocketConnector.send_action(request, rt.socket_state)
 
-        # 5. Learn from the outcome
+# 5. Learn from the outcome
         success = get(response, "status", "error") == "sanctioned"
-        _learn!(rt, collect(values(current_context))[1:5], capability_id, response)
+        
+        # Extract scalar values only for the state vector (avoid Vector{Float32} values)
+        scalar_values = Float32[]
+        for (k, v) in current_context
+            if !(v isa AbstractArray) && v isa Number
+                push!(scalar_values, Float32(v))
+            end
+        end
+        state_vec = scalar_values[1:min(5, length(scalar_values))]
+        _learn!(rt, state_vec, capability_id, response)
 
-        rt.cycle_count += 1
+        rt.cycle_count += 1  # Increment before check
 
-        # Aggressive GC every 10 cycles for low-spec hardware
-        if rt.cycle_count % 10 == 0
-            GC.gc()
-            @debug "Memory optimization: GC triggered" cycle=rt.cycle_count free_mb=round(Int, Sys.free_memory() / 1024^2)
+        # Stratified metabolic cleanup - full GC + malloc_trim every 50 cycles
+        if rt.cycle_count % 50 == 0
+            @info "♻️ [METABOLISM] Periodic deep loop compaction triggered."
+            GC.gc(true)  # Full collection (sweeps old generation)
+            ccall((:malloc_trim, "libc.so.6"), Cvoid, (Cint,), 0)
+        else
+            GC.gc(false)  # Incremental collection (fast)
         end
 
         if rt.cycle_count % 20 == 0
@@ -478,9 +493,26 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
     
     # 6. Learn from outcome
     success = get(response, "status", "error") == "sanctioned"
-    _learn!(rt, collect(values(current_context))[1:5], capability_id, response)
     
-    rt.cycle_count += 1
+    # Extract scalar values only for the state vector (avoid Vector{Float32} values)
+    scalar_values = Float32[]
+    for (k, v) in current_context
+        if !(v isa AbstractArray) && v isa Number
+            push!(scalar_values, Float32(v))
+        end
+    end
+    state_vec = scalar_values[1:min(5, length(scalar_values))]
+    _learn!(rt, state_vec, capability_id, response)
+    
+    # Fix 3: Stratified metabolic cleanup - full GC every 50 cycles
+    rt.cycle_count += 1  # Increment first so counter starts at 1
+    if rt.cycle_count % 50 == 0
+        @info "♻️ [METABOLISM] Periodic deep loop compaction triggered."
+        GC.gc(true)  # Full collection (sweeps old generation)
+        ccall((:malloc_trim, "libc.so.6"), Cvoid, (Cint,), 0)
+    else
+        GC.gc(false)  # Incremental collection (fast)
+    end
     return rt
 end
 

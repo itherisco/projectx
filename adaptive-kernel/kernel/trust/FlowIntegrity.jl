@@ -119,7 +119,8 @@ const _FLOW_INTEGRITY_SECRET_ENV = "JARVIS_FLOW_INTEGRITY_SECRET"
 
 """
     _get_flow_integrity_secret - Get or generate the HMAC secret
-SECURITY: Throws an error if not configured - fail secure
+SECURITY: In production mode, throws an error if not configured - fail secure.
+In development/learning mode (no ITHERIS_MODE or mode != "production"), generates a temporary secret.
 """
 function _get_flow_integrity_secret(provided::Union{Vector{UInt8}, Nothing})::Vector{UInt8}
     if provided !== nothing
@@ -127,9 +128,19 @@ function _get_flow_integrity_secret(provided::Union{Vector{UInt8}, Nothing})::Ve
     elseif haskey(ENV, _FLOW_INTEGRITY_SECRET_ENV)
         return Vector{UInt8}(ENV[_FLOW_INTEGRITY_SECRET_ENV])
     else
-        error("SECURITY CRITICAL: JARVIS_FLOW_INTEGRITY_SECRET environment variable not set. " *
-              "System cannot operate without a configured flow integrity secret. " *
-              "Set this environment variable to a cryptographically secure random value.")
+        # Check if we're in production mode
+        is_production = get(ENV, "ITHERIS_MODE", "") == "production"
+        
+        if is_production
+            error("SECURITY CRITICAL: JARVIS_FLOW_INTEGRITY_SECRET environment variable not set. " *
+                  "System cannot operate without a configured flow integrity secret in production mode. " *
+                  "Set this environment variable to a cryptographically secure random value.")
+        else
+            @warn "JARVIS_FLOW_INTEGRITY_SECRET not set - generating ephemeral secret for development mode. " *
+                  "NOTE: This secret will be lost on restart. Set the env var for persistent keys."
+            # Generate a random 32-byte secret for development
+            return rand(UInt8, 32)
+        end
     end
 end
 

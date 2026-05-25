@@ -377,11 +377,17 @@ end
 # ============================================================================
 
 # Keyword argument constructor for initialize_brain
-function initialize_brain(; input_size::Int=10, hidden_size::Int=64)::BrainCore
-    return initialize_brain(input_size, hidden_size)
+function initialize_brain(; input_size::Int=10, hidden_size::Int=64,
+                           learning_rate::Float32=0.01f0,
+                           gamma::Float32=0.95f0,
+                           policy_temperature::Float32=1.5f0)::BrainCore
+    return initialize_brain(input_size, hidden_size, learning_rate, gamma, policy_temperature)
 end
 
-function initialize_brain(input_size::Int=10, hidden_size::Int=64)::BrainCore
+function initialize_brain(input_size::Int=10, hidden_size::Int=64,
+                          learning_rate::Float32=0.01f0,
+                          gamma::Float32=0.95f0,
+                          policy_temperature::Float32=1.5f0)::BrainCore
     recurrence_input_size = input_size + hidden_size
 
     layer1 = NeuralLayer(
@@ -418,8 +424,8 @@ function initialize_brain(input_size::Int=10, hidden_size::Int=64)::BrainCore
     )
 
     self_mod = SelfModification(
-        0.01f0,
-        0.95f0,
+        learning_rate,
+        gamma,
         Dict("curiosity" => 1.0f0, "control" => 1.0f0, "exploration" => 1.0f0, "creativity" => 1.0f0),
         Dict(1 => 1.0f0, 2 => 1.0f0),
         0
@@ -457,9 +463,9 @@ function initialize_brain(input_size::Int=10, hidden_size::Int=64)::BrainCore
         0.97f0,
         memory,
         self_model,
-        0.01f0,
-        0.95f0,
-        1.5f0,
+        learning_rate,
+        gamma,
+        policy_temperature,
         0,
         GradientFailureTracker()
     )
@@ -676,6 +682,46 @@ function learn!(brain::BrainCore, batch::Vector{Experience})
         length(brain.memory.experiences) > MAX_EXPERIENCES && popfirst!(brain.memory.experiences)
     end
     brain.cycle_count += length(batch)
+end
+
+# Adapter method: Route Dict payload to typed Experience batch learning
+function learn!(brain::BrainCore, exp_dict::Dict{String, Any})
+    # Extract telemetry - support both Brain.jl format (state/next_state) and ITHERIS format (perception/next_perception)
+    perception = get(exp_dict, "perception", get(exp_dict, "state", Dict{String, Any}()))
+    action = get(exp_dict, "action", 1)  # Default to action 1
+    reward = Float32(get(exp_dict, "reward", 0.0f0))
+    next_perception = get(exp_dict, "next_perception", get(exp_dict, "next_state", Dict{String, Any}()))
+    next_value = Float32(get(exp_dict, "next_value", 0.0f0))
+
+    # Convert Dict perceptions to Vector{Float32} using encode_perception
+    # Handle both Dict perceptions and pre-encoded Vector{Float32} states
+    perception_vec = perception isa Vector{Float32} ? perception : encode_perception(perception)
+    next_perception_vec = next_perception isa Vector{Float32} ? next_perception : encode_perception(next_perception)
+
+    # Convert action to Int - support Int, String, or other types
+    action_idx = if action isa Int
+        action
+    elseif action isa String
+        action_map = Dict("monitor" => 1, "optimize" => 2, "alert" => 3, "mitigate" => 4)
+        get(action_map, action, 1)
+    else
+        1
+    end
+    # Clamp to valid range
+    action_idx = clamp(action_idx, 1, 4)
+
+    # Default probs and value for batch learning
+    probs = Float32[0.25, 0.25, 0.25, 0.25]
+    value = next_value
+
+    # Reconstruct the typed Experience struct matching actual field order:
+    # perception, next_perception, action, probs, value, reward
+    experience_obj = Experience(perception_vec, next_perception_vec, action_idx, probs, value, reward)
+
+    # Route to batch learning array dispatch
+    learn!(brain, [experience_obj])
+
+    @info "🧠 [LEARNING] Successfully routed Dict payload to ITHERISCore Experience batch."
 end
 
 # ============================================================================

@@ -148,21 +148,20 @@ impl LegoDiscoveryService {
             cache.insert(device.brick_id.clone(), device.clone());
         }
 
-        log::info!(
-            "🎯 Discovered {} Lego device(s)",
-            discovered_devices.len()
-        );
+        log::info!("🎯 Discovered {} Lego device(s)", discovered_devices.len());
 
         Ok(discovered_devices)
     }
 
     /// Parse a single Lego definition JSON file
     fn parse_lego_definition(&self, path: &Path) -> Result<LegoDevice, LegoDiscoveryError> {
-        let content = fs::read_to_string(path)
-            .map_err(|e| LegoDiscoveryError::IoError(format!("Failed to read {}: {}", path.display(), e)))?;
+        let content = fs::read_to_string(path).map_err(|e| {
+            LegoDiscoveryError::IoError(format!("Failed to read {}: {}", path.display(), e))
+        })?;
 
-        let definition: LegoDefinition = serde_json::from_str(&content)
-            .map_err(|e| LegoDiscoveryError::ParseError(format!("Failed to parse {}: {}", path.display(), e)))?;
+        let definition: LegoDefinition = serde_json::from_str(&content).map_err(|e| {
+            LegoDiscoveryError::ParseError(format!("Failed to parse {}: {}", path.display(), e))
+        })?;
 
         // Generate brick_id from filename
         let brick_id = path
@@ -268,7 +267,7 @@ impl LegoDiscoveryService {
             }
             Some("agrotech") => {
                 // Agricultural sensors use GPIO-style ports
-                sensor_ports = vec![4, 17, 27];  // Common GPIO pins for sensors
+                sensor_ports = vec![4, 17, 27]; // Common GPIO pins for sensors
                 actuator_ports = vec![18, 21, 22]; // Common GPIO pins for actuators
             }
             _ => {
@@ -292,10 +291,10 @@ impl LegoDiscoveryService {
     }
 
     /// Register capabilities for discovered devices with the kernel
-    pub async fn register_capabilities_with_kernel(
-        &self,
-    ) -> Result<(), LegoDiscoveryError> {
-        let kernel = self.kernel.as_ref()
+    pub async fn register_capabilities_with_kernel(&self) -> Result<(), LegoDiscoveryError> {
+        let kernel = self
+            .kernel
+            .as_ref()
             .ok_or(LegoDiscoveryError::KernelNotAvailable)?;
 
         let devices = self.devices.read().await;
@@ -313,10 +312,11 @@ impl LegoDiscoveryService {
 
                 // Register with kernel
                 let kernel_guard = kernel.write().await;
-                kernel_guard.capabilities.write().await.insert(
-                    capability.identity.clone(),
-                    kernel_capability,
-                );
+                kernel_guard
+                    .capabilities
+                    .write()
+                    .await
+                    .insert(capability.identity.clone(), kernel_capability);
 
                 log::info!(
                     "📝 Registered capability: {} for device: {}",
@@ -367,10 +367,7 @@ pub fn create_lego_discovery_service() -> LegoDiscoveryService {
 pub fn create_lego_discovery_with_kernel(
     kernel: Arc<RwLock<ItherisDaemonKernel>>,
 ) -> LegoDiscoveryService {
-    LegoDiscoveryService::with_kernel(
-        Path::new("/opt/itheris/legos"),
-        kernel,
-    )
+    LegoDiscoveryService::with_kernel(Path::new("/opt/itheris/legos"), kernel)
 }
 
 #[cfg(test)]
@@ -379,12 +376,12 @@ mod tests {
     use std::io::Write;
     use tempfile::tempdir;
 
-#[test]
+    #[test]
     fn test_parse_lego_definition() {
         // Create temp directory with test JSON
         let temp_dir = tempdir().unwrap();
         let test_file = temp_dir.path().join("test_device.json");
-        
+
         let json_content = r#"{
             "name": "test_device",
             "command_template": "test -c {}",
@@ -392,13 +389,13 @@ mod tests {
             "priority": 1,
             "description": "Test device"
         }"#;
-        
+
         let mut file = std::fs::File::create(&test_file).unwrap();
         file.write_all(json_content.as_bytes()).unwrap();
-        
+
         let service = LegoDiscoveryService::new(temp_dir.path());
         let device = service.parse_lego_definition(&test_file).unwrap();
-        
+
         assert_eq!(device.brick_id, "test_device");
         assert_eq!(device.device_type, "cyber");
         assert!(device.command_template.is_some());
@@ -408,7 +405,7 @@ mod tests {
     #[test]
     fn test_generate_capabilities() {
         let service = LegoDiscoveryService::new(Path::new("/tmp"));
-        
+
         let definition = LegoDefinition {
             name: "test".to_string(),
             command_template: Some("test -c {}".to_string()),
@@ -416,10 +413,12 @@ mod tests {
             priority: Some(1),
             description: Some("Test".to_string()),
         };
-        
+
         let capabilities = service.generate_capabilities(&definition, "test_brick");
-        
+
         assert!(!capabilities.is_empty());
-        assert!(capabilities.iter().any(|c| c.identity.contains("network_scan")));
+        assert!(capabilities
+            .iter()
+            .any(|c| c.identity.contains("network_scan")));
     }
 }

@@ -2,13 +2,9 @@ module ZMQBridge
 
 using ZMQ, JSON3, Dates, UUIDs
 
-# Use absolute imports from Main module scope (fixes relative import failure)
-# These modules are loaded via safe_include() into Main, not as submodules
 using Main.ChatProtocol
 using Main.SovereignReasoning
 
-# ConsciousnessTelemetry is included at top level in run.jl
-# Try to import it, but make it optional to prevent crashes
 const _has_consciousness_telemetry = try
     using Main.ConsciousnessTelemetry
     true
@@ -16,16 +12,10 @@ catch
     false
 end
 
-# Access SHUTDOWN_FLAG from parent Main module
 const SHUTDOWN_FLAG = getfield(Main, :SHUTDOWN_FLAG)
-
-# Include required modules before using them
-# using Main.IoTBridge  # Temporarily disabled for testing
-
 
 using Main.LocalLLMBridge
 
-# Try to import SuperNanoEngine, make it optional
 const _has_supernano = try
     using Main.SuperNanoEngine
     true
@@ -33,14 +23,91 @@ catch
     false
 end
 
-# Import Kernel for sovereignty decisions
-
 using Main.Kernel
 
-# Configurable ZMQ ports via environment variables (defaults: 5555, 5556)
 const CHAT_PORT    = parse(Int, get(ENV, "ITHERIS_ZMQ_CHAT_PORT", "5555"))
 const METRICS_PORT = parse(Int, get(ENV, "ITHERIS_ZMQ_METRICS_PORT", "5556"))
 const ZMQ_MAX_RETRIES = 5
+
+const ZMQ_RETRY_BASE_DELAY = 0.1
+const ZMQ_RETRY_MAX_DELAY = 5.0
+const ZMQ_JITTER_FACTOR = 0.1
+const MAX_MESSAGE_SIZE = 10 * 1024 * 1024
+
+@enum CircuitState OPEN CLOSED HALF_OPEN
+
+mutable struct CircuitBreaker
+    state::CircuitState
+    failure_count::Int
+    failure_threshold::Int
+    last_failure::DateTime
+    timeout::Float64
+    half_open_success::Int
+    half_open_threshold::Int
+end
+
+CircuitBreaker(;failure_threshold=5, timeout=60.0, half_open_threshold=2) =
+    CircuitBreaker(CLOSED, 0, failure_threshold, now(), timeout, 0, half_open_threshold)
+
+function can_execute(cb::CircuitBreaker)
+    if cb.state == CLOSED
+        return true
+    elseif cb.state == OPEN
+        elapsed_ms = Dates.value(now() - cb.last_failure)
+        if elapsed_ms >= cb.timeout * 1000
+            cb.state = HALF_OPEN
+            cb.half_open_success = 0
+            @info "[ZMQ] Circuit breaker half-open"
+            return true
+        end
+        return false
+    else
+        return true
+    end
+end
+
+function record_success(cb::CircuitBreaker)
+    if cb.state == HALF_OPEN
+        cb.half_open_success += 1
+        if cb.half_open_success >= cb.half_open_threshold
+            cb.state = CLOSED
+            cb.failure_count = 0
+            @info "[ZMQ] Circuit breaker closed"
+        end
+    elseif cb.state == CLOSED
+        cb.failure_count = max(0, cb.failure_count - 1)
+    end
+end
+
+function record_failure(cb::CircuitBreaker)
+    cb.failure_count += 1
+    cb.last_failure = now()
+    if cb.state == HALF_OPEN || cb.failure_count >= cb.failure_threshold
+        cb.state = OPEN
+        @warn "[ZMQ] Circuit breaker opened" failures=cb.failure_count
+    end
+end
+
+struct ZMQMetrics
+    messages_received::Ref{Int}
+    messages_sent::Ref{Int}
+    bytes_received::Ref{Int}
+    bytes_sent::Ref{Int}
+    errors::Ref{Int}
+    reconnect_attempts::Ref{Int}
+    last_message_time::Ref{DateTime}
+end
+
+ZMQMetrics() = ZMQMetrics(
+    Ref(0), Ref(0), Ref(0), Ref(0), Ref(0), Ref(0), Ref(now())
+)
+
+function exponential_backoff(attempt::Int)
+    base_delay = ZMQ_RETRY_BASE_DELAY * (2 ^ (attempt - 1))
+    capped_delay = min(base_delay, ZMQ_RETRY_MAX_DELAY)
+    jitter = capped_delay * ZMQ_JITTER_FACTOR * (rand() - 0.5)
+    return max(ZMQ_RETRY_BASE_DELAY, capped_delay + jitter)
+end
 
 mutable struct Bridge
     ctx::ZMQ.Context
@@ -48,34 +115,100 @@ mutable struct Bridge
     publisher::ZMQ.Socket
     running::Bool
     approval_channel::Channel{Tuple{String,Bool}}
+    circuit_breaker::CircuitBreaker
+    metrics::ZMQMetrics
+    health_check_channel::Channel{Bool}
+    shutdown_requested::Ref{Bool}
+    chat_socket_opts::Dict{Symbol,Any}
+    metrics_socket_opts::Dict{Symbol,Any}
 end
 
-function Bridge()
+function Bridge(;socket_opts::Dict{Symbol,Any}=Dict{Symbol,Any}())
     ctx = ZMQ.Context()
-    # Use DEALER socket for better multi-client support (replaces PAIR)
-    # Note: setcurve_server! not available in all ZMQ.jl versions
     router    = ZMQ.Socket(ctx, ZMQ.DEALER)
     publisher = ZMQ.Socket(ctx, ZMQ.PUB)
+    
+    chat_socket_opts = Dict{Symbol,Any}(get(socket_opts, :chat, Dict{Symbol,Any}()))
+    metrics_socket_opts = Dict{Symbol,Any}(get(socket_opts, :metrics, Dict{Symbol,Any}()))
+    
     Bridge(ctx, router, publisher, false,
-           Channel{Tuple{String,Bool}}(32))
+           Channel{Tuple{String,Bool}}(32),
+           CircuitBreaker(),
+           ZMQMetrics(),
+           Channel{Bool}(1),
+           Ref(false),
+           chat_socket_opts,
+           metrics_socket_opts)
+end
+
+function apply_socket_options(socket::ZMQ.Socket, opts::Dict{Symbol,Any})
+    for (key, value) in opts
+        try
+            if key == :hwm && hasmethod(ZMQ.setsockopt, Tuple{ZMQ.Socket, Int})
+                ZMQ.setsockopt(socket, value)
+            elseif key == :rcvbuf && hasmethod(ZMQ.setsockopt, Tuple{ZMQ.Socket, Int})
+                ZMQ.setsockopt(socket, value)
+            elseif key == :sndbuf && hasmethod(ZMQ.setsockopt, Tuple{ZMQ.Socket, Int})
+                ZMQ.setsockopt(socket, value)
+            elseif key == :timeout && hasmethod(ZMQ.setsockopt, Tuple{ZMQ.Socket, Int})
+                ZMQ.setsockopt(socket, value)
+            elseif key == :reconnect_ivl
+                ZMQ.setsockopt(socket, value)
+            end
+        catch e
+            @warn "[ZMQ] Failed to set socket option $key" error=e
+        end
+    end
+end
+
+function find_available_port(start_port::Int, max_attempts::Int=10)::Int
+    for offset in 0:(max_attempts-1)
+        test_port = start_port + offset
+        test_socket = ZMQ.Socket(ZMQ.Context(), ZMQ.DEALER)
+        try
+            ZMQ.bind(test_socket, "tcp://127.0.0.1:$test_port")
+            ZMQ.close(test_socket)
+            return test_port
+        catch
+            ZMQ.close(test_socket)
+        end
+    end
+    return start_port
+end
+
+function validate_message_size(data::Vector{UInt8})
+    if length(data) > MAX_MESSAGE_SIZE
+        throw(ArgumentError("Message size $(length(data)) exceeds maximum allowed $MAX_MESSAGE_SIZE"))
+    end
+    return true
 end
 
 function start!(bridge::Bridge, cognitive_ctx)
-    # Try to bind with retry on port conflicts
+    chat_port = CHAT_PORT
+    metrics_port = METRICS_PORT
+    
+    apply_socket_options(bridge.router, bridge.chat_socket_opts)
+    apply_socket_options(bridge.publisher, bridge.metrics_socket_opts)
+    
     chat_bound = false
     metrics_bound = false
     
     for attempt in 1:ZMQ_MAX_RETRIES
         try
             if !chat_bound
-                ZMQ.bind(bridge.router, "tcp://127.0.0.1:$CHAT_PORT")
+                ZMQ.bind(bridge.router, "tcp://127.0.0.1:$chat_port")
                 chat_bound = true
+                @info "[ZMQ] Chat socket bound to port $chat_port" attempt=attempt
             end
         catch e
             if attempt < ZMQ_MAX_RETRIES
-                @warn "[ZMQ] Chat port $CHAT_PORT in use, retrying..." error=e
-                sleep(0.5)
+                delay = exponential_backoff(attempt)
+                bridge.metrics.reconnect_attempts[] += 1
+                @warn "[ZMQ] Chat port $chat_port in use, trying fallback..." error=e attempt=attempt delay=delay
+                chat_port = find_available_port(chat_port + 1)
+                sleep(delay)
             else
+                @warn "[ZMQ] Failed to bind chat socket after $ZMQ_MAX_RETRIES attempts" error=e
                 rethrow(e)
             end
         end
@@ -84,68 +217,103 @@ function start!(bridge::Bridge, cognitive_ctx)
     for attempt in 1:ZMQ_MAX_RETRIES
         try
             if !metrics_bound
-                ZMQ.bind(bridge.publisher, "tcp://127.0.0.1:$METRICS_PORT")
+                ZMQ.bind(bridge.publisher, "tcp://127.0.0.1:$metrics_port")
                 metrics_bound = true
+                @info "[ZMQ] Metrics socket bound to port $metrics_port" attempt=attempt
             end
         catch e
             if attempt < ZMQ_MAX_RETRIES
-                @warn "[ZMQ] Metrics port $METRICS_PORT in use, retrying..." error=e
-                sleep(0.5)
+                delay = exponential_backoff(attempt)
+                bridge.metrics.reconnect_attempts[] += 1
+                @warn "[ZMQ] Metrics port $metrics_port in use, trying fallback..." error=e attempt=attempt delay=delay
+                metrics_port = find_available_port(metrics_port + 1)
+                sleep(delay)
             else
+                @warn "[ZMQ] Failed to bind metrics socket after $ZMQ_MAX_RETRIES attempts" error=e
                 rethrow(e)
             end
         end
     end
     
     bridge.running = true
-    @info "ZMQ bridge online" chat=CHAT_PORT metrics=METRICS_PORT
-
+    @info "ZMQ bridge online" chat=chat_port metrics=metrics_port
+    
     Threads.@spawn begin
-        while bridge.running
+        while bridge.running && !bridge.shutdown_requested[]
             try
+                if !can_execute(bridge.circuit_breaker)
+                    sleep(0.5)
+                    continue
+                end
+                
                 if SHUTDOWN_FLAG[]
                     @info "[ZMQ] Shutdown flag received"
+                    bridge.shutdown_requested[] = true
                     bridge.running = false
                     break
                 end
-                raw      = ZMQ.recv(bridge.router)
+                
+                raw = ZMQ.recv(bridge.router)
+                validate_message_size(Vector{UInt8}(raw))
+                
+                bridge.metrics.messages_received[] += 1
+                bridge.metrics.bytes_received[] += length(raw)
+                bridge.metrics.last_message_time[] = now()
                 
                 println("[ZMQ] raw_len=$(length(raw))")
-                raw_bytes = Vector{UInt8}(raw)
-                msg = ChatProtocol.parse_inbound(raw_bytes)
+                msg = ChatProtocol.parse_inbound(Vector{UInt8}(raw))
                 msg === nothing && (println("[ZMQ] Failed to parse message"); continue)
                 
                 println("[HANDLE] Calling handle_message for $(msg.type)")
                 handle_message!(bridge, msg, cognitive_ctx)
                 println("[HANDLE] handle_message returned")
                 flush(stdout)
+                
+                record_success(bridge.circuit_breaker)
             catch e
-                bridge.running || break
-                println("[ZMQ] Error: $e")
-                @warn "ZMQ receive error" error=e
+                bridge.metrics.errors[] += 1
+                if e isa ArgumentError
+                    @warn "[ZMQ] Message validation error" error=e
+                else
+                    bridge.running || break
+                    println("[ZMQ] Error: $e")
+                    @warn "ZMQ receive error" error=e
+                end
+                record_failure(bridge.circuit_breaker)
                 sleep(0.1)
             end
         end
     end
-
+    
     Threads.@spawn begin
-        while bridge.running
+        while bridge.running && !bridge.shutdown_requested[]
             try
-                if SHUTDOWN_FLAG[]
+                if SHUTDOWN_FLAG[] || bridge.shutdown_requested[]
                     @info "[ZMQ] Metrics loop shutdown"
+                    bridge.shutdown_requested[] = true
                     bridge.running = false
                     break
                 end
-                # IoTBridge.check_attention_and_speak!()  # Temporarily disabled
                 
                 publish_metrics!(bridge, cognitive_ctx)
             catch e
                 @warn "Metrics publish error" error=e
+                bridge.metrics.errors[] += 1
             end
             sleep(2.0)
         end
     end
-
+    
+    Threads.@spawn begin
+        while bridge.running
+            try
+                put!(bridge.health_check_channel, true)
+            catch
+            end
+            sleep(30.0)
+        end
+    end
+    
     bridge
 end
 
@@ -185,12 +353,10 @@ function handle_message!(bridge::Bridge, msg::ChatProtocol.ChatMessage,
     risk_score = Float32(0.0)
     proposal_id = ""
     
-    # Check if kernel is available in cognitive context
     kernel = cognitive_ctx !== nothing && hasproperty(cognitive_ctx, :kernel_state) ? 
              cognitive_ctx.kernel_state : nothing
     
     try
-        # Check if SuperNanoEngine is available and initialized
         if _has_supernano && SuperNanoEngine.GLOBAL_ENGINE.initialized
             content = SuperNanoEngine.execute_inference(
                 SuperNanoEngine.GLOBAL_ENGINE,
@@ -198,7 +364,6 @@ function handle_message!(bridge::Bridge, msg::ChatProtocol.ChatMessage,
                 Dict{Symbol,Any}()
             )
         elseif LocalLLMBridge.is_available()
-            # Prefer sovereign routed reasoning path; only allow local fallback when explicitly enabled.
             warden_reply = SovereignReasoning.ask_warden_blocking(msg.content)
             if warden_reply !== nothing
                 content = string(warden_reply)
@@ -226,18 +391,15 @@ function handle_message!(bridge::Bridge, msg::ChatProtocol.ChatMessage,
         risk_score = 1.0f0
     end
     
-    # Update cognitive context metrics if available
     if cognitive_ctx !== nothing
         cognitive_ctx.cycle_count += 1
         cognitive_ctx.trust_level = kernel_decision == "APPROVED" ? :TRUST_HIGH : 
                                     kernel_decision == "DENIED" ? :TRUST_LOW : :TRUST_STANDARD
         
-        # Update consciousness metrics from kernel if available
         if kernel !== nothing && hasproperty(kernel, :self_metrics)
             cognitive_ctx.consciousness_metrics = kernel.self_metrics
         end
         
-        # Update neural firewall status from kernel if available
         if kernel !== nothing && kernel.neural_firewall !== nothing
             cognitive_ctx.neural_firewall = kernel.neural_firewall
         end
@@ -260,14 +422,16 @@ function send_reply!(bridge::Bridge, message_id::String, payload::String)
     println("[SEND] Starting to send reply")
     println("[SEND] payload: $(payload[1:min(100,end)])")
     
-    # PAIR socket: send single message without identity/delimiter frames
+    validate_message_size(Vector{UInt8}(payload))
+    
     ZMQ.send(bridge.router, payload)
+    bridge.metrics.messages_sent[] += 1
+    bridge.metrics.bytes_sent[] += sizeof(payload)
     println("[SEND] Done")
     flush(stdout)
 end
 
 function publish_metrics!(bridge::Bridge, ctx)
-    # Extract metrics from cognitive context if available
     phi = 0.5
     mcai = 0.5
     gws = 0.5
@@ -283,7 +447,6 @@ function publish_metrics!(bridge::Bridge, ctx)
             cycle_count_val = ctx.cycle_count
             trust_level_str = string(ctx.trust_level)
             
-            # Try to extract consciousness metrics if available
             if hasproperty(ctx, :consciousness_metrics) && ctx.consciousness_metrics !== nothing
                 cm = ctx.consciousness_metrics
                 phi = getproperty(cm, :phi, 0.5)
@@ -294,7 +457,6 @@ function publish_metrics!(bridge::Bridge, ctx)
                 tcs = getproperty(cm, :tcs, 0.5)
             end
             
-            # Try to extract neural firewall alert level
             if hasproperty(ctx, :neural_firewall) && ctx.neural_firewall !== nothing
                 nf = ctx.neural_firewall
                 alert_level_str = getproperty(nf, :alert_level, "normal")
@@ -316,13 +478,40 @@ function publish_metrics!(bridge::Bridge, ctx)
         alert_level = alert_level_str,
     )
     ZMQ.send(bridge.publisher, ChatProtocol.metrics_frame(m))
+    bridge.metrics.messages_sent[] += 1
 end
 
 function stop!(bridge::Bridge)
+    @info "[ZMQ] Initiating graceful shutdown"
+    bridge.shutdown_requested[] = true
     bridge.running = false
-    ZMQ.close(bridge.router)
-    ZMQ.close(bridge.publisher)
-    ZMQ.close(bridge.ctx)
+    
+    for i in 1:10
+        if !isopen(bridge.router) || !isopen(bridge.publisher)
+            break
+        end
+        sleep(0.1)
+    end
+    
+    try
+        ZMQ.close(bridge.router)
+    catch e
+        @warn "[ZMQ] Error closing router socket" error=e
+    end
+    
+    try
+        ZMQ.close(bridge.publisher)
+    catch e
+        @warn "[ZMQ] Error closing publisher socket" error=e
+    end
+    
+    try
+        ZMQ.close(bridge.ctx)
+    catch e
+        @warn "[ZMQ] Error closing context" error=e
+    end
+    
+    @info "[ZMQ] Bridge shutdown complete"
 end
 
 end

@@ -374,7 +374,9 @@ impl ScopeEnforcer {
             .timeout(std::time::Duration::from_secs(30))
             .danger_accept_invalid_certs(false) // Always verify TLS
             .build()
-            .map_err(|e| ScopeError::ConfigParseError(format!("Failed to create HTTP client: {}", e)))?;
+            .map_err(|e| {
+                ScopeError::ConfigParseError(format!("Failed to create HTTP client: {}", e))
+            })?;
 
         self.http_client = Some(Arc::new(client));
         Ok(())
@@ -618,10 +620,7 @@ pub fn strict_fetch(url: &str) -> Result<String, String> {
     let parsed_url = match url.parse::<url::Url>() {
         Ok(u) => u,
         Err(_) => {
-            return Err(format!(
-                "❌ SECURITY VETO: Invalid URL format: {}",
-                url
-            ));
+            return Err(format!("❌ SECURITY VETO: Invalid URL format: {}", url));
         }
     };
 

@@ -192,11 +192,14 @@ impl JWTAuth {
             ));
         }
 
-        let invalidated = self.invalidated_tokens
+        let invalidated = self
+            .invalidated_tokens
             .read()
             .map_err(|_| AuthError::LockPoisoned)?;
         if invalidated.contains_key(token) {
-            return Err(AuthError::InvalidToken("Token has been invalidated".to_string()));
+            return Err(AuthError::InvalidToken(
+                "Token has been invalidated".to_string(),
+            ));
         }
         drop(invalidated);
 
@@ -218,7 +221,8 @@ impl JWTAuth {
 
     /// Invalidate a token (for logout support)
     pub fn invalidate_token(&self, token: &str) -> Result<(), AuthError> {
-        let mut invalidated = self.invalidated_tokens
+        let mut invalidated = self
+            .invalidated_tokens
             .write()
             .map_err(|_| AuthError::LockPoisoned)?;
         invalidated.insert(token.to_string(), true);
@@ -249,7 +253,10 @@ impl JWTAuth {
     /// Record failed login attempt
     pub fn record_failure(&self, identity: &str) {
         let Ok(mut failures) = self.failed_attempts.write() else {
-            log::error!("[AUTH] Failed to acquire failed attempts lock for: {}", identity);
+            log::error!(
+                "[AUTH] Failed to acquire failed attempts lock for: {}",
+                identity
+            );
             return;
         };
         let count = failures.entry(identity.to_string()).or_insert(0);

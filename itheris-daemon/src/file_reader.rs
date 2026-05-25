@@ -1,8 +1,8 @@
+use crate::kernel::{ActionType, ItherisDaemonKernel, KernelAction};
+use log::debug;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
-use log::debug;
-use crate::kernel::{ItherisDaemonKernel, KernelAction, ActionType};
 
 /// File reading utility that works through the ITHERIS kernel approval system
 pub struct FileReader {
@@ -16,10 +16,10 @@ impl FileReader {
     }
 
     /// Read a file through the kernel approval system
-    /// 
+    ///
     /// # Arguments
     /// * `path` - Path to the file to read
-    /// 
+    ///
     /// # Returns
     /// * `Ok(String)` - File contents if approved and readable
     /// * `Err(String)` - Error message if denied or failed
@@ -31,7 +31,10 @@ impl FileReader {
         }
 
         // Create kernel action for file reading
-        let action = KernelAction { priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
+        let action = KernelAction {
+            priority: Some(1.0),
+            reward: Some(0.8),
+            risk: Some(0.0),
             id: uuid::Uuid::new_v4().to_string(),
             action_type: ActionType::ReadFile,
             target: path.to_string(),
@@ -51,33 +54,28 @@ impl FileReader {
 
         // Attempt to read the file
         let path_buf = PathBuf::from(path);
-        fs::read_to_string(&path_buf)
-            .map_err(|e| {
-                debug!("Failed to read file {}: {}", path, e);
-                "Failed to read file".to_string()
-            })
+        fs::read_to_string(&path_buf).map_err(|e| {
+            debug!("Failed to read file {}: {}", path, e);
+            "Failed to read file".to_string()
+        })
     }
 
     /// Check if a path is allowed for reading
-    /// 
+    ///
     /// # Arguments
     /// * `path` - Path to check
-    /// 
+    ///
     /// # Returns
     /// * `true` if path is allowed
     /// * `false` if path is restricted
     async fn is_path_allowed(&self, path: &str) -> bool {
         // Define allowed directories for file reading
-        let allowed_prefixes = [
-            "/tmp/",
-            "/home/",
-            "./",
-            "../data/",
-            "/var/log/itheris/",
-        ];
+        let allowed_prefixes = ["/tmp/", "/home/", "./", "../data/", "/var/log/itheris/"];
 
         // Check if path starts with any allowed prefix
-        allowed_prefixes.iter().any(|&prefix| path.starts_with(prefix))
+        allowed_prefixes
+            .iter()
+            .any(|&prefix| path.starts_with(prefix))
     }
 }
 
@@ -98,12 +96,12 @@ mod tests {
     async fn test_path_validation() {
         let kernel = Arc::new(ItherisDaemonKernel::new());
         let reader = FileReader::new(kernel);
-        
+
         // Test allowed paths
         assert!(reader.is_path_allowed("/tmp/test.txt").await);
         assert!(reader.is_path_allowed("./config.toml").await);
         assert!(reader.is_path_allowed("../data/file.txt").await);
-        
+
         // Test disallowed paths (these would depend on actual implementation)
         // Note: In a real implementation, we'd have more sophisticated path validation
     }

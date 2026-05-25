@@ -1,6 +1,6 @@
+use std::io::Write;
 use std::process::{Command, Stdio};
 use std::thread;
-use std::io::Write;
 
 pub fn speak(text: String) {
     // Spawn in a background thread so the kernel doesn't freeze while talking

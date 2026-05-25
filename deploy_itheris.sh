@@ -71,6 +71,17 @@ do_start() {
         exit 1
     fi
     
+    # Production: Copy libitheris.so to /usr/lib if building and not already there
+    if [ "${PRODUCTION:-}" = "1" ]; then
+        SO_FILE="$PROJECT_ROOT/itheris-daemon/target/release/libitheris.so"
+        if [ -f "$SO_FILE" ]; then
+            if [ ! -f "/usr/lib/libitheris.so" ] || [ "$SO_FILE" -nt "/usr/lib/libitheris.so" ]; then
+                log_info "Installing libitheris.so to /usr/lib for production deployment..."
+                sudo cp "$SO_FILE" /usr/lib/ 2>/dev/null || log_warn "Could not copy libitheris.so to /usr/lib (may need sudo)"
+            fi
+        fi
+    fi
+    
     # Setup
     setup_dirs
     cleanup_sockets

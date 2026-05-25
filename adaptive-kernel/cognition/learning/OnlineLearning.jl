@@ -15,6 +15,18 @@ using SQLite
 using DataFrames
 using DBInterface
 
+# ============================================================================
+# EPISODIC MEMORY - Singleton Database Connection
+# ============================================================================
+
+# Singleton database connection for episodic memory
+const _MEMORY_DB_LOCK = ReentrantLock()
+const _MEMORY_DB_PATH = get(ENV, "ITHERIS_MEMORY_DB", abspath(joinpath(@__DIR__, "..", "..", "..", "persistence", "episodic_memory.sqlite")))
+const _MEMORY_DB_REF = Ref{Union{SQLite.DB, Nothing}}(nothing)
+# Track consecutive corruptions to detect persistent filesystem issues
+const _CONSECUTIVE_CORRUPTION_COUNT = Ref{Int}(0)
+const MAX_CONSECUTIVE_CORRUPTIONS = 3  # Abort after 3 consecutive failures
+
 # Try to import Flux and Zygote for automatic differentiation
 const ZYGOTE_AVAILABLE = try
     using Zygote
@@ -29,6 +41,17 @@ const FLUX_AVAILABLE = try
 catch e
     false
 end
+
+# Try to import SQLiteMemory for threat pattern ingestion
+const SQLITEMEMORY_AVAILABLE = try
+    using SQLiteMemory
+    true
+catch e
+    false
+end
+
+# DBInterface alias for convenience (like SQLiteMemory.jl uses)
+const DBI = DBInterface
 
 # Include policy gradient extensions
 include(joinpath(@__DIR__, "PolicyGradient.jl"))
@@ -47,6 +70,10 @@ using .PolicyGradient
 
 const INFERENCE_COST::Float32 = 0.001f0
 const DEFAULT_GRADIENT_NORM_THRESHOLD::Float32 = 0.1f0
+
+# Risk aversion bounds for self-correction
+const MIN_RISK_AVERSION::Float32 = 0.1f0
+const MAX_RISK_AVERSION::Float32 = 1.0f0
 
 # ============================================================================
 # EXPORTS
@@ -139,6 +166,9 @@ mutable struct LearningState
     # Meta-RL: sub-policy tracking
     sub_policy_effectiveness::Dict{String, Float32}
     
+    # Risk aversion for self-correction
+    risk_aversion::Float32
+    
     function LearningState(;
         base_learning_rate::Float32=0.01f0,
         curriculum_level::Int=1
@@ -160,7 +190,8 @@ mutable struct LearningState
             0.0f0,    # last_inference_cost
             1.0f0,    # policy_entropy
             0.5f0,    # entropy_threshold
-            Dict{String, Float32}()  # sub_policy_effectiveness
+            Dict{String, Float32}(),  # sub_policy_effectiveness
+            0.5f0     # risk_aversion
         )
     end
 end
@@ -637,14 +668,18 @@ function compute_actor_critic_loss(
     result["policy_loss"] = policy_loss
     result["value_loss"] = value_loss
     result["entropy"] = entropy
-    result["advantages"] = advantages
     
     return result
 end
 
-# ============================================================================
-# ZYGOTE GRADIENT COMPUTATION
-# ============================================================================
+"""
+    get_risk_threshold(state::LearningState)::Float32
+
+Get the current risk threshold from learning state.
+"""
+function get_risk_threshold(state::LearningState)::Float32
+    return state.risk_aversion
+end
 
 """
     compute_zygote_gradients(brain::IncrementalBrain, states, actions, rewards, next_states, dones)::Dict
@@ -2198,27 +2233,175 @@ function replay_high_rpe_memories(
 end
 
 """
-    init_memory()::Dict{String, Any}
+    verify_disk_writable(path::String)::Bool
 
-    Initialize the SQLite database for episodic memory.
-    Returns a dictionary containing the database connection.
+Verify the filesystem is actually writable before attempting database operations.
+Returns false if write test fails, indicating hardware/filesystem issues.
 """
+function verify_disk_writable(path::String)::Bool
+    dir = dirname(path)
+    test_file = joinpath(dir, ".disk_test_$(randstring(8))")
+    try
+        # Test file creation and write
+        open(test_file, "w") do io
+            write(io, "health_check_")
+        end
+        # Test file read back
+        content = read(test_file, String)
+        # Test file deletion
+        rm(test_file, force=true)
+        return true
+    catch e
+        @error "Filesystem write test failed - disk may have hardware or permission issues" 
+            exception=(e, catch_backtrace()) 
+            path=path
+        return false
+    end
+end
+
+"""
+    get_memory_db()::SQLite.DB
+
+Get or create the singleton database connection for episodic memory.
+Uses a lock to ensure thread-safe initialization.
+"""
+function get_memory_db()::SQLite.DB
+    lock(_MEMORY_DB_LOCK) do
+        # Always verify integrity, even for cached connections
+        needs_reset = _MEMORY_DB_REF[] === nothing
+        
+        if !needs_reset
+            # Check integrity of cached connection
+            try
+                # Use DBInterface.execute for proper row iteration
+                # SQLite.execute().collect() returns incorrect fill(100) instead of parsed rows
+                integrity_ok = true
+                for row in DBInterface.execute(_MEMORY_DB_REF[], "PRAGMA integrity_check;")
+                    if hasproperty(row, :integrity_check) && row.integrity_check != "ok"
+                        integrity_ok = false
+                    end
+                    break
+                end
+                if !integrity_ok
+                    needs_reset = true
+                    @error "Cached database connection corrupted, resetting" detail="integrity check failed"
+                end
+            catch e
+                # Check for disk I/O errors which indicate the connection is broken
+                err_str = lowercase(string(e))
+                if occursin("i/o error", err_str) || occursin("locked", err_str)
+                    needs_reset = true
+                    @error "Cached connection has I/O or lock error, resetting" exception=e
+                else
+                    needs_reset = true
+                    @error "Integrity check on cached connection failed" exception=e
+                end
+            end
+        end
+        
+        if needs_reset
+            # Check for persistent corruption before resetting
+            global _CONSECUTIVE_CORRUPTION_COUNT[] += 1
+            
+            if _CONSECUTIVE_CORRUPTION_COUNT[] >= MAX_CONSECUTIVE_CORRUPTIONS
+                @error "Too many consecutive corruptions ($(_CONSECUTIVE_CORRUPTION_COUNT[])). Stopping automatic recovery to prevent data loss."
+                error("Persistent database corruption detected - check filesystem health (disk space, hardware, permissions)")
+            end
+            
+            # Close existing connection if any
+            if _MEMORY_DB_REF[] !== nothing
+                try
+                    SQLite.close(_MEMORY_DB_REF[])
+                catch e
+                    @warn "Failed to close corrupted database connection" exception=e
+                end
+                _MEMORY_DB_REF[] = nothing
+            end
+            
+            # Verify filesystem is writable BEFORE attempting reset
+            if !verify_disk_writable(_MEMORY_DB_PATH)
+                global _CONSECUTIVE_CORRUPTION_COUNT[] += 1
+                error("Cannot reinitialize database: filesystem at $(dirname(_MEMORY_DB_PATH)) is not writable. Check disk health.")
+            end
+            
+            # Ensure directory exists
+            mkpath(dirname(_MEMORY_DB_PATH))
+            
+            # Remove corrupt files if they exist
+            if isfile(_MEMORY_DB_PATH)
+                try
+                    rm(_MEMORY_DB_PATH, force=true)
+                catch e
+                    @warn "Could not remove corrupted database file" exception=e
+                end
+            end
+            for ext in [".wal", ".shm"]
+                path = _MEMORY_DB_PATH * ext
+                if isfile(path)
+                    rm(path, force=true)
+                end
+            end
+            
+            # Create connection with DELETE mode for better stability (WAL can cause issues under load)
+            db = SQLite.DB(_MEMORY_DB_PATH)
+            SQLite.execute(db, "PRAGMA journal_mode=DELETE")  # More stable than WAL
+            SQLite.execute(db, "PRAGMA busy_timeout=5000")  # 5 second timeout
+            
+            # Check database integrity
+            integrity_ok = true
+            try
+                # Use DBInterface.execute for proper row iteration
+                # SQLite.execute().collect() returns incorrect fill(100) instead of parsed rows
+                for row in DBInterface.execute(db, "PRAGMA integrity_check;")
+                    if hasproperty(row, :integrity_check)
+                        detail_val = row.integrity_check
+                        if detail_val != "ok"
+                            integrity_ok = false
+                            @error "Database corruption detected" detail=detail_val
+                        end
+                    else
+                        integrity_ok = false
+                        @error "Database integrity check returned unexpected format" 
+                    end
+                    break
+                end
+            catch e
+                integrity_ok = false
+                @error "Database integrity check failed" exception=e
+            end
+            
+            # Reset corruption counter on successful integrity check
+            if integrity_ok
+                global _CONSECUTIVE_CORRUPTION_COUNT[] = 0
+            end
+            
+            # Create table if it doesn't exist
+            SQLite.execute(db, """
+                CREATE TABLE IF NOT EXISTS action_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    action_type TEXT,
+                    target TEXT,
+                    success INTEGER,
+                    result_summary TEXT
+                )
+            """)
+            
+            # Create index for faster queries
+            SQLite.execute(db, """
+                CREATE INDEX IF NOT EXISTS idx_action_type 
+                ON action_logs(action_type, success, timestamp DESC)
+            """)
+            
+            _MEMORY_DB_REF[] = db
+        end
+        return _MEMORY_DB_REF[]::SQLite.DB
+    end
+end
+
+# Keep init_memory for backward compatibility
 function init_memory()::Dict{String, Any}
-    db_path = "episodic_memory.sqlite"
-    db = SQLite.DB(db_path)
-    
-    # Create table if it doesn't exist
-    SQLite.execute(db, """
-        CREATE TABLE IF NOT EXISTS action_logs (
-            timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
-            action_type TEXT,
-            target TEXT,
-            success INTEGER,
-            result_summary TEXT
-        )
-    """)
-    
-    return Dict("db" => db, "path" => db_path)
+    return Dict("db" => get_memory_db(), "path" => _MEMORY_DB_PATH)
 end
 
 """
@@ -2226,15 +2409,37 @@ end
 
     Log the outcome of an action to the episodic memory database.
     This function closes the learning loop by recording successes and failures.
+    Uses retry logic for database locks.
 """
 function log_outcome(action_type::String, target::String, success::Bool, result_summary::String)
-    # Initialize memory if needed
-    mem = init_memory()
-    db = mem["db"]
+    max_retries = 3
+    base_retry_delay = 0.1
     
-    # Insert the action log
-    stmt = SQLite.Stmt(db, "INSERT INTO action_logs (action_type, target, success, result_summary) VALUES (?, ?, ?, ?)")
-    SQLite.execute(stmt, (action_type, target, Int(success), result_summary))
+    for attempt in 1:max_retries
+        try
+            db = get_memory_db()
+            
+            # Insert the action log using DBInterface for proper transaction handling
+            stmt = DBInterface.prepare(db, "INSERT INTO action_logs (action_type, target, success, result_summary) VALUES (?, ?, ?, ?)")
+            DBInterface.execute(stmt, (action_type, target, Int(success), result_summary))
+            
+            return  # Success
+        catch e
+            err_str = lowercase(string(e))
+            if e isa SQLite.SQLiteException && (occursin("locked", err_str) || occursin("malformed", err_str) || occursin("i/o error", err_str) || occursin("temporary storage", err_str))
+                if attempt < max_retries
+                    @warn "Database issue ($err_str), retrying ($attempt/$max_retries)"
+                    sleep(base_retry_delay * attempt)  # Linear backoff
+                else
+                    @error "Failed to log outcome after $max_retries attempts: $e"
+                    rethrow(e)  # Always rethrow malformed errors after max retries
+                end
+            else
+                @error "Failed to log outcome: $e"
+                rethrow(e)
+            end
+        end
+    end
 end
 
 """
@@ -2244,20 +2449,270 @@ end
     This function is used to inject past failures into the LLM context to prevent repeating mistakes.
 """
 function query_past_mistakes(action_type::String)::DataFrame
-    # Initialize memory if needed
-    mem = init_memory()
-    db = mem["db"]
+    try
+        db = get_memory_db()
+        
+        # Query the last 3 failed attempts for this action type
+        query = "SELECT target, result_summary FROM action_logs WHERE action_type = ? AND success = 0 ORDER BY timestamp DESC LIMIT 3"
+        results = DBInterface.execute(db, query, (action_type,)) |> DataFrame
+        
+        return results
+    catch e
+        @warn "Failed to query past mistakes: $e"
+        return DataFrame()  # Return empty DataFrame on error
+    end
+end
+
+# ============================================================================
+# SELF-CORRECTION FEEDBACK MECHANISM
+# ============================================================================
+
+"""
+    process_warden_feedback!(brain::IncrementalBrain, state::LearningState, 
+                             action::Dict{String, Any}, result::Dict{String, Any})
+
+Process Warden feedback when an action is denied. This is the core of the
+Self-Correction layer - it learns from failures and adjusts internal weights.
+
+# Arguments
+- `brain`: The incremental brain to update
+- `state`: Learning state to modify
+- `action`: The action that was denied
+- `result`: The Warden's response with denial reason
+
+# Effects
+- Records the failure pattern in learnings table
+- Adjusts risk aversion in learning state
+- Returns a new compliant strategy
+"""
+function process_warden_feedback!(brain::IncrementalBrain, state::LearningState,
+                                  action::Dict{String, Any}, result::Dict{String, Any})::Dict{String, Any}
+    feedback_result = Dict{String, Any}(
+        "original_action" => action,
+        "denied" => get(result, "approved", true) == false,
+        "reason" => get(result, "reason", ""),
+        "learned" => false,
+        "new_strategy" => Dict{String, Any}()
+    )
     
-    # Query the last 3 failed attempts for this action type
-    query = "SELECT target, result_summary FROM action_logs WHERE action_type = ? AND success = 0 ORDER BY timestamp DESC LIMIT 3"
-    results = DBInterface.execute(db, query, (action_type,)) |> DataFrame
+    if !feedback_result["denied"]
+        return feedback_result
+    end
     
-    return results
+    # Log the failure pattern
+    action_str = string(action)
+    pattern = "$(get(action, "intent", "unknown")):$(get(action, "target", "unknown"))"
+    
+    # Ingest as threat pattern for future avoidance
+    try
+        db = get_memory_db()
+        if SQLITEMEMORY_AVAILABLE
+            SQLiteMemory.ingest_threat_pattern!(db, pattern, Float32(0.9))
+        else
+            # Fallback: save directly to learnings table
+            DBI.execute(db, """
+                INSERT INTO action_logs (action_type, target, success, result_summary)
+                VALUES (?, ?, ?, ?)
+            """, ("threat_pattern", pattern, 1, "ingested_threat"))
+        end
+        feedback_result["learned"] = true
+    catch e
+        @warn "Failed to record feedback pattern: $e"
+    end
+    
+    # Adjust learning state for risk aversion
+    state.risk_aversion = clamp(state.risk_aversion * 1.5f0, MIN_RISK_AVERSION, MAX_RISK_AVERSION)
+    
+    # Generate new compliant strategy
+    feedback_result["new_strategy"] = generate_compliant_strategy!(brain, action, feedback_result["reason"])
+    
+    return feedback_result
+end
+
+"""
+    generate_compliant_strategy!(brain::IncrementalBrain, denied_action::Dict{String, Any}, 
+                                 reason::String) -> Dict{String, Any}
+
+Generate a new strategy that complies with the Warden's laws.
+Uses past learnings to find compliant alternatives.
+"""
+function generate_compliant_strategy!(brain::IncrementalBrain, denied_action::Dict{String, Any},
+                                     reason::String)::Dict{String, Any}
+    strategy = Dict{String, Any}(
+        "modified_action" => deepcopy(denied_action),
+        "compliance_notes" => String[]
+    )
+    
+    # Adjust based on denial reason
+    reason_lower = lowercase(reason)
+    
+    # If LEP violation, remove restricted capabilities
+    if occursin("lep", reason_lower)
+        strategy["modified_action"]["risk_level"] = :low
+        push!(strategy["compliance_notes"], "Reduced risk level for LEP compliance")
+    end
+    
+    # If permission denied, check for alternatives
+    if occursin("permission", reason_lower) || occursin("not sanctioned", reason_lower)
+        strategy["modified_action"]["capability"] = :query_memory  # Safer fallback
+        push!(strategy["compliance_notes"], "Switched to memory query capability")
+    end
+    
+    # Add delay for cooldown
+    strategy["delay_ms"] = 5000
+    push!(strategy["compliance_notes"], "Added security delay")
+    
+    return strategy
+end
+
+"""
+    calculate_new_weights!(brain::IncrementalBrain, state::LearningState, 
+                          denied_action::Dict{String, Any})
+
+Calculate and apply new policy weights based on the denied action's context.
+This implements the weight adjustment mentioned in the requirements.
+"""
+function calculate_new_weights!(brain::IncrementalBrain, state::LearningState,
+                                denied_action::Dict{String, Any})::Dict{String, Any}
+    result = Dict{String, Any}(
+        "weights_adjusted" => false,
+        "adjustment_factor" => 1.0f0
+    )
+    
+    # Get current risk threshold
+    current_risk = get_risk_threshold(state)
+    
+    # Increase caution (reduce exploration)
+    adjustment = 0.95f0  # 5% more cautious
+    result["adjustment_factor"] = adjustment
+    
+    # Apply to policy weights (scale down magnitude)
+    if brain.policy_state !== nothing
+        brain.policy_state.policy_logits .*= adjustment
+        brain.policy_weights .*= adjustment
+        result["weights_adjusted"] = true
+    end
+    
+    # Update internal weights tracking
+    if brain.policy_state !== nothing
+        brain.policy_state.last_policy_update = now()
+    end
+    
+    return result
+end
+
+"""
+    autonomous_learning_loop(goal_vector::String; max_iterations::Int=100)
+
+Run the full autonomous learning loop as specified in requirements.
+Implements: Observe → Think → Act → Reflect cycle with Warden feedback.
+"""
+function autonomous_learning_loop(goal_vector::String; max_iterations::Int=100)::Dict{String, Any}
+    loop_result = Dict{String, Any}(
+        "iterations" => 0,
+        "success" => false,
+        "denials" => 0,
+        "recoveries" => 0,
+        "final_state" => "timeout"
+    )
+    
+    println("[OTRA] Starting autonomous loop for: $goal_vector")
+    
+    # Initialize learning state
+    state = LearningState()
+    
+    # Create brain if needed
+    brain = IncrementalBrain(state_dim=10, action_dim=5)
+    
+    for iteration in 1:max_iterations
+        loop_result["iterations"] = iteration
+        
+        # OBSERVE: Get ambient perception
+        observation = _get_ambient_perception()
+        
+        # THINK: Generate plan
+        plan = _generate_plan(observation, goal_vector)
+        
+        # ACT: Propose action
+        action = _select_action(brain, plan)
+        
+        # PROPOSE to Warden (simulated)
+        result = _propose_to_warden(action)
+        
+        if !result["approved"]
+            loop_result["denials"] += 1
+            println("[OTRA] Denied on iteration $iteration: $(result["reason"])")
+            
+            # REFLECT: Learn from denial
+            feedback = process_warden_feedback!(brain, state, action, result)
+            
+            if feedback["learned"]
+                loop_result["recoveries"] += 1
+                println("[OTRA] Learned from denial, generating compliant strategy")
+                
+                # Apply weight adjustments
+                calculate_new_weights!(brain, state, action)
+            end
+            
+            # Continue to next iteration with new strategy
+            continue
+        end
+        
+        # Success - log and continue
+        loop_result["success"] = true
+        loop_result["final_state"] = "achieved"
+        println("[OTRA] Goal achieved on iteration $iteration")
+        break
+    end
+    
+    return loop_result
+end
+
+# Helper functions for autonomous loop
+function _get_ambient_perception()::Dict{String, Any}
+    return Dict(
+        "system_load" => Sys.loadavg()[1],
+        "memory_usage" => Sys.free_memory() / Sys.total_memory(),
+        "timestamp" => now()
+    )
+end
+
+function _generate_plan(observation::Dict{String, Any}, goal::String)::Vector{String}
+    # Simple plan generation based on goal
+    return ["analyze_situation", "propose_action", "execute"]
+end
+
+function _select_action(brain::IncrementalBrain, plan::Vector{String})::Dict{String, Any}
+    return Dict(
+        "intent" => "EXECUTE_PLAN",
+        "target" => "cortex",
+        "params" => Dict("steps" => plan),
+        "risk_level" => :medium
+    )
+end
+
+function _propose_to_warden(action::Dict{String, Any})::Dict{String, Any}
+    # Simulate Warden response (in real implementation, this would call KernelInterface)
+    # For demo, randomly approve or deny based on risk
+    risk = get(action, "risk_level", :low)
+    
+    if risk == :critical || rand() < 0.3
+        return Dict(
+            "approved" => false,
+            "reason" => "LEP validation failed: action blocked by Warden"
+        )
+    end
+    
+    return Dict(
+        "approved" => true,
+        "reason" => "Sanctioned"
+    )
 end
 
 # Export additional functions
 export EpisodicRingBuffer,get_prioritized_batch,get_random_batch,train_batch!,
        compute_policy_entropy,replay_high_rpe_memories,
-       init_memory, log_outcome, query_past_mistakes
+       init_memory, get_memory_db, log_outcome, query_past_mistakes
+export process_warden_feedback!, generate_compliant_strategy!, calculate_new_weights!
 
 end # module OnlineLearning

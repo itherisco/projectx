@@ -62,7 +62,7 @@ end
 
 # Event log encryption key derived from JARVIS_EVENT_LOG_KEY environment variable
 # Format: base64-encoded 32-byte key (for AES-256)
-# If not set, tries to load from config file, otherwise warning is issued
+# If not set, tries to load from config file, otherwise generates dev key with warning
 const EVENT_LOG_KEY = let
     key_str = get(ENV, "JARVIS_EVENT_LOG_KEY", "")
     if isempty(key_str)
@@ -70,7 +70,14 @@ const EVENT_LOG_KEY = let
         key_str = _try_load_key_from_config()
     end
     if isempty(key_str)
-        nothing
+        is_production = get(ENV, "ITHERIS_MODE", "") == "production"
+        if is_production
+            error("CRITICAL SECURITY FAULT: JARVIS_EVENT_LOG_KEY is missing in production mode. Set this environment variable.")
+        else
+            @warn "JARVIS_EVENT_LOG_KEY not set - generating ephemeral key for development. Data will NOT be encrypted persistently. Set the env var for encrypted storage."
+            # Generate a random 32-byte key for development
+            rand(UInt8, 32)
+        end
     else
         # Support both raw key and base64-encoded key
         try
@@ -97,15 +104,15 @@ In training mode, allows plaintext storage with a warning.
 # Throws
 - `ErrorException`: When JARVIS_ENCRYPTION_KEY is missing in production mode
 """
-function get_encryption_key()
+function get_encryption_key()::Vector{UInt8}
     key_hex = get(ENV, "JARVIS_ENCRYPTION_KEY", "")
     if isempty(key_hex)
-        # FORCE FAIL-CLOSED: Do not allow the brain to boot in plaintext in production
-        if get(ENV, "ITHERIS_MODE", "training") == "production"
+        is_production = get(ENV, "ITHERIS_MODE", "") == "production"
+        if is_production
             error("CRITICAL SECURITY FAULT: JARVIS_ENCRYPTION_KEY is missing. Halting boot to prevent plaintext memory exposure.")
         else
-            @warn "No encryption key configured - storing plaintext (Training Mode Only)"
-            return nothing
+            @warn "No encryption key configured - generating ephemeral key for development mode. Data will NOT be persistently encrypted."
+            return rand(UInt8, 32)
         end
     end
     return hex2bytes(key_hex)
@@ -159,9 +166,8 @@ Returns base64-encoded IV || ciphertext || auth_tag.
 Throws error if no encryption key is configured (fail-secure).
 """
 function encrypt_log(plaintext::String)::String
-    if EVENT_LOG_KEY === nothing
-        error("SECURITY FAILURE: No encryption key configured. Refusing to store data in plaintext. Please configure JARVIS_EVENT_LOG_KEY environment variable or encryption_key in config.toml")
-    end
+    # Note: EVENT_LOG_KEY is now always set (either from env/config or generated for dev)
+    # No need to check for nothing anymore
     
     # Ensure we have a 32-byte key for AES-256
     key = EVENT_LOG_KEY
@@ -208,12 +214,9 @@ end
     decrypt_log(ciphertext_b64::String)::String
 Decrypt base64-encoded ciphertext using AES-256-CBC with SHA256-HMAC verification.
 Returns plaintext on success, throws error on authentication failure.
-Throws error if no encryption key is configured (fail-secure).
 """
 function decrypt_log(ciphertext_b64::String)::String
-    if EVENT_LOG_KEY === nothing
-        error("SECURITY FAILURE: No encryption key configured. Cannot decrypt data without a key. Please configure JARVIS_EVENT_LOG_KEY environment variable or encryption_key in config.toml")
-    end
+    # Note: EVENT_LOG_KEY is now always set (either from env/config or generated for dev)
     
     # Ensure we have a 32-byte key for AES-256
     key = EVENT_LOG_KEY

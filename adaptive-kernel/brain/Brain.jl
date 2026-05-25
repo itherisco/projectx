@@ -122,13 +122,27 @@ mutable struct ExperienceReplayBuffer
     experiences::Vector{Experience}
     position::Int
     size::Int
+    archive_path::Union{String,Nothing}  # Archive to disk before overwriting
 
-    function ExperienceReplayBuffer(capacity::Int=1000)  # Reduced from 10000 to save memory
-        new(capacity, Experience[], 0, 0)
+    function ExperienceReplayBuffer(capacity::Int=1000; archive_path::Union{String,Nothing}=nothing)  # Reduced from 10000 to save memory
+        new(capacity, Experience[], 0, 0, archive_path)
     end
 end
 
 function push!(buffer::ExperienceReplayBuffer, exp::Experience)
+    # Archive oldest experience before overwriting
+    if buffer.size >= buffer.capacity && buffer.archive_path !== nothing
+        old_idx = buffer.position + 1
+        if old_idx <= length(buffer.experiences)
+            old_exp = buffer.experiences[old_idx]
+            try
+                serialize(buffer.archive_path, old_exp)
+            catch e
+                @debug "Failed to archive experience" error=e
+            end
+        end
+    end
+    
     if buffer.size < buffer.capacity
         push!(buffer.experiences, exp)
     else
@@ -167,12 +181,16 @@ mutable struct JarvisBrain
     # Deterministic mode for safety-critical operations
     deterministic::Bool
     
-    function JarvisBrain(config::BrainConfig=BrainConfig())
+    function JarvisBrain(config::BrainConfig=BrainConfig(); archive_experiences::Bool=true)
+        # Set archive path for long-term persistence
+        archive_path = archive_experiences ? 
+            joinpath(homedir(), ".itheris", "experience_archive.jls") : nothing
+        
         new(
             nothing,  # brain_core::Union{BrainCoreType, Nothing}
             config,
             BrainHealth(),
-            ExperienceReplayBuffer(1000),  # Reduced capacity for memory efficiency
+            ExperienceReplayBuffer(1000; archive_path=archive_path),  # Reduced capacity for memory efficiency
             false,
             nothing,
             BrainMetadata(),  # Concrete metadata struct
@@ -223,6 +241,7 @@ function create_brain(
         @warn "Error initializing brain: $e"
     end
     
+    brain.initialized = true
     return brain
 end
 

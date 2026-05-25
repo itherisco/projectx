@@ -3,15 +3,15 @@
 //! Linux watchdog interface integration for Intel PATROL WDT configuration.
 //! Provides 500ms timeout with kick mechanism for fail-closed operation.
 
+use serde::{Deserialize, Serialize};
 use std::fs::{File, OpenOptions};
 use std::io::Write;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::RwLock;
 use std::time::{Duration as StdDuration, Instant};
 use thiserror::Error;
-use serde::{Serialize, Deserialize};
 
 /// Watchdog device path
 const WATCHDOG_DEVICE: &str = "/dev/watchdog";
@@ -24,13 +24,13 @@ const DEFAULT_TIMEOUT_SECS: u32 = 1;
 pub enum WatchdogError {
     #[error("Failed to open watchdog device: {0}")]
     OpenError(String),
-    
+
     #[error("Failed to configure watchdog: {0}")]
     ConfigError(String),
-    
+
     #[error("Failed to kick watchdog: {0}")]
     KickError(String),
-    
+
     #[error("Watchdog not available (running in non-privileged environment)")]
     NotAvailable,
 }
@@ -68,26 +68,29 @@ impl Watchdog {
     pub fn new() -> Result<Self, WatchdogError> {
         Self::with_timeout(DEFAULT_TIMEOUT_SECS)
     }
-    
+
     /// Create a watchdog with custom timeout
     pub fn with_timeout(timeout_secs: u32) -> Result<Self, WatchdogError> {
-        let watchdog_file =
-        match OpenOptions::new()
-            .write(true)
-            .open(WATCHDOG_DEVICE)
-        {
+        let watchdog_file = match OpenOptions::new().write(true).open(WATCHDOG_DEVICE) {
             Ok(file) => {
                 log::info!("✅ Watchdog device opened: {}", WATCHDOG_DEVICE);
                 Some(file)
-            },
+            }
             Err(e) => {
                 // Check if we're running in a container or non-privileged environment
                 if e.kind() == std::io::ErrorKind::PermissionDenied {
-                    log::warn!("⚠️ Watchdog permission denied - running in software simulation mode");
+                    log::warn!(
+                        "⚠️ Watchdog permission denied - running in software simulation mode"
+                    );
                 } else if e.kind() == std::io::ErrorKind::NotFound {
-                    log::warn!("⚠️ Watchdog device not found - running in software simulation mode");
+                    log::warn!(
+                        "⚠️ Watchdog device not found - running in software simulation mode"
+                    );
                 } else {
-                    log::warn!("⚠️ Watchdog error: {} - running in software simulation mode", e);
+                    log::warn!(
+                        "⚠️ Watchdog error: {} - running in software simulation mode",
+                        e
+                    );
                 }
                 None
             }
@@ -113,7 +116,7 @@ impl Watchdog {
         std::thread::spawn(move || {
             loop {
                 std::thread::sleep(StdDuration::from_millis(100));
-                
+
                 let last = *last_kick.read().unwrap();
                 if last.elapsed() > timeout {
                     log::error!("🐕 [WATCHDOG] Liveness timeout! No kick for {:?}. Triggering kill chain...", last.elapsed());
@@ -124,7 +127,7 @@ impl Watchdog {
             }
         });
     }
-    
+
     /// Configure the watchdog with Intel PATROL WDT settings
     pub fn configure(&mut self) -> Result<(), WatchdogError> {
         if let Some(ref mut file) = self.file {
@@ -132,19 +135,22 @@ impl Watchdog {
             let timeout_cmd = format!("{}\n", self.timeout_secs);
             file.write_all(timeout_cmd.as_bytes())
                 .map_err(|e| WatchdogError::ConfigError(e.to_string()))?;
-            
+
             // Sync to ensure the command is processed
             file.flush()
                 .map_err(|e| WatchdogError::ConfigError(e.to_string()))?;
-            
+
             log::info!("✅ Watchdog configured with {}s timeout", self.timeout_secs);
         } else {
-            log::info!("📋 Watchdog configured (software simulation): {}s timeout", self.timeout_secs);
+            log::info!(
+                "📋 Watchdog configured (software simulation): {}s timeout",
+                self.timeout_secs
+            );
         }
-        
+
         Ok(())
     }
-    
+
     /// Kick the watchdog (reset the timer)
     /// Must be called every 500ms in the main loop
     pub fn kick(&mut self) -> Result<(), WatchdogError> {
@@ -158,15 +164,15 @@ impl Watchdog {
             if let Err(e) = file.write_all(b"\0") {
                 return Err(WatchdogError::KickError(e.to_string()));
             }
-            
+
             if let Err(e) = file.flush() {
                 return Err(WatchdogError::KickError(e.to_string()));
             }
         }
-        
+
         Ok(())
     }
-    
+
     /// Get the current watchdog status
     pub fn status(&self) -> WatchdogStatus {
         WatchdogStatus {
@@ -175,7 +181,7 @@ impl Watchdog {
             timeout_secs: self.timeout_secs,
         }
     }
-    
+
     /// Check if hardware watchdog is available
     pub fn is_hardware_available(&self) -> bool {
         self.file.is_some()
@@ -235,7 +241,12 @@ pub fn get_watchdog_status() -> WatchdogStatus {
 
 /// Check if hardware watchdog is available
 pub fn is_hardware_available() -> bool {
-    WATCHDOG.lock().unwrap().as_ref().map(|wd| wd.is_hardware_available()).unwrap_or(false)
+    WATCHDOG
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|wd| wd.is_hardware_available())
+        .unwrap_or(false)
 }
 
 // ============================================================================
@@ -259,10 +270,13 @@ pub fn init_julia_watchdog(julia_pid: Option<u32>) {
         log::warn!("[JULIA WATCHDOG] No Julia PID provided, skipping Julia monitoring");
         return;
     }
-    
+
     let pid = julia_pid.unwrap();
-    log::info!("[JULIA WATCHDOG] Starting security monitoring for Julia PID: {}", pid);
-    
+    log::info!(
+        "[JULIA WATCHDOG] Starting security monitoring for Julia PID: {}",
+        pid
+    );
+
     // Start monitoring thread
     std::thread::spawn(move || {
         julia_security_monitor(pid);
@@ -272,16 +286,16 @@ pub fn init_julia_watchdog(julia_pid: Option<u32>) {
 /// Monitor Julia process for security violations
 fn julia_security_monitor(pid: u32) {
     JULIA_WATCHDOG_RUNNING.store(true, Ordering::SeqCst);
-    
+
     loop {
         std::thread::sleep(std::time::Duration::from_secs(2));
-        
+
         // Check if we should stop
         if !JULIA_WATCHDOG_RUNNING.load(Ordering::SeqCst) {
             log::info!("[JULIA WATCHDOG] Stopping monitoring");
             break;
         }
-        
+
         // Check Julia process memory usage
         match get_julia_memory_usage(pid) {
             Ok(memory_bytes) => {
@@ -291,19 +305,21 @@ fn julia_security_monitor(pid: u32) {
                         memory_bytes / (1024 * 1024),
                         JULIA_MEMORY_LIMIT_BYTES / (1024 * 1024)
                     );
-                    
+
                     // Kill Julia process
                     if let Err(e) = kill_julia_process(pid) {
                         log::error!("[JULIA WATCHDOG] Failed to kill Julia: {}", e);
                     } else {
-                        log::error!("[JULIA WATCHDOG] Julia process killed due to memory limit exceeded");
+                        log::error!(
+                            "[JULIA WATCHDOG] Julia process killed due to memory limit exceeded"
+                        );
                     }
-                    
+
                     // Trigger kill chain for security violation
                     unsafe {
                         crate::hardware::execute_kill_chain();
                     }
-                    
+
                     break;
                 }
             }
@@ -322,21 +338,22 @@ fn get_julia_memory_usage(pid: u32) -> Result<u64, String> {
     let status_path = format!("/proc/{}/status", pid);
     let content = std::fs::read_to_string(&status_path)
         .map_err(|e| format!("Failed to read process status: {}", e))?;
-    
+
     // Parse VmRSS (Resident Set Size - actual physical memory)
     for line in content.lines() {
         if line.starts_with("VmRSS:") {
             // Extract the number (in kB)
             let parts: Vec<&str> = line.split_whitespace().collect();
             if parts.len() >= 2 {
-                let kb: u64 = parts[1].parse()
+                let kb: u64 = parts[1]
+                    .parse()
                     .map_err(|_| "Failed to parse memory value")?;
                 // Convert to bytes
                 return Ok(kb * 1024);
             }
         }
     }
-    
+
     Err("Could not find VmRSS in status".to_string())
 }
 
@@ -348,11 +365,14 @@ fn kill_julia_process(pid: u32) -> Result<(), String> {
         .arg(pid.to_string())
         .output()
         .map_err(|e| format!("Failed to execute kill: {}", e))?;
-    
+
     if !output.status.success() {
-        return Err(format!("kill command failed: {}", String::from_utf8_lossy(&output.stderr)));
+        return Err(format!(
+            "kill command failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
     }
-    
+
     log::info!("[JULIA WATCHDOG] Sent SIGKILL to Julia process {}", pid);
     Ok(())
 }
@@ -371,7 +391,7 @@ pub fn is_julia_watchdog_running() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
     #[test]
     fn test_watchdog_creation() {
         // This will likely fail in test environment but should not panic
@@ -379,7 +399,7 @@ mod tests {
         // We accept both success and failure
         let _ = result;
     }
-    
+
     #[test]
     fn test_watchdog_status_default() {
         let status = WatchdogStatus::default();
@@ -387,7 +407,7 @@ mod tests {
         assert!(!status.timeout_occurred);
         assert_eq!(status.timeout_secs, DEFAULT_TIMEOUT_SECS);
     }
-    
+
     #[test]
     fn test_watchdog_kick() {
         let mut wd = Watchdog::new().unwrap_or_else(|_| Watchdog {
@@ -395,7 +415,7 @@ mod tests {
             timeout_secs: DEFAULT_TIMEOUT_SECS,
             last_kick: Arc::new(RwLock::new(Instant::now())),
         });
-        
+
         // Kick should not panic
         let result = wd.kick();
         assert!(result.is_ok() || wd.file.is_none());

@@ -8,6 +8,7 @@
 // ============================================================================
 // Ensure the canonical IPC socket is properly cleaned up on crash or exit
 
+use std::os::unix::process::ExitStatusExt; // For signal detection on Unix
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -25,15 +26,15 @@ static CORTEX_SPAWN_LOCK: Lazy<Arc<TokioMutex<()>>> = Lazy::new(|| Arc::new(Toki
 // Observability imports
 #[cfg(feature = "observability")]
 use {
-    tracing::{info, warn, error, debug, trace, instrument, Span},
-    tracing_subscriber::{fmt, EnvFilter, layer::SubscriberExt},
     opentelemetry::global,
     opentelemetry::sdk::trace::{self as trace_sdk, Tracer},
     opentelemetry_otlp::WithExportConfig,
+    tracing::{debug, error, info, instrument, trace, warn, Span},
+    tracing_subscriber::{fmt, layer::SubscriberExt, EnvFilter},
 };
 
 #[cfg(not(feature = "observability"))]
-use log::{info, warn, error, debug};
+use log::{debug, error, info, warn};
 
 /// Flag to track if we're in shutdown
 static SHUTDOWN_FLAG: AtomicBool = AtomicBool::new(false);
@@ -56,10 +57,10 @@ fn cleanup_sockets() {
         if path.exists() {
             match fs::remove_file(path) {
                 Ok(_) => {
-                     info!("🧹 Cleaned up IPC socket: {}", socket_path);
+                    info!("🧹 Cleaned up IPC socket: {}", socket_path);
                 }
                 Err(e) => {
-                     warn!("⚠️ Failed to clean up IPC socket {}: {}", socket_path, e);
+                    warn!("⚠️ Failed to clean up IPC socket {}: {}", socket_path, e);
                 }
             }
         }
@@ -82,16 +83,19 @@ fn setup_signal_handlers() {
             }
         }
 
-SHUTDOWN_FLAG.store(true, Ordering::SeqCst);
-         cleanup_sockets();
-     });
- }
+        SHUTDOWN_FLAG.store(true, Ordering::SeqCst);
+        cleanup_sockets();
+    });
+}
 
 /// Signal handler - cleans up sockets and sets shutdown flag
 /// Note: Available for future signal_hook integration; currently registered via libc::signal
 #[allow(dead_code)]
 unsafe extern "C" fn signal_handler(signum: libc::c_int) {
-     warn!("⚠️ Received signal {} - initiating graceful shutdown", signum);
+    warn!(
+        "⚠️ Received signal {} - initiating graceful shutdown",
+        signum
+    );
     SHUTDOWN_FLAG.store(true, Ordering::SeqCst);
     cleanup_sockets();
 }
@@ -121,10 +125,17 @@ use itheris::grpc::{start_grpc_server, WardenServiceState};
 use itheris::hardware;
 use itheris::kernel;
 use itheris::secure_boot;
-use itheris::action_listener::start_action_listener;
-use itheris::bridge_protocol::{start_bridge_server, BridgeProtocolState};
+// NOTE: start_action_listener and start_bridge_server removed - their functionality
+// is now handled by start_ipc_server() in ipc_server.rs with the correct protocol format.
+use clap::{Parser, Subcommand};
+use hardware::{get_hardware_status, init_hardware_guard, HardwareGuard};
 use itheris::chronos::start_chronos_loop;
-use hardware::{init_hardware_guard, HardwareGuard, get_hardware_status};
+use itheris::scheduler;
+use itheris::scope::ScopeEnforcer;
+use itheris::sensor_server;
+use itheris::unix_ipc;
+use itheris::warden::CognitiveMode;
+use itheris::zmq_server;
 use kernel::{ApprovalResult, ItherisDaemonKernel, KernelAction, KernelStats};
 use secure_boot::{BootStageResult, SecureBootManager};
 use serde::{Deserialize, Serialize};
@@ -135,13 +146,6 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 use tokio::sync::RwLock;
 use tokio::time::interval;
-use itheris::warden::CognitiveMode;
-use itheris::scope::ScopeEnforcer;
-use itheris::scheduler;
-use itheris::unix_ipc;
-use itheris::zmq_server;
-use itheris::sensor_server;
-use clap::{Parser, Subcommand};
 
 /// ITHERIS CLI argument parser
 #[derive(Parser, Debug)]
@@ -167,7 +171,7 @@ enum Commands {
 /// Initialize signal handlers at startup
 fn init_signal_handlers() {
     setup_signal_handlers();
-     info!("🛡️ Signal handlers installed (SIGINT/SIGTERM)");
+    info!("🛡️ Signal handlers installed (SIGINT/SIGTERM)");
 }
 
 /// Daemon configuration
@@ -191,45 +195,50 @@ impl Default for DaemonConfig {
     fn default() -> Self {
         // Use environment variables if set, otherwise use sensible defaults
         // Always resolve to absolute path for Julia project resolution
-        let adaptive_kernel_path = std::env::var("ITHERIS_KERNEL_PATH")
-            .unwrap_or_else(|_| {
-                // Check if running from project root or from itheris-daemon directory
-                // Resolve to absolute path to ensure Julia finds Project.toml
-                let cwd = match std::env::current_dir() {
-                    Ok(path) => path,
+        let adaptive_kernel_path = std::env::var("ITHERIS_KERNEL_PATH").unwrap_or_else(|_| {
+            // Check if running from project root or from itheris-daemon directory
+            // Resolve to absolute path to ensure Julia finds Project.toml
+            let cwd = match std::env::current_dir() {
+                Ok(path) => path,
+                Err(e) => {
+                    warn!("Failed to get current directory: {}", e);
+                    std::path::PathBuf::from(".")
+                }
+            };
+            if std::path::Path::new("./adaptive-kernel").exists() {
+                cwd.join("adaptive-kernel").to_string_lossy().to_string()
+            } else if std::path::Path::new("../adaptive-kernel").exists() {
+                match cwd.join("../adaptive-kernel").canonicalize() {
+                    Ok(resolved) => {
+                        info!("Resolved adaptive-kernel path to: {}", resolved.display());
+                        resolved.to_string_lossy().to_string()
+                    }
                     Err(e) => {
-                        warn!("Failed to get current directory: {}", e);
-                        std::path::PathBuf::from(".")
-                    }
-                };
-                if std::path::Path::new("./adaptive-kernel").exists() {
-                    cwd.join("adaptive-kernel").to_string_lossy().to_string()
-                } else if std::path::Path::new("../adaptive-kernel").exists() {
-                    match cwd.join("../adaptive-kernel").canonicalize() {
-                        Ok(resolved) => {
-                            info!("Resolved adaptive-kernel path to: {}", resolved.display());
-                            resolved.to_string_lossy().to_string()
-                        }
-                        Err(e) => {
-                            warn!("Failed to canonicalize ../adaptive-kernel: {}", e);
-                            cwd.join("../adaptive-kernel").to_string_lossy().to_string()
-                        }
-                    }
-                } else {
-                    // Default: assume project root is at /path/to/projectx
-                    let default_path = cwd.join("adaptive-kernel");
-                    match default_path.canonicalize() {
-                        Ok(resolved) => {
-                            info!("Resolved default adaptive-kernel path to: {}", resolved.display());
-                            resolved.to_string_lossy().to_string()
-                        }
-                        Err(e) => {
-                            warn!("Failed to canonicalize adaptive-kernel path: {}. Using fallback.", e);
-                            default_path.to_string_lossy().to_string()
-                        }
+                        warn!("Failed to canonicalize ../adaptive-kernel: {}", e);
+                        cwd.join("../adaptive-kernel").to_string_lossy().to_string()
                     }
                 }
-            });
+            } else {
+                // Default: assume project root is at /path/to/projectx
+                let default_path = cwd.join("adaptive-kernel");
+                match default_path.canonicalize() {
+                    Ok(resolved) => {
+                        info!(
+                            "Resolved default adaptive-kernel path to: {}",
+                            resolved.display()
+                        );
+                        resolved.to_string_lossy().to_string()
+                    }
+                    Err(e) => {
+                        warn!(
+                            "Failed to canonicalize adaptive-kernel path: {}. Using fallback.",
+                            e
+                        );
+                        default_path.to_string_lossy().to_string()
+                    }
+                }
+            }
+        });
 
         // Read ports from environment variables with defaults
         let http_port = std::env::var("ITHERIS_HTTP_PORT")
@@ -242,7 +251,8 @@ impl Default for DaemonConfig {
             .unwrap_or(9090);
 
         DaemonConfig {
-            julia_path: std::env::var("JULIA_PATH").unwrap_or_else(|_| "/home/badra/.juliaup/bin/julia".to_string()),
+            julia_path: std::env::var("JULIA_PATH")
+                .unwrap_or_else(|_| "/home/badra/.juliaup/bin/julia".to_string()),
             adaptive_kernel_path,
             health_check_interval_secs: 30,
             watchdog_timeout_secs: 120,
@@ -329,15 +339,18 @@ impl CompactionCircuitBreaker {
 
     pub async fn can_compact(&self) -> bool {
         let state = *self.state.read().await;
-        
+
         match state {
             CircuitState::Closed => {
                 let last = *self.last_compaction.read().await;
                 if let Some(last_time) = last {
                     let elapsed = last_time.elapsed().as_secs();
                     if elapsed < self.cooldown_secs {
-                        debug!("Circuit breaker: in cooldown ({}/{}s remaining)", 
-                               self.cooldown_secs - elapsed, self.cooldown_secs);
+                        debug!(
+                            "Circuit breaker: in cooldown ({}/{}s remaining)",
+                            self.cooldown_secs - elapsed,
+                            self.cooldown_secs
+                        );
                         return false;
                     }
                 }
@@ -348,8 +361,10 @@ impl CompactionCircuitBreaker {
                 if let Some(last_time) = last {
                     let elapsed = last_time.elapsed().as_secs();
                     if elapsed >= self.open_timeout_secs {
-                        warn!("Circuit breaker: transitioning OPEN -> HALF_OPEN after {}s timeout", 
-                              self.open_timeout_secs);
+                        warn!(
+                            "Circuit breaker: transitioning OPEN -> HALF_OPEN after {}s timeout",
+                            self.open_timeout_secs
+                        );
                         *self.state.write().await = CircuitState::HalfOpen;
                         return true;
                     }
@@ -364,11 +379,11 @@ impl CompactionCircuitBreaker {
     pub async fn record_success(&self) {
         let mut failure_count = self.failure_count.write().await;
         *failure_count = 0;
-        
+
         let mut state = self.state.write().await;
         let prev_state = *state;
         *state = CircuitState::Closed;
-        
+
         if prev_state != CircuitState::Closed {
             info!("✅ Circuit breaker: CLOSED (compaction succeeded)");
         }
@@ -377,12 +392,14 @@ impl CompactionCircuitBreaker {
     pub async fn record_failure(&self) {
         let mut failure_count = self.failure_count.write().await;
         *failure_count += 1;
-        
+
         if *failure_count >= self.max_failures {
             let mut state = self.state.write().await;
             if *state != CircuitState::Open {
-                warn!("🔴 Circuit breaker: OPEN ({} consecutive failures, threshold: {})", 
-                      *failure_count, self.max_failures);
+                warn!(
+                    "🔴 Circuit breaker: OPEN ({} consecutive failures, threshold: {})",
+                    *failure_count, self.max_failures
+                );
             }
             *state = CircuitState::Open;
         }
@@ -406,8 +423,14 @@ pub struct WardenMonitor {
 
 impl WardenMonitor {
     /// Creates a new WardenMonitor with a reference to the kernel and circuit breaker for GC requests.
-    pub fn new(kernel: Arc<ItherisDaemonKernel>, circuit_breaker: Arc<CompactionCircuitBreaker>) -> Self {
-        Self { kernel, circuit_breaker }
+    pub fn new(
+        kernel: Arc<ItherisDaemonKernel>,
+        circuit_breaker: Arc<CompactionCircuitBreaker>,
+    ) -> Self {
+        Self {
+            kernel,
+            circuit_breaker,
+        }
     }
 
     /// Check if memory pressure exceeds the threshold (available RAM < 500MB).
@@ -429,12 +452,14 @@ impl WardenMonitor {
         if self.check_memory_pressure_threshold() {
             warn!("🚨 Low available RAM (<500MB) detected! Triggering Julia GC compaction.");
             self.circuit_breaker.record_compaction_attempt().await;
-            
+
             let cb = self.circuit_breaker.clone();
             let kernel = self.kernel.clone();
             tokio::spawn(async move {
                 let action = KernelAction {
-                    priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
+                    priority: Some(1.0),
+                    reward: Some(0.8),
+                    risk: Some(0.0),
                     id: uuid::Uuid::new_v4().to_string(),
                     action_type: itheris::kernel::ActionType::ModifyState,
                     target: "julia_brain".to_string(),
@@ -444,7 +469,7 @@ impl WardenMonitor {
                     timestamp: chrono::Utc::now(),
                 };
                 let result = kernel.approve(action).await;
-                
+
                 if result.approved {
                     cb.record_success().await;
                 } else {
@@ -456,27 +481,29 @@ impl WardenMonitor {
 }
 
 /// ITHERIS Daemon
- pub struct ItherisDaemon {
-     config: Arc<RwLock<DaemonConfig>>,
-     state: Arc<RwLock<DaemonState>>,
-     kernel: Arc<ItherisDaemonKernel>,
-     secure_boot: Arc<RwLock<SecureBootManager>>,
-     start_time: Arc<RwLock<Option<chrono::DateTime<Utc>>>>,
-     health_check_failures: Arc<RwLock<u32>>,
-     hardware_guard: Arc<RwLock<Option<HardwareGuard>>>,
-     #[allow(dead_code)]
-     julia_process: Arc<RwLock<Option<std::process::Child>>>,
-     /// Retry counter for Julia brain respawns (prevents infinite loops)
-     julia_spawn_retries: Arc<RwLock<u32>>,
-     /// Last spawn attempt timestamp for backoff calculation
-     julia_last_spawn_attempt: Arc<RwLock<std::time::Instant>>,
-     /// When Julia was spawned (used for network bootstrap grace period)
-     julia_spawn_time: Arc<RwLock<Option<std::time::Instant>>>,
-     /// Bootstrap grace period duration (seconds) - allow network during startup
-     network_bootstrap_secs: u64,
-     /// Circuit breaker for memory compaction to prevent compaction storms
-     compaction_circuit_breaker: Arc<CompactionCircuitBreaker>,
- }
+pub struct ItherisDaemon {
+    config: Arc<RwLock<DaemonConfig>>,
+    state: Arc<RwLock<DaemonState>>,
+    kernel: Arc<ItherisDaemonKernel>,
+    secure_boot: Arc<RwLock<SecureBootManager>>,
+    start_time: Arc<RwLock<Option<chrono::DateTime<Utc>>>>,
+    health_check_failures: Arc<RwLock<u32>>,
+    hardware_guard: Arc<RwLock<Option<HardwareGuard>>>,
+    #[allow(dead_code)]
+    julia_process: Arc<RwLock<Option<std::process::Child>>>,
+    /// Retry counter for Julia brain respawns (prevents infinite loops)
+    julia_spawn_retries: Arc<RwLock<u32>>,
+    /// Last spawn attempt timestamp for backoff calculation
+    julia_last_spawn_attempt: Arc<RwLock<std::time::Instant>>,
+    /// When Julia was spawned (used for network bootstrap grace period)
+    julia_spawn_time: Arc<RwLock<Option<std::time::Instant>>>,
+    /// Bootstrap grace period duration (seconds) - allow network during startup
+    network_bootstrap_secs: u64,
+    /// Circuit breaker for memory compaction to prevent compaction storms
+    compaction_circuit_breaker: Arc<CompactionCircuitBreaker>,
+    /// Flag to track if Warden issued a policy kill (SIGKILL for security violation)
+    policy_kill_triggered: Arc<AtomicBool>,
+}
 
 impl ItherisDaemon {
     /// Create new daemon
@@ -489,18 +516,19 @@ impl ItherisDaemon {
             start_time: Arc::new(RwLock::new(None)),
             health_check_failures: Arc::new(RwLock::new(0)),
             hardware_guard: Arc::new(RwLock::new(None)),
-julia_process: Arc::new(RwLock::new(None)),
-             julia_spawn_retries: Arc::new(RwLock::new(0)),
-             julia_last_spawn_attempt: Arc::new(RwLock::new(std::time::Instant::now())),
-             julia_spawn_time: Arc::new(RwLock::new(None)),
-             network_bootstrap_secs: 300,
-             compaction_circuit_breaker: Arc::new(CompactionCircuitBreaker::new(
-                 120,   // 120 second cooldown between compaction attempts
-                 3,     // max 3 failures before opening circuit
-                 300,   // 5 minute timeout before half-open transition
-             )),
-         }
-     }
+            julia_process: Arc::new(RwLock::new(None)),
+            julia_spawn_retries: Arc::new(RwLock::new(0)),
+            julia_last_spawn_attempt: Arc::new(RwLock::new(std::time::Instant::now())),
+            julia_spawn_time: Arc::new(RwLock::new(None)),
+            network_bootstrap_secs: 30, // Shortened from 300s - tightens feedback loop for network violations
+            compaction_circuit_breaker: Arc::new(CompactionCircuitBreaker::new(
+                120, // 120 second cooldown between compaction attempts
+                3,   // max 3 failures before opening circuit
+                300, // 5 minute timeout before half-open transition
+            )),
+            policy_kill_triggered: Arc::new(AtomicBool::new(false)),
+        }
+    }
 
     /// Initialize and start the daemon
     pub async fn start(&self) -> Result<(), String> {
@@ -515,8 +543,10 @@ julia_process: Arc::new(RwLock::new(None)),
                 error!("❌ Configuration validation failed: {}", e);
                 format!("Configuration validation failed: {}", e)
             })?;
-        info!("✅ Configuration loaded: version {}, environment {}", 
-              master_config.system.version, master_config.system.environment);
+        info!(
+            "✅ Configuration loaded: version {}, environment {}",
+            master_config.system.version, master_config.system.environment
+        );
 
         // Update daemon config from master_config
         {
@@ -532,10 +562,10 @@ julia_process: Arc::new(RwLock::new(None)),
         let mut boot_manager = self.secure_boot.write().await;
         match boot_manager.execute_boot_sequence().await {
             Ok(stages) => {
-                 info!("✅ Secure boot completed: {} stages", stages.len());
-            },
+                info!("✅ Secure boot completed: {} stages", stages.len());
+            }
             Err(e) => {
-                 error!("❌ Secure boot failed: {}", e);
+                error!("❌ Secure boot failed: {}", e);
                 self.set_state(DaemonState::Error).await;
                 return Err(format!("Secure boot failed: {}", e));
             }
@@ -560,16 +590,20 @@ julia_process: Arc::new(RwLock::new(None)),
             if let Err(e) = std::fs::create_dir_all(&fallback_crash_dir) {
                 warn!(
                     "⚠️ Failed to create crash directories at {:?} and {:?}: {}",
-                    preferred_crash_dir,
-                    fallback_crash_dir,
-                    e
+                    preferred_crash_dir, fallback_crash_dir, e
                 );
             }
             fallback_crash_dir
         };
 
-        if let Err(e) = std::fs::set_permissions(&crash_dir, std::os::unix::fs::PermissionsExt::from_mode(0o755)) {
-            warn!("⚠️ Failed to set crash directory permissions for {:?}: {}", crash_dir, e);
+        if let Err(e) = std::fs::set_permissions(
+            &crash_dir,
+            std::os::unix::fs::PermissionsExt::from_mode(0o755),
+        ) {
+            warn!(
+                "⚠️ Failed to set crash directory permissions for {:?}: {}",
+                crash_dir, e
+            );
         } else {
             info!("✅ Crash directory initialized: {:?}", crash_dir);
         }
@@ -579,14 +613,16 @@ julia_process: Arc::new(RwLock::new(None)),
             Ok(guard) => {
                 *self.hardware_guard.write().await = Some(guard);
                 info!("✅ Hardware layer initialized");
-            },
+            }
             Err(e) => {
                 warn!("⚠️ Hardware layer initialization warning: {}", e);
             }
         }
 
         // Initialize kernel
-        self.kernel.initialize().await
+        self.kernel
+            .initialize()
+            .await
             .map_err(|e| format!("Kernel init failed: {}", e))?;
 
         // Set warden as healthy after successful boot
@@ -606,75 +642,147 @@ julia_process: Arc::new(RwLock::new(None)),
             }
         });
 
-// Start memory telemetry for Julia GC coordination
-         tokio::spawn(async move {
-             itheris::ipc_server::start_memory_telemetry().await;
-         });
+        // Start memory telemetry for Julia GC coordination
+        tokio::spawn(async move {
+            itheris::ipc_server::start_memory_telemetry().await;
+        });
 
-         // Start sensor server for Julia telemetry subscription
-         tokio::spawn(async move {
-             itheris::sensor_server::start_sensor_server().await;
-         });
-         info!("✅ Sensor server started - telemetry endpoint online");
+        // Start sensor server for Julia telemetry subscription
+        tokio::spawn(async move {
+            itheris::sensor_server::start_sensor_server().await;
+        });
+        info!("✅ Sensor server started - telemetry endpoint online");
 
-         // Start ambient environmental sensing for autonomy
+        // Start ambient environmental sensing for autonomy
         let sensor_socket_path = itheris::ipc_server::socket_path_sensor();
-        let sensor_writer = Arc::new(itheris::ambient_sensor::SocketTelemetryWriter::new(&sensor_socket_path));
+        let sensor_writer = Arc::new(itheris::ambient_sensor::SocketTelemetryWriter::new(
+            &sensor_socket_path,
+        ));
         let ambient_manager = itheris::ambient_sensor::AmbientSensorManager::new(sensor_writer);
         tokio::spawn(async move {
             ambient_manager.start().await;
         });
         info!("✅ Ambient sensor pipeline started - autonomy sensing online");
 
-    // Start legacy Unix Socket IPC Server only when explicitly enabled.
-    let enable_legacy_ipc = std::env::var("ITHERIS_ENABLE_LEGACY_IPC")
-        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-        .unwrap_or(false);
-    if enable_legacy_ipc {
-        tokio::spawn(async move {
-            if let Err(e) = unix_ipc::start_warden_server().await {
-                error!("Unix IPC server error: {}", e);
-            }
-        });
-        warn!("⚠️ Legacy IPC socket mode enabled via ITHERIS_ENABLE_LEGACY_IPC");
-    } else {
-        info!("Legacy IPC socket mode disabled (canonical mode)");
-    }
+        // Start legacy Unix Socket IPC Server only when explicitly enabled.
+        let enable_legacy_ipc = std::env::var("ITHERIS_ENABLE_LEGACY_IPC")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
+        if enable_legacy_ipc {
+            tokio::spawn(async move {
+                if let Err(e) = unix_ipc::start_warden_server().await {
+                    error!("Unix IPC server error: {}", e);
+                }
+            });
+            warn!("⚠️ Legacy IPC socket mode enabled via ITHERIS_ENABLE_LEGACY_IPC");
+        } else {
+            info!("Legacy IPC socket mode disabled (canonical mode)");
+        }
 
         info!("✅ ITHERIS Daemon started - listening for Julia brain via UDS");
 
         Ok(())
     }
 
-
     /// Maximum number of retry attempts before giving up
     const MAX_SPAWN_RETRIES: u32 = 5;
     /// Base delay in seconds between retry attempts (exponential backoff)
     const BASE_RETRY_DELAY_SECS: u64 = 2;
+    /// Minimum available memory (KB) required to spawn Julia brain
+    const MIN_SPAWN_MEMORY_KB: u64 = 256 * 1024; // 256 MB
 
-/// Spawn Julia brain subprocess with retry limiting and output capture
+    /// Check available system memory before spawning Julia brain
+    /// Returns Ok(()) if sufficient memory is available, Err with reason otherwise
+    async fn check_spawn_memory_availability(&self) -> Result<(), String> {
+        match tokio::fs::read_to_string("/proc/meminfo").await {
+            Ok(meminfo) => {
+                let mem_available = meminfo
+                    .lines()
+                    .find(|line| line.starts_with("MemAvailable:"))
+                    .and_then(|line| line.split_whitespace().nth(1))
+                    .and_then(|s| s.parse::<u64>().ok())
+                    .unwrap_or(0);
+
+                let mem_total = meminfo
+                    .lines()
+                    .find(|line| line.starts_with("MemTotal:"))
+                    .and_then(|line| line.split_whitespace().nth(1))
+                    .and_then(|s| s.parse::<u64>().ok())
+                    .unwrap_or(1);
+
+                let usage_percent = 100.0 - (mem_available as f64 / mem_total as f64 * 100.0);
+
+                // Critical: Less than 256MB available - abort spawn to prevent OOM
+                if mem_available < Self::MIN_SPAWN_MEMORY_KB {
+                    return Err(format!(
+                        "Insufficient memory: {} KB available, need {} KB minimum (system at {:.1}% usage)",
+                        mem_available, Self::MIN_SPAWN_MEMORY_KB, usage_percent
+                    ));
+                }
+
+                // Warning: 500MB or less - use reduced heap size
+                if mem_available <= 500 * 1024 {
+                    warn!(
+                        "⚠️ Low memory warning: {:.1}% usage ({:.1} MB available) - using conservative heap",
+                        usage_percent,
+                        mem_available as f64 / 1024.0
+                    );
+                }
+
+                Ok(())
+            }
+            Err(e) => Err(format!("Failed to read memory info: {}", e)),
+        }
+    }
     /// GUARANTEED SINGLETON: Uses global CORTEX_SPAWN_LOCK to prevent race conditions
     async fn spawn_julia_brain(&self) -> Result<(), String> {
         // Acquire GLOBAL lock to prevent concurrent Julia spawns (race condition protection)
         // Multiple signal handlers may fire simultaneously - only one should proceed
         let _spawn_lock = CORTEX_SPAWN_LOCK.lock().await;
-        
+
         // Check retry count to prevent infinite spawn loops
         let retries = *self.julia_spawn_retries.read().await;
         if retries >= Self::MAX_SPAWN_RETRIES {
-             error!("🛑 Julia brain spawn retry limit exceeded ({}/{}). Giving up.", retries, Self::MAX_SPAWN_RETRIES);
-             error!("   Please check Julia installation and adaptive-kernel code.");
+            error!(
+                "🛑 Julia brain spawn retry limit exceeded ({}/{}). Giving up.",
+                retries,
+                Self::MAX_SPAWN_RETRIES
+            );
+            error!("   Please check Julia installation and adaptive-kernel code.");
             return Err(format!("Max retries exceeded"));
         }
 
         // Calculate backoff delay
         let delay_secs = Self::BASE_RETRY_DELAY_SECS * (retries + 1) as u64;
         if retries > 0 {
-             info!("⏱️  Waiting {}s before Julia respawn (retry {}/{})...", delay_secs, retries + 1, Self::MAX_SPAWN_RETRIES);
+            info!(
+                "⏱️  Waiting {}s before Julia respawn (retry {}/{})...",
+                delay_secs,
+                retries + 1,
+                Self::MAX_SPAWN_RETRIES
+            );
             tokio::time::sleep(tokio::time::Duration::from_secs(delay_secs)).await;
         }
 
-         info!("🧠 Spawning Julia brain... (attempt {}/{})", retries + 1, Self::MAX_SPAWN_RETRIES);
+        info!(
+            "🧠 Spawning Julia brain... (attempt {}/{})",
+            retries + 1,
+            Self::MAX_SPAWN_RETRIES
+        );
+
+        // ============================================================================
+        // MEMORY SAFETY CHECK - Prevent OOM during Julia spawn
+        // ============================================================================
+        self.check_spawn_memory_availability().await.map_err(|e| {
+            error!("🚨 Memory safety check failed: {}", e);
+            // Log to blackbox for durability
+            if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
+                use std::io::{BufWriter, Write};
+                let mut writer = BufWriter::new(f);
+                let _ = writeln!(writer, "[{}] 🚨 SPAWN_ABORT: {}", chrono::Utc::now().to_rfc3339(), e);
+            }
+            e
+        })?;
 
         // ============================================================================
         // CANONICAL KERNEL PATH - Use config with robust path resolution
@@ -689,13 +797,19 @@ julia_process: Arc::new(RwLock::new(None)),
 
         // C4 Pre-Flight Check: Verify the file actually exists before attempting to spawn
         if !std::path::Path::new(&canonical_run_path).exists() {
-            debug!("Julia Cortex entry point not found at: {}", canonical_run_path);
+            debug!(
+                "Julia Cortex entry point not found at: {}",
+                canonical_run_path
+            );
             return Err(format!(
                 "CRITICAL STARTUP FAILURE (C4): Julia Cortex entry point not found. \
                  Please verify your directory structure or set the ITHERIS_KERNEL_PATH environment variable."
             ));
         }
-        info!("[BOOT] Engaging Julia Cortex at verified path: {}", canonical_run_path);
+        info!(
+            "[BOOT] Engaging Julia Cortex at verified path: {}",
+            canonical_run_path
+        );
 
         let canonical_kernel_path = brain_path.clone();
 
@@ -721,58 +835,116 @@ julia_process: Arc::new(RwLock::new(None)),
         // Spawn Julia with canonical kernel path - no fallback directories
         let config_read = self.config.read().await;
         let mut cmd = Command::new(&config_read.julia_path);
-        
-        // ── Memory guardrail: cap the Julia GC heap ──────────────────────
+
+        // ── Memory guardrail: Dynamic heap sizing based on available memory ────────
         // Optimized for 4GB RAM Debian environment with ZRAM. Prevents
         // memory pressure and aggressive GC compaction. Adjust via env var
         // ITHERIS_JULIA_HEAP if model inference requires more headroom.
-        let heap_hint = std::env::var("ITHERIS_JULIA_HEAP")
-            .unwrap_or_else(|_| "1G".to_string());
-        info!("🧠 Julia startup: --heap-size-hint={}", heap_hint);
+        let (heap_hint, gc_hint) = {
+            // Read /proc/meminfo to determine dynamic heap size
+            let meminfo = tokio::fs::read_to_string("/proc/meminfo")
+                .await
+                .unwrap_or_default();
+            
+            let mem_available_kb = meminfo
+                .lines()
+                .find(|line| line.starts_with("MemAvailable:"))
+                .and_then(|line| line.split_whitespace().nth(1))
+                .and_then(|s| s.parse::<u64>().ok())
+                .unwrap_or(1024 * 1024); // Default 1GB
+            
+            let mem_available_mb = mem_available_kb / 1024;
+            
+            // Dynamic heap sizing: Reserve at least 1GB for system, scale remaining to Julia
+            // Formula: min(available - 1024, 1536) MB cap, with floor of 512MB
+            let dynamic_heap_mb = (mem_available_mb.saturating_sub(1024)).clamp(512, 1536);
+            
+            // Allow override via environment variable
+            let heap_hint = std::env::var("ITHERIS_JULIA_HEAP")
+                .unwrap_or_else(|_| format!("{}M", dynamic_heap_mb));
+            
+            // GC hint: 50% of heap for conservative GC triggers
+            let gc_hint = dynamic_heap_mb / 2;
+            
+            info!("🧠 Julia startup: --heap-size-hint={} (available: {} MB)", heap_hint, mem_available_mb);
+            info!("   → GC hint: {}M (50% of heap for conservative collection)", gc_hint);
+            
+            (heap_hint, format!("{}M", gc_hint))
+        };
+        
         cmd.arg(format!("--heap-size-hint={}", heap_hint))
-            .arg("--threads=2")          // 2 GC/worker threads on i3 dual-core
-            .env("JULIA_NUM_THREADS", "2") // Prevent context-switching overhead
-            .env("JULIA_GC_HEAP_SIZE_HINT", "1G") // Conservative GC triggers for 4GB RAM
+            .arg("--threads=1") // Single thread on i3 dual-core to prevent GC thread panic
+            .env("JULIA_NUM_THREADS", "1") // Prevent context-switching overhead
+            .env("JULIA_NUM_GC_THREADS", "1") // Force single-threaded GC to avoid gc-stock.c crash on memory pressure
+            .env("JULIA_GC_HEAP_SIZE_HINT", &gc_hint) // Conservative GC triggers for 4GB RAM
             .env("ITHERIS_DAEMON_MODE", "true") // Signal to Julia that it's daemon-managed
-            // Pass execution mode from config to Julia for SuperNano integration
             .env("ITHERIS_EXECUTION_MODE", config_read.get_execution_mode())
             // Pass SuperNano config from config to Julia
-            .env("ITHERIS_SUPERNANO_PROFILE", config_read.get_supernano_hardware_profile())
-            .env("ITHERIS_SUPERNANO_MODEL_ROOT", config_read.get_supernano_model_root())
+            .env(
+                "ITHERIS_SUPERNANO_PROFILE",
+                config_read.get_supernano_hardware_profile(),
+            )
+            .env(
+                "ITHERIS_SUPERNANO_MODEL_ROOT",
+                config_read.get_supernano_model_root(),
+            )
             // Pass ZMQ ports to avoid conflict with daemon's ZMQ server (daemon uses 5557/5558)
             .env("ITHERIS_ZMQ_CHAT_PORT", "5555")
             .env("ITHERIS_ZMQ_METRICS_PORT", "5556")
+            // Pass IPC socket path to Julia for consistent socket path resolution
+            .env(
+                "ITHERIS_SOCKET_PATH",
+                &std::env::var("ITHERIS_SOCKET_PATH")
+                    .unwrap_or_else(|_| "/run/itheris/itheris.sock".to_string()),
+            )
             // NOTE: --project enabled to use project environment for dependency resolution
             .arg("--project=".to_string() + &canonical_kernel_path) // Use canonical absolute path
-            .env("JULIA_DEPOT_PATH", format!("{}/.julia", std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string())))
-            ;
+            .env(
+                "JULIA_DEPOT_PATH",
+                format!(
+                    "{}/.julia",
+                    std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string())
+                ),
+            );
 
         // Operation Cognitive Fortress: Load static binary image if enabled
         let use_sysimage = std::env::var("ITHERIS_USE_SYSIMAGE")
             .map(|v| v != "0" && v.to_lowercase() != "false")
             .unwrap_or(true);
-        
+
         let sysimage_path = format!("{}/itheris_ultra.so", canonical_kernel_path);
         if use_sysimage && std::path::Path::new(&sysimage_path).exists() {
             // Resolve to canonical absolute path for reliability
             let canonical_sysimage = std::path::Path::new(&sysimage_path)
                 .canonicalize()
                 .unwrap_or_else(|_| std::path::PathBuf::from(&sysimage_path));
-            info!("🚀 Loading ITHERIS Ultra system image: {}", canonical_sysimage.display());
+            info!(
+                "🚀 Loading ITHERIS Ultra system image: {}",
+                canonical_sysimage.display()
+            );
             cmd.arg("-J").arg(canonical_sysimage);
         } else {
             if !use_sysimage {
                 info!("ℹ️ Sysimage loading disabled via ITHERIS_USE_SYSIMAGE=false");
             }
         }
-        cmd.arg("run.jl")  // Canonical entry point - no path scanning
+        cmd.arg("run.jl") // Canonical entry point - no path scanning
             .current_dir(&canonical_kernel_path);
 
         // Redirect stdout/stderr to files if available, otherwise pipe them
-        if let Some(f) = stdout_file { cmd.stdout(f); } else { cmd.stdout(Stdio::piped()); }
-        if let Some(f) = stderr_file { cmd.stderr(f); } else { cmd.stderr(Stdio::piped()); }
+        if let Some(f) = stdout_file {
+            cmd.stdout(f);
+        } else {
+            cmd.stdout(Stdio::piped());
+        }
+        if let Some(f) = stderr_file {
+            cmd.stderr(f);
+        } else {
+            cmd.stderr(Stdio::piped());
+        }
 
-        let child = cmd.spawn()
+        let child = cmd
+            .spawn()
             .map_err(|e| format!("Failed to spawn Julia: {}", e))?;
 
         let pid = child.id();
@@ -786,7 +958,10 @@ julia_process: Arc::new(RwLock::new(None)),
 
         // Record spawn time for network bootstrap grace period
         *self.julia_spawn_time.write().await = Some(std::time::Instant::now());
-        info!("   ⏱️  Network bootstrap grace period: {}s (Pkg.instantiate() allowed)", self.network_bootstrap_secs);
+        info!(
+            "   ⏱️  Network bootstrap grace period: {}s (Pkg.instantiate() allowed)",
+            self.network_bootstrap_secs
+        );
 
         // Store the process
         *self.julia_process.write().await = Some(child);
@@ -798,12 +973,15 @@ julia_process: Arc::new(RwLock::new(None)),
     async fn reset_spawn_retries(&self) {
         let retries = *self.julia_spawn_retries.read().await;
         if retries > 0 {
-            info!("✅ Julia brain confirmed healthy - resetting retry counter (was {})", retries);
+            info!(
+                "✅ Julia brain confirmed healthy - resetting retry counter (was {})",
+                retries
+            );
             *self.julia_spawn_retries.write().await = 0;
         }
     }
 
-/// Stop the daemon gracefully
+    /// Stop the daemon gracefully
     pub async fn stop(&self) {
         info!("🛑 Stopping ITHERIS Daemon...");
 
@@ -828,17 +1006,20 @@ julia_process: Arc::new(RwLock::new(None)),
 
     /// Monitor system memory usage and log warnings when pressure is high
     async fn check_memory_usage(&self) {
-        let warden_monitor = WardenMonitor::new(self.kernel.clone(), self.compaction_circuit_breaker.clone());
+        let warden_monitor =
+            WardenMonitor::new(self.kernel.clone(), self.compaction_circuit_breaker.clone());
 
         match tokio::fs::read_to_string("/proc/meminfo").await {
             Ok(meminfo) => {
-                let mem_total = meminfo.lines()
+                let mem_total = meminfo
+                    .lines()
                     .find(|line| line.starts_with("MemTotal:"))
                     .and_then(|line| line.split_whitespace().nth(1))
                     .and_then(|s| s.parse::<u64>().ok())
                     .unwrap_or(0);
 
-                let mem_available = meminfo.lines()
+                let mem_available = meminfo
+                    .lines()
                     .find(|line| line.starts_with("MemAvailable:"))
                     .and_then(|line| line.split_whitespace().nth(1))
                     .and_then(|s| s.parse::<u64>().ok())
@@ -848,9 +1029,15 @@ julia_process: Arc::new(RwLock::new(None)),
                     let usage_percent = 100.0 - (mem_available as f64 / mem_total as f64 * 100.0);
 
                     if usage_percent > 85.0 {
-                        warn!("⚠️ High memory usage detected: {:.1}% ({} KB available)",
-                                   usage_percent, mem_available);
-                        if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
+                        warn!(
+                            "⚠️ High memory usage detected: {:.1}% ({} KB available)",
+                            usage_percent, mem_available
+                        );
+                        if let Ok(f) = std::fs::OpenOptions::new()
+                            .create(true)
+                            .append(true)
+                            .open("/var/log/itheris/blackbox.log")
+                        {
                             use std::io::{BufWriter, Write};
                             let mut writer = BufWriter::new(f);
                             let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - High Memory Pressure ({:.1}%) detected. Triggering GC.", chrono::Utc::now().to_rfc3339(), usage_percent);
@@ -858,8 +1045,10 @@ julia_process: Arc::new(RwLock::new(None)),
                         }
                         warden_monitor.check_and_handle_memory().await;
                     } else if usage_percent > 75.0 {
-                        info!("📊 Memory usage: {:.1}% ({} KB available)",
-                                  usage_percent, mem_available);
+                        info!(
+                            "📊 Memory usage: {:.1}% ({} KB available)",
+                            usage_percent, mem_available
+                        );
                     }
                 }
             }
@@ -869,7 +1058,10 @@ julia_process: Arc::new(RwLock::new(None)),
         }
 
         // Check memory pressure via blocking thread to avoid async blocking
-        if tokio::task::spawn_blocking(|| hardware::memory::MemoryMonitor::check_memory_pressure()).await.unwrap_or(false) {
+        if tokio::task::spawn_blocking(|| hardware::memory::MemoryMonitor::check_memory_pressure())
+            .await
+            .unwrap_or(false)
+        {
             warden_monitor.check_and_handle_memory().await;
         }
     }
@@ -906,126 +1098,174 @@ julia_process: Arc::new(RwLock::new(None)),
         loop {
             // Handle hardware watchdog kick, metabolic auditing, and memory monitoring
             tokio::select! {
-                _ = hw_kick_ticker.tick() => {
-                    // Kick the hardware watchdog (with fallback to direct kick)
-                    if let Some(ref guard) = *self.hardware_guard.read().await {
-                        guard.kick_watchdog();
-                    } else {
-                        // Fallback: direct kick if guard not available
-                        itheris::hardware::hardware_kick_watchdog();
-                    }
+                            _ = hw_kick_ticker.tick() => {
+                                // Kick the hardware watchdog (with fallback to direct kick)
+                                if let Some(ref guard) = *self.hardware_guard.read().await {
+                                    guard.kick_watchdog();
+                                } else {
+                                    // Fallback: direct kick if guard not available
+                                    itheris::hardware::hardware_kick_watchdog();
+                                }
 
-                    // Metabolic auditing: disabled for stability during testing
-                    // Energy will only be affected by Julia heartbeat messages
-                    self.kernel.audit_energy_consumption(0).await;
-                }
-                _ = mem_ticker.tick() => {
-                    // Check system memory usage
-                    self.check_memory_usage().await;
-                }
-                _ = ticker.tick() => {
-                    // Health check for IPC server and kernel
-                    let state = *self.state.read().await;
-                    if state != DaemonState::Running {
-                        continue;
-                    }
+                                // Metabolic auditing: disabled for stability during testing
+                                // Energy will only be affected by Julia heartbeat messages
+                                self.kernel.audit_energy_consumption(0).await;
+                            }
+                            _ = mem_ticker.tick() => {
+                                // Check system memory usage
+                                self.check_memory_usage().await;
+                            }
+                            _ = ticker.tick() => {
+                                // Health check for IPC server and kernel
+                                let state = *self.state.read().await;
+                                if state != DaemonState::Running {
+                                    continue;
+                                }
 
-                    // Check Julia brain subprocess health and reap if needed
-                    {
-                        let mut julia_process = self.julia_process.write().await;
-                        if let Some(ref mut child) = *julia_process {
-                            match child.try_wait() {
-                                Ok(Some(status)) => {
-                                    // Julia process has exited - reap it
-                                    warn!("⚠️ Julia brain exited with status: {:?}", status);
-                                    if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
-                                        use std::io::{BufWriter, Write};
-                                        let mut writer = BufWriter::new(f);
-                                        let _ = writer.flush();
-                                    }
-                                    *julia_process = None;
-                                    drop(julia_process);
+                                // Check Julia brain subprocess health and reap if needed
+                                {
+                                    let mut julia_process = self.julia_process.write().await;
+                                    if let Some(ref mut child) = *julia_process {
+                                        match child.try_wait() {
+                                            Ok(Some(status)) => {
+                                                // Julia process has exited - reap it
+                                                let (exit_code, signal) = status.code()
+                                                    .map(|c| (c, None))
+                                                    .unwrap_or_else(|| (128 + status.signal().unwrap_or(0), Some(status.signal().unwrap_or(0))));
+                                                
+// Detect memory-related crash: exit code 1 (generic error) or signal 9 (SIGKILL)
+                                                // CRITICAL: Distinguish Warden policy kill from true OOM
+                                                let is_policy_kill = self.policy_kill_triggered.load(Ordering::SeqCst);
+                                                let is_oom_suspected = status.code() == Some(1) ||
+                                                    (status.signal() == Some(9) && !is_policy_kill); // SIGKILL - OOM killer (only if NOT policy kill)
 
-// Log hint to check Julia output
-                                     let log_dir = std::env::var("ITHERIS_LOG_DIR")
-                                         .unwrap_or_else(|_| "/home/badra/.itheris/logs".to_string());
-                                    info!("   📋 Check Julia logs for error details:");
-                                    info!("      - {}/julia_stdout.log", log_dir);
-                                    info!("      - {}/julia_stderr.log", log_dir);
+                                                if is_oom_suspected {
+                                                    // Log memory state for diagnostics
+                                                    if let Ok(meminfo) = std::fs::read_to_string("/proc/meminfo") {
+                                                        let mem_available: Option<u64> = meminfo
+                                                            .lines()
+                                                            .find(|l| l.starts_with("MemAvailable:"))
+                                                            .and_then(|l| l.split_whitespace().nth(1))
+                                                            .and_then(|s| s.parse().ok());
+                                                        if let Some(mb) = mem_available.map(|kb| kb / 1024) {
+                                                            let sig_str = signal.map_or("none".to_string(), |s| s.to_string());
+                                                            error!("🚨 JULIA BRAIN CRASH SUSPECTED OOM (exit={}, sig={}) - system had {} MB available", 
+                                                                exit_code, sig_str, mb);
+                                                        }
+                                                    }
+}
 
-                                    // Attempt to respawn Julia brain
-                                    match self.spawn_julia_brain().await {
-                                        Ok(_) => {
-                                            info!("✓ Julia brain respawn initiated");
-                                            // Give Julia a moment to initialize before next health check
-                                            tokio::time::sleep(tokio::time::Duration::from_secs(3)).await;
-                                        }
-                                        Err(e) => {
-                                            error!("❌ Failed to respawn Julia brain: {}", e);
-                                            if e.contains("Max retries exceeded") {
-                                                error!("🛑 Julia brain will not be respawned - max retries reached.");
-                                                error!("   System will continue without Julia brain functionality.");
+                                                if is_policy_kill {
+                                                    warn!("🛑 JULIA BRAIN KILLED BY WARDEN POLICY (network violation) - NOT an OOM crash");
+                                                    warn!("   See blackbox.log for network violation details - do not treat as memory issue");
+                                                    // Reset flag immediately after consuming it
+                                                    self.policy_kill_triggered.store(false, Ordering::SeqCst);
+                                                } else {
+                                                    warn!("⚠️ Julia brain exited with status: {:?} (code={}, signal={:?})", 
+                                                        status, exit_code, signal);
+                                                }
+
+                                                // Log to blackbox for durability
+                                                if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
+                                                    use std::io::{BufWriter, Write};
+                                                    let mut writer = BufWriter::new(f);
+                                                    let _ = writeln!(writer, "[{}] 🚨 JULIA_EXIT - code={}, signal={:?}, oom_suspected={}, policy_kill={}", 
+                                                        chrono::Utc::now().to_rfc3339(), exit_code, signal, is_oom_suspected, is_policy_kill);
+                                                    let _ = writer.flush();
+                                                }
+                                                
+                                                // On suspected OOM, trigger GC compression first
+                                                if is_oom_suspected {
+                                                    let warden_monitor = WardenMonitor::new(
+                                                        self.kernel.clone(), 
+                                                        self.compaction_circuit_breaker.clone()
+                                                    );
+                                                    warden_monitor.check_and_handle_memory().await;
+                                                }
+                                                
+                                                *julia_process = None;
+                                                drop(julia_process);
+
+            // Log hint to check Julia output
+let log_dir = std::env::var("ITHERIS_LOG_DIR")
+                                                    .unwrap_or_else(|_| "/home/badra/.itheris/logs".to_string());
+                                                info!("   📋 Check Julia logs for error details:");
+                                                info!("      - {}/julia_stdout.log", log_dir);
+                                                info!("      - {}/julia_stderr.log", log_dir);
+
+                                                // Attempt to respawn Julia brain
+                                                match self.spawn_julia_brain().await {
+                                                    Ok(_) => {
+                                                        info!("✓ Julia brain respawn initiated");
+                                                        // Give Julia a moment to initialize before next health check
+                                                        tokio::time::sleep(tokio::time::Duration::from_secs(3)).await;
+                                                    }
+                                                    Err(e) => {
+                                                        error!("❌ Failed to respawn Julia brain: {}", e);
+                                                        if e.contains("Max retries exceeded") {
+                                                            error!("🛑 Julia brain will not be respawned - max retries reached.");
+                                                            error!("   System will continue without Julia brain functionality.");
+                                                        }
+                                                    }
+}
+                                            }
+                                            Ok(None) => {
+                                                // Process is still running - reset retry counter since it's healthy
+                                                drop(julia_process);
+                                                self.reset_spawn_retries().await;
+                                            }
+                                            Err(e) => {
+                                                error!("❌ Error checking Julia process status: {}", e);
+                                                drop(julia_process);
                                             }
                                         }
+                                    } else {
+                                        // No Julia process running - try to spawn one
+                                        drop(julia_process);
+                                        let retries = *self.julia_spawn_retries.read().await;
+                                        if retries < Self::MAX_SPAWN_RETRIES {
+                                            warn!("⚠️ No Julia brain process found - attempting to spawn...");
+                                            match self.spawn_julia_brain().await {
+                                                Ok(_) => {
+                                                    info!("✓ Julia brain spawned successfully");
+                                                    tokio::time::sleep(tokio::time::Duration::from_secs(3)).await;
+                                                }
+                                                Err(e) => {
+                                                    error!("❌ Failed to spawn Julia brain: {}", e);
+                                                }
+                                            }
+                                        } else {
+                                            debug!("Skipping Julia spawn - max retries ({}) already exceeded", Self::MAX_SPAWN_RETRIES);
+                                        }
                                     }
                                 }
-                                Ok(None) => {
-                                    // Process is still running - reset retry counter since it's healthy
-                                    drop(julia_process);
-                                    self.reset_spawn_retries().await;
-                                }
-                                Err(e) => {
-                                    error!("❌ Error checking Julia process status: {}", e);
-                                    drop(julia_process);
+
+                                // IPC server health is implicit - if we're running, it's running
+                                // Kernel health is checked via get_stats
+                                let healthy = self.kernel.is_healthy().await;
+
+                                if !healthy {
+                                    let mut failures = self.health_check_failures.write().await;
+                                    *failures += 1;
+
+                                    warn!("⚠️ Kernel health check failed (count: {})", *failures);
+
+                                    if *failures >= 3 {
+                                        error!("🛑 Kernel unresponsive - initiating recovery");
+                                        self.set_state(DaemonState::Recovering).await;
+                                        self.kernel.set_warden_status(false).await;
+
+                                        // Try to recover kernel state
+                                        self.kernel.recover().await;
+                                        self.kernel.set_warden_status(true).await;
+                                        *self.health_check_failures.write().await = 0;
+                                        self.set_state(DaemonState::Running).await;
+                                    }
+                                } else {
+                                    *self.health_check_failures.write().await = 0;
                                 }
                             }
-                        } else {
-                            // No Julia process running - try to spawn one
-                            drop(julia_process);
-                            let retries = *self.julia_spawn_retries.read().await;
-                            if retries < Self::MAX_SPAWN_RETRIES {
-                                warn!("⚠️ No Julia brain process found - attempting to spawn...");
-                                match self.spawn_julia_brain().await {
-                                    Ok(_) => {
-                                        info!("✓ Julia brain spawned successfully");
-                                        tokio::time::sleep(tokio::time::Duration::from_secs(3)).await;
-                                    }
-                                    Err(e) => {
-                                        error!("❌ Failed to spawn Julia brain: {}", e);
-                                    }
-                                }
-                            } else {
-                                debug!("Skipping Julia spawn - max retries ({}) already exceeded", Self::MAX_SPAWN_RETRIES);
-                            }
                         }
-                    }
-
-                    // IPC server health is implicit - if we're running, it's running
-                    // Kernel health is checked via get_stats
-                    let healthy = self.kernel.is_healthy().await;
-
-                    if !healthy {
-                        let mut failures = self.health_check_failures.write().await;
-                        *failures += 1;
-
-                        warn!("⚠️ Kernel health check failed (count: {})", *failures);
-
-                        if *failures >= 3 {
-                            error!("🛑 Kernel unresponsive - initiating recovery");
-                            self.set_state(DaemonState::Recovering).await;
-                            self.kernel.set_warden_status(false).await;
-
-                            // Try to recover kernel state
-                            self.kernel.recover().await;
-                            self.kernel.set_warden_status(true).await;
-                            *self.health_check_failures.write().await = 0;
-                            self.set_state(DaemonState::Running).await;
-                        }
-                    } else {
-                        *self.health_check_failures.write().await = 0;
-                    }
-                }
-            }
         }
     }
 
@@ -1071,7 +1311,7 @@ julia_process: Arc::new(RwLock::new(None)),
                 match process.try_wait() {
                     Ok(None) => (Some(process.id()), true), // Process is running
                     Ok(Some(_)) => (Some(process.id()), false), // Process has exited
-                    Err(_) => (Some(process.id()), false), // Error checking status
+                    Err(_) => (Some(process.id()), false),  // Error checking status
                 }
             } else {
                 (None, false) // No process
@@ -1079,7 +1319,11 @@ julia_process: Arc::new(RwLock::new(None)),
         };
 
         HealthResponse {
-            status: if state == DaemonState::Running && healthy && brain_healthy { "healthy".to_string() } else { "degraded".to_string() },
+            status: if state == DaemonState::Running && healthy && brain_healthy {
+                "healthy".to_string()
+            } else {
+                "degraded".to_string()
+            },
             state,
             uptime_secs: uptime,
             brain_pid,
@@ -1110,12 +1354,16 @@ julia_process: Arc::new(RwLock::new(None)),
     /// Allows network during bootstrap grace period (120s after spawn) for Pkg.instantiate()
     async fn start_network_watchdog(&self) {
         info!("🔒 Starting network watchdog (consistency check)...");
-        info!("   Bootstrap grace period: {}s (Julia can download packages during startup)", self.network_bootstrap_secs);
+        info!(
+            "   Bootstrap grace period: {}s (Julia can download packages during startup)",
+            self.network_bootstrap_secs
+        );
 
         // Clone Arcs for spawned task (fixes lifetime issue)
         let julia_process_arc = self.julia_process.clone();
         let julia_spawn_time_arc = self.julia_spawn_time.clone();
         let bootstrap_secs = self.network_bootstrap_secs;
+        let policy_kill_triggered_arc = self.policy_kill_triggered.clone();
 
         tokio::spawn(async move {
             let mut check_interval = interval(Duration::from_secs(5));
@@ -1135,7 +1383,10 @@ julia_process: Arc::new(RwLock::new(None)),
                     let in_bootstrap = if let Some(spawn_time) = spawn_time {
                         let elapsed = spawn_time.elapsed().as_secs();
                         if elapsed < bootstrap_secs {
-                            debug!("Network watchdog: in bootstrap grace period ({}s / {}s)", elapsed, bootstrap_secs);
+                            debug!(
+                                "Network watchdog: in bootstrap grace period ({}s / {}s)",
+                                elapsed, bootstrap_secs
+                            );
                             true
                         } else {
                             false
@@ -1154,7 +1405,8 @@ julia_process: Arc::new(RwLock::new(None)),
                     match std::fs::read_to_string(&tcp_file) {
                         Ok(content) => {
                             let lines: Vec<&str> = content.lines().collect();
-                            for line in lines.iter().skip(1) { // Skip header
+                            for line in lines.iter().skip(1) {
+                                // Skip header
                                 let parts: Vec<&str> = line.split_whitespace().collect();
                                 if parts.len() >= 4 {
                                     // Parse remote_address (parts[2]) - format: "0100007F:1234" (hex_ip:hex_port)
@@ -1165,27 +1417,56 @@ julia_process: Arc::new(RwLock::new(None)),
                                         let hex_port = addr_parts[1];
 
                                         // Check if non-local (not 0100007F = 127.0.0.1 in little-endian hex)
-                                        if !hex_ip.starts_with("0100007F") &&
-                                           !hex_ip.starts_with("00000000000000000000000000000001") &&
-                                           hex_ip != "00000000" { // Not 0.0.0.0
+                                        if !hex_ip.starts_with("0100007F")
+                                            && !hex_ip
+                                                .starts_with("00000000000000000000000000000001")
+                                            && hex_ip != "00000000"
+                                        {
+                                            // Not 0.0.0.0
                                             // Convert hex IP to readable format for logging
-                                            let ip_u32 = u32::from_str_radix(hex_ip, 16).unwrap_or(0);
+                                            let ip_u32 =
+                                                u32::from_str_radix(hex_ip, 16).unwrap_or(0);
                                             let ip_bytes = ip_u32.to_le_bytes();
-                                            let ip_str = format!("{}.{}.{}.{}", ip_bytes[0], ip_bytes[1], ip_bytes[2], ip_bytes[3]);
+                                            let ip_str = format!(
+                                                "{}.{}.{}.{}",
+                                                ip_bytes[0], ip_bytes[1], ip_bytes[2], ip_bytes[3]
+                                            );
 
                                             // Convert hex port to decimal
-                                            let port = u16::from_str_radix(hex_port, 16).unwrap_or(0);
+                                            let port =
+                                                u16::from_str_radix(hex_port, 16).unwrap_or(0);
 
                                             error!("🚨 SECURITY VIOLATION: Julia Cortex attempting non-local connection to {}:{}", ip_str, port);
-                                            error!("   Issuing SIGKILL to enforce local-only policy");
+                                            error!(
+                                                "   Issuing SIGKILL to enforce local-only policy"
+                                            );
 
-                                            // Issue SIGKILL
-                                            unsafe {
-                                                libc::kill(pid as i32, libc::SIGKILL);
+                                            // SECURITY FIX: Validate PID belongs to Julia process before SIGKILL
+                                            // Check that /proc/[pid]/cmdline contains "julia" to prevent killing wrong process
+                                            let cmdline_path = format!("/proc/{}/cmdline", pid);
+                                            let is_julia = std::fs::read_to_string(&cmdline_path)
+                                                .map(|c| c.contains("julia"))
+                                                .unwrap_or(false);
+
+                                            if !is_julia {
+                                                error!("   WARNING: PID {} is not Julia, aborting SIGKILL", pid);
+                                                break;
                                             }
 
-                                            // Log to blackbox
-                                            if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
+// Issue SIGKILL
+                                             unsafe {
+                                                 libc::kill(pid as i32, libc::SIGKILL);
+                                             }
+
+                                             // CRITICAL: Mark this as a policy kill, not OOM
+                                             policy_kill_triggered_arc.store(true, Ordering::SeqCst);
+
+                                             // Log to blackbox
+                                            if let Ok(f) = std::fs::OpenOptions::new()
+                                                .create(true)
+                                                .append(true)
+                                                .open("/var/log/itheris/blackbox.log")
+                                            {
                                                 use std::io::{BufWriter, Write};
                                                 let mut writer = BufWriter::new(f);
                                                 let _ = writeln!(writer, "[{}] 🛑 NETWORK_KILL - Non-local connection detected to {}:{}, PID {} killed", chrono::Utc::now().to_rfc3339(), ip_str, port, pid);
@@ -1214,7 +1495,7 @@ julia_process: Arc::new(RwLock::new(None)),
 
 /// Check if a port is available for binding
 pub async fn is_port_available(port: u16) -> bool {
-    match tokio::net::TcpListener::bind(format!("0.0.0.0:{}", port)).await {
+    match tokio::net::TcpListener::bind(format!("127.0.0.1:{}", port)).await {
         Ok(_) => true,
         Err(e) => {
             debug!("Port {} is not available: {}", port, e);
@@ -1244,46 +1525,57 @@ struct PortBindingResult {
 }
 
 /// Attempt to bind to a port with automatic fallback
-async fn bind_to_available_port(preferred_port: u16, max_fallback_attempts: u16) -> Result<(tokio::net::TcpListener, PortBindingResult), String> {
+async fn bind_to_available_port(
+    preferred_port: u16,
+    max_fallback_attempts: u16,
+) -> Result<(tokio::net::TcpListener, PortBindingResult), String> {
     // First try the preferred port
-    let addr = SocketAddr::from(([0, 0, 0, 0], preferred_port));
+    let addr = SocketAddr::from(([127, 0, 0, 1], preferred_port));
 
     match tokio::net::TcpListener::bind(addr).await {
         Ok(listener) => {
             info!("✅ Successfully bound to preferred port {}", preferred_port);
-            Ok((listener, PortBindingResult {
-                port: preferred_port,
-                required_fallback: false,
-            }))
+            Ok((
+                listener,
+                PortBindingResult {
+                    port: preferred_port,
+                    required_fallback: false,
+                },
+            ))
         }
         Err(e) => {
             // Port is in use, try to find an alternative
             warn!("⚠️ Port {} is already in use: {}", preferred_port, e);
-            info!("🔍 Attempting to find an available port...", );
+            info!("🔍 Attempting to find an available port...",);
 
             match find_available_port(preferred_port + 1, max_fallback_attempts).await {
                 Some(available_port) => {
-                    let addr = SocketAddr::from(([0, 0, 0, 0], available_port));
+                    let addr = SocketAddr::from(([127, 0, 0, 1], available_port));
                     match tokio::net::TcpListener::bind(addr).await {
                         Ok(listener) => {
-                            warn!("⚠️ Using fallback port {} instead of {}", available_port, preferred_port);
-                            Ok((listener, PortBindingResult {
-                                port: available_port,
-                                required_fallback: true,
-                            }))
+                            warn!(
+                                "⚠️ Using fallback port {} instead of {}",
+                                available_port, preferred_port
+                            );
+                            Ok((
+                                listener,
+                                PortBindingResult {
+                                    port: available_port,
+                                    required_fallback: true,
+                                },
+                            ))
                         }
-                        Err(e) => {
-                            Err(format!("Failed to bind to fallback port {}: {}", available_port, e))
-                        }
+                        Err(e) => Err(format!(
+                            "Failed to bind to fallback port {}: {}",
+                            available_port, e
+                        )),
                     }
                 }
-                None => {
-                    Err(format!(
-                        "Could not find available port after {} attempts starting from {}",
-                        max_fallback_attempts + 1,
-                        preferred_port
-                    ))
-                }
+                None => Err(format!(
+                    "Could not find available port after {} attempts starting from {}",
+                    max_fallback_attempts + 1,
+                    preferred_port
+                )),
             }
         }
     }
@@ -1297,17 +1589,23 @@ async fn bind_to_available_port(preferred_port: u16, max_fallback_attempts: u16)
 async fn start_http_server(
     daemon: Arc<ItherisDaemon>,
     scope_enforcer: Arc<ScopeEnforcer>,
-    port: u16
+    port: u16,
 ) {
-    use axum::{Router, routing::{get, post}, Json, extract::Query, extract::State, response::IntoResponse, response::sse::{Event, Sse}};
     use axum::http::StatusCode;
+    use axum::{
+        extract::Query,
+        extract::State,
+        response::sse::{Event, Sse},
+        response::IntoResponse,
+        routing::{get, post},
+        Json, Router,
+    };
     use std::net::SocketAddr;
+    use std::time::Duration;
     use tower_http::compression::CompressionLayer;
     use tower_http::timeout::TimeoutLayer;
-    use std::time::Duration;
 
     info!("Starting HTTP server on port {}", port);
-
 
     #[derive(Clone)]
     struct DaemonState {
@@ -1339,7 +1637,10 @@ async fn start_http_server(
         extended: Option<bool>,
     }
 
-    async fn api_status(Query(query): Query<StatusQuery>, State(state): State<DaemonState>) -> Json<serde_json::Value> {
+    async fn api_status(
+        Query(query): Query<StatusQuery>,
+        State(state): State<DaemonState>,
+    ) -> Json<serde_json::Value> {
         let health = state.daemon.health_check().await;
         let kernel_stats = state.daemon.kernel.get_stats().await;
 
@@ -1390,11 +1691,15 @@ async fn start_http_server(
         approved: Option<bool>,
     }
 
-    async fn api_actions(Query(query): Query<ActionsQuery>, State(state): State<DaemonState>) -> Json<serde_json::Value> {
+    async fn api_actions(
+        Query(query): Query<ActionsQuery>,
+        State(state): State<DaemonState>,
+    ) -> Json<serde_json::Value> {
         let log = state.daemon.get_decision_log().await;
         let limit = query.limit.unwrap_or(50);
 
-        let filtered: Vec<_> = log.into_iter()
+        let filtered: Vec<_> = log
+            .into_iter()
             .filter(|r| query.approved.map(|a| r.approved == a).unwrap_or(true))
             .take(limit)
             .collect();
@@ -1425,7 +1730,10 @@ async fn start_http_server(
     }
 
     /// Approve action endpoint (POST)
-    async fn api_approve(State(state): State<DaemonState>, Json(action): Json<KernelAction>) -> Json<ApprovalResult> {
+    async fn api_approve(
+        State(state): State<DaemonState>,
+        Json(action): Json<KernelAction>,
+    ) -> Json<ApprovalResult> {
         Json(state.daemon.approve_action(action).await)
     }
 
@@ -1435,7 +1743,10 @@ async fn start_http_server(
         limit: Option<usize>,
     }
 
-    async fn api_log(Query(query): Query<LogQuery>, State(state): State<DaemonState>) -> Json<serde_json::Value> {
+    async fn api_log(
+        Query(query): Query<LogQuery>,
+        State(state): State<DaemonState>,
+    ) -> Json<serde_json::Value> {
         let log = state.daemon.get_decision_log().await;
         let limit = query.limit.unwrap_or(100);
 
@@ -1445,8 +1756,14 @@ async fn start_http_server(
         }))
     }
 
-    async fn trigger_recovery(State(state): State<DaemonState>, Json(payload): Json<serde_json::Value>) -> Json<serde_json::Value> {
-        let reason = payload.get("reason").and_then(|v| v.as_str()).unwrap_or("Manual trigger");
+    async fn trigger_recovery(
+        State(state): State<DaemonState>,
+        Json(payload): Json<serde_json::Value>,
+    ) -> Json<serde_json::Value> {
+        let reason = payload
+            .get("reason")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Manual trigger");
 
         warn!("🔧 Recovery mode triggered via HTTP API: {}", reason);
 
@@ -1458,8 +1775,12 @@ async fn start_http_server(
             .append(true)
             .open(recovery_log_path)
         {
-            let _ = writeln!(f, "[{}] RECOVERY_MODE_ENTERED - reason: {}, source: HTTP_API",
-                chrono::Utc::now().to_rfc3339(), reason);
+            let _ = writeln!(
+                f,
+                "[{}] RECOVERY_MODE_ENTERED - reason: {}, source: HTTP_API",
+                chrono::Utc::now().to_rfc3339(),
+                reason
+            );
         }
 
         Json(serde_json::json!({
@@ -1503,17 +1824,27 @@ async fn start_http_server(
         let validation = state.scope_enforcer.validate(&target);
 
         if !validation.allowed {
-            let reason = validation.reason.clone().unwrap_or_else(|| "Target not allowed".to_string());
+            let reason = validation
+                .reason
+                .clone()
+                .unwrap_or_else(|| "Target not allowed".to_string());
             warn!("🚫 Recon blocked by Warden's RoE: {}", reason);
-            return (StatusCode::FORBIDDEN, Json(ReconResponse {
-                status: "error".to_string(),
-                message: format!("Target in Blacklist: {}", reason),
-                target: Some(target),
-                findings: None,
-            })).into_response();
+            return (
+                StatusCode::FORBIDDEN,
+                Json(ReconResponse {
+                    status: "error".to_string(),
+                    message: format!("Target in Blacklist: {}", reason),
+                    target: Some(target),
+                    findings: None,
+                }),
+            )
+                .into_response();
         }
 
-        info!("✅ Target {} passed Warden's RoE validation (type: {})", target, validation.target_type);
+        info!(
+            "✅ Target {} passed Warden's RoE validation (type: {})",
+            target, validation.target_type
+        );
 
         // STEP 2: Dispatch to Warden IPC and return real sanction/response.
         info!("🔄 Dispatching recon to Julia brain via IPC...");
@@ -1523,12 +1854,16 @@ async fn start_http_server(
             Ok(stream) => stream,
             Err(e) => {
                 error!("❌ Recon IPC connect failed ({}): {}", socket_path, e);
-                return (StatusCode::BAD_GATEWAY, Json(ReconResponse {
-                    status: "error".to_string(),
-                    message: "Recon dispatch failed: could not reach IPC server".to_string(),
-                    target: Some(target),
-                    findings: None,
-                })).into_response();
+                return (
+                    StatusCode::BAD_GATEWAY,
+                    Json(ReconResponse {
+                        status: "error".to_string(),
+                        message: "Recon dispatch failed: could not reach IPC server".to_string(),
+                        target: Some(target),
+                        findings: None,
+                    }),
+                )
+                    .into_response();
             }
         };
 
@@ -1538,26 +1873,45 @@ async fn start_http_server(
             "params": { "target": target }
         });
         let request_line = format!("{}\n", request);
-        if let Err(e) = tokio::io::AsyncWriteExt::write_all(&mut stream, request_line.as_bytes()).await {
+        if let Err(e) =
+            tokio::io::AsyncWriteExt::write_all(&mut stream, request_line.as_bytes()).await
+        {
             error!("❌ Recon IPC write failed: {}", e);
-            return (StatusCode::BAD_GATEWAY, Json(ReconResponse {
-                status: "error".to_string(),
-                message: "Recon dispatch failed: write error".to_string(),
-                target: request.get("params").and_then(|p| p.get("target")).and_then(|t| t.as_str()).map(|s| s.to_string()),
-                findings: None,
-            })).into_response();
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(ReconResponse {
+                    status: "error".to_string(),
+                    message: "Recon dispatch failed: write error".to_string(),
+                    target: request
+                        .get("params")
+                        .and_then(|p| p.get("target"))
+                        .and_then(|t| t.as_str())
+                        .map(|s| s.to_string()),
+                    findings: None,
+                }),
+            )
+                .into_response();
         }
 
         let mut reader = tokio::io::BufReader::new(stream);
         let mut response_line = String::new();
-        if let Err(e) = tokio::io::AsyncBufReadExt::read_line(&mut reader, &mut response_line).await {
+        if let Err(e) = tokio::io::AsyncBufReadExt::read_line(&mut reader, &mut response_line).await
+        {
             error!("❌ Recon IPC read failed: {}", e);
-            return (StatusCode::BAD_GATEWAY, Json(ReconResponse {
-                status: "error".to_string(),
-                message: "Recon dispatch failed: read error".to_string(),
-                target: request.get("params").and_then(|p| p.get("target")).and_then(|t| t.as_str()).map(|s| s.to_string()),
-                findings: None,
-            })).into_response();
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(ReconResponse {
+                    status: "error".to_string(),
+                    message: "Recon dispatch failed: read error".to_string(),
+                    target: request
+                        .get("params")
+                        .and_then(|p| p.get("target"))
+                        .and_then(|t| t.as_str())
+                        .map(|s| s.to_string()),
+                    findings: None,
+                }),
+            )
+                .into_response();
         }
 
         let trimmed = response_line.trim();
@@ -1572,28 +1926,54 @@ async fn start_http_server(
                 };
                 let findings = match v.get("result") {
                     Some(serde_json::Value::String(s)) => {
-                        serde_json::from_str::<serde_json::Value>(s).ok().or_else(|| Some(serde_json::Value::String(s.clone())))
+                        serde_json::from_str::<serde_json::Value>(s)
+                            .ok()
+                            .or_else(|| Some(serde_json::Value::String(s.clone())))
                     }
                     Some(other) => Some(other.clone()),
                     None => None,
                 };
 
-                let http_status = if approved { StatusCode::OK } else { StatusCode::FORBIDDEN };
-                (http_status, Json(ReconResponse {
-                    status: status.to_string(),
-                    message: v.get("error").and_then(|e| e.as_str()).unwrap_or(message).to_string(),
-                    target: request.get("params").and_then(|p| p.get("target")).and_then(|t| t.as_str()).map(|s| s.to_string()),
-                    findings,
-                })).into_response()
+                let http_status = if approved {
+                    StatusCode::OK
+                } else {
+                    StatusCode::FORBIDDEN
+                };
+                (
+                    http_status,
+                    Json(ReconResponse {
+                        status: status.to_string(),
+                        message: v
+                            .get("error")
+                            .and_then(|e| e.as_str())
+                            .unwrap_or(message)
+                            .to_string(),
+                        target: request
+                            .get("params")
+                            .and_then(|p| p.get("target"))
+                            .and_then(|t| t.as_str())
+                            .map(|s| s.to_string()),
+                        findings,
+                    }),
+                )
+                    .into_response()
             }
             Err(e) => {
                 error!("❌ Recon IPC parse failed: {}", e);
-                (StatusCode::BAD_GATEWAY, Json(ReconResponse {
-                    status: "error".to_string(),
-                    message: "Recon dispatch failed: invalid IPC response".to_string(),
-                    target: request.get("params").and_then(|p| p.get("target")).and_then(|t| t.as_str()).map(|s| s.to_string()),
-                    findings: None,
-                })).into_response()
+                (
+                    StatusCode::BAD_GATEWAY,
+                    Json(ReconResponse {
+                        status: "error".to_string(),
+                        message: "Recon dispatch failed: invalid IPC response".to_string(),
+                        target: request
+                            .get("params")
+                            .and_then(|p| p.get("target"))
+                            .and_then(|t| t.as_str())
+                            .map(|s| s.to_string()),
+                        findings: None,
+                    }),
+                )
+                    .into_response()
             }
         }
     }
@@ -1761,19 +2141,21 @@ async fn start_http_server(
     }
     */
 
-
     /// SSE streaming endpoint for browser telemetry with 250ms throttling
     async fn sse_stream_handler(
-        State(state): State<DaemonState>
-    ) -> Result<Sse<impl futures::stream::Stream<Item = Result<Event, std::convert::Infallible>>>, (StatusCode, String)> {
+        State(state): State<DaemonState>,
+    ) -> Result<
+        Sse<impl futures::stream::Stream<Item = Result<Event, std::convert::Infallible>>>,
+        (StatusCode, String),
+    > {
         use serde_json::json;
-        
+
         let mut rx = state.broadcast_tx.subscribe();
-        
+
         let stream = async_stream::stream! {
             let mut throttle_interval = tokio::time::interval(std::time::Duration::from_millis(250));
             let mut latest_message: Option<String> = None;
-            
+
             loop {
                 tokio::select! {
                     result = rx.recv() => {
@@ -1806,7 +2188,7 @@ async fn start_http_server(
                 }
             }
         };
-        
+
         Ok(Sse::new(stream))
     }
 
@@ -1819,13 +2201,19 @@ async fn start_http_server(
         limit: Option<usize>,
     }
 
-    async fn api_system_processes(Query(query): Query<ProcessQuery>, State(state): State<DaemonState>) -> Json<serde_json::Value> {
+    async fn api_system_processes(
+        Query(query): Query<ProcessQuery>,
+        State(state): State<DaemonState>,
+    ) -> Json<serde_json::Value> {
         use std::process::Command;
-        
+
         let limit = query.limit.unwrap_or(50);
         let mut processes = Vec::new();
-        
-        if let Ok(output) = Command::new("ps").args(["-eo", "pid,comm,%cpu,%mem,stat", "--no-headers"]).output() {
+
+        if let Ok(output) = Command::new("ps")
+            .args(["-eo", "pid,comm,%cpu,%mem,stat", "--no-headers"])
+            .output()
+        {
             if let Ok(stdout) = String::from_utf8(output.stdout) {
                 for line in stdout.lines().take(limit) {
                     let parts: Vec<&str> = line.split_whitespace().collect();
@@ -1841,7 +2229,7 @@ async fn start_http_server(
                 }
             }
         }
-        
+
         Json(serde_json::json!({ "processes": processes, "count": processes.len() }))
     }
 
@@ -1854,14 +2242,17 @@ async fn start_http_server(
         path: Option<String>,
     }
 
-    async fn api_fs_browse(Query(query): Query<FsQuery>, State(_state): State<DaemonState>) -> Json<serde_json::Value> {
+    async fn api_fs_browse(
+        Query(query): Query<FsQuery>,
+        State(_state): State<DaemonState>,
+    ) -> Json<serde_json::Value> {
         let base_path = query.path.unwrap_or_else(|| "/tmp".to_string());
         let safe_path = if base_path.starts_with("/tmp") || base_path.starts_with("/home") {
             base_path
         } else {
             "/tmp".to_string()
         };
-        
+
         let mut entries = Vec::new();
         if let Ok(dir) = std::fs::read_dir(&safe_path) {
             for entry in dir.filter_map(|e| e.ok()) {
@@ -1872,7 +2263,7 @@ async fn start_http_server(
                 }
             }
         }
-        
+
         Json(serde_json::json!({ "path": safe_path, "entries": entries }))
     }
 
@@ -1895,10 +2286,10 @@ async fn start_http_server(
         Json(payload): Json<IpBanRequest>,
     ) -> Json<serde_json::Value> {
         warn!("IP ban requested for {}: {:?}", payload.ip, payload.reason);
-        Json(serde_json::json!({ 
-            "success": true, 
+        Json(serde_json::json!({
+            "success": true,
             "message": format!("IP {} banned", payload.ip),
-            "ip": payload.ip 
+            "ip": payload.ip
         }))
     }
 
@@ -1953,12 +2344,10 @@ async fn start_http_server(
                     "trust_level": level,
                 }))
             }
-            Err(e) => {
-                Json(serde_json::json!({
-                    "success": false,
-                    "error": e,
-                }))
-            }
+            Err(e) => Json(serde_json::json!({
+                "success": false,
+                "error": e,
+            })),
         }
     }
 
@@ -1984,7 +2373,10 @@ async fn start_http_server(
         .route("/api/security/blacklist", get(api_security_blacklist))
         .route("/api/security/ip-ban", post(api_security_ip_ban))
         // Brain configuration
-        .route("/api/brain/config", get(api_brain_config).post(api_brain_config_update))
+        .route(
+            "/api/brain/config",
+            get(api_brain_config).post(api_brain_config_update),
+        )
         // Kernel configuration
         .route("/api/kernel/config", get(api_kernel_config))
         .route("/api/kernel/trust", post(api_kernel_trust))
@@ -2005,17 +2397,23 @@ async fn start_http_server(
         .unwrap_or(true);
 
     if strict_http_port {
-        let addr = SocketAddr::from(([0, 0, 0, 0], port));
+        let addr = SocketAddr::from(([127, 0, 0, 1], port));
         let _listener = match tokio::net::TcpListener::bind(addr).await {
             Ok(listener) => {
-                info!("🌐 HTTP API server listening on http://{} (STRICT MODE)", addr);
+                info!(
+                    "🌐 HTTP API server listening on http://{} (STRICT MODE)",
+                    addr
+                );
                 if let Err(e) = axum::serve(listener, app).await {
                     error!("❌ HTTP server error: {}", e);
                 }
                 return;
             }
             Err(e) => {
-                warn!("⚠️ Strict port {} unavailable ({}), falling back to available port...", port, e);
+                warn!(
+                    "⚠️ Strict port {} unavailable ({}), falling back to available port...",
+                    port, e
+                );
                 // Fall through to fallback logic below
             }
         };
@@ -2026,11 +2424,17 @@ async fn start_http_server(
     match bind_to_available_port(port, MAX_FALLBACK_ATTEMPTS).await {
         Ok((listener, binding_result)) => {
             let actual_port = binding_result.port;
-            let addr = SocketAddr::from(([0, 0, 0, 0], actual_port));
+            let addr = SocketAddr::from(([127, 0, 0, 1], actual_port));
 
             if binding_result.required_fallback {
-                warn!("⚠️ HTTP server started on fallback port {} (port {} was in use)", actual_port, port);
-                info!("🌐 HTTP API server listening on http://{} (FALLBACK MODE)", addr);
+                warn!(
+                    "⚠️ HTTP server started on fallback port {} (port {} was in use)",
+                    actual_port, port
+                );
+                info!(
+                    "🌐 HTTP API server listening on http://{} (FALLBACK MODE)",
+                    addr
+                );
             } else {
                 info!("🌐 HTTP API server listening on http://{}", addr);
             }
@@ -2055,7 +2459,11 @@ async fn start_http_server(
         Err(e) => {
             error!("❌ Failed to start HTTP server: {}", e);
             error!("   The daemon cannot start without an HTTP API server.");
-            error!("   Please ensure no other process is using ports {}-{}", port, port + MAX_FALLBACK_ATTEMPTS);
+            error!(
+                "   Please ensure no other process is using ports {}-{}",
+                port,
+                port + MAX_FALLBACK_ATTEMPTS
+            );
         }
     }
 }
@@ -2092,7 +2500,10 @@ async fn async_main() -> Result<(), String> {
         }
 
         let kernel = Arc::new(ItherisDaemonKernel::new());
-        kernel.initialize().await.map_err(|e| format!("Kernel init failed: {}", e))?;
+        kernel
+            .initialize()
+            .await
+            .map_err(|e| format!("Kernel init failed: {}", e))?;
         kernel.enter_recovery_mode().await;
 
         let recovery_log_path = "/var/log/itheris/recovery.log";
@@ -2101,8 +2512,12 @@ async fn async_main() -> Result<(), String> {
             .append(true)
             .open(recovery_log_path)
         {
-            let _ = writeln!(f, "[{}] RECOVERY_MODE_ENTERED - reason: {}, source: CLI",
-                chrono::Utc::now().to_rfc3339(), reason);
+            let _ = writeln!(
+                f,
+                "[{}] RECOVERY_MODE_ENTERED - reason: {}, source: CLI",
+                chrono::Utc::now().to_rfc3339(),
+                reason
+            );
         }
 
         #[cfg(feature = "observability")]
@@ -2131,21 +2546,21 @@ async fn async_main() -> Result<(), String> {
             .with_exporter(
                 opentelemetry_otlp::new_exporter()
                     .tonic()
-                    .with_endpoint("http://localhost:4317") // Default OTLP endpoint
+                    .with_endpoint("http://localhost:4317"), // Default OTLP endpoint
             )
             .install_batch(trace_sdk::runtime::Tokio)
-            .install_batch(trace_sdk::runtime::Tokio).expect("Failed to install OpenTelemetry tracer");
+            .install_batch(trace_sdk::runtime::Tokio)
+            .expect("Failed to install OpenTelemetry tracer");
 
         // Set global tracer
         opentelemetry::global::set_tracer(tracer);
 
         // Set up tracing subscriber with EnvFilter
-        let subscriber = tracing_subscriber::registry()
-            .with(fmt_layer)
-            .with(
-                EnvFilter::try_from_default_env()
-                    .unwrap_or_else(|_| "itheris_daemon=info,tower_http=debug,axum::rejection=trace".into())
-            );
+        let subscriber = tracing_subscriber::registry().with(fmt_layer).with(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+                "itheris_daemon=info,tower_http=debug,axum::rejection=trace".into()
+            }),
+        );
 
         tracing::subscriber::set_global_default(subscriber)
             .expect("setting tracing subscriber failed");
@@ -2153,9 +2568,15 @@ async fn async_main() -> Result<(), String> {
         info!("===========================================");
         info!("  ITHERIS Sovereign Runtime Daemon v1.0");
         info!("===========================================");
-        info!("Performance: {} worker threads, {} blocking threads",
-            std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4),
-            std::thread::available_parallelism().map(|n| n.get() * 2).unwrap_or(8));
+        info!(
+            "Performance: {} worker threads, {} blocking threads",
+            std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(4),
+            std::thread::available_parallelism()
+                .map(|n| n.get() * 2)
+                .unwrap_or(8)
+        );
     }
 
     #[cfg(not(feature = "observability"))]
@@ -2168,9 +2589,15 @@ async fn async_main() -> Result<(), String> {
         info!("===========================================");
         info!("  ITHERIS Sovereign Runtime Daemon v1.0");
         info!("===========================================");
-        info!("Performance: {} worker threads, {} blocking threads",
-            std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4),
-            std::thread::available_parallelism().map(|n| n.get() * 2).unwrap_or(8));
+        info!(
+            "Performance: {} worker threads, {} blocking threads",
+            std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(4),
+            std::thread::available_parallelism()
+                .map(|n| n.get() * 2)
+                .unwrap_or(8)
+        );
     }
 
     // Initialize signal handlers for graceful shutdown and socket cleanup
@@ -2184,19 +2611,18 @@ async fn async_main() -> Result<(), String> {
 
     // Initialize Scope Enforcer (Rules of Engagement) from scope.toml
     // Try multiple possible paths to support running from project root or from daemon directory
-    let scope_config_path = std::env::var("ITHERIS_SCOPE_PATH")
-        .unwrap_or_else(|_| {
-            // Check project-root relative path first, then sibling path
-            if std::path::Path::new("./itheris-daemon/scope.toml").exists() {
-                "./itheris-daemon/scope.toml".to_string()
-            } else if std::path::Path::new("./scope.toml").exists() {
-                "./scope.toml".to_string()
-            } else if std::path::Path::new("../itheris-daemon/scope.toml").exists() {
-                "../itheris-daemon/scope.toml".to_string()
-            } else {
-                "./itheris-daemon/scope.toml".to_string() // Default for error message
-            }
-        });
+    let scope_config_path = std::env::var("ITHERIS_SCOPE_PATH").unwrap_or_else(|_| {
+        // Check project-root relative path first, then sibling path
+        if std::path::Path::new("./itheris-daemon/scope.toml").exists() {
+            "./itheris-daemon/scope.toml".to_string()
+        } else if std::path::Path::new("./scope.toml").exists() {
+            "./scope.toml".to_string()
+        } else if std::path::Path::new("../itheris-daemon/scope.toml").exists() {
+            "../itheris-daemon/scope.toml".to_string()
+        } else {
+            "./itheris-daemon/scope.toml".to_string() // Default for error message
+        }
+    });
 
     let strict_scope = std::env::var("ITHERIS_STRICT_SCOPE")
         .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
@@ -2209,10 +2635,13 @@ async fn async_main() -> Result<(), String> {
                 info!("✅ Scope Enforcer loaded from {}", scope_config_path);
                 info!("   RoE Config: {}", enforcer.get_config_summary());
                 Arc::new(enforcer)
-            },
+            }
             Err(e) => {
                 if strict_scope {
-                    debug!("Failed to load scope policy from: {} with error: {}", scope_config_path, e);
+                    debug!(
+                        "Failed to load scope policy from: {} with error: {}",
+                        scope_config_path, e
+                    );
                     return Err(format!(
                         "Failed to load scope policy with ITHERIS_STRICT_SCOPE enabled"
                     ));
@@ -2243,12 +2672,14 @@ async fn async_main() -> Result<(), String> {
 
     let registry_dir = std::env::var("ITHERIS_CLAW_REGISTRY")
         .unwrap_or_else(|_| "adaptive-kernel/registry/claws".to_string());
-    let project_path = std::env::var("ITHERIS_PROJECT_PATH")
-        .unwrap_or_else(|_| ".".to_string());
+    let project_path = std::env::var("ITHERIS_PROJECT_PATH").unwrap_or_else(|_| ".".to_string());
 
-    let orchestrator = Arc::new(tokio::sync::Mutex::new(
-        itheris::Orchestrator::new(&registry_dir, scope_enforcer.clone(), token_secret, &project_path)
-    ));
+    let orchestrator = Arc::new(tokio::sync::Mutex::new(itheris::Orchestrator::new(
+        &registry_dir,
+        scope_enforcer.clone(),
+        token_secret,
+        &project_path,
+    )));
 
     // Start Proactive Scheduler
     let scheduler_config = scheduler::SchedulerConfig::default();
@@ -2268,7 +2699,10 @@ async fn async_main() -> Result<(), String> {
         loop {
             let current_mode = *grpc_state_for_isolation.cognitive_mode.read().await;
             if current_mode != last_mode {
-                info!("Cognitive mode changed: {:?} -> {:?}", last_mode, current_mode);
+                info!(
+                    "Cognitive mode changed: {:?} -> {:?}",
+                    last_mode, current_mode
+                );
                 last_mode = current_mode;
             }
             tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
@@ -2290,12 +2724,18 @@ async fn async_main() -> Result<(), String> {
                 break;
             }
             if attempt == 0 {
-                warn!("⚠️ gRPC port {} is in use, trying fallback ports...", grpc_port);
+                warn!(
+                    "⚠️ gRPC port {} is in use, trying fallback ports...",
+                    grpc_port
+                );
             }
         }
 
         if actual_port != grpc_port {
-            warn!("⚠️ gRPC server starting on fallback port {} (port {} was in use)", actual_port, grpc_port);
+            warn!(
+                "⚠️ gRPC server starting on fallback port {} (port {} was in use)",
+                actual_port, grpc_port
+            );
         }
 
         info!("🔌 Starting gRPC server on port {}...", actual_port);
@@ -2304,32 +2744,22 @@ async fn async_main() -> Result<(), String> {
                 info!("✅ gRPC server running on port {}", actual_port);
             }
             Err(e) => {
-                error!("❌ gRPC server failed to start on port {}: {}", actual_port, e);
+                error!(
+                    "❌ gRPC server failed to start on port {}: {}",
+                    actual_port, e
+                );
             }
         }
     });
-    info!("🔌 gRPC server configured on port {} (health check: grpc://localhost:{}/health)", config.grpc_port, config.grpc_port);
+    info!(
+        "🔌 gRPC server configured on port {} (health check: grpc://localhost:{}/health)",
+        config.grpc_port, config.grpc_port
+    );
 
-    // Start Action Listener
-    let grpc_state_for_actions = grpc_state.clone();
-    let actions_socket = std::env::var("ITHERIS_ACTIONS_SOCKET_PATH")
-        .unwrap_or_else(|_| "/run/itheris/itheris_actions.sock".to_string());
-    tokio::spawn(async move {
-        start_action_listener(&actions_socket, grpc_state_for_actions).await;
-    });
-
-    // Start Itheris Bridge Protocol (Action/Result pattern for Julia Brain)
-    // Using a different socket path from IPC server to avoid binding conflicts
-    let grpc_state_for_bridge = grpc_state.clone();
-    let legos_path = std::path::PathBuf::from("./legos");
-    let bridge_state = BridgeProtocolState::new(legos_path, grpc_state_for_bridge);
-    let bridge_socket = std::env::var("ITHERIS_BRIDGE_SOCKET_PATH")
-        .unwrap_or_else(|_| "/run/itheris/itheris_bridge.sock".to_string());
-    let bridge_socket_log = bridge_socket.clone();
-    tokio::spawn(async move {
-        start_bridge_server(&bridge_socket, bridge_state).await;
-    });
-    info!("🌉 Bridge Protocol will start on {}", bridge_socket_log);
+    // NOTE: Action and Bridge listeners removed - start_ipc_server() in ipc_server.rs
+    // already handles itheris_actions.sock and itheris_bridge.sock with the correct
+    // Warden Protocol format ({"intent":...}). Previously these duplicate listeners
+    // caused ECONNREFUSED errors when Julia connected to the wrong socket handler.
 
     // Start Chronos Scheduler
     tokio::spawn(async move {
@@ -2364,7 +2794,10 @@ async fn async_main() -> Result<(), String> {
     // Initialize LLM client (optional - chat works without it with fallback responses)
     let llm_client = itheris::llm_client::create_llm_client();
     if let Some(ref _client) = llm_client {
-        info!("✅ LLM client initialized (model: {})", "llama-3.1-8b-instant");
+        info!(
+            "✅ LLM client initialized (model: {})",
+            "llama-3.1-8b-instant"
+        );
     } else {
         info!("ℹ️  Operating in local-only mode - no external LLM client configured");
     }
@@ -2378,17 +2811,18 @@ async fn async_main() -> Result<(), String> {
         .map(|h| h.join(".itheris"))
         .unwrap_or_else(|| std::path::PathBuf::from("./.itheris"));
 
-    let user_store = Arc::new(itheris::UserStore::new(&data_dir)
-        .map_err(|e| format!("Failed to initialize user store: {}", e))?);
+    let user_store = Arc::new(
+        itheris::UserStore::new(&data_dir)
+            .map_err(|e| format!("Failed to initialize user store: {}", e))?,
+    );
     info!("✅ User store initialized at {:?}", data_dir);
 
     // Initialize JWT Auth
-    let jwt_secret = std::env::var("ITHERIS_JWT_SECRET")
-        .unwrap_or_else(|_| {
-            // Generate random secret if not set
-            let random_bytes: [u8; 32] = rand::random();
-            hex::encode(random_bytes)
-        });
+    let jwt_secret = std::env::var("ITHERIS_JWT_SECRET").unwrap_or_else(|_| {
+        // Generate random secret if not set
+        let random_bytes: [u8; 32] = rand::random();
+        hex::encode(random_bytes)
+    });
     let jwt_auth = Arc::new(itheris::JWTAuth::from_secret(&jwt_secret));
 
     let _user_session_manager = Arc::new(itheris::UserSessionManager::new(
@@ -2412,13 +2846,16 @@ async fn async_main() -> Result<(), String> {
     info!("📡 SSE ZMQ subscriber started - receiving metrics from Julia kernel");
 
     // Create default admin user if none exists (handled by UserStore)
-    info!("👤 Default user available: admin / changeme (change after first login)");
+    // SECURITY: Default admin user creation removed for secure bootstrap
 
     // Initialize voice service (STT/TTS)
     let voice_service = itheris::start_voice_service();
     if let Some(ref voice) = voice_service {
         if voice.is_available() {
-            info!("✅ Voice service initialized (wake word: \"{}\")", voice.config().wake_word);
+            info!(
+                "✅ Voice service initialized (wake word: \"{}\")",
+                voice.config().wake_word
+            );
         } else {
             info!("ℹ️  Voice service available but no external API configured - operating in local-only mode");
         }

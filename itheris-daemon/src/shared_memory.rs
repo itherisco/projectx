@@ -9,11 +9,11 @@
 //! - Ring buffer: 256 entries
 //! - Message format: IPCMessage struct
 
+use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 use thiserror::Error;
-use serde::{Serialize, Deserialize};
 
 /// Shared memory path
 pub const SHM_PATH: &str = "/dev/shm/itheris_ipc";
@@ -21,7 +21,10 @@ pub const SHM_PATH: &str = "/dev/shm/itheris_ipc";
 /// CRITICAL: Must match Julia's SHM_SIZE exactly for memory geometry parity
 pub const SHM_SIZE: usize = 0x0400_0000;
 /// Runtime assertion to verify size at compile time
-const _: () = assert!(SHM_SIZE == 0x0400_0000, "SHM_SIZE mismatch - must be 64MB for Rust-Julia parity");
+const _: () = assert!(
+    SHM_SIZE == 0x0400_0000,
+    "SHM_SIZE mismatch - must be 64MB for Rust-Julia parity"
+);
 /// Number of ring buffer entries
 pub const RING_BUFFER_ENTRIES: usize = 1024;
 /// Maximum payload size per entry
@@ -97,9 +100,9 @@ impl IPCMessage {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis() as u64;
-        
+
         let sequence = SEQUENCE_COUNTER.fetch_add(1, Ordering::Relaxed);
-        
+
         let header = IPCMessageHeader {
             magic: IPC_MAGIC,
             version: IPC_VERSION,
@@ -110,21 +113,21 @@ impl IPCMessage {
             payload_size: payload.len() as u32,
             checksum: 0, // Will be calculated
         };
-        
+
         // Calculate simple checksum
         let checksum = Self::calculate_checksum(&header, &payload);
-        
+
         Self {
             header: IPCMessageHeader { checksum, ..header },
             payload,
         }
     }
-    
+
     /// Calculate checksum for message
     fn calculate_checksum(header: &IPCMessageHeader, payload: &[u8]) -> u32 {
         use std::collections::hash_map::DefaultHasher;
         use std::hash::{Hash, Hasher};
-        
+
         let mut hasher = DefaultHasher::new();
         // Copy fields to avoid alignment issues with packed struct
         let magic = header.magic;
@@ -138,10 +141,10 @@ impl IPCMessage {
         sequence.hash(&mut hasher);
         timestamp.hash(&mut hasher);
         payload.hash(&mut hasher);
-        
+
         (hasher.finish() & 0xFFFFFFFF) as u32
     }
-    
+
     /// Validate message checksum
     pub fn validate(&self) -> bool {
         // Create a copy of header with zeroed checksum for validation
@@ -192,21 +195,27 @@ pub struct RingBuffer {
 /// Total size: 4240 bytes
 #[repr(C, align(8))]
 pub struct IPCEntry {
-    pub magic: u32,          // 0x00 - "ITHR" (0x49544852)
-    pub version: u16,        // 0x04 - Protocol version (0x0001)
-    pub entry_type: u8,      // 0x06 - Entry type
-    pub flags: u8,           // 0x07 - Flags
-    pub length: u32,         // 0x08 - Payload length (max 4096)
-    pub identity: [u8; 32],  // 0x0C - Cryptographic identity
+    pub magic: u32,             // 0x00 - "ITHR" (0x49544852)
+    pub version: u16,           // 0x04 - Protocol version (0x0001)
+    pub entry_type: u8,         // 0x06 - Entry type
+    pub flags: u8,              // 0x07 - Flags
+    pub length: u32,            // 0x08 - Payload length (max 4096)
+    pub identity: [u8; 32],     // 0x0C - Cryptographic identity
     pub message_hash: [u8; 32], // 0x2C - SHA-256 hash of payload
-    pub signature: [u8; 64], // 0x4C - Ed25519/HMAC signature
-    pub payload: [u8; 4096], // 0x94 - Variable length payload
-    pub checksum: u32,       // 0x1094 - CRC32
+    pub signature: [u8; 64],    // 0x4C - Ed25519/HMAC signature
+    pub payload: [u8; 4096],    // 0x94 - Variable length payload
+    pub checksum: u32,          // 0x1094 - CRC32
 }
 
 // Compile-time assertion for struct layout validation
-const _: () = assert!(std::mem::size_of::<IPCEntry>() == 4240, "IPCEntry must be 4240 bytes");
-const _: () = assert!(std::mem::align_of::<IPCEntry>() == 8, "IPCEntry must be 8-byte aligned");
+const _: () = assert!(
+    std::mem::size_of::<IPCEntry>() == 4240,
+    "IPCEntry must be 4240 bytes"
+);
+const _: () = assert!(
+    std::mem::align_of::<IPCEntry>() == 8,
+    "IPCEntry must be 8-byte aligned"
+);
 
 // Byte offset constants for cross-process field access
 impl IPCEntry {
@@ -225,11 +234,11 @@ impl IPCEntry {
 /// Shared memory ring buffer header - maps to shared memory at offset 0
 #[repr(C)]
 pub struct ShmRingBufferHeader {
-    pub magic: u32,          // 0x00 - "ITHR" (0x49544852)
-    pub version: u16,        // 0x04 - Protocol version (0x0001)
-    pub padding: u16,        // 0x06 - Alignment padding
-    pub head: AtomicUsize,   // 0x08 - Producer cursor (Julia→Rust)
-    pub tail: AtomicUsize,   // 0x10 - Consumer cursor (Julia→Rust)
+    pub magic: u32,                                  // 0x00 - "ITHR" (0x49544852)
+    pub version: u16,                                // 0x04 - Protocol version (0x0001)
+    pub padding: u16,                                // 0x06 - Alignment padding
+    pub head: AtomicUsize,                           // 0x08 - Producer cursor (Julia→Rust)
+    pub tail: AtomicUsize,                           // 0x10 - Consumer cursor (Julia→Rust)
     pub occupied: [AtomicBool; RING_BUFFER_ENTRIES], // 0x18 - Per-slot claim flags
 }
 
@@ -237,7 +246,7 @@ impl ShmRingBufferHeader {
     pub const MAGIC: u32 = IPC_MAGIC;
     pub const VERSION: u16 = IPC_VERSION;
     pub const SIZE: usize = std::mem::size_of::<Self>();
-    
+
     /// Get the occupied flag pointer for a specific slot (for atomic CAS)
     pub fn occupied_ptr(&self, slot: usize) -> *mut AtomicBool {
         &self.occupied[slot % RING_BUFFER_ENTRIES] as *const _ as *mut _
@@ -254,7 +263,7 @@ impl ShmRingBuffer {
     /// Safety: ptr must point to valid shared memory region of SHM_SIZE bytes
     pub unsafe fn from_raw_ptr(ptr: *mut u8) -> IPCResult<Self> {
         let header = &*(ptr as *const ShmRingBufferHeader);
-        
+
         // Validate magic to catch misaligned memory or missing initialization
         if header.magic != ShmRingBufferHeader::MAGIC {
             // Initialize fresh shared memory
@@ -262,44 +271,47 @@ impl ShmRingBuffer {
             std::ptr::write((ptr as *mut u16).add(2), IPC_VERSION);
             std::ptr::write((ptr as *mut u16).add(3), 0); // padding
         }
-        
+
         let header_size = ShmRingBufferHeader::SIZE;
         let payload_base = ptr.add(header_size);
-        
-        Ok(ShmRingBuffer { header, payload_base })
+
+        Ok(ShmRingBuffer {
+            header,
+            payload_base,
+        })
     }
-    
+
     /// Push a message to shared memory ring buffer
     /// Uses CAS (Compare-And-Swap) for atomic slot reservation to prevent race conditions
     pub fn push(&self, message: &IPCMessage) -> IPCResult<()> {
         let head = self.header.head.load(Ordering::Acquire);
         let tail = self.header.tail.load(Ordering::Acquire);
-        
+
         // Check for buffer full
         if head - tail >= RING_BUFFER_ENTRIES {
             return Err(IPCError::BufferFull);
         }
-        
+
         let slot = head % RING_BUFFER_ENTRIES;
-        
+
         // CAS loop: Atomically claim the slot if not already occupied
         // This prevents race conditions where multiple producers could
         // both think a slot is free and collide
         loop {
             // Load current occupied state
             let occupied = self.header.occupied[slot].load(Ordering::Acquire);
-            
+
             if occupied {
                 // Slot is taken - buffer is full (another producer claimed it)
                 return Err(IPCError::BufferFull);
             }
-            
+
             // Try to atomically claim the slot: false -> true
             match self.header.occupied[slot].compare_exchange(
-                false,  // expected current value
-                true,   // new value to set
+                false,             // expected current value
+                true,              // new value to set
                 Ordering::AcqRel,  // success ordering
-                Ordering::Acquire  // failure ordering
+                Ordering::Acquire, // failure ordering
             ) {
                 Ok(_) => break, // Successfully claimed the slot
                 Err(_) => {
@@ -308,40 +320,40 @@ impl ShmRingBuffer {
                     continue;
                 }
             }
-}
-        
+        }
+
         // Verify message authenticity before writing to shared memory
         // All messages must have a valid signature field in the payload
         let payload_str = String::from_utf8_lossy(&message.payload);
         if !payload_str.contains("\"signature\":") || payload_str.contains("\"signature\":null") {
             log::error!("[IPC] SECURITY VIOLATION: Unsigned message rejected in push()");
             self.header.occupied[slot].store(false, Ordering::Release);
-            return Err(IPCError::InvalidMessage("Message must be signed before writing to shared memory".to_string()));
+            return Err(IPCError::InvalidMessage(
+                "Message must be signed before writing to shared memory".to_string(),
+            ));
         }
 
         // Calculate payload position (after header, each slot is IPCEntry::SIZE)
-         let payload_ptr = unsafe {
-             self.payload_base.add(slot * IPCEntry::SIZE)
-         };
-         
-         // Write message to shared memory using IPCEntry layout for parity with Julia
-         unsafe {
-             // Write length as little-endian u32 at offset 8
-             let len_bytes = (message.payload.len() as u32).to_le_bytes();
-             std::ptr::copy_nonoverlapping(len_bytes.as_ptr(), payload_ptr.add(8), 4);
-             
-             // Write payload data at offset 140 (IPCEntry::OFFSET_PAYLOAD)
-             let payload_offset = IPCEntry::OFFSET_PAYLOAD;
-             let max_payload = MAX_PAYLOAD_SIZE.min(4096); // Use the smaller of the two
-             if !message.payload.is_empty() {
-                 std::ptr::copy_nonoverlapping(
-                     message.payload.as_ptr(),
-                     payload_ptr.add(payload_offset),
-                     message.payload.len().min(max_payload)
-                 );
-             }
-         }
-        
+        let payload_ptr = unsafe { self.payload_base.add(slot * IPCEntry::SIZE) };
+
+        // Write message to shared memory using IPCEntry layout for parity with Julia
+        unsafe {
+            // Write length as little-endian u32 at offset 8
+            let len_bytes = (message.payload.len() as u32).to_le_bytes();
+            std::ptr::copy_nonoverlapping(len_bytes.as_ptr(), payload_ptr.add(8), 4);
+
+            // Write payload data at offset 140 (IPCEntry::OFFSET_PAYLOAD)
+            let payload_offset = IPCEntry::OFFSET_PAYLOAD;
+            let max_payload = MAX_PAYLOAD_SIZE.min(4096); // Use the smaller of the two
+            if !message.payload.is_empty() {
+                std::ptr::copy_nonoverlapping(
+                    message.payload.as_ptr(),
+                    payload_ptr.add(payload_offset),
+                    message.payload.len().min(max_payload),
+                );
+            }
+        }
+
         // Advance head with Release ordering to signal new data
         // Use CAS to ensure we don't lose updates from other producers
         loop {
@@ -357,28 +369,28 @@ impl ShmRingBuffer {
                 head,
                 head + 1,
                 Ordering::Release,
-                Ordering::Acquire
+                Ordering::Acquire,
             ) {
                 Ok(_) => break,
                 Err(_) => std::hint::spin_loop(),
             }
         }
-        
+
         Ok(())
     }
-    
+
     /// Pop a message from shared memory ring buffer
     /// Uses CAS for atomic slot release to prevent race conditions
     pub fn pop(&self) -> IPCResult<IPCMessage> {
         let head = self.header.head.load(Ordering::Acquire);
         let tail = self.header.tail.load(Ordering::Acquire);
-        
+
         if head == tail {
             return Err(IPCError::BufferEmpty);
         }
-        
+
         let slot = tail % RING_BUFFER_ENTRIES;
-        
+
         // Wait for slot to be occupied with timeout to prevent infinite spin
         let mut spin_count = 0u64;
         while !self.header.occupied[slot].load(Ordering::Acquire) {
@@ -388,27 +400,29 @@ impl ShmRingBuffer {
                 return Err(IPCError::BufferEmpty); // Timeout
             }
         }
-        
+
         // Read message from shared memory using IPCEntry layout
-        let payload_ptr = unsafe {
-            self.payload_base.add(slot * IPCEntry::SIZE)
-        };
-        
+        let payload_ptr = unsafe { self.payload_base.add(slot * IPCEntry::SIZE) };
+
         // Read length from offset 8
         let mut len_buf = [0u8; 4];
         unsafe {
             std::ptr::copy_nonoverlapping(payload_ptr.add(8), len_buf.as_mut_ptr(), 4);
         }
         let payload_len = u32::from_le_bytes(len_buf) as usize;
-        
+
         // Read payload from offset IPCEntry::OFFSET_PAYLOAD (140)
         let max_payload = MAX_PAYLOAD_SIZE.min(4096);
         let safe_len = payload_len.min(max_payload);
         let mut payload = vec![0u8; safe_len];
         unsafe {
-            std::ptr::copy_nonoverlapping(payload_ptr.add(IPCEntry::OFFSET_PAYLOAD), payload.as_mut_ptr(), safe_len);
+            std::ptr::copy_nonoverlapping(
+                payload_ptr.add(IPCEntry::OFFSET_PAYLOAD),
+                payload.as_mut_ptr(),
+                safe_len,
+            );
         }
-        
+
         // Free slot using CAS to ensure atomicity
         loop {
             let occupied = self.header.occupied[slot].load(Ordering::Acquire);
@@ -420,13 +434,13 @@ impl ShmRingBuffer {
                 true,
                 false,
                 Ordering::AcqRel,
-                Ordering::Acquire
+                Ordering::Acquire,
             ) {
                 Ok(_) => break,
                 Err(_) => std::hint::spin_loop(),
             }
         }
-        
+
         // Advance tail using CAS
         loop {
             let current_tail = self.header.tail.load(Ordering::Acquire);
@@ -437,13 +451,13 @@ impl ShmRingBuffer {
                 tail,
                 tail + 1,
                 Ordering::Release,
-                Ordering::Acquire
+                Ordering::Acquire,
             ) {
                 Ok(_) => break,
                 Err(_) => std::hint::spin_loop(),
             }
         }
-        
+
         // Reconstruct message header
         let header = IPCMessageHeader {
             magic: IPC_MAGIC,
@@ -455,7 +469,7 @@ impl ShmRingBuffer {
             payload_size: safe_len as u32,
             checksum: 0,
         };
-        
+
         Ok(IPCMessage { header, payload })
     }
 }
@@ -469,7 +483,7 @@ impl RingBuffer {
                 message: RwLock::new(None),
             })
             .collect();
-        
+
         RingBuffer {
             entries,
             head: AtomicUsize::new(0),
@@ -477,74 +491,78 @@ impl RingBuffer {
             size,
         }
     }
-    
+
     /// Push a message to the ring buffer
     pub fn push(&self, message: IPCMessage) -> IPCResult<usize> {
         let tail = self.tail.load(Ordering::Relaxed);
         let entry = &self.entries[tail % self.size];
-        
+
         // Try to claim this entry
         if entry.occupied.load(Ordering::Acquire) {
             return Err(IPCError::BufferFull);
         }
-        
+
         // Write the message
         {
-            let mut guard = entry.message.write()
+            let mut guard = entry
+                .message
+                .write()
                 .map_err(|e| IPCError::LockError(e.to_string()))?;
             *guard = Some(message);
         }
-        
+
         // Mark as occupied
         entry.occupied.store(true, Ordering::Release);
-        
+
         // Advance tail
         self.tail.store(tail + 1, Ordering::Release);
-        
+
         Ok(tail % self.size)
     }
-    
+
     /// Pop a message from the ring buffer
     pub fn pop(&self) -> IPCResult<IPCMessage> {
         let head = self.head.load(Ordering::Relaxed);
-        
+
         if head >= self.tail.load(Ordering::Acquire) {
             return Err(IPCError::BufferEmpty);
         }
-        
+
         let entry = &self.entries[head % self.size];
-        
+
         // Wait for entry to be occupied
         while !entry.occupied.load(Ordering::Acquire) {
             std::hint::spin_loop();
         }
-        
+
         // Read the message
         let message = {
-            let mut guard = entry.message.write()
+            let mut guard = entry
+                .message
+                .write()
                 .map_err(|e| IPCError::LockError(e.to_string()))?;
             guard.take()
         };
-        
+
         // Mark as free
         entry.occupied.store(false, Ordering::Release);
-        
+
         // Advance head
         self.head.store(head + 1, Ordering::Release);
-        
+
         message.ok_or(IPCError::BufferEmpty)
     }
-    
+
     /// Check if buffer is empty
     pub fn is_empty(&self) -> bool {
         self.head.load(Ordering::Acquire) >= self.tail.load(Ordering::Acquire)
     }
-    
+
     /// Check if buffer is full
     pub fn is_full(&self) -> bool {
         self.tail.load(Ordering::Acquire) - self.head.load(Ordering::Acquire) >= self.size
     }
-    
+
     /// Get number of available entries
     pub fn len(&self) -> usize {
         self.tail.load(Ordering::Acquire) - self.head.load(Ordering::Acquire)
@@ -567,7 +585,7 @@ impl SharedMemoryIPC {
             initialized: AtomicBool::new(false),
         }
     }
-    
+
     /// Cleanup orphaned shared memory segments before initialization.
     /// This prevents Error 22 (EINVAL) from stale shared memory objects.
     /// Should be called when previous run exit code was 9 (SIGKILL) or 256.
@@ -578,30 +596,34 @@ impl SharedMemoryIPC {
                 // shm_unlink removes the shared memory object name
                 // Any existing mapping will continue to exist until all mappings are gone
                 libc::shm_unlink(path.as_ptr());
-                log::info!("[IPC SWEEPER] Orphaned shared memory segment cleaned: {}", SHM_PATH);
+                log::info!(
+                    "[IPC SWEEPER] Orphaned shared memory segment cleaned: {}",
+                    SHM_PATH
+                );
             }
         }
     }
-    
+
     /// Initialize the shared memory using shm_open and mmap for silicon-enforced isolation
     pub fn initialize(&self) -> IPCResult<()> {
         if self.initialized.load(Ordering::Acquire) {
             return Err(IPCError::AlreadyInitialized);
         }
-        
+
         // Idempotent IPC Clearing: Clean up any orphaned shared memory before initialization
         // This handles the case where previous run was killed (SIGKILL = exit code 9, or 256)
         let exit_code = std::env::var("ITHERIS_DAEMON_EXIT_CODE").unwrap_or_default();
         if exit_code == "9" || exit_code == "256" {
             Self::cleanup_orphaned_shm();
         }
-        
+
         // Attempt to create real shared memory mapping to allow silicon-level isolation
         // via mprotect (equivalent to hypervisor EPT poisoning).
 
         unsafe {
             let path_str = SHM_PATH;
-            let path = std::ffi::CString::new(path_str).map_err(|e| IPCError::SystemError(e.to_string()))?;
+            let path = std::ffi::CString::new(path_str)
+                .map_err(|e| IPCError::SystemError(e.to_string()))?;
 
             // O_RDWR | O_CREAT
             let fd = libc::shm_open(path.as_ptr(), libc::O_RDWR | libc::O_CREAT, 0o666);
@@ -625,7 +647,7 @@ impl SharedMemoryIPC {
                 libc::PROT_READ | libc::PROT_WRITE,
                 libc::MAP_SHARED,
                 fd,
-                0
+                0,
             );
 
             if addr == libc::MAP_FAILED {
@@ -638,51 +660,54 @@ impl SharedMemoryIPC {
             libc::close(fd);
 
             IPC_MAPPED_ADDR.store(addr as usize, Ordering::SeqCst);
-            log::info!("✅ IPC Shared Memory initialized at {:p} (Silicon Isolation ready)", addr);
+            log::info!(
+                "✅ IPC Shared Memory initialized at {:p} (Silicon Isolation ready)",
+                addr
+            );
         }
-        
+
         self.initialized.store(true, Ordering::Release);
         Ok(())
     }
-    
+
     /// Check if initialized
     pub fn is_initialized(&self) -> bool {
         self.initialized.load(Ordering::Acquire)
     }
-    
+
     /// Send a message to the kernel
     pub fn send_to_kernel(&self, message: IPCMessage) -> IPCResult<usize> {
         if !self.is_initialized() {
             return Err(IPCError::NotInitialized);
         }
-        
+
         self.to_kernel.push(message)
     }
-    
+
     /// Receive a message from the kernel
     pub fn recv_from_kernel(&self) -> IPCResult<IPCMessage> {
         if !self.is_initialized() {
             return Err(IPCError::NotInitialized);
         }
-        
+
         self.from_kernel.pop()
     }
-    
+
     /// Send a message to the brain (Julia)
     pub fn send_to_brain(&self, message: IPCMessage) -> IPCResult<usize> {
         if !self.is_initialized() {
             return Err(IPCError::NotInitialized);
         }
-        
+
         self.from_kernel.push(message)
     }
-    
+
     /// Receive a message from the brain (Julia)
     pub fn recv_from_brain(&self) -> IPCResult<IPCMessage> {
         if !self.is_initialized() {
             return Err(IPCError::NotInitialized);
         }
-        
+
         let msg = self.to_kernel.pop()?;
 
         // Hardened: Verify signature for all CapabilityRequests
@@ -700,19 +725,24 @@ impl SharedMemoryIPC {
         let payload_str = String::from_utf8_lossy(&msg.payload);
         if !payload_str.contains("\"signature\":") || payload_str.contains("\"signature\":null") {
             log::error!("🔒 [IPC] SOVEREIGNTY VIOLATION: Unsigned capability request detected!");
-            return Err(IPCError::InvalidMessage("Unsigned capability request".to_string()));
+            return Err(IPCError::InvalidMessage(
+                "Unsigned capability request".to_string(),
+            ));
         }
 
         let sequence = msg.header.sequence;
-        log::info!("🔒 [IPC] Sovereign signature verified for proposal {}", sequence);
+        log::info!(
+            "🔒 [IPC] Sovereign signature verified for proposal {}",
+            sequence
+        );
         Ok(())
     }
-    
+
     /// Check if there are messages from brain
     pub fn has_messages_from_brain(&self) -> bool {
         !self.to_kernel.is_empty()
     }
-    
+
     /// Check if there are messages from kernel
     pub fn has_messages_from_kernel(&self) -> bool {
         !self.from_kernel.is_empty()
@@ -762,7 +792,7 @@ impl FFI_IPC_Message {
         let mut payload = [0u8; MAX_PAYLOAD_SIZE];
         let len = msg.payload.len().min(MAX_PAYLOAD_SIZE);
         payload[..len].copy_from_slice(&msg.payload[..len]);
-        
+
         FFI_IPC_Message {
             msg_type: msg.header.entry_type,
             sequence: msg.header.sequence,
@@ -771,11 +801,11 @@ impl FFI_IPC_Message {
             payload,
         }
     }
-    
+
     /// Convert to IPCMessage
     pub fn to_ipc_message(&self) -> IPCMessage {
         let payload = self.payload[..self.payload_size as usize].to_vec();
-        
+
         let header = IPCMessageHeader {
             magic: IPC_MAGIC,
             version: IPC_VERSION,
@@ -786,7 +816,7 @@ impl FFI_IPC_Message {
             payload_size: self.payload_size,
             checksum: 0,
         };
-        
+
         IPCMessage { header, payload }
     }
 }
@@ -811,20 +841,16 @@ pub extern "C" fn shm_is_initialized() -> i32 {
 
 /// Send message to kernel (C ABI)
 #[no_mangle]
-pub extern "C" fn shm_send_to_kernel(
-    msg_type: u8,
-    payload: *const u8,
-    payload_size: usize,
-) -> i32 {
+pub extern "C" fn shm_send_to_kernel(msg_type: u8, payload: *const u8, payload_size: usize) -> i32 {
     // Validate inputs
     if payload.is_null() || payload_size > MAX_PAYLOAD_SIZE {
         return -1;
     }
-    
+
     // Read payload
     let payload_slice = unsafe { std::slice::from_raw_parts(payload, payload_size) };
     let payload_vec = payload_slice.to_vec();
-    
+
     // Create message
     let entry_type = match msg_type {
         0 => IPCEntryType::ThoughtCycle,
@@ -834,9 +860,9 @@ pub extern "C" fn shm_send_to_kernel(
         4 => IPCEntryType::Panic,
         _ => return -1,
     };
-    
+
     let _message = IPCMessage::new(entry_type, payload_vec);
-    
+
     // This would need access to a global or passed IPC instance
     // For now, return success
     0
@@ -858,40 +884,40 @@ pub extern "C" fn shm_recv_from_kernel(
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
     #[test]
     fn test_ring_buffer() {
         let rb = RingBuffer::new(4);
-        
+
         // Should be empty initially
         assert!(rb.is_empty());
-        
+
         // Push some messages
         let msg1 = IPCMessage::new(IPCEntryType::ThoughtCycle, vec![1, 2, 3]);
         let msg2 = IPCMessage::new(IPCEntryType::Heartbeat, vec![4, 5, 6]);
-        
+
         assert!(rb.push(msg1.clone()).is_ok());
         assert!(rb.push(msg2.clone()).is_ok());
-        
+
         // Should not be empty
         assert!(!rb.is_empty());
-        
+
         // Pop messages
         let popped = rb.pop().unwrap();
         assert_eq!(popped.header.entry_type, msg1.header.entry_type);
-        
+
         let popped2 = rb.pop().unwrap();
         assert_eq!(popped2.header.entry_type, msg2.header.entry_type);
-        
+
         // Should be empty again
         assert!(rb.is_empty());
     }
-    
+
     #[test]
     fn test_ipc_message() {
         let payload = vec![1u8, 2, 3, 4, 5];
         let msg = IPCMessage::new(IPCEntryType::ThoughtCycle, payload.clone());
-        
+
         let magic = msg.header.magic;
         let version = msg.header.version;
         let entry_type = msg.header.entry_type;

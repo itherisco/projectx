@@ -32,6 +32,11 @@ end
     CRITICAL_RISK = 4
 end
 
+# Re-export enum values for direct use
+export CRITICAL, HIGH, NORMAL, BACKGROUND
+export LOW, MEDIUM, HIGH, CRITICAL_RISK, PENDING, SCHEDULED, ACTIVE
+export COMPLETED, FAILED, BLOCKED
+
 @enum GoalStatus begin
     PENDING = 1
     SCHEDULED = 2

@@ -8,7 +8,7 @@
 //!
 //! ## Usage
 //!
-//! ```rust,no_run
+//! ```rust,ignore
 //! use itheris::shutdown::{ShutdownManager, ShutdownSignal};
 //!
 //! #[tokio::main]
@@ -27,10 +27,10 @@
 
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use tokio::sync::{broadcast, RwLock};
+use std::sync::Arc;
 use tokio::signal::unix::{signal, SignalKind};
+use tokio::sync::{broadcast, RwLock};
 
 /// Shutdown exit codes
 #[derive(Debug, Clone, Copy)]
@@ -248,13 +248,19 @@ impl ShutdownManager {
         // Wait for in-flight requests to complete (with timeout)
         let mut attempts = 0;
         while self.in_flight.load(Ordering::SeqCst) > 0 && attempts < 30 {
-            log::info!("⏳ Waiting for {} in-flight requests...", self.in_flight.load(Ordering::SeqCst));
+            log::info!(
+                "⏳ Waiting for {} in-flight requests...",
+                self.in_flight.load(Ordering::SeqCst)
+            );
             tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
             attempts += 1;
         }
 
         if self.in_flight.load(Ordering::SeqCst) > 0 {
-            log::warn!("⚠️ {} requests still in-flight after timeout", self.in_flight.load(Ordering::SeqCst));
+            log::warn!(
+                "⚠️ {} requests still in-flight after timeout",
+                self.in_flight.load(Ordering::SeqCst)
+            );
         }
 
         // Run post-shutdown hooks
@@ -369,9 +375,7 @@ impl Drop for RequestGuard {
 /// Create a shutdown future from the manager - returns a boxed future
 pub fn shutdown_signal(manager: &ShutdownManager) -> impl Future<Output = ShutdownSignal> {
     let mut rx = manager.subscribe();
-    async move {
-        rx.recv().await.unwrap_or(ShutdownSignal::Internal)
-    }
+    async move { rx.recv().await.unwrap_or(ShutdownSignal::Internal) }
 }
 
 #[cfg(test)]
@@ -408,12 +412,14 @@ mod tests {
         let called = Arc::new(AtomicBool::new(false));
 
         let called_clone = Arc::clone(&called);
-        manager.register_pre_hook(move || {
-            let called = Arc::clone(&called_clone);
-            async move {
-                called.store(true, Ordering::SeqCst);
-            }
-        }).await;
+        manager
+            .register_pre_hook(move || {
+                let called = Arc::clone(&called_clone);
+                async move {
+                    called.store(true, Ordering::SeqCst);
+                }
+            })
+            .await;
 
         manager.initiate_shutdown(ShutdownSignal::Internal).await;
 

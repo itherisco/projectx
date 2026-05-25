@@ -15,8 +15,8 @@ use crate::hardware::kill_chain;
 use chrono::Utc;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::path::PathBuf;
 use std::mem::transmute;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -55,17 +55,19 @@ impl CrashInfo {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs();
-        
-        let message = info.payload()
+
+        let message = info
+            .payload()
             .downcast_ref::<&str>()
             .map(|s| s.to_string())
             .or_else(|| info.payload().downcast_ref::<String>().cloned());
-        
-        let location = info.location()
+
+        let location = info
+            .location()
             .map(|loc| format!("{}:{}:{}", loc.file(), loc.line(), loc.column()));
-        
+
         let pid = std::process::id();
-        
+
         CrashInfo {
             timestamp,
             unix_time,
@@ -77,7 +79,7 @@ impl CrashInfo {
             memory_stats: None,
         }
     }
-    
+
     /// Create crash info from signal
     pub fn from_signal(signal_name: &str) -> Self {
         let timestamp = Utc::now().format("%Y-%m-%d %H:%M:%S%.3f UTC").to_string();
@@ -85,9 +87,9 @@ impl CrashInfo {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs();
-        
+
         let pid = std::process::id();
-        
+
         CrashInfo {
             timestamp,
             unix_time,
@@ -99,7 +101,7 @@ impl CrashInfo {
             memory_stats: None,
         }
     }
-    
+
     /// Convert to string for logging
     pub fn to_log_string(&self) -> String {
         let mut s = format!(
@@ -110,25 +112,25 @@ impl CrashInfo {
              PID: {}\n",
             self.timestamp, self.unix_time, self.crash_type, self.pid
         );
-        
+
         if let Some(ref msg) = self.message {
             s.push_str(&format!("Message: {}\n", msg));
         }
-        
+
         if let Some(ref loc) = self.location {
             s.push_str(&format!("Location: {}\n", loc));
         }
-        
+
         if let Some(ref trace) = self.stack_trace {
             s.push_str(&format!("Stack Trace:\n{}\n", trace));
         }
-        
+
         if let Some(ref mem) = self.memory_stats {
             s.push_str(&format!("Memory Stats:\n{}\n", mem));
         }
-        
+
         s.push_str("====================\n");
-        
+
         s
     }
 }
@@ -136,11 +138,11 @@ impl CrashInfo {
 /// Initialize the crash dump directory
 fn ensure_crash_dir() -> Result<PathBuf, std::io::Error> {
     let path = PathBuf::from(CRASH_DUMP_DIR);
-    
+
     if !path.exists() {
         fs::create_dir_all(&path)?;
     }
-    
+
     Ok(path)
 }
 
@@ -154,16 +156,15 @@ pub fn write_crash_dump(crash_info: &CrashInfo) -> Option<PathBuf> {
             return None;
         }
     };
-    
+
     // Generate filename
     let filename = format!(
         "crash_{}_{}.log",
-        crash_info.crash_type,
-        crash_info.unix_time
+        crash_info.crash_type, crash_info.unix_time
     );
-    
+
     let filepath = crash_dir.join(&filename);
-    
+
     // Write crash information
     match OpenOptions::new()
         .create(true)
@@ -177,7 +178,7 @@ pub fn write_crash_dump(crash_info: &CrashInfo) -> Option<PathBuf> {
                 eprintln!("[PANIC HANDLER] Failed to write crash dump: {}", e);
                 return None;
             }
-            
+
             log::info!("📝 Crash dump written to: {:?}", filepath);
             Some(filepath)
         }
@@ -189,7 +190,7 @@ pub fn write_crash_dump(crash_info: &CrashInfo) -> Option<PathBuf> {
 }
 
 /// The main panic handler callback
-/// 
+///
 /// This is called when a panic occurs. It:
 /// 1. Logs panic information
 /// 2. Writes crash dump to persistent storage
@@ -197,40 +198,40 @@ pub fn write_crash_dump(crash_info: &CrashInfo) -> Option<PathBuf> {
 fn panic_handler_impl(info: &std::panic::PanicHookInfo) {
     // Create crash info
     let crash_info = CrashInfo::from_panic(info);
-    
+
     // Log to stderr first (most reliable during panic)
     let _ = writeln!(std::io::stderr(), "{}", crash_info.to_log_string());
-    
+
     // Write crash dump
     let dump_path = write_crash_dump(&crash_info);
-    
+
     // Log via the logging system if possible
     if let Some(ref path) = dump_path {
         log::error!("💥 PANIC - Crash dump saved to: {:?}", path);
     } else {
         log::error!("💥 PANIC - Failed to save crash dump");
     }
-    
+
     if let Some(ref msg) = crash_info.message {
         log::error!("💥 PANIC: {}", msg);
     }
-    
+
     if let Some(ref loc) = crash_info.location {
         log::error!("💥 Location: {}", loc);
     }
-    
+
     log::error!("💥 Executing kill chain...");
-    
+
     // Execute the kill chain
     // We spawn a thread because we can't safely execute it in the panic context
     kill_chain::spawn_kill_chain_thread();
-    
+
     // Give the thread a moment to start
     std::thread::sleep(std::time::Duration::from_millis(100));
 }
 
 /// Register the panic handler
-/// 
+///
 /// This sets up:
 /// 1. std::panic::set_hook() for Rust panics
 /// 2. Signal handlers for SIGSEGV, SIGBUS, SIGFPE
@@ -239,34 +240,37 @@ pub fn register_panic_handler() -> Result<(), String> {
         log::warn!("⚠️ Panic handler already registered");
         return Ok(());
     }
-    
+
     log::info!("🛡️ Registering panic handler...");
-    
+
     // Register the panic hook
     std::panic::set_hook(Box::new(|info| {
         panic_handler_impl(info);
     }));
-    
+
     // Register signal handlers (Unix only)
     #[cfg(unix)]
     {
         unsafe {
             // Setup SIGSEGV handler
-            let sigsegv_handler: libc::sighandler_t = transmute(signal_handler::<{ libc::SIGSEGV }> as *const ());
+            let sigsegv_handler: libc::sighandler_t =
+                transmute(signal_handler::<{ libc::SIGSEGV }> as *const ());
             libc::signal(libc::SIGSEGV, sigsegv_handler);
-            
+
             // Setup SIGBUS handler
-            let sigbus_handler: libc::sighandler_t = transmute(signal_handler::<{ libc::SIGBUS }> as *const ());
+            let sigbus_handler: libc::sighandler_t =
+                transmute(signal_handler::<{ libc::SIGBUS }> as *const ());
             libc::signal(libc::SIGBUS, sigbus_handler);
-            
+
             // Setup SIGFPE handler
-            let sigfpe_handler: libc::sighandler_t = transmute(signal_handler::<{ libc::SIGFPE }> as *const ());
+            let sigfpe_handler: libc::sighandler_t =
+                transmute(signal_handler::<{ libc::SIGFPE }> as *const ());
             libc::signal(libc::SIGFPE, sigfpe_handler);
         }
     }
-    
+
     PANIC_HANDLER_INITIALIZED.store(true, Ordering::SeqCst);
-    
+
     log::info!("✅ Panic handler registered successfully");
     Ok(())
 }
@@ -281,25 +285,25 @@ unsafe fn signal_handler<const SIG: i32>(_signum: i32) {
         libc::SIGFPE => "SIGFPE",
         _ => "UNKNOWN",
     };
-    
+
     let crash_info = CrashInfo::from_signal(signal_name);
-    
+
     // Log to stderr
     let _ = writeln!(std::io::stderr(), "{}", crash_info.to_log_string());
-    
+
     // Write crash dump
     let dump_path = write_crash_dump(&crash_info);
-    
+
     if let Some(ref path) = dump_path {
         let _ = writeln!(std::io::stderr(), "Crash dump saved to: {:?}", path);
     }
-    
+
     // Execute kill chain
     kill_chain::spawn_kill_chain_thread();
-    
+
     // Give the thread a moment to start
     std::thread::sleep(std::time::Duration::from_millis(100));
-    
+
     // Exit with error code
     std::process::exit(1);
 }
@@ -315,9 +319,9 @@ pub fn get_recent_crashes() -> Vec<PathBuf> {
         Ok(dir) => dir,
         Err(_) => return Vec::new(),
     };
-    
+
     let mut crashes = Vec::new();
-    
+
     if let Ok(entries) = fs::read_dir(&crash_dir) {
         for entry in entries.flatten() {
             let path = entry.path();
@@ -336,48 +340,48 @@ pub fn get_recent_crashes() -> Vec<PathBuf> {
             }
         }
     }
-    
+
     // Sort by modification time (newest first)
     crashes.sort_by(|a, b| {
         let a_time = fs::metadata(a).and_then(|m| m.modified()).ok();
         let b_time = fs::metadata(b).and_then(|m| m.modified()).ok();
-        
+
         match (a_time, b_time) {
             (Some(at), Some(bt)) => bt.cmp(&at),
             _ => std::cmp::Ordering::Equal,
         }
     });
-    
+
     crashes
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
     #[test]
     fn test_crash_info_creation() {
         let crash_info = CrashInfo::from_signal("SIGSEGV");
-        
+
         assert_eq!(crash_info.crash_type, "SIGSEGV");
         assert!(!crash_info.timestamp.is_empty());
         assert!(crash_info.pid > 0);
     }
-    
+
     #[test]
     fn test_crash_info_to_string() {
         let crash_info = CrashInfo::from_signal("SIGSEGV");
-        
+
         let log_str = crash_info.to_log_string();
         assert!(log_str.contains("CRASH REPORT"));
         assert!(log_str.contains("SIGSEGV"));
     }
-    
+
     #[test]
     fn test_panic_handler_initial_state() {
         // Reset for test
         PANIC_HANDLER_INITIALIZED.store(false, Ordering::SeqCst);
-        
+
         assert!(!is_panic_handler_registered());
     }
 }

@@ -29,9 +29,9 @@ using UUIDs
 
 # Import shared types
 include("AutonomyTypes.jl")
+using .AutonomyTypes
 using .AutonomyTypes: Goal, Priority, RiskLevel, GoalStatus
 using .AutonomyTypes: Plan, PlanStep, ExecutionResult, Evaluation
-using .AutonomyTypes: create_goal, priority_string, risk_string
 
 export Goal, Priority, RiskLevel, GoalStatus
 export priority_string, risk_string
@@ -40,63 +40,63 @@ export priority_string, risk_string
 # Use fully qualified names to avoid enum name collisions
 const GOAL_TEMPLATES = Dict{Symbol, Dict}(
     :run_self_diagnostic => Dict(
-        "priority" => Priority.NORMAL,
+        "priority" => NORMAL,
         "reward" => 0.8,
-        "risk" => RiskLevel.LOW,
+        "risk" => LOW,
         "description" => "System health check"
     ),
     :optimize_runtime => Dict(
-        "priority" => Priority.HIGH,
+        "priority" => HIGH,
         "reward" => 0.9,
-        "risk" => RiskLevel.LOW,
+        "risk" => LOW,
         "description" => "Runtime optimization"
     ),
     :compress_memory => Dict(
-        "priority" => Priority.HIGH,
+        "priority" => HIGH,
         "reward" => 0.7,
-        "risk" => RiskLevel.LOW,
+        "risk" => LOW,
         "description" => "Memory compression"
     ),
     :cleanup_logs => Dict(
-        "priority" => Priority.BACKGROUND,
+        "priority" => BACKGROUND,
         "reward" => 0.3,
-        "risk" => RiskLevel.LOW,
+        "risk" => LOW,
         "description" => "Log cleanup"
     ),
     :verify_security => Dict(
-        "priority" => Priority.CRITICAL,
+        "priority" => CRITICAL,
         "reward" => 1.0,
-        "risk" => RiskLevel.MEDIUM,
+        "risk" => MEDIUM,
         "description" => "Security verification"
     ),
     :index_new_knowledge => Dict(
-        "priority" => Priority.NORMAL,
+        "priority" => NORMAL,
         "reward" => 0.6,
-        "risk" => RiskLevel.LOW,
+        "risk" => LOW,
         "description" => "Knowledge indexing"
     ),
     :update_embeddings => Dict(
-        "priority" => Priority.NORMAL,
+        "priority" => NORMAL,
         "reward" => 0.5,
-        "risk" => RiskLevel.LOW,
+        "risk" => LOW,
         "description" => "Embedding updates"
     ),
     :check_disk_space => Dict(
-        "priority" => Priority.HIGH,
+        "priority" => HIGH,
         "reward" => 0.4,
-        "risk" => RiskLevel.LOW,
+        "risk" => LOW,
         "description" => "Disk space check"
     ),
     :backup_state => Dict(
-        "priority" => Priority.HIGH,
+        "priority" => HIGH,
         "reward" => 0.7,
-        "risk" => RiskLevel.MEDIUM,
+        "risk" => MEDIUM,
         "description" => "State backup"
     ),
     :explore_optimizations => Dict(
-        "priority" => Priority.BACKGROUND,
+        "priority" => BACKGROUND,
         "reward" => 0.4,
-        "risk" => RiskLevel.LOW,
+        "risk" => LOW,
         "description" => "Explore system optimizations"
     )
 )
@@ -197,9 +197,9 @@ Create a goal from a template with custom context.
 """
 function _create_goal(name::Symbol, context::Dict{String, Any})::Goal
     template = get(GOAL_TEMPLATES, name, Dict(
-        "priority" => Priority.NORMAL,
+        "priority" => NORMAL,
         "reward" => 0.5,
-        "risk" => RiskLevel.LOW,
+        "risk" => LOW,
         "description" => string(name)
     ))
 

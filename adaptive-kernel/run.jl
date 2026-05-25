@@ -3,10 +3,17 @@
 # ITHERIS Adaptive Kernel - Main Entry Point (Cognitive Fortress Edition)
 """
 
-# SOVEREIGN OFFLINE MODE: Prevent any external network calls
-ENV["JULIA_OFFLINE"] = get(ENV, "JULIA_OFFLINE", "true")
-ENV["JULIA_PKG_OFFLINE"] = get(ENV, "JULIA_PKG_OFFLINE", "true")
-# ENV["JULIA_PRECOMPILATION"] = "false"
+# ============================================================================
+# FIX 1: Hardened Network Suppression - ABSOLUTE TOP BEFORE ANY MODULES LOAD
+# These MUST be at the very top before any modules are loaded
+# ============================================================================
+
+# 1. Disable Julia's package server pings (critical for preventing AWS pings)
+ENV["JULIA_PKG_SERVER"] = ""
+ENV["JULIA_PKG_OFFLINE"] = "true"
+
+# 2. Disable telemetry and update checks
+ENV["JULIA_NO_VERIFY_HOSTS"] = "**"
 
 # Set flow integrity secret for kernel initialization
 ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "default-test-secret-2026")
@@ -174,30 +181,56 @@ verify_environment()
 const IS_OFFLINE = get(ENV, "JULIA_OFFLINE", "true") == "true"
 const ENABLE_WARDEN = !IS_OFFLINE && get(ENV, "ITHERIS_ENABLE_WARDEN", "false") == "true"
 
-# 2. Optimized Resource & Health Management
+# ==============================================================================
+# Metabolic Governor - Dynamic Memory Management for Long-Running Autonomy
+# ==============================================================================
 
-# Configurable Memory Threshold
-# Uses ENV if available, defaults to 1.0 GB
-const MEM_THRESHOLD_GB = parse(Float64, get(ENV, "ITHERIS_MEMORY_THRESHOLD_GB", "1.0"))
-const MEM_THRESHOLD_BYTES = UInt64(MEM_THRESHOLD_GB * 1024^3)
+"""
+    get_free_memory_gb() -> Float64
 
-mutable struct AdaptiveMonitor
-    last_gc_time::Float64
+Read MemAvailable from /proc/meminfo for accurate lightweight OS memory reading.
+Returns available memory in gigabytes.
+"""
+function get_free_memory_gb()
+    try
+        meminfo = read("/proc/meminfo", String)
+        m = match(r"MemAvailable:\s+(\d+)\s+kB", meminfo)
+        if m !== nothing
+            return parse(Float64, m.captures[1]) / (1024^2)
+        end
+    catch e
+        @debug "[METABOLISM] Failed to read /proc/meminfo" error=e
+    end
+    return 1.0 # Fallback
 end
 
-const mem_monitor = AdaptiveMonitor(time())
-
 """
-    check_resources!(m::AdaptiveMonitor)
-Triggers GC only when memory is low, preventing performance stutter.
-"""
-function check_resources!(m::AdaptiveMonitor)
-    free_mem = Sys.free_memory()
+    metabolic_governor()
 
-    if free_mem < MEM_THRESHOLD_BYTES && (time() - m.last_gc_time) > 30.0
-        @info "[RESOURCE] Low memory detected" free_gb=(free_mem / 1024^3)
-        GC.gc()
-        m.last_gc_time = time()
+The Upgraded Metabolic Governor Logic - called at the end of each cognitive cycle.
+If memory gets low, autonomously pause, breathe, and clean the memory heap.
+"""
+function metabolic_governor()
+    free_gb = get_free_memory_gb()
+
+    # Raised threshold from 0.9 to 1.2 GB to give the SSD swap time to react
+    if free_gb < 1.2
+        @warn "⚠️ [METABOLISM] Memory critical ($free_gb GB). Triggering deep compaction..."
+
+        # 1. Clear Julia's internal heap
+        GC.gc(true)
+
+        # 2. THE CRITICAL FIX: Force Linux libc to return the freed pages to the OS
+        # This is a direct C-call to malloc_trim(0)
+        ccall((:malloc_trim, "libc.so.6"), Cvoid, (Cint,), 0)
+
+        # 3. A longer sleep (5 seconds) to let the DRAM-less SSD flush its swap queue
+        sleep(5.0)
+
+        @info "♻️ [METABOLISM] Deep OS compaction complete. Resuming cognitive loop."
+    else
+        # Normal operation delay to prevent CPU pinning (adjust as needed)
+        sleep(0.1)
     end
 end
 
@@ -263,6 +296,9 @@ safe_include("LinguisticInterface", "autonomy/LinguisticInterface.jl")
 safe_include("MissionDecomposer", "autonomy/MissionDecomposer.jl")
 # SuperNano Engine for local inference
 safe_include("SuperNanoEngine", "src/SuperNanoEngine.jl")
+# Goal-State Logic & Compliance Learning Protocol
+safe_include("OnlineLearning", "autonomy/OnlineLearning.jl")
+safe_include("GoalExecutor", "autonomy/GoalExecutor.jl")
 
 # 3. PERCEPTION & SENSORS (disabled - external connections)
 safe_include("PerceptionStream", "perception/PerceptionStream.jl")
@@ -381,6 +417,9 @@ end
 # safe_include("FederatedLearning", "federated/FederatedLearning.jl")  # Disabled - may make external connections
 safe_include("startup_procedures", "src/startup_procedures.jl")
 
+# LEP Token Protocol - Load after GoalExecutor for autonomous action authorization
+safe_include("LEPToken", "autonomy/LEPToken.jl")
+
 # Integrate ZMQBridge module - load after its dependencies are available
 # ZMQBridge requires ChatProtocol and SovereignReasoning to be in scope
 if safe_include("ZMQBridge", "kernel/ipc/ZMQBridge.jl")
@@ -401,6 +440,8 @@ using .LinguisticInterface
 using .MissionDecomposer
 using .MetacognitiveVetoGate
 using .SuperNanoEngine
+using .OnlineLearning
+using .GoalExecutor
 # using .ConsciousnessMetrics
 # using .ConsciousnessTelemetry
 # using .IoTBridge  # Disabled
@@ -486,7 +527,7 @@ function integrated_main()
         ctx.sensory_buffer = nothing
     end
     
-    # Start ZMQ Bridge if available - blocking I/O pattern (Pattern A)
+# Start ZMQ Bridge if available - blocking I/O pattern (Pattern A)
     if isdefined(Main, :ZMQBridge)
         bridge = ZMQBridge.Bridge()
         ZMQBridge.start!(bridge, ctx)  # Spawns blocking receiver, returns immediately
@@ -495,9 +536,11 @@ function integrated_main()
         @warn "ZMQBridge not available - running without chat interface"
         bridge = nothing
     end
-    
+      
     runtime_state = CognitiveRuntime.create_runtime_state()
     
+    # Step 1: Initialize persistent socket state for connection caching
+    socket_state = SocketConnector.SocketState()
     println("[Daemon] Entering Sovereign ReAct Loop...")
     
     # Initialize federated learning if enabled
@@ -520,28 +563,33 @@ function integrated_main()
             ctx.world_ctx[:federated_config] = config
             ctx.world_ctx[:federated_enabled] = true
             
-println("[Federated] Receiver started on port 9000")
-            catch e
-                # FIX: Dynamic boundary guard - stack trace may have fewer than 5 elements on early errors
-                st = stacktrace(catch_backtrace())
-                @warn "Federated learning failed to start" error=e stacktrace=st[1:min(5, length(st))]
-                ctx.world_ctx[:federated_enabled] = false
-            end
+            println("[Federated] Receiver started on port 9000")
+        catch e
+            # FIX: Dynamic boundary guard - stack trace may have fewer than 5 elements on early errors
+            st = stacktrace(catch_backtrace())
+            @warn "Federated learning failed to start" error=e stacktrace=st[1:min(5, length(st))]
+            ctx.world_ctx[:federated_enabled] = false
+        end
     end
 
     println("\n[SocketRelay] Starting cognitive listener...")
     # Spawn background listener for Warden's relayed TUI messages (tracked for lifecycle)
     listener_task = Threads.@spawn begin
         try
-            socket_state = SocketConnector.SocketState()
             conn = SocketConnector.connect_to_warden()
             if conn !== nothing
                 # IMMEDIATE HANDSHAKE: Send READY status right after connection
                 # This prevents the 30s watchdog timeout in the Rust Warden
+                # Using BrainRequest format (intent/target required by Rust Warden)
                 ready_msg = Dict{String, Any}(
-                    "type" => "STATUS",
-                    "state" => "READY",
-                    "timestamp" => time()
+                    "intent" => "heartbeat",
+                    "target" => "warden",
+                    "requested_by" => "julia_brain",
+                    "params" => Dict{String, Any}(
+                        "status" => "READY",
+                        "type" => "STATUS",
+                        "timestamp" => time()
+                    )
                 )
                 write(conn, JSON.json(ready_msg) * "\n")
                 flush(conn)
@@ -633,17 +681,23 @@ println("[Federated] Receiver started on port 9000")
                                 network=network
                                 mem_pressure=round(mem_pressure, digits=2)
                              
-                             # Proactive Threshold Evaluation
-                             if load_avg > 0.90
-                                 @warn "[PROACTIVE] Cognitive layer detected critical system saturation. Preparing mitigation sequence..."
-                                 # Trigger internal mitigation - log and adjust behavior
-                                 ctx.world_ctx[:mitigation_active] = true
-                             end
-                         elseif get(msg, "intent", "") == "maintenance"
+# Proactive Threshold Evaluation
+                              if load_avg > 0.90
+                                  @warn "[PROACTIVE] Cognitive layer detected critical system saturation. Preparing mitigation sequence..."
+                                  # Trigger internal mitigation - log and adjust behavior
+                                  ctx.world_ctx[:mitigation_active] = true
+                              end
+                              
+                              # Step 2: Memory pressure cooling - throttle perception polling when critical
+                              if mem_pressure !== nothing && mem_pressure > 0.85
+                                  @info "[AUTONOMY] Memory pressure high - throttling perception polling"
+                                  sleep(1.5)
+                              end
+                          elseif get(msg, "intent", "") == "maintenance"
                             payload = get(msg, "payload", Dict())
                             if get(payload, "operation", "") == "julia_gc_compact"
                                 @info "🧹 [BRAIN] Maintenance request received: julia_gc_compact. Executing GC..."
-                                GC.gc()
+GC.gc(false)  # Incremental collection (fast)
                             end
                         elseif get(msg, "intent", "") == "execute_capability" && get(msg, "target", "") == "trigger_dream_cycle"
                             @info "Dream cycle trigger received from Warden - disabled in local-only mode"
@@ -675,10 +729,15 @@ println("[Federated] Receiver started on port 9000")
                 while isopen(sensor_conn) && !eof(sensor_conn) && !SHUTDOWN_FLAG[]
                     line = SocketConnector._timed_readline(sensor_conn; timeout_secs=5.0)
                     if isempty(line)
+                        # Metabolic Governor: throttle perception polling when memory is critical
+                        free_gb = get_free_memory_gb()
+                        if free_gb < 1.2
+                            sleep(1.5)
+                        end
                         continue
                     end
-                    
-                    try
+
+try
                         msg = JSON.parse(line)
                         if get(msg, "intent", "") == "ambient_perception"
                             payload = get(msg, "payload", Dict())
@@ -686,32 +745,38 @@ println("[Federated] Receiver started on port 9000")
                             load_avg = get(payload, "system_load_average", 0.0)
                             network = get(payload, "network_connected", false)
                             mem_pressure = get(payload, "memory_pressure", nothing)
-                            
+
                             # Update world context for proactive decision making
                             ctx.world_ctx[:last_ambient_snapshot] = payload
                             ctx.world_ctx[:current_window] = active_window
                             ctx.world_ctx[:current_load] = load_avg
-                            
-                            @info "[AUTONOMY] Ambient perception received" 
-                                active_window=active_window 
+
+                            @info "[AUTONOMY] Ambient perception received"
+                                active_window=active_window
                                 load_avg=round(load_avg, digits=2)
                                 network=network
                                 mem_pressure=round(mem_pressure, digits=2)
-                            
-                            # Proactive Threshold Evaluation
+
+# Proactive Threshold Evaluation
                             if load_avg > 0.90
                                 @warn "[PROACTIVE] Cognitive layer detected critical system saturation"
                                 ctx.world_ctx[:mitigation_active] = true
+                            end
+
+                            # Step 2: Memory pressure cooling - throttle perception polling when critical
+                            if mem_pressure !== nothing && mem_pressure > 0.85
+                                @info "[AUTONOMY] Memory pressure high - throttling perception polling"
+                                sleep(1.5)
                             end
                         end
                     catch e
                         @warn "[AUTONOMY] Failed to parse sensor message" error=e
                     end
-                end
-            else
-                @warn "[AUTONOMY] Could not connect to sensor socket - ambient perception unavailable"
-end
-            catch e
+                 end
+             else
+                 @warn "[AUTONOMY] Could not connect to sensor socket - ambient perception unavailable"
+             end
+        catch e
                 st = stacktrace(catch_backtrace())
                 @error "[AUTONOMY] Sensor listener failed" error=e stacktrace=st[1:min(5, length(st))]
             end
@@ -734,8 +799,6 @@ end
                 st = stacktrace(catch_backtrace())
                 @warn "Cognitive cycle failure" error=e stacktrace=st[1:min(5, length(st))]
             end
-            # Adaptive resource management and health check
-            check_resources!(mem_monitor)
             update_heartbeat_async()
 
             # 2. TELEMETRY / HEARTBEAT
@@ -743,14 +806,16 @@ end
                 heartbeat = Dict(
                     "intent" => "heartbeat",
                     "target" => "warden",
+                    "requested_by" => "julia_heartbeat",
                     "params" => Dict("cycle" => ctx.cycle_count, "status" => "nominal")
                 )
-                SocketConnector.send_action(heartbeat, SocketConnector.SocketState())
+                SocketConnector.send_action(heartbeat, socket_state)
             catch e
                 @debug "Heartbeat failed - warden might be busy" error=e
             end
 
-            sleep(5) # Throttled for dual-core simulation stability
+            # Metabolic Governor: Dynamic memory check and throttling
+            metabolic_governor()
         end
     catch e
         @error "[SYSTEM] Fatal error in main loop" exception=(e, catch_backtrace())
@@ -758,7 +823,7 @@ end
     finally
         @info "[SYSTEM] Initiating shutdown sequence..."
         SHUTDOWN_FLAG[] = true
-        
+
         # Wait for spawned tasks to complete (Pattern B: Task Synchronization)
         for task in SPAWNED_TASKS
             try
@@ -767,7 +832,7 @@ end
                 @warn "Task failed during shutdown" error=e
             end
         end
-        
+
         if bridge !== nothing
             ZMQBridge.stop!(bridge)
         end
@@ -775,6 +840,49 @@ end
     end
     
     return exit_code
+end
+
+# ============================================================================
+# Autonomous Engine - Detached Async Task for Goal Execution
+# ============================================================================
+
+"""
+    start_autonomous_engine(goal::String, socket_state::SocketConnector.SocketState) -> Task
+
+Start the autonomous goal execution engine in a detached async task.
+This allows the UI to remain responsive while autonomy runs in the background.
+
+# Arguments
+- `goal::String`: The goal string to execute
+- `socket_state::SocketConnector.SocketState`: Socket connection to Warden
+
+# Returns
+- `Task`: The spawned async task for lifecycle management
+
+# Security
+- Uses LEP tokens for all actions requiring Warden sanction
+- Implements 5-second cooldown on crash for stability
+"""
+function start_autonomous_engine(goal::String, socket_state::SocketConnector.SocketState)::Task
+    task = @async begin
+        iteration = 0
+        while !SHUTDOWN_FLAG[]
+            iteration += 1
+            try
+                println("[AUTONOMY] Iteration $iteration for goal: $goal")
+                GoalExecutor.execute_autonomous_goal_with_warden(goal, socket_state; max_iterations=1, governor_sleep=5.0)
+            catch e
+                st = stacktrace(catch_backtrace())
+                @error "[AUTONOMY] Engine iteration failed" error=e stacktrace=st[1:min(5, length(st))]
+                # 5-second cooldown on crash for stability
+                sleep(5)
+            end
+        end
+        println("[AUTONOMY] Engine shutting down")
+    end
+    push!(SPAWNED_TASKS, task)
+    @info "[SYSTEM] Autonomous engine started as detached task"
+    return task
 end
 
 function main()

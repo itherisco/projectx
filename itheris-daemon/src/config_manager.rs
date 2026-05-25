@@ -80,7 +80,9 @@ impl ConfigManager {
 
         // Skip provider validation when execution_mode is "supernano"
         // Also skip groq_api_key validation when hardware_profile is "local" or "airgapped"
-        let is_airgapped_local = config.system.supernano
+        let is_airgapped_local = config
+            .system
+            .supernano
             .as_ref()
             .map(|sn| sn.hardware_profile == "local" || sn.hardware_profile == "airgapped")
             .unwrap_or(false);
@@ -98,7 +100,11 @@ impl ConfigManager {
             let provider_templates: &[&str] = &["gsk_...", "sk-proj-...", "el-..."];
             let provider_names = ["groq_api_key", "openai_api_key", "elevenlabs_api_key"];
 
-            for (i, (key, template)) in provider_keys.iter().zip(provider_templates.iter()).enumerate() {
+            for (i, (key, template)) in provider_keys
+                .iter()
+                .zip(provider_templates.iter())
+                .enumerate()
+            {
                 if skip_groq_validation && i == 0 {
                     continue;
                 }
@@ -113,14 +119,20 @@ impl ConfigManager {
 
         // 2. Deep Structural Field Validations
         if config.system.version.is_empty() {
-            return Err("CRITICAL: Configuration validation failed: system.version is empty.".to_string());
+            return Err(
+                "CRITICAL: Configuration validation failed: system.version is empty.".to_string(),
+            );
         }
 
         if config.ipc.base_socket_path.is_empty() {
-            return Err("CRITICAL: Configuration validation failed: ipc.base_socket_path is empty.".to_string());
+            return Err(
+                "CRITICAL: Configuration validation failed: ipc.base_socket_path is empty."
+                    .to_string(),
+            );
         }
 
-        if config.security.risk_threshold_limit < 0.0 || config.security.risk_threshold_limit > 1.0 {
+        if config.security.risk_threshold_limit < 0.0 || config.security.risk_threshold_limit > 1.0
+        {
             return Err(format!(
                 "CRITICAL: security.risk_threshold_limit ({}) must be a valid probability float between 0.0 and 1.0.",
                 config.security.risk_threshold_limit
@@ -131,10 +143,16 @@ impl ConfigManager {
         if config.system.execution_mode == "supernano" {
             if let Some(ref sn_config) = config.system.supernano {
                 if sn_config.model_root.is_empty() {
-                    return Err("CRITICAL: supernano.model_root must be set in supernano execution mode.".to_string());
+                    return Err(
+                        "CRITICAL: supernano.model_root must be set in supernano execution mode."
+                            .to_string(),
+                    );
                 }
             } else {
-                return Err("CRITICAL: supernano config block must be present in supernano execution mode.".to_string());
+                return Err(
+                    "CRITICAL: supernano config block must be present in supernano execution mode."
+                        .to_string(),
+                );
             }
         }
 
@@ -188,14 +206,16 @@ impl MasterConfig {
     }
 
     pub fn get_supernano_hardware_profile(&self) -> String {
-        self.system.supernano
+        self.system
+            .supernano
             .as_ref()
             .map(|sn| sn.hardware_profile.clone())
             .unwrap_or_else(|| "laptop_8gb".to_string())
     }
 
     pub fn get_supernano_model_root(&self) -> String {
-        self.system.supernano
+        self.system
+            .supernano
             .as_ref()
             .map(|sn| sn.model_root.clone())
             .unwrap_or_default()

@@ -1,5 +1,8 @@
 //! # Proactive Scheduler - ITHERIS Cron and Sensor Event System
 
+use chrono::Local;
+use serde::Deserialize;
+use serde_json::Value;
 use std::path::Path;
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -7,9 +10,6 @@ use tokio::net::UnixListener;
 use tokio::sync::Mutex;
 use tokio::time::Duration;
 use tokio_cron_scheduler::{Job, JobScheduler};
-use chrono::Local;
-use serde::Deserialize;
-use serde_json::Value;
 use uuid::Uuid;
 
 use crate::config::config;
@@ -170,7 +170,7 @@ impl ProactiveScheduler {
                     }
                 }
                 l
-            },
+            }
             Err(e) => {
                 log::error!("Cannot bind sensor socket {}: {}", sock_path, e);
                 return;
@@ -192,7 +192,13 @@ impl ProactiveScheduler {
 
                         while let Ok(Some(line)) = lines.next_line().await {
                             if let Ok(msg) = serde_json::from_str::<SensorMessage>(&line) {
-                                handle_sensor_event(msg, orch_clone.clone(), ips_clone.clone(), temp_thr).await;
+                                handle_sensor_event(
+                                    msg,
+                                    orch_clone.clone(),
+                                    ips_clone.clone(),
+                                    temp_thr,
+                                )
+                                .await;
                             }
                         }
                     });
@@ -206,7 +212,8 @@ impl ProactiveScheduler {
     }
 
     async fn run_world_model_heartbeat(self: Arc<Self>) {
-        let mut ticker = tokio::time::interval(Duration::from_secs(self.config.ambient_scan_interval_sec));
+        let mut ticker =
+            tokio::time::interval(Duration::from_secs(self.config.ambient_scan_interval_sec));
 
         loop {
             ticker.tick().await;
@@ -225,17 +232,29 @@ async fn handle_sensor_event(
         "cpu_temp" => {
             if let Some(temp) = msg.value.as_f64() {
                 if temp > temp_thr {
-                    if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
+                    if let Ok(f) = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open("/var/log/itheris/blackbox.log")
+                    {
                         use std::io::{BufWriter, Write};
                         let mut writer = BufWriter::new(f);
                         let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - Thermal Panic ({:.1}°C) detected. Throttling Scheduler.", chrono::Utc::now().to_rfc3339(), temp);
                         let _ = writer.flush();
                     }
-                    log::warn!("CPU temperature {}°C exceeds threshold {}°C", temp, temp_thr);
+                    log::warn!(
+                        "CPU temperature {}°C exceeds threshold {}°C",
+                        temp,
+                        temp_thr
+                    );
                     if let Ok(mut scheduler) = crate::chronos::CHRONOS.try_write() {
                         scheduler.set_throttle(true);
                     }
-                    if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
+                    if let Ok(f) = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open("/var/log/itheris/blackbox.log")
+                    {
                         use std::io::{BufWriter, Write};
                         let mut writer = BufWriter::new(f);
                         let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - Thermal Panic ({:.1}°C) detected. Throttling Scheduler.", chrono::Utc::now().to_rfc3339(), temp);
@@ -306,10 +325,7 @@ async fn handle_sensor_event(
     }
 }
 
-pub async fn start(
-    config: SchedulerConfig,
-    orchestrator: Arc<Mutex<Orchestrator>>,
-) {
+pub async fn start(config: SchedulerConfig, orchestrator: Arc<Mutex<Orchestrator>>) {
     let scheduler = Arc::new(ProactiveScheduler::new(config, orchestrator));
     scheduler.start().await;
 }

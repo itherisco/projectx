@@ -1,19 +1,22 @@
-use serde::Deserialize;
-use tokio::net::UnixListener;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::sync::mpsc;
-use std::sync::Arc;
-use std::path::PathBuf;
-use crate::voice::speak;
-use crate::ipc_server::broadcast_alert;
 use crate::grpc::WardenServiceState;
+use crate::ipc_server::broadcast_alert;
 use crate::kernel::KernelAction;
+use crate::risk_classifier::{
+    assess_action_risk, requires_mandatory_approval, CallerIdentity,
+    RiskLevel as ClassifierRiskLevel,
+};
+use crate::safe_shell;
+use crate::voice::speak;
 use crate::warden::{DecisionEvent, DecisionEventType, DecisionStatus, RiskLevel};
-use crate::risk_classifier::{assess_action_risk, requires_mandatory_approval, CallerIdentity, RiskLevel as ClassifierRiskLevel};
-use uuid::Uuid;
+use serde::Deserialize;
 use std::collections::HashMap;
 use std::fs;
-use crate::safe_shell;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::UnixListener;
+use tokio::sync::mpsc;
+use uuid::Uuid;
 
 // ============================================================================
 // MQTT Configuration
@@ -24,7 +27,7 @@ use crate::safe_shell;
 pub struct WardenDecision {
     pub timestamp: i64,
     pub action_id: String,
-    pub status: String,  // "Approved" or "Rejected"
+    pub status: String, // "Approved" or "Rejected"
     pub risk_level: String,
     pub target: String,
 }
@@ -68,17 +71,15 @@ fn load_mqtt_config() -> MqttConfig {
     let config_path = PathBuf::from("legos/mqtt.json");
     if config_path.exists() {
         match fs::read_to_string(&config_path) {
-            Ok(content) => {
-                match serde_json::from_str::<MqttConfig>(&content) {
-                    Ok(config) => {
-                        log::info!("[MQTT] Loaded config from {:?}", config_path);
-                        return config;
-                    }
-                    Err(e) => {
-                        log::warn!("[MQTT] Failed to parse config: {}", e);
-                    }
+            Ok(content) => match serde_json::from_str::<MqttConfig>(&content) {
+                Ok(config) => {
+                    log::info!("[MQTT] Loaded config from {:?}", config_path);
+                    return config;
                 }
-            }
+                Err(e) => {
+                    log::warn!("[MQTT] Failed to parse config: {}", e);
+                }
+            },
             Err(e) => {
                 log::warn!("[MQTT] Failed to read config file: {}", e);
             }
@@ -147,7 +148,11 @@ struct ExecuteCommandArgs {
 
 /// Handle JSON-RPC tools/call method
 fn handle_jsonrpc_tools_call(request: &JsonRpcRequest) -> JsonRpcResponse {
-    let params: ToolCallParams = match request.params.as_ref().and_then(|p| serde_json::from_value(p.clone()).ok()) {
+    let params: ToolCallParams = match request
+        .params
+        .as_ref()
+        .and_then(|p| serde_json::from_value(p.clone()).ok())
+    {
         Some(p) => p,
         None => {
             return JsonRpcResponse {
@@ -202,12 +207,10 @@ fn handle_jsonrpc_tools_call(request: &JsonRpcRequest) -> JsonRpcResponse {
             // Execute the command using safe_shell
             match safe_shell::execute(&args.command) {
                 Ok(result) => {
-                    let content = vec![
-                        serde_json::json!({
-                            "type": "text",
-                            "text": result.stdout
-                        })
-                    ];
+                    let content = vec![serde_json::json!({
+                        "type": "text",
+                        "text": result.stdout
+                    })];
 
                     JsonRpcResponse {
                         jsonrpc: "2.0".to_string(),
@@ -257,47 +260,64 @@ async fn handle_mqtt_publish(
 ) -> Result<(), String> {
     // Load MQTT config
     let config = load_mqtt_config();
-    
+
     // Check if network is allowed
     if !config.allow_network {
         let response = serde_json::json!({
             "status": "error",
             "message": "MQTT publishing disabled - allow_network is false in legos/mqtt.json"
         });
-        writer.write_all(response.to_string().as_bytes()).await
+        writer
+            .write_all(response.to_string().as_bytes())
+            .await
             .map_err(|e| e.to_string())?;
         return Err("MQTT publishing not allowed".to_string());
     }
-    
+
     // Get broker configuration
-    let broker_host = config.broker_host.unwrap_or_else(|| "localhost".to_string());
+    let broker_host = config
+        .broker_host
+        .unwrap_or_else(|| "localhost".to_string());
     let broker_port = config.broker_port.unwrap_or(1883);
-    let client_id = config.client_id.unwrap_or_else(|| "itheris-daemon".to_string());
-    
-    log::info!("[MQTT] Publishing to {}:{}/{}", broker_host, broker_port, payload.topic);
-    
-    // Create MQTT client
-    let mut mqtt_options = rumqttc::MqttOptions::new(
-        &client_id,
-        &broker_host,
+    let client_id = config
+        .client_id
+        .unwrap_or_else(|| "itheris-daemon".to_string());
+
+    log::info!(
+        "[MQTT] Publishing to {}:{}/{}",
+        broker_host,
         broker_port,
+        payload.topic
     );
-    
+
+    // Create MQTT client
+    let mut mqtt_options = rumqttc::MqttOptions::new(&client_id, &broker_host, broker_port);
+
     // Set credentials if provided
     if let (Some(username), Some(password)) = (config.username, config.password) {
         mqtt_options.set_credentials(&username, &password);
     }
-    
+
     // Create async MQTT client
     let (client, _eventloop) = rumqttc::AsyncClient::new(mqtt_options, 100);
-    
-    match client.publish(&payload.topic, rumqttc::QoS::AtMostOnce, false, payload.payload.as_bytes().to_vec()).await {
+
+    match client
+        .publish(
+            &payload.topic,
+            rumqttc::QoS::AtMostOnce,
+            false,
+            payload.payload.as_bytes().to_vec(),
+        )
+        .await
+    {
         Ok(_) => {
             log::info!("[MQTT] Successfully published to {}", payload.topic);
             let response = serde_json::json!({
                 "status": "success"
             });
-            writer.write_all(response.to_string().as_bytes()).await
+            writer
+                .write_all(response.to_string().as_bytes())
+                .await
                 .map_err(|e| e.to_string())?;
             Ok(())
         }
@@ -307,7 +327,9 @@ async fn handle_mqtt_publish(
                 "status": "error",
                 "message": format!("MQTT publish failed: {}", e)
             });
-            writer.write_all(response.to_string().as_bytes()).await
+            writer
+                .write_all(response.to_string().as_bytes())
+                .await
                 .map_err(|e| e.to_string())?;
             Err(format!("MQTT publish failed: {}", e))
         }
@@ -364,13 +386,17 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
     // Ensure parent directory exists before binding
     if let Some(parent) = std::path::Path::new(socket_path).parent() {
         if let Err(e) = tokio::fs::create_dir_all(parent).await {
-            log::error!("[KERNEL ERROR] Failed to create socket directory {:?}: {}", parent, e);
+            log::error!(
+                "[KERNEL ERROR] Failed to create socket directory {:?}: {}",
+                parent,
+                e
+            );
         }
     }
-    
+
     // Remove existing socket file if present
     let _ = tokio::fs::remove_file(socket_path).await;
-    
+
     // FIX: Use match instead of unwrap to prevent panic on bind failure
     // Use retry loop to handle race conditions
     let mut retry_ms: u64 = 100;
@@ -406,11 +432,11 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
     // Load MQTT config for telemetry stream
     let mqtt_config = load_mqtt_config();
     let mqtt_enabled = mqtt_config.allow_network;
-    
+
     // Create channel for Warden decisions (for MQTT telemetry)
     let (decision_tx, decision_rx) = tokio::sync::mpsc::channel::<WardenDecision>(100);
     let decision_tx_inner = decision_tx.clone();
-    
+
     // Spawn MQTT telemetry stream if enabled
     if mqtt_enabled {
         let mqtt_cfg = mqtt_config.clone();
@@ -432,7 +458,9 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                     let mut line = String::new();
                     let mut reader = BufReader::new(reader);
                     while let Ok(n) = reader.read_line(&mut line).await {
-                        if n == 0 { break; }
+                        if n == 0 {
+                            break;
+                        }
                         let trimmed = line.trim();
                         if !trimmed.is_empty() {
                             // SECURITY FIX: 64KB payload limit to protect i3 4GB RAM
@@ -445,14 +473,21 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                                 line.clear();
                                 continue;
                             }
-                            
+
                             // Check for JSON-RPC first
-                            if let Ok(jsonrpc_req) = serde_json::from_str::<JsonRpcRequest>(trimmed) {
-                                if jsonrpc_req.jsonrpc == "2.0" && jsonrpc_req.method == "tools/call" {
+                            if let Ok(jsonrpc_req) = serde_json::from_str::<JsonRpcRequest>(trimmed)
+                            {
+                                if jsonrpc_req.jsonrpc == "2.0"
+                                    && jsonrpc_req.method == "tools/call"
+                                {
                                     // Handle JSON-RPC tools/call
                                     let response = handle_jsonrpc_tools_call(&jsonrpc_req);
-                                    let response_json = match serde_json::to_string(&response) { Ok(json) => json, Err(e) => format!("{{\"error\":\"{}\"}}", e) };
-                                    if let Err(e) = writer.write_all(response_json.as_bytes()).await {
+                                    let response_json = match serde_json::to_string(&response) {
+                                        Ok(json) => json,
+                                        Err(e) => format!("{{\"error\":\"{}\"}}", e),
+                                    };
+                                    if let Err(e) = writer.write_all(response_json.as_bytes()).await
+                                    {
                                         log::error!("[JSON-RPC] Failed to write response: {}", e);
                                     }
                                     if let Err(e) = writer.write_all(b"\n").await {
@@ -465,16 +500,17 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
 
                             // STRICT JSON VALIDATION: Only accept {"action": "string", "payload": "string"}
                             // Try strict schema first, fall back to legacy with warning
-                            let payload = match serde_json::from_str::<StrictActionPayload>(trimmed) {
+                            let payload = match serde_json::from_str::<StrictActionPayload>(trimmed)
+                            {
                                 Ok(strict) => {
-                             // Convert strict to legacy format for processing
-                                     ActionPayload {
-                                         action_type: Some(strict.action),
-                                         message: Some(strict.payload),
-                                         speak: strict.speak,
-                                         flow_token: strict.flow_token,
-                                         requested_by: strict.requested_by,
-                                     }
+                                    // Convert strict to legacy format for processing
+                                    ActionPayload {
+                                        action_type: Some(strict.action),
+                                        message: Some(strict.payload),
+                                        speak: strict.speak,
+                                        flow_token: strict.flow_token,
+                                        requested_by: strict.requested_by,
+                                    }
                                 }
                                 Err(_) => {
                                     // Try legacy format for backward compatibility
@@ -493,55 +529,82 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                                 }
                             };
 
-                             // Handle Option<String> for action_type, message, and requested_by
-                             let action_type_owned = payload.action_type.unwrap_or_default();
-                             let message_owned = payload.message.unwrap_or_default();
-                             let requested_by_owned = payload.requested_by;
-                             
-                             // Use references for zero-allocation (avoid cloning where possible)
-                             let action_type_ref: &str = &action_type_owned;
-                             let message_ref: &str = &message_owned;
-                             let requested_by_ref: &str = &requested_by_owned;
+                            // Handle Option<String> for action_type, message, and requested_by
+                            let action_type_owned = payload.action_type.unwrap_or_default();
+                            let message_owned = payload.message.unwrap_or_default();
+                            let requested_by_owned = payload.requested_by;
 
-                             // MANDATORY SOVEREIGNTY GATE: All actions via socket must be approved by kernel
-                             // Phase 4: Verification of Flow Integrity Tokens
+                            // Use references for zero-allocation (avoid cloning where possible)
+                            let action_type_ref: &str = &action_type_owned;
+                            let message_ref: &str = &message_owned;
+                            let requested_by_ref: &str = &requested_by_owned;
 
-                             // Extract and verify flow token if present
-                             let mut token_verified = false;
-                             if let Some(ref token_value) = payload.flow_token {
-                                 let token_str = if token_value.is_string() {
-                                     token_value.as_str().unwrap_or("").to_string()
-                                 } else {
-                                     token_value.to_string()
-                                 };
+                            // MANDATORY SOVEREIGNTY GATE: All actions via socket must be approved by kernel
+                            // Phase 4: Verification of Flow Integrity Tokens
 
-                                 if let Ok(token) = crate::flow_integrity::deserialize_token(&token_str) {
-                                     let (valid, _) = crate::flow_integrity::verify_token(&token, action_type_ref, message_ref);
-                                     token_verified = valid;
-                                 }
-                             }
-
-                             // DYNAMIC RISK ASSESSMENT - Phase 1B Gap A2 Fix
-                             // Replace hardcoded Medium with dynamic assessment based on action type and target
-                             let action_type_str = match action_type_ref {
-                                 "SHELL" => "SHELL",
-                                 "WRITE" => "WRITE",
-                                 _ => "MODIFY",
-                             };
-                             
-                             // Create caller identity for risk assessment
-                             let caller = CallerIdentity {
-                                 source: requested_by_ref.to_string(),
-                                 trust_level: crate::risk_classifier::TrustLevel::Standard,
-                                 is_privileged: false,
-                             };
+                            // Extract and verify flow token if present
+                            let mut token_verified = false;
                             
+                            // Try LEP token format first (Julia autonomy), then standard FlowToken
+                            if let Some(ref token_value) = payload.flow_token {
+                                let token_str = if token_value.is_string() {
+                                    token_value.as_str().unwrap_or("").to_string()
+                                } else {
+                                    token_value.to_string()
+                                };
+
+                                // Try LEP token deserialization first (has expires_at field for 30s TTL)
+                                if let Ok(lep_token) = serde_json::from_str::<serde_json::Value>(&token_str) {
+                                    if lep_token.get("expires_at").is_some() && lep_token.get("risk_level").is_some() {
+                                        // This looks like an LEP token - verify HMAC and expiration
+                                        let params_json = serde_json::json!({});
+                                        let (valid, _) = crate::flow_integrity::verify_token_from_json(
+                                            &lep_token,
+                                            action_type_ref,
+                                            params_json,
+                                        );
+                                        token_verified = valid;
+                                        if !valid {
+                                            log::warn!("[SECURITY] LEP token verification failed for action: {}", action_type_ref);
+                                        }
+                                    } else {
+                                        // Standard FlowToken format
+                                        if let Ok(token) =
+                                            crate::flow_integrity::deserialize_token(&token_str)
+                                        {
+                                            let (valid, _) = crate::flow_integrity::verify_token(
+                                                &token,
+                                                action_type_ref,
+                                                message_ref,
+                                            );
+                                            token_verified = valid;
+                                        }
+                                    }
+                                }
+                            }
+
+                            // DYNAMIC RISK ASSESSMENT - Phase 1B Gap A2 Fix
+                            // Replace hardcoded Medium with dynamic assessment based on action type and target
+                            let action_type_str = match action_type_ref {
+                                "SHELL" => "SHELL",
+                                "WRITE" => "WRITE",
+                                _ => "MODIFY",
+                            };
+
+                            // Create caller identity for risk assessment
+                            let caller = CallerIdentity {
+                                source: requested_by_ref.to_string(),
+                                trust_level: crate::risk_classifier::TrustLevel::Standard,
+                                is_privileged: false,
+                            };
+
                             // Dynamically assess risk based on action type and target
-                            let dynamic_risk = assess_action_risk(action_type_str, message_ref, &caller);
+                            let dynamic_risk =
+                                assess_action_risk(action_type_str, message_ref, &caller);
                             let strict_confirm = std::env::var("ITHERIS_STRICT_CONFIRMATION")
                                 .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
                                 .unwrap_or(true);
-                            
+
                             // Convert ClassifierRiskLevel to KernelRiskLevel
                             let kernel_risk = match dynamic_risk {
                                 ClassifierRiskLevel::Critical => crate::kernel::RiskLevel::Critical,
@@ -550,7 +613,7 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                                 ClassifierRiskLevel::Low => crate::kernel::RiskLevel::Low,
                                 ClassifierRiskLevel::ReadOnly => crate::kernel::RiskLevel::Low,
                             };
-                            
+
                             // HIGH/CRITICAL CHECK GATE: Log mandatory approval requirements
                             if requires_mandatory_approval(dynamic_risk) {
                                 log::warn!(
@@ -559,33 +622,40 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                                     crate::risk_classifier::get_approval_requirement(dynamic_risk)
                                 );
                             }
-                            
-                             let action = KernelAction { priority: Some(1.0), reward: Some(0.8), risk: Some(0.0),
-                                 id: Uuid::new_v4().to_string(),
-                                 action_type: match action_type_ref {
-                                     "SHELL" => crate::kernel::ActionType::Execute,
-                                     "WRITE" => crate::kernel::ActionType::WriteFile,
-                                     _ => crate::kernel::ActionType::ModifyState,
-                                 },
-                                 target: message_owned.clone(), // Clone only when necessary
-                                 payload: None,
-                                 requested_by: requested_by_ref.to_string(),
-                                 risk_level: kernel_risk,
-                                 timestamp: chrono::Utc::now(),
-                             };
-                            
+
+                            let action = KernelAction {
+                                priority: Some(1.0),
+                                reward: Some(0.8),
+                                risk: Some(0.0),
+                                id: Uuid::new_v4().to_string(),
+                                action_type: match action_type_ref {
+                                    "SHELL" => crate::kernel::ActionType::Execute,
+                                    "WRITE" => crate::kernel::ActionType::WriteFile,
+                                    _ => crate::kernel::ActionType::ModifyState,
+                                },
+                                target: message_owned.clone(), // Clone only when necessary
+                                payload: None,
+                                requested_by: requested_by_ref.to_string(),
+                                risk_level: kernel_risk,
+                                timestamp: chrono::Utc::now(),
+                            };
+
                             // Clone needed fields before move
                             let action_id = action.id.clone();
                             let action_risk = action.risk_level;
                             let action_target = action.target.clone();
-                            
+
                             let approval = state_clone.warden.approve(action).await;
 
                             // Send to MQTT telemetry stream
                             let decision = WardenDecision {
                                 timestamp: chrono::Utc::now().timestamp_millis(),
                                 action_id,
-                                status: if approval.approved { "Approved".to_string() } else { "Rejected".to_string() },
+                                status: if approval.approved {
+                                    "Approved".to_string()
+                                } else {
+                                    "Rejected".to_string()
+                                },
                                 risk_level: format!("{:?}", action_risk),
                                 target: action_target,
                             };
@@ -605,46 +675,51 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                                         "timestamp": chrono::Utc::now().to_rfc3339()
                                     })
                                 } else {
-                                if !token_verified && action_type_ref != "LOG" {
-                                    log::warn!("⚠️ Action approved by kernel but FlowToken verification FAILED or MISSING");
-                                }
-                                // 1. Route to the gRPC TUI for visual display
-                                let log_msg = format!("[{}] {}", action_type_ref, message_ref);
-                                println!("{}", log_msg);
+                                    if !token_verified && action_type_ref != "LOG" {
+                                        log::warn!("⚠️ Action approved by kernel but FlowToken verification FAILED or MISSING");
+                                    }
+                                    // 1. Route to the gRPC TUI for visual display
+                                    let log_msg = format!("[{}] {}", action_type_ref, message_ref);
+                                    println!("{}", log_msg);
 
-                                let event = DecisionEvent {
-                                    event_id: Uuid::new_v4().to_string(),
-                                    timestamp: chrono::Utc::now().timestamp_millis(),
-                                    event_type: DecisionEventType::KernelStateChange as i32,
-                                    proposal_id: String::new(),
-                                    agent_id: "JuliaBrain".to_string(),
-                                    decision: log_msg,
-                                    status: DecisionStatus::Approved as i32,
-                                    confidence: 1.0,
-                                    risk_level: RiskLevel::Low as i32,
-                                    metadata: HashMap::new(),
-                                };
-                                state_clone.broadcast_decision(event).await;
+                                    let event = DecisionEvent {
+                                        event_id: Uuid::new_v4().to_string(),
+                                        timestamp: chrono::Utc::now().timestamp_millis(),
+                                        event_type: DecisionEventType::KernelStateChange as i32,
+                                        proposal_id: String::new(),
+                                        agent_id: "JuliaBrain".to_string(),
+                                        decision: log_msg,
+                                        status: DecisionStatus::Approved as i32,
+                                        confidence: 1.0,
+                                        risk_level: RiskLevel::Low as i32,
+                                        metadata: HashMap::new(),
+                                    };
+                                    state_clone.broadcast_decision(event).await;
 
-                                // 2. Route to Piper if voice is requested or critical alert
-                                if payload.speak || action_risk == crate::kernel::RiskLevel::Critical {
-                                    speak(message_owned.clone());
-                                }
+                                    // 2. Route to Piper if voice is requested or critical alert
+                                    if payload.speak
+                                        || action_risk == crate::kernel::RiskLevel::Critical
+                                    {
+                                        speak(message_owned.clone());
+                                    }
 
-                                // 3. Broadcast to TUI
-                                broadcast_alert(action_type_ref, message_ref);
-                                
-                                // Send approval response
-                                serde_json::json!({
-                                    "status": "approved",
-                                    "result": format!("[{}] {}", action_type_ref, message_ref),
-                                    "reason": "Action approved by Warden kernel",
-                                    "execution_id": Uuid::new_v4().to_string(),
-                                    "timestamp": chrono::Utc::now().to_rfc3339()
-                                })
+                                    // 3. Broadcast to TUI
+                                    broadcast_alert(action_type_ref, message_ref);
+
+                                    // Send approval response
+                                    serde_json::json!({
+                                        "status": "approved",
+                                        "result": format!("[{}] {}", action_type_ref, message_ref),
+                                        "reason": "Action approved by Warden kernel",
+                                        "execution_id": Uuid::new_v4().to_string(),
+                                        "timestamp": chrono::Utc::now().to_rfc3339()
+                                    })
                                 }
                             } else {
-                                log::error!("🛑 [SOVEREIGNTY VETO] Action via socket denied: {}", approval.reason);
+                                log::error!(
+                                    "🛑 [SOVEREIGNTY VETO] Action via socket denied: {}",
+                                    approval.reason
+                                );
 
                                 // Broadcast rejection
                                 let event = DecisionEvent {
@@ -660,7 +735,7 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                                     metadata: HashMap::new(),
                                 };
                                 state_clone.broadcast_decision(event).await;
-                                
+
                                 // Send denial response
                                 serde_json::json!({
                                     "status": "denied",
@@ -672,7 +747,8 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                             };
 
                             // Write response to client
-                            if let Err(e) = writer.write_all(response.to_string().as_bytes()).await {
+                            if let Err(e) = writer.write_all(response.to_string().as_bytes()).await
+                            {
                                 log::error!("[ACTION] Failed to write response: {}", e);
                             }
                         }
@@ -691,12 +767,20 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
 
 /// Start the MQTT telemetry stream - listens for Warden decisions and publishes to MQTT
 async fn start_telemetry_stream(config: MqttConfig, mut rx: mpsc::Receiver<WardenDecision>) {
-    let broker_host = config.broker_host.unwrap_or_else(|| "localhost".to_string());
+    let broker_host = config
+        .broker_host
+        .unwrap_or_else(|| "localhost".to_string());
     let broker_port = config.broker_port.unwrap_or(1883);
-    let client_id = config.client_id.unwrap_or_else(|| "itheris-telemetry".to_string());
-    
-    log::info!("[MQTT] 📡 Telemetry active: Streaming to {}:{}", broker_host, broker_port);
-    
+    let client_id = config
+        .client_id
+        .unwrap_or_else(|| "itheris-telemetry".to_string());
+
+    log::info!(
+        "[MQTT] 📡 Telemetry active: Streaming to {}:{}",
+        broker_host,
+        broker_port
+    );
+
     while let Some(decision) = rx.recv().await {
         // Build telemetry payload
         let payload = serde_json::json!({
@@ -706,31 +790,39 @@ async fn start_telemetry_stream(config: MqttConfig, mut rx: mpsc::Receiver<Warde
             "risk_level": decision.risk_level,
             "target": decision.target,
         });
-        
+
         // Connect and publish (each iteration for simplicity - in production, keep connection alive)
-        let mut mqtt_options = rumqttc::MqttOptions::new(
-            &client_id,
-            &broker_host,
-            broker_port,
-        );
-        
+        let mut mqtt_options = rumqttc::MqttOptions::new(&client_id, &broker_host, broker_port);
+
         if let (Some(username), Some(password)) = (&config.username, &config.password) {
             mqtt_options.set_credentials(username, password);
         }
-        
+
         let (client, mut eventloop) = rumqttc::AsyncClient::new(mqtt_options, 100);
-        
+
         // Publish to telemetry topic
         let topic = "itheris/warden/decisions";
-        match client.publish(topic, rumqttc::QoS::AtLeastOnce, false, payload.to_string().into_bytes()).await {
+        match client
+            .publish(
+                topic,
+                rumqttc::QoS::AtLeastOnce,
+                false,
+                payload.to_string().into_bytes(),
+            )
+            .await
+        {
             Ok(_) => {
-                log::debug!("[MQTT] 📤 Telemetry sent: {} -> {:?}", topic, decision.status);
+                log::debug!(
+                    "[MQTT] 📤 Telemetry sent: {} -> {:?}",
+                    topic,
+                    decision.status
+                );
             }
             Err(e) => {
                 log::error!("[MQTT] 📭 Telemetry drop: {}", e);
             }
         }
-        
+
         // Process events to keep connection alive
         loop {
             match eventloop.poll().await {

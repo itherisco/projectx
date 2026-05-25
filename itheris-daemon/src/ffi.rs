@@ -9,18 +9,15 @@
 //! - recv_message - Receive a message from the kernel
 //! - get_kernel_status - Get kernel status
 
-use crate::shared_memory::{
-    IPCEntryType, IPCMessage,
-    MAX_PAYLOAD_SIZE, create_shared_memory_ipc,
-};
+use crate::shared_memory::{create_shared_memory_ipc, IPCEntryType, IPCMessage, MAX_PAYLOAD_SIZE};
 use ed25519_dalek::{
-    Signer, SigningKey, Verifier, VerifyingKey, Signature, SIGNATURE_LENGTH, SECRET_KEY_LENGTH,
+    Signature, Signer, SigningKey, Verifier, VerifyingKey, SECRET_KEY_LENGTH, SIGNATURE_LENGTH,
 };
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::ffi::CString;
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use rand_core::RngCore;
+use std::ffi::CString;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 /// Kernel initialization state
 static KERNEL_INITIALIZED: AtomicBool = AtomicBool::new(false);
@@ -65,10 +62,10 @@ pub extern "C" fn kernel_init() -> i32 {
         log::warn!("[FFI] Kernel already initialized");
         return -1;
     }
-    
+
     // Initialize shared memory
     let shm = create_shared_memory_ipc();
-    
+
     match shm.initialize() {
         Ok(()) => {
             KERNEL_INITIALIZED.store(true, Ordering::Release);
@@ -80,11 +77,11 @@ pub extern "C" fn kernel_init() -> i32 {
             // FATAL: Initialization failed - fail-closed
             log::error!("[FFI] FATAL: Failed to initialize kernel: {}", e);
             log::error!("[FFI] SECURITY BREACH PREVENTED: Julia must halt immediately");
-            
+
             // Set panic state to prevent any unsafe operations
             PANIC_IN_PROGRESS.store(true, Ordering::Release);
             KERNEL_RUNNING.store(false, Ordering::Release);
-            
+
             // Return FATAL error code - Julia MUST NOT continue
             -3
         }
@@ -103,11 +100,11 @@ pub extern "C" fn kernel_init() -> i32 {
 pub extern "C" fn emergency_halt() -> i32 {
     log::error!("[FFI] EMERGENCY HALT: Julia must stop immediately!");
     log::error!("[FFI] FATAL: Security boundary breach detected");
-    
+
     // Set panic state to enforce halt
     PANIC_IN_PROGRESS.store(true, Ordering::Release);
     KERNEL_RUNNING.store(false, Ordering::Release);
-    
+
     // Julia should call get_kernel_status() and see status == Panicked (3)
     // This will cause Julia to enter safe mode and not execute any proposals
     0
@@ -137,14 +134,14 @@ pub extern "C" fn julia_acknowledge_halt() -> i32 {
 /// - -1 if already sealed
 #[no_mangle]
 pub extern "C" fn emergency_seal() -> i32 {
-     log::error!("[FFI] EMERGENCY SEAL: Kernel permanently locked!");
-     log::error!("[FFI] FATAL: System in lockdown - restart required");
-    
+    log::error!("[FFI] EMERGENCY SEAL: Kernel permanently locked!");
+    log::error!("[FFI] FATAL: System in lockdown - restart required");
+
     // Set all states to halt
     PANIC_IN_PROGRESS.store(true, Ordering::Release);
     KERNEL_RUNNING.store(false, Ordering::Release);
     KERNEL_INITIALIZED.store(false, Ordering::Release);
-    
+
     // Julia should detect this via get_kernel_status() returning Panicked (3)
     // and must not attempt any further operations
     0
@@ -163,15 +160,15 @@ pub extern "C" fn get_kernel_status() -> i32 {
     if PANIC_IN_PROGRESS.load(Ordering::Acquire) {
         return KernelStatus::Panicked as i32;
     }
-    
+
     if KERNEL_RUNNING.load(Ordering::Acquire) {
         return KernelStatus::Running as i32;
     }
-    
+
     if KERNEL_INITIALIZED.load(Ordering::Acquire) {
         return KernelStatus::Initialized as i32;
     }
-    
+
     KernelStatus::Uninitialized as i32
 }
 
@@ -212,18 +209,20 @@ pub extern "C" fn set_panic_state(panic: i32) {
 /// - 0 otherwise
 #[no_mangle]
 pub extern "C" fn kernel_ready() -> i32 {
-    let ready = KERNEL_INITIALIZED.load(Ordering::Acquire) && 
-                KERNEL_RUNNING.load(Ordering::Acquire) &&
-                !PANIC_IN_PROGRESS.load(Ordering::Acquire);
-    
+    let ready = KERNEL_INITIALIZED.load(Ordering::Acquire)
+        && KERNEL_RUNNING.load(Ordering::Acquire)
+        && !PANIC_IN_PROGRESS.load(Ordering::Acquire);
+
     if ready {
         log::debug!("[FFI] kernel_ready: daemon ready for IPC");
         1
     } else {
-        log::debug!("[FFI] kernel_ready: daemon not ready (init={}, running={}, panic={})",
-                    KERNEL_INITIALIZED.load(Ordering::Acquire),
-                    KERNEL_RUNNING.load(Ordering::Acquire),
-                    PANIC_IN_PROGRESS.load(Ordering::Acquire));
+        log::debug!(
+            "[FFI] kernel_ready: daemon not ready (init={}, running={}, panic={})",
+            KERNEL_INITIALIZED.load(Ordering::Acquire),
+            KERNEL_RUNNING.load(Ordering::Acquire),
+            PANIC_IN_PROGRESS.load(Ordering::Acquire)
+        );
         0
     }
 }
@@ -241,32 +240,32 @@ pub extern "C" fn kernel_ready() -> i32 {
 /// - -2 if payload is too large
 /// - -3 on other error
 #[no_mangle]
-pub extern "C" fn send_message(
-    msg_type: u8,
-    payload: *const u8,
-    payload_size: usize,
-) -> i32 {
+pub extern "C" fn send_message(msg_type: u8, payload: *const u8, payload_size: usize) -> i32 {
     // Check initialization
     if !KERNEL_INITIALIZED.load(Ordering::Acquire) {
         log::error!("[FFI] Cannot send message: kernel not initialized");
         return -1;
     }
-    
+
     // Validate payload
     if payload.is_null() {
         log::error!("[FFI] Cannot send message: null payload");
         return -1;
     }
-    
+
     if payload_size > MAX_PAYLOAD_SIZE {
-        log::error!("[FFI] Payload too large: {} > {}", payload_size, MAX_PAYLOAD_SIZE);
+        log::error!(
+            "[FFI] Payload too large: {} > {}",
+            payload_size,
+            MAX_PAYLOAD_SIZE
+        );
         return -2;
     }
-    
+
     // Read payload from pointer
     let payload_slice = unsafe { std::slice::from_raw_parts(payload, payload_size) };
     let payload_vec = payload_slice.to_vec();
-    
+
     // Convert message type
     let entry_type = match msg_type {
         0 => IPCEntryType::ThoughtCycle,
@@ -279,18 +278,22 @@ pub extern "C" fn send_message(
             return -3;
         }
     };
-    
+
     // Create message
     let message = IPCMessage::new(entry_type, payload_vec);
-    
+
     // Store in global buffer for later retrieval
     // Note: parking_lot::Mutex::lock() returns guard directly (no Result, no poison)
     *LAST_MESSAGE.lock() = Some(message);
-    
+
     // Update counter
     MESSAGE_COUNTER.fetch_add(1, Ordering::Relaxed);
-    
-    log::debug!("[FFI] Message sent: type={}, size={}", msg_type, payload_size);
+
+    log::debug!(
+        "[FFI] Message sent: type={}, size={}",
+        msg_type,
+        payload_size
+    );
     0
 }
 
@@ -317,19 +320,19 @@ pub extern "C" fn recv_message(
     if !KERNEL_INITIALIZED.load(Ordering::Acquire) {
         return -1;
     }
-    
+
     // Validate outputs
     if msg_type.is_null() || payload.is_null() || actual_size.is_null() {
         return -1;
     }
-    
+
     // Get last message (in real implementation, this would be from ring buffer)
     // Note: parking_lot::Mutex::lock() returns guard directly (no Result, no poison)
     let message = match LAST_MESSAGE.lock().as_ref() {
         Some(msg) => msg.clone(),
         None => return -1,
     };
-    
+
     // Check buffer size
     if max_payload_size < message.payload.len() {
         unsafe {
@@ -337,21 +340,24 @@ pub extern "C" fn recv_message(
         }
         return -2;
     }
-    
+
     // Write message type
     unsafe {
         *msg_type = message.header.entry_type;
     }
-    
+
     // Write payload
     unsafe {
         let payload_slice = std::slice::from_raw_parts_mut(payload, message.payload.len());
         payload_slice.copy_from_slice(&message.payload);
         *actual_size = message.payload.len();
     }
-    
-    log::debug!("[FFI] Message received: type={}, size={}", 
-                message.header.entry_type, message.payload.len());
+
+    log::debug!(
+        "[FFI] Message received: type={}, size={}",
+        message.header.entry_type,
+        message.payload.len()
+    );
     0
 }
 
@@ -367,21 +373,17 @@ pub extern "C" fn recv_message(
 /// - -1 if not initialized
 /// - -2 if buffer full
 #[no_mangle]
-pub extern "C" fn send_message_nb(
-    _msg_type: u8,
-    payload: *const u8,
-    payload_size: usize,
-) -> i32 {
+pub extern "C" fn send_message_nb(_msg_type: u8, payload: *const u8, payload_size: usize) -> i32 {
     // Check initialization
     if !KERNEL_INITIALIZED.load(Ordering::Acquire) {
         return -1;
     }
-    
+
     // Validate payload
     if payload.is_null() || payload_size > MAX_PAYLOAD_SIZE {
         return -2;
     }
-    
+
     // In a real implementation, this would use a non-blocking ring buffer
     // For now, just return success
     MESSAGE_COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -411,12 +413,12 @@ pub extern "C" fn recv_message_nb(
     if !KERNEL_INITIALIZED.load(Ordering::Acquire) {
         return -1;
     }
-    
+
     // Validate outputs
     if msg_type.is_null() || payload.is_null() || actual_size.is_null() {
         return -1;
     }
-    
+
     // No messages available in this implementation
     // Would check ring buffer in real implementation
     -1
@@ -431,7 +433,7 @@ pub extern "C" fn free_translated_panic(ptr: *mut std::ffi::c_void) {
     if ptr.is_null() {
         return;
     }
-    
+
     // Reclaim ownership using CString::from_raw
     // This properly drops the CString and frees the underlying memory
     unsafe {
@@ -449,16 +451,16 @@ pub extern "C" fn raise_julia_exception(message: *const std::ffi::c_char) {
     if message.is_null() {
         return;
     }
-    
+
     // Convert C string to Rust string
     let msg = unsafe {
         std::ffi::CStr::from_ptr(message)
             .to_string_lossy()
             .into_owned()
     };
-    
+
     log::error!("[FFI] Raising Julia exception: {}", msg);
-    
+
     // In a real implementation, this would raise an exception in Julia
     // For now, we just log it
 }
@@ -480,25 +482,21 @@ pub extern "C" fn get_message_count() -> u32 {
 /// - size: Output for size
 /// - entries: Output for number of entries
 #[no_mangle]
-pub extern "C" fn get_shm_info(
-    path: *mut u8,
-    size: *mut usize,
-    entries: *mut usize,
-) -> i32 {
+pub extern "C" fn get_shm_info(path: *mut u8, size: *mut usize, entries: *mut usize) -> i32 {
     if path.is_null() || size.is_null() || entries.is_null() {
         return -1;
     }
-    
+
     let shm_path = crate::shared_memory::SHM_PATH.as_bytes();
-    
+
     unsafe {
         let path_slice = std::slice::from_raw_parts_mut(path, 256.min(shm_path.len()));
         path_slice.copy_from_slice(&shm_path[..path_slice.len()]);
-        
+
         *size = crate::shared_memory::SHM_SIZE;
         *entries = crate::shared_memory::RING_BUFFER_ENTRIES;
     }
-    
+
     0
 }
 
@@ -512,14 +510,14 @@ pub extern "C" fn kernel_reset() -> i32 {
     KERNEL_RUNNING.store(false, Ordering::Release);
     KERNEL_INITIALIZED.store(false, Ordering::Release);
     MESSAGE_COUNTER.store(0, Ordering::Relaxed);
-    
+
     *LAST_MESSAGE.lock() = None;
-    
+
     // Also clear brick registry for test isolation
     if let Some(mut registry) = BRICK_REGISTRY.try_lock() {
         registry.clear();
     }
-    
+
     log::info!("[FFI] Kernel reset");
     0
 }
@@ -532,7 +530,7 @@ pub extern "C" fn kernel_shutdown() -> i32 {
     if !KERNEL_INITIALIZED.load(Ordering::Acquire) {
         return -1;
     }
-    
+
     KERNEL_RUNNING.store(false, Ordering::Release);
     log::info!("[FFI] Kernel shutdown");
     0
@@ -551,7 +549,7 @@ const ALLOWED_WRITE_PATHS: &[&str] = &[
     "sandbox/output.txt",
     "/run/itheris",
     "/run/itheris/sandbox",
-    "/tmp/itheris",  // Legacy compatibility
+    "/tmp/itheris", // Legacy compatibility
     "/tmp/itheris/sandbox",
 ];
 
@@ -571,7 +569,10 @@ pub enum FileWriteError {
 fn is_path_allowed(path: &str) -> bool {
     // Check for path traversal attempts
     if path.contains("..") {
-        log::warn!("[FFI] write_file: path traversal attempt detected: {}", path);
+        log::warn!(
+            "[FFI] write_file: path traversal attempt detected: {}",
+            path
+        );
         return false;
     }
 
@@ -580,7 +581,10 @@ fn is_path_allowed(path: &str) -> bool {
     let canonical_path = match std::fs::canonicalize(Path::new(path)) {
         Ok(p) => p,
         Err(_) => {
-            log::warn!("[FFI] write_file: path does not exist for canonicalization: {}", path);
+            log::warn!(
+                "[FFI] write_file: path does not exist for canonicalization: {}",
+                path
+            );
             return false;
         }
     };
@@ -632,28 +636,28 @@ pub extern "C" fn write_file(
         log::error!("[FFI] write_file: null pointer provided");
         return FileWriteError::NullPointer as i32;
     }
-    
+
     // Convert C strings to Rust strings
     let path = unsafe {
         std::ffi::CStr::from_ptr(path_ptr)
             .to_string_lossy()
             .into_owned()
     };
-    
+
     let content = unsafe {
         std::ffi::CStr::from_ptr(content_ptr)
             .to_string_lossy()
             .into_owned()
     };
-    
+
     log::info!("[FFI] write_file: request for path: {}", path);
-    
+
     // Validate path against allowlist
     if !is_path_allowed(&path) {
         log::error!("[FFI] write_file: path not allowed: {}", path);
         return FileWriteError::PathNotAllowed as i32;
     }
-    
+
     // Ensure parent directory exists
     if let Some(parent) = Path::new(&path).parent() {
         if !parent.exists() {
@@ -663,11 +667,15 @@ pub extern "C" fn write_file(
             }
         }
     }
-    
+
     // Write the file
     match std::fs::write(&path, &content) {
         Ok(()) => {
-            log::info!("[FFI] write_file: successfully wrote {} bytes to {}", content.len(), path);
+            log::info!(
+                "[FFI] write_file: successfully wrote {} bytes to {}",
+                content.len(),
+                path
+            );
             FileWriteError::Success as i32
         }
         Err(e) => {
@@ -700,28 +708,28 @@ pub extern "C" fn append_file(
         log::error!("[FFI] append_file: null pointer provided");
         return FileWriteError::NullPointer as i32;
     }
-    
+
     // Convert C strings to Rust strings
     let path = unsafe {
         std::ffi::CStr::from_ptr(path_ptr)
             .to_string_lossy()
             .into_owned()
     };
-    
+
     let content = unsafe {
         std::ffi::CStr::from_ptr(content_ptr)
             .to_string_lossy()
             .into_owned()
     };
-    
+
     log::info!("[FFI] append_file: request for path: {}", path);
-    
+
     // Validate path against allowlist
     if !is_path_allowed(&path) {
         log::error!("[FFI] append_file: path not allowed: {}", path);
         return FileWriteError::PathNotAllowed as i32;
     }
-    
+
     // Ensure parent directory exists
     if let Some(parent) = Path::new(&path).parent() {
         if !parent.exists() {
@@ -731,7 +739,7 @@ pub extern "C" fn append_file(
             }
         }
     }
-    
+
     // Append to the file
     use std::io::Write;
     match std::fs::OpenOptions::new()
@@ -739,18 +747,20 @@ pub extern "C" fn append_file(
         .append(true)
         .open(&path)
     {
-        Ok(mut file) => {
-            match writeln!(file, "{}", content) {
-                Ok(()) => {
-                    log::info!("[FFI] append_file: successfully appended {} bytes to {}", content.len(), path);
-                    FileWriteError::Success as i32
-                }
-                Err(e) => {
-                    log::error!("[FFI] append_file: write failed: {}", e);
-                    FileWriteError::WriteFailed as i32
-                }
+        Ok(mut file) => match writeln!(file, "{}", content) {
+            Ok(()) => {
+                log::info!(
+                    "[FFI] append_file: successfully appended {} bytes to {}",
+                    content.len(),
+                    path
+                );
+                FileWriteError::Success as i32
             }
-        }
+            Err(e) => {
+                log::error!("[FFI] append_file: write failed: {}", e);
+                FileWriteError::WriteFailed as i32
+            }
+        },
         Err(e) => {
             log::error!("[FFI] append_file: failed to open file: {}", e);
             FileWriteError::WriteFailed as i32
@@ -764,23 +774,19 @@ pub extern "C" fn append_file(
 
 /// Allowed directories for canonical path validation
 /// Paths must resolve to one of these directories
-const ALLOWED_CANONICAL_DIRS: &[&str] = &[
-    "/run/itheris",
-    "/tmp/itheris",
-    "/tmp/itheris/sandbox",
-];
+const ALLOWED_CANONICAL_DIRS: &[&str] = &["/run/itheris", "/tmp/itheris", "/tmp/itheris/sandbox"];
 
 /// Canonicalize a path and validate it stays within allowed directories
-/// 
+///
 /// This fixes the symlink race vulnerability by:
 /// 1. Resolving the path with std::fs::canonicalize() BEFORE returning
 /// 2. Validating the canonical path stays within allowed directories
-/// 
+///
 /// # Arguments
 /// * `path_ptr` - Null-terminated path string
 /// * `output_buf` - Output buffer for canonical path (must be at least 4096 bytes)
 /// * `output_len` - Output length of canonical path
-/// 
+///
 /// # Returns
 /// - 0 on success
 /// - -1 if path_ptr is null
@@ -797,59 +803,66 @@ pub extern "C" fn canonicalize_path(
         log::error!("[FFI] canonicalize_path: null path pointer");
         return -1;
     }
-    
+
     if output_buf.is_null() || output_len.is_null() {
         log::error!("[FFI] canonicalize_path: null output buffer");
         return -2;
     }
-    
+
     // Convert C string to Rust string
     let path_str = unsafe { std::ffi::CStr::from_ptr(path_ptr) }
         .to_string_lossy()
         .into_owned();
-    
+
     // Resolve symlinks and get canonical path BEFORE returning
     let canonical_path = match std::fs::canonicalize(&path_str) {
         Ok(p) => p,
         Err(e) => {
-            log::error!("[FFI] canonicalize_path: failed to canonicalize '{}': {}", path_str, e);
+            log::error!(
+                "[FFI] canonicalize_path: failed to canonicalize '{}': {}",
+                path_str,
+                e
+            );
             return -3;
         }
     };
-    
+
     let canonical_str = canonical_path.to_string_lossy();
-    
+
     // Validate the canonical path stays within allowed directories
-    let is_allowed = ALLOWED_CANONICAL_DIRS.iter().any(|allowed| {
-        canonical_str.starts_with(allowed) || canonical_str.contains(allowed)
-    });
-    
+    let is_allowed = ALLOWED_CANONICAL_DIRS
+        .iter()
+        .any(|allowed| canonical_str.starts_with(allowed) || canonical_str.contains(allowed));
+
     if !is_allowed {
-        log::warn!("[FFI] canonicalize_path: path outside allowed dirs: {}", canonical_str);
+        log::warn!(
+            "[FFI] canonicalize_path: path outside allowed dirs: {}",
+            canonical_str
+        );
         return -4;
     }
-    
+
     // Write to output buffer
     let bytes = canonical_str.as_bytes();
     let max_len = 4096; // Reasonable buffer size limit
-    
+
     if bytes.len() >= max_len {
         log::error!("[FFI] canonicalize_path: path too long");
         return -3;
     }
-    
+
     unsafe {
-        std::ptr::copy_nonoverlapping(
-            bytes.as_ptr(),
-            output_buf as *mut u8,
-            bytes.len(),
-        );
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), output_buf as *mut u8, bytes.len());
         // Null-terminate
         *output_buf.add(bytes.len()) = 0;
         *output_len = bytes.len();
     }
-    
-    log::debug!("[FFI] canonicalize_path: '{}' -> '{}'", path_str, canonical_str);
+
+    log::debug!(
+        "[FFI] canonicalize_path: '{}' -> '{}'",
+        path_str,
+        canonical_str
+    );
     0
 }
 
@@ -897,9 +910,13 @@ pub extern "C" fn sign_message(
     }
 
     // Load the 32-byte private key
-    let private_key_bytes = unsafe { std::slice::from_raw_parts(private_key_ptr, SECRET_KEY_LENGTH) };
-    
-    let private_key_array: &[u8; SECRET_KEY_LENGTH] = match private_key_bytes.try_into() { Ok(arr) => arr, Err(_) => return CryptoError::InvalidKeySize as i32, };
+    let private_key_bytes =
+        unsafe { std::slice::from_raw_parts(private_key_ptr, SECRET_KEY_LENGTH) };
+
+    let private_key_array: &[u8; SECRET_KEY_LENGTH] = match private_key_bytes.try_into() {
+        Ok(arr) => arr,
+        Err(_) => return CryptoError::InvalidKeySize as i32,
+    };
     let signing_key = SigningKey::from_bytes(private_key_array);
 
     // Read the message
@@ -947,8 +964,11 @@ pub extern "C" fn verify_message(
 
     // Load the 32-byte public key
     let public_key_bytes = unsafe { std::slice::from_raw_parts(public_key_ptr, 32) };
-    
-    let public_key_array: &[u8; 32] = match public_key_bytes.try_into() { Ok(arr) => arr, Err(_) => return CryptoError::InvalidKeySize as i32, };
+
+    let public_key_array: &[u8; 32] = match public_key_bytes.try_into() {
+        Ok(arr) => arr,
+        Err(_) => return CryptoError::InvalidKeySize as i32,
+    };
     let verifying_key = match VerifyingKey::from_bytes(public_key_array) {
         Ok(key) => key,
         Err(e) => {
@@ -962,7 +982,10 @@ pub extern "C" fn verify_message(
 
     // Read the signature
     let signature_bytes = unsafe { std::slice::from_raw_parts(signature_ptr, SIGNATURE_LENGTH) };
-    let signature_array: &[u8; SIGNATURE_LENGTH] = match signature_bytes.try_into() { Ok(arr) => arr, Err(_) => return CryptoError::InvalidSignatureSize as i32, };
+    let signature_array: &[u8; SIGNATURE_LENGTH] = match signature_bytes.try_into() {
+        Ok(arr) => arr,
+        Err(_) => return CryptoError::InvalidSignatureSize as i32,
+    };
     let signature = Signature::from_bytes(signature_array);
 
     // Verify the signature
@@ -1061,19 +1084,19 @@ pub extern "C" fn generate_keypair(
 #[no_mangle]
 pub extern "C" fn get_secure_random(buf_out: *mut u8, n: usize) -> i32 {
     use getrandom::getrandom;
-    
+
     if n == 0 {
         return 0;
     }
-    
+
     if buf_out.is_null() {
         log::error!("[FFI] get_secure_random: null buffer pointer");
         return -1;
     }
-    
+
     // Create buffer and fill with random bytes
     let mut buffer = vec![0u8; n];
-    
+
     match getrandom(&mut buffer) {
         Ok(()) => {
             // Copy to output buffer
@@ -1121,7 +1144,7 @@ impl RegisteredBrick {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis() as i64;
-        
+
         Self {
             brick_id,
             device_type,
@@ -1131,7 +1154,7 @@ impl RegisteredBrick {
             is_active: true,
         }
     }
-    
+
     /// Update last seen timestamp
     pub fn update_last_seen(&mut self) {
         self.last_seen = std::time::SystemTime::now()
@@ -1140,7 +1163,7 @@ impl RegisteredBrick {
             .as_millis() as i64;
         self.is_active = true;
     }
-    
+
     /// Add a capability to this brick
     pub fn add_capability(&mut self, capability: String) {
         if !self.capabilities.contains(&capability) {
@@ -1150,9 +1173,8 @@ impl RegisteredBrick {
 }
 
 /// Global brick registry for tracking registered Lego devices
-static BRICK_REGISTRY: Lazy<Mutex<HashMap<String, RegisteredBrick>>> = Lazy::new(|| {
-    Mutex::new(HashMap::new())
-});
+static BRICK_REGISTRY: Lazy<Mutex<HashMap<String, RegisteredBrick>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
 
 /// Register a Lego brick device
 ///
@@ -1171,14 +1193,14 @@ pub extern "C" fn register_lego_brick(
     device_type: *const std::ffi::c_char,
 ) -> i32 {
     use std::ffi::CStr;
-    
+
     if brick_id.is_null() || device_type.is_null() {
         return -1;
     }
-    
+
     let brick_id_str = unsafe { CStr::from_ptr(brick_id) };
     let device_type_str = unsafe { CStr::from_ptr(device_type) };
-    
+
     if let (Ok(bid), Ok(dtype)) = (brick_id_str.to_str(), device_type_str.to_str()) {
         if bid.is_empty() {
             return -1;
@@ -1186,17 +1208,24 @@ pub extern "C" fn register_lego_brick(
         if dtype.is_empty() {
             return -2;
         }
-        
+
         let mut registry = BRICK_REGISTRY.lock();
-        
+
         if registry.contains_key(bid) {
-            log::warn!("[FFI] register_lego_brick: brick {} already registered", bid);
+            log::warn!(
+                "[FFI] register_lego_brick: brick {} already registered",
+                bid
+            );
             return -3;
         }
-        
+
         let brick = RegisteredBrick::new(bid.to_string(), dtype.to_string());
         registry.insert(bid.to_string(), brick);
-        log::info!("[FFI] register_lego_brick: registered brick {} as {}", bid, dtype);
+        log::info!(
+            "[FFI] register_lego_brick: registered brick {} as {}",
+            bid,
+            dtype
+        );
         0
     } else {
         -1
@@ -1214,13 +1243,13 @@ pub extern "C" fn register_lego_brick(
 #[no_mangle]
 pub extern "C" fn lookup_lego_brick(brick_id: *const std::ffi::c_char) -> i32 {
     use std::ffi::CStr;
-    
+
     if brick_id.is_null() {
         return 0;
     }
-    
+
     let brick_id_str = unsafe { CStr::from_ptr(brick_id) };
-    
+
     if let Ok(bid) = brick_id_str.to_str() {
         let registry = BRICK_REGISTRY.lock();
         if registry.contains_key(bid) {
@@ -1228,7 +1257,7 @@ pub extern "C" fn lookup_lego_brick(brick_id: *const std::ffi::c_char) -> i32 {
             return 1;
         }
     }
-    
+
     0
 }
 
@@ -1249,26 +1278,29 @@ pub extern "C" fn get_brick_device_type(
     device_type_out: *mut std::ffi::c_char,
 ) -> i32 {
     use std::ffi::CStr;
-    
+
     if brick_id.is_null() || device_type_out.is_null() {
         return -1;
     }
-    
+
     let brick_id_str = unsafe { CStr::from_ptr(brick_id) };
-    
+
     if let Ok(bid) = brick_id_str.to_str() {
         let registry = BRICK_REGISTRY.lock();
         if let Some(brick) = registry.get(bid) {
             let dtype_bytes = brick.device_type.as_bytes();
             unsafe {
-                let slice = std::slice::from_raw_parts_mut(device_type_out as *mut u8, 256.min(dtype_bytes.len()));
+                let slice = std::slice::from_raw_parts_mut(
+                    device_type_out as *mut u8,
+                    256.min(dtype_bytes.len()),
+                );
                 slice.copy_from_slice(&dtype_bytes);
             }
             return 0;
         }
         return -2;
     }
-    
+
     -1
 }
 
@@ -1289,14 +1321,14 @@ pub extern "C" fn add_brick_capability(
     capability: *const std::ffi::c_char,
 ) -> i32 {
     use std::ffi::CStr;
-    
+
     if brick_id.is_null() || capability.is_null() {
         return if brick_id.is_null() { -1 } else { -2 };
     }
-    
+
     let brick_id_str = unsafe { CStr::from_ptr(brick_id) };
     let capability_str = unsafe { CStr::from_ptr(capability) };
-    
+
     if let (Ok(bid), Ok(cap)) = (brick_id_str.to_str(), capability_str.to_str()) {
         let mut registry = BRICK_REGISTRY.lock();
         if let Some(brick) = registry.get_mut(bid) {
@@ -1306,7 +1338,7 @@ pub extern "C" fn add_brick_capability(
         }
         return -3;
     }
-    
+
     -1
 }
 
@@ -1322,13 +1354,13 @@ pub extern "C" fn add_brick_capability(
 #[no_mangle]
 pub extern "C" fn update_brick_last_seen(brick_id: *const std::ffi::c_char) -> i32 {
     use std::ffi::CStr;
-    
+
     if brick_id.is_null() {
         return -1;
     }
-    
+
     let brick_id_str = unsafe { CStr::from_ptr(brick_id) };
-    
+
     if let Ok(bid) = brick_id_str.to_str() {
         let mut registry = BRICK_REGISTRY.lock();
         if let Some(brick) = registry.get_mut(bid) {
@@ -1337,7 +1369,7 @@ pub extern "C" fn update_brick_last_seen(brick_id: *const std::ffi::c_char) -> i
         }
         return -2;
     }
-    
+
     -1
 }
 
@@ -1353,13 +1385,13 @@ pub extern "C" fn update_brick_last_seen(brick_id: *const std::ffi::c_char) -> i
 #[no_mangle]
 pub extern "C" fn unregister_lego_brick(brick_id: *const std::ffi::c_char) -> i32 {
     use std::ffi::CStr;
-    
+
     if brick_id.is_null() {
         return -1;
     }
-    
+
     let brick_id_str = unsafe { CStr::from_ptr(brick_id) };
-    
+
     if let Ok(bid) = brick_id_str.to_str() {
         let mut registry = BRICK_REGISTRY.lock();
         if registry.remove(bid).is_some() {
@@ -1368,7 +1400,7 @@ pub extern "C" fn unregister_lego_brick(brick_id: *const std::ffi::c_char) -> i3
         }
         return -2;
     }
-    
+
     -1
 }
 
@@ -1394,108 +1426,89 @@ pub extern "C" fn clear_brick_registry() {
 mod brick_registry_tests {
     use super::*;
     use std::ffi::CString;
-    
+
     /// Helper macro for creating CStr pointers in tests
     macro_rules! c {
-        ($s:expr) => { CString::new($s).unwrap() };
+        ($s:expr) => {
+            CString::new($s).unwrap()
+        };
     }
-    
+
     #[test]
     fn test_register_brick() {
         clear_brick_registry();
-        
-        let result = register_lego_brick(
-            c!("test_brick_001").as_ptr(),
-            c!("thermometer").as_ptr(),
-        );
+
+        let result = register_lego_brick(c!("test_brick_001").as_ptr(), c!("thermometer").as_ptr());
         assert_eq!(result, 0);
-        
+
         // Try to register same brick again
-        let result2 = register_lego_brick(
-            c!("test_brick_001").as_ptr(),
-            c!("thermometer").as_ptr(),
-        );
+        let result2 =
+            register_lego_brick(c!("test_brick_001").as_ptr(), c!("thermometer").as_ptr());
         assert_eq!(result2, -3); // Already registered
     }
-    
+
     #[test]
     fn test_lookup_brick() {
         clear_brick_registry();
-        
+
         // Initially not found
         assert_eq!(lookup_lego_brick(c!("test_brick_001").as_ptr()), 0);
-        
+
         // Register
-        register_lego_brick(
-            c!("test_brick_001").as_ptr(),
-            c!("thermometer").as_ptr(),
-        );
-        
+        register_lego_brick(c!("test_brick_001").as_ptr(), c!("thermometer").as_ptr());
+
         // Should be found now
         assert_eq!(lookup_lego_brick(c!("test_brick_001").as_ptr()), 1);
     }
-    
+
     #[test]
     fn test_unregister_brick() {
         clear_brick_registry();
-        
+
         // Register
-        register_lego_brick(
-            c!("test_brick_001").as_ptr(),
-            c!("thermometer").as_ptr(),
-        );
-        
+        register_lego_brick(c!("test_brick_001").as_ptr(), c!("thermometer").as_ptr());
+
         // Unregister
         let result = unregister_lego_brick(c!("test_brick_001").as_ptr());
         assert_eq!(result, 0);
-        
+
         // Should not be found
         assert_eq!(lookup_lego_brick(c!("test_brick_001").as_ptr()), 0);
     }
-    
+
     #[test]
     fn test_brick_capabilities() {
         clear_brick_registry();
-        
+
         // Register brick
-        register_lego_brick(
-            c!("test_brick_001").as_ptr(),
-            c!("sensor").as_ptr(),
-        );
-        
+        register_lego_brick(c!("test_brick_001").as_ptr(), c!("sensor").as_ptr());
+
         // Add capabilities
-        let result = add_brick_capability(
-            c!("test_brick_001").as_ptr(),
-            c!("temperature").as_ptr(),
-        );
+        let result =
+            add_brick_capability(c!("test_brick_001").as_ptr(), c!("temperature").as_ptr());
         assert_eq!(result, 0);
-        
-        let result2 = add_brick_capability(
-            c!("test_brick_001").as_ptr(),
-            c!("humidity").as_ptr(),
-        );
+
+        let result2 = add_brick_capability(c!("test_brick_001").as_ptr(), c!("humidity").as_ptr());
         assert_eq!(result2, 0);
-        
+
         // Try to add duplicate
-        let result3 = add_brick_capability(
-            c!("test_brick_001").as_ptr(),
-            c!("temperature").as_ptr(),
-        );
+        let result3 =
+            add_brick_capability(c!("test_brick_001").as_ptr(), c!("temperature").as_ptr());
         assert_eq!(result3, 0); // Should still succeed, just doesn't add duplicate
     }
-    
+
     #[test]
     fn test_get_registered_brick_count() {
         clear_brick_registry();
-        
+
         assert_eq!(get_registered_brick_count(), 0);
-        
+
         register_lego_brick(c!("brick1").as_ptr(), c!("sensor").as_ptr());
         assert_eq!(get_registered_brick_count(), 1);
-        
+
         register_lego_brick(c!("brick2").as_ptr(), c!("actuator").as_ptr());
         assert_eq!(get_registered_brick_count(), 2);
-        
+
         clear_brick_registry();
         assert_eq!(get_registered_brick_count(), 0);
     }
@@ -1504,13 +1517,13 @@ mod brick_registry_tests {
 // FFI Functions for new security modules
 // These provide C ABI entry points that Julia can call
 
-use crate::secrets;
-use crate::jwt_auth;
 use crate::flow_integrity;
+use crate::jwt_auth;
 use crate::risk_classifier;
-use crate::secure_confirmation;
-use crate::safe_shell;
 use crate::safe_http;
+use crate::safe_shell;
+use crate::secrets;
+use crate::secure_confirmation;
 
 // ============================================================================
 // Secrets Manager FFI
@@ -1521,11 +1534,11 @@ use crate::safe_http;
 #[no_mangle]
 pub extern "C" fn secrets_init(passphrase: *const std::ffi::c_char) -> i32 {
     use std::ffi::CStr;
-    
+
     if passphrase.is_null() {
         return -1;
     }
-    
+
     let c_str = unsafe { CStr::from_ptr(passphrase) };
     if let Ok(pass) = c_str.to_str() {
         match secrets::unlock_global(pass, None) {
@@ -1540,16 +1553,19 @@ pub extern "C" fn secrets_init(passphrase: *const std::ffi::c_char) -> i32 {
 /// Store a secret
 /// Returns 0 on success, -1 on error
 #[no_mangle]
-pub extern "C" fn secrets_store(key: *const std::ffi::c_char, value: *const std::ffi::c_char) -> i32 {
+pub extern "C" fn secrets_store(
+    key: *const std::ffi::c_char,
+    value: *const std::ffi::c_char,
+) -> i32 {
     use std::ffi::CStr;
-    
+
     if key.is_null() || value.is_null() {
         return -1;
     }
-    
+
     let key_str = unsafe { CStr::from_ptr(key) };
     let value_str = unsafe { CStr::from_ptr(value) };
-    
+
     if let (Ok(k), Ok(v)) = (key_str.to_str(), value_str.to_str()) {
         match secrets::store_global(k, v) {
             Ok(_) => 0,
@@ -1565,13 +1581,13 @@ pub extern "C" fn secrets_store(key: *const std::ffi::c_char, value: *const std:
 pub extern "C" fn secrets_get(key: *const std::ffi::c_char) -> *mut std::ffi::c_char {
     use std::ffi::{CStr, CString};
     use std::ptr;
-    
+
     if key.is_null() {
         return ptr::null_mut();
     }
-    
+
     let key_str = unsafe { CStr::from_ptr(key) };
-    
+
     if let Ok(k) = key_str.to_str() {
         if let Ok(value) = secrets::get_global(k) {
             if let Ok(c_string) = CString::new(value) {
@@ -1579,7 +1595,7 @@ pub extern "C" fn secrets_get(key: *const std::ffi::c_char) -> *mut std::ffi::c_
             }
         }
     }
-    
+
     ptr::null_mut()
 }
 
@@ -1594,7 +1610,7 @@ pub extern "C" fn secrets_lock() {
 // ============================================================================
 
 /// Encrypt data using AES-256-GCM
-/// 
+///
 /// # Arguments
 /// * `key` - 32-byte encryption key
 /// * `key_len` - Must be 32
@@ -1662,7 +1678,7 @@ pub extern "C" fn aes_gcm_encrypt(
 }
 
 /// Decrypt data using AES-256-GCM
-/// 
+///
 /// # Arguments
 /// * `key` - 32-byte decryption key
 /// * `key_len` - Must be 32
@@ -1734,7 +1750,7 @@ pub extern "C" fn aes_gcm_decrypt(
 #[no_mangle]
 pub extern "C" fn jwt_init(enabled: i32, secret: *const std::ffi::c_char) -> i32 {
     use std::ffi::CStr;
-    
+
     let config = jwt_auth::AuthConfig {
         jwt_secret: if secret.is_null() {
             jwt_auth::generate_token(32)
@@ -1750,7 +1766,7 @@ pub extern "C" fn jwt_init(enabled: i32, secret: *const std::ffi::c_char) -> i32
         rate_limit: 100,
         rate_limit_window: 60,
     };
-    
+
     jwt_auth::init(config);
     0
 }
@@ -1761,16 +1777,16 @@ pub extern "C" fn jwt_create_token(
     subject: *const std::ffi::c_char,
     role: *const std::ffi::c_char,
 ) -> *mut std::ffi::c_char {
+    use crate::jwt_auth::Role;
     use std::ffi::{CStr, CString};
     use std::ptr;
-    use crate::jwt_auth::Role;
-    
+
     if subject.is_null() {
         return ptr::null_mut();
     }
-    
+
     let sub = unsafe { CStr::from_ptr(subject) }.to_str().unwrap_or("");
-    
+
     // Parse role
     let roles = if !role.is_null() {
         let role_str = unsafe { CStr::from_ptr(role) }.to_str().unwrap_or("user");
@@ -1783,7 +1799,7 @@ pub extern "C" fn jwt_create_token(
     } else {
         vec![Role::User]
     };
-    
+
     match jwt_auth::create_token(sub, roles) {
         Ok(token) => CString::new(token).unwrap_or_default().into_raw(),
         Err(_) => ptr::null_mut(),
@@ -1795,13 +1811,13 @@ pub extern "C" fn jwt_create_token(
 #[no_mangle]
 pub extern "C" fn jwt_validate(token: *const std::ffi::c_char) -> i32 {
     use std::ffi::CStr;
-    
+
     if token.is_null() {
         return 0;
     }
-    
+
     let token_str = unsafe { CStr::from_ptr(token) }.to_str().unwrap_or("");
-    
+
     match jwt_auth::validate_token(token_str) {
         Ok(_) => 1,
         Err(_) => 0,
@@ -1816,9 +1832,9 @@ pub extern "C" fn jwt_validate(token: *const std::ffi::c_char) -> i32 {
 #[no_mangle]
 pub extern "C" fn flow_init(secret: *const u8) -> i32 {
     use aes_gcm::aead::OsRng;
-    
+
     let mut key = [0u8; 32];
-    
+
     if secret.is_null() {
         // Generate random key
         OsRng.fill_bytes(&mut key);
@@ -1828,7 +1844,7 @@ pub extern "C" fn flow_init(secret: *const u8) -> i32 {
             std::ptr::copy_nonoverlapping(secret, key.as_mut_ptr(), 32);
         }
     }
-    
+
     flow_integrity::init(&key);
     0
 }
@@ -1840,21 +1856,24 @@ pub extern "C" fn flow_issue_token(
     params: *const std::ffi::c_char,
     risk_level: i32,
 ) -> *mut std::ffi::c_char {
+    use crate::flow_integrity::RiskLevel;
     use std::ffi::{CStr, CString};
     use std::ptr;
-    use crate::flow_integrity::RiskLevel;
-    
+
     if capability.is_null() {
         return ptr::null_mut();
     }
-    
+
     let cap = unsafe { CStr::from_ptr(capability) }.to_str().unwrap_or("");
     let params_str = if params.is_null() {
         "{}".to_string()
     } else {
-        unsafe { CStr::from_ptr(params) }.to_str().unwrap_or("{}").to_string()
+        unsafe { CStr::from_ptr(params) }
+            .to_str()
+            .unwrap_or("{}")
+            .to_string()
     };
-    
+
     let risk = match risk_level {
         0 => RiskLevel::ReadOnly,
         1 => RiskLevel::Low,
@@ -1862,7 +1881,7 @@ pub extern "C" fn flow_issue_token(
         3 => RiskLevel::High,
         _ => RiskLevel::Critical,
     };
-    
+
     match flow_integrity::issue_token(cap, &params_str, risk) {
         Ok(token) => {
             let json = flow_integrity::serialize_token(&token);
@@ -1881,23 +1900,30 @@ pub extern "C" fn flow_verify_token(
     params: *const std::ffi::c_char,
 ) -> i32 {
     use std::ffi::CStr;
-    
+
     if token_json.is_null() || capability.is_null() {
         return 0;
     }
-    
+
     let token_str = unsafe { CStr::from_ptr(token_json) }.to_str().unwrap_or("");
     let cap = unsafe { CStr::from_ptr(capability) }.to_str().unwrap_or("");
     let params_str = if params.is_null() {
         "{}".to_string()
     } else {
-        unsafe { CStr::from_ptr(params) }.to_str().unwrap_or("{}").to_string()
+        unsafe { CStr::from_ptr(params) }
+            .to_str()
+            .unwrap_or("{}")
+            .to_string()
     };
-    
+
     match flow_integrity::deserialize_token(token_str) {
         Ok(token) => {
             let (valid, _) = flow_integrity::verify_token(&token, cap, &params_str);
-            if valid { 1 } else { 0 }
+            if valid {
+                1
+            } else {
+                0
+            }
         }
         Err(_) => 0,
     }
@@ -1925,18 +1951,21 @@ pub extern "C" fn risk_classify(
     risk: f64,
 ) -> i32 {
     use std::ffi::CStr;
-    
+
     if capability.is_null() {
         return 2; // Default to Medium
     }
-    
+
     let cap = unsafe { CStr::from_ptr(capability) }.to_str().unwrap_or("");
     let params_str = if params.is_null() {
         "{}".to_string()
     } else {
-        unsafe { CStr::from_ptr(params) }.to_str().unwrap_or("{}").to_string()
+        unsafe { CStr::from_ptr(params) }
+            .to_str()
+            .unwrap_or("{}")
+            .to_string()
     };
-    
+
     match risk_classifier::classify(cap, &params_str, priority, reward, risk) {
         Ok(result) => result.risk_level.to_numeric() as i32,
         Err(_) => 2, // Default to Medium on error
@@ -1951,9 +1980,9 @@ pub extern "C" fn risk_classify(
 #[no_mangle]
 pub extern "C" fn confirmation_init(secret: *const u8) -> i32 {
     use aes_gcm::aead::OsRng;
-    
+
     let mut key = [0u8; 32];
-    
+
     if secret.is_null() {
         OsRng.fill_bytes(&mut key);
     } else {
@@ -1961,7 +1990,7 @@ pub extern "C" fn confirmation_init(secret: *const u8) -> i32 {
             std::ptr::copy_nonoverlapping(secret, key.as_mut_ptr(), 32);
         }
     }
-    
+
     secure_confirmation::init(&key);
     0
 }
@@ -1974,29 +2003,34 @@ pub extern "C" fn confirmation_request(
     params: *const std::ffi::c_char,
     risk_level: i32,
 ) -> *mut std::ffi::c_char {
+    use crate::secure_confirmation::{ConfirmationRequest, RiskLevel};
     use std::ffi::{CStr, CString};
     use std::ptr;
-    use crate::secure_confirmation::{ConfirmationRequest, RiskLevel};
-    
+
     if proposal_id.is_null() || capability.is_null() {
         return ptr::null_mut();
     }
-    
-    let prop_id = unsafe { CStr::from_ptr(proposal_id) }.to_str().unwrap_or("");
+
+    let prop_id = unsafe { CStr::from_ptr(proposal_id) }
+        .to_str()
+        .unwrap_or("");
     let cap = unsafe { CStr::from_ptr(capability) }.to_str().unwrap_or("");
     let params_str = if params.is_null() {
         "{}".to_string()
     } else {
-        unsafe { CStr::from_ptr(params) }.to_str().unwrap_or("{}").to_string()
+        unsafe { CStr::from_ptr(params) }
+            .to_str()
+            .unwrap_or("{}")
+            .to_string()
     };
-    
+
     let risk = match risk_level {
         0..=1 => RiskLevel::Low,
         2 => RiskLevel::Medium,
         3 => RiskLevel::High,
         _ => RiskLevel::Critical,
     };
-    
+
     let request = ConfirmationRequest {
         proposal_id: prop_id.to_string(),
         capability_id: cap.to_string(),
@@ -2004,7 +2038,7 @@ pub extern "C" fn confirmation_request(
         risk_level: risk,
         reasoning: "Confirmation requested".to_string(),
     };
-    
+
     match secure_confirmation::request_confirmation(&request) {
         Ok(result) => {
             let json = serde_json::to_string(&result).unwrap_or_default();
@@ -2018,15 +2052,21 @@ pub extern "C" fn confirmation_request(
 #[no_mangle]
 pub extern "C" fn confirmation_confirm(token: *const std::ffi::c_char) -> i32 {
     use std::ffi::CStr;
-    
+
     if token.is_null() {
         return 0;
     }
-    
+
     let token_str = unsafe { CStr::from_ptr(token) }.to_str().unwrap_or("");
-    
+
     match secure_confirmation::confirm(token_str) {
-        Ok(result) => if result.confirmed { 1 } else { 0 },
+        Ok(result) => {
+            if result.confirmed {
+                1
+            } else {
+                0
+            }
+        }
         Err(_) => 0,
     }
 }
@@ -2040,13 +2080,13 @@ pub extern "C" fn confirmation_confirm(token: *const std::ffi::c_char) -> i32 {
 pub extern "C" fn shell_execute(command: *const std::ffi::c_char) -> *mut std::ffi::c_char {
     use std::ffi::{CStr, CString};
     use std::ptr;
-    
+
     if command.is_null() {
         return ptr::null_mut();
     }
-    
+
     let cmd = unsafe { CStr::from_ptr(command) }.to_str().unwrap_or("");
-    
+
     match safe_shell::execute(cmd) {
         Ok(result) => {
             let json = serde_json::to_string(&result).unwrap_or_default();
@@ -2059,7 +2099,8 @@ pub extern "C" fn shell_execute(command: *const std::ffi::c_char) -> *mut std::f
                 stderr: format!("{}", e),
                 exit_code: -1,
                 duration_ms: 0,
-            }).unwrap_or_default();
+            })
+            .unwrap_or_default();
             CString::new(json).unwrap_or_default().into_raw()
         }
     }
@@ -2080,11 +2121,11 @@ pub extern "C" fn http_init() -> i32 {
 #[no_mangle]
 pub extern "C" fn http_add_domain(domain: *const std::ffi::c_char) -> i32 {
     use std::ffi::CStr;
-    
+
     if domain.is_null() {
         return -1;
     }
-    
+
     let d = unsafe { CStr::from_ptr(domain) }.to_str().unwrap_or("");
     safe_http::add_allowed_domain(d);
     0
@@ -2095,47 +2136,45 @@ pub extern "C" fn http_add_domain(domain: *const std::ffi::c_char) -> i32 {
 // ============================================================================
 
 /// Execute HTTP GET request through Rust's safe_http (blocking)
-/// 
+///
 /// This routes HTTP requests through the Rust sovereign layer, ensuring:
 /// - URL whitelist validation
 /// - Rate limiting
 /// - Response size limits
 /// - TLS enforcement
-/// 
+///
 /// Arguments:
 /// - url: The URL to fetch (must be in whitelist)
 /// - timeout_secs: Request timeout in seconds
-/// 
+///
 /// Returns JSON string with response: {"success": bool, "status_code": u16, "body": String, "error": String}
 /// The caller is responsible for freeing the returned string.
 #[no_mangle]
-pub extern "C" fn http_get(url: *const std::ffi::c_char, _timeout_secs: u64) -> *mut std::ffi::c_char {
+pub extern "C" fn http_get(
+    url: *const std::ffi::c_char,
+    _timeout_secs: u64,
+) -> *mut std::ffi::c_char {
     use std::ffi::CStr;
-    
-    
+
     if url.is_null() {
         let error = r#"{"success":false,"status_code":0,"body":"","error":"null URL"}"#;
         return CString::new(error).unwrap_or_default().into_raw();
     }
-    
+
     let url_str = unsafe { CStr::from_ptr(url) }.to_str().unwrap_or("");
-    
+
     // Execute through blocking runtime
     let rt = tokio::runtime::Runtime::new();
     match rt {
         Ok(runtime) => {
-            let result = runtime.block_on(async {
-                safe_http::get(url_str).await
-            });
-            
+            let result = runtime.block_on(async { safe_http::get(url_str).await });
+
             let response_json = match result {
                 Ok(resp) => {
                     let body_escaped = resp.body.replace('\\', "\\\\").replace('"', "\\\"");
                     format!(
                         r#"{{"success":{},"status_code":{},"body":"{}","error":""}}"#,
-                        resp.success,
-                        resp.status_code,
-                        body_escaped
+                        resp.success, resp.status_code, body_escaped
                     )
                 }
                 Err(e) => {
@@ -2145,59 +2184,56 @@ pub extern "C" fn http_get(url: *const std::ffi::c_char, _timeout_secs: u64) -> 
                     )
                 }
             };
-            
+
             CString::new(response_json).unwrap_or_default().into_raw()
         }
         Err(_) => {
-            let error = r#"{"success":false,"status_code":0,"body":"","error":"failed to create runtime"}"#;
+            let error =
+                r#"{"success":false,"status_code":0,"body":"","error":"failed to create runtime"}"#;
             CString::new(error).unwrap_or_default().into_raw()
         }
     }
 }
 
 /// Execute HTTP POST request through Rust's safe_http (blocking)
-/// 
+///
 /// Arguments:
 /// - url: The URL to post to (must be in whitelist)
 /// - body: POST body content
 /// - timeout_secs: Request timeout in seconds
-/// 
+///
 /// Returns JSON string with response.
 #[no_mangle]
 pub extern "C" fn http_post(
     url: *const std::ffi::c_char,
     body: *const std::ffi::c_char,
-    _timeout_secs: u64
+    _timeout_secs: u64,
 ) -> *mut std::ffi::c_char {
     use std::ffi::CStr;
-    
+
     if url.is_null() {
         let error = r#"{"success":false,"status_code":0,"body":"","error":"null URL"}"#;
         return CString::new(error).unwrap_or_default().into_raw();
     }
-    
+
     let url_str = unsafe { CStr::from_ptr(url) }.to_str().unwrap_or("");
     let body_str = if body.is_null() {
         ""
     } else {
         unsafe { CStr::from_ptr(body) }.to_str().unwrap_or("")
     };
-    
+
     let rt = tokio::runtime::Runtime::new();
     match rt {
         Ok(runtime) => {
-            let result = runtime.block_on(async {
-                safe_http::post(url_str, body_str).await
-            });
-            
+            let result = runtime.block_on(async { safe_http::post(url_str, body_str).await });
+
             let response_json = match result {
                 Ok(resp) => {
                     let body_escaped = resp.body.replace('\\', "\\\\").replace('"', "\\\"");
                     format!(
                         r#"{{"success":{},"status_code":{},"body":"{}","error":""}}"#,
-                        resp.success,
-                        resp.status_code,
-                        body_escaped
+                        resp.success, resp.status_code, body_escaped
                     )
                 }
                 Err(e) => {
@@ -2207,42 +2243,41 @@ pub extern "C" fn http_post(
                     )
                 }
             };
-            
+
             CString::new(response_json).unwrap_or_default().into_raw()
         }
         Err(_) => {
-            let error = r#"{"success":false,"status_code":0,"body":"","error":"failed to create runtime"}"#;
+            let error =
+                r#"{"success":false,"status_code":0,"body":"","error":"failed to create runtime"}"#;
             CString::new(error).unwrap_or_default().into_raw()
         }
     }
 }
 
 /// Check if URL is allowed by whitelist
-/// 
+///
 /// Arguments:
 /// - url: The URL to check
-/// 
+///
 /// Returns:
 /// - 1 if URL is allowed
 /// - 0 if URL is not allowed
 #[no_mangle]
 pub extern "C" fn http_is_url_allowed(url: *const std::ffi::c_char) -> i32 {
     use std::ffi::CStr;
-    
+
     if url.is_null() {
         return 0;
     }
-    
+
     let url_str = unsafe { CStr::from_ptr(url) }.to_str().unwrap_or("");
-    
+
     // Create a temporary SafeHttp to check URL
     match safe_http::SafeHttp::new() {
-        Ok(http) => {
-            match http.check_url(url_str) {
-                Ok(_) => 1,
-                Err(_) => 0,
-            }
-        }
+        Ok(http) => match http.check_url(url_str) {
+            Ok(_) => 1,
+            Err(_) => 0,
+        },
         Err(_) => 0,
     }
 }
@@ -2267,11 +2302,11 @@ pub extern "C" fn is_tpm_available_ffi() -> i32 {
 }
 
 /// Get TPM status as JSON string (C ABI)
-/// 
+///
 /// Arguments:
 /// - `buf_out`: Output buffer for JSON string (must be at least 512 bytes)
 /// - `max_len`: Maximum length of output buffer
-/// 
+///
 /// Returns:
 /// - 0 on success
 /// - -1 if buffer is null
@@ -2281,45 +2316,40 @@ pub extern "C" fn get_tpm_status_ffi(buf_out: *mut u8, max_len: usize) -> i32 {
     if buf_out.is_null() {
         return -1;
     }
-    
+
     let status = tpm::get_tpm_status();
     let json = serde_json::to_string(&status).unwrap_or_default();
-    
+
     if json.len() >= max_len {
         return -2;
     }
-    
+
     unsafe {
         let slice = std::slice::from_raw_parts_mut(buf_out, json.len());
         slice.copy_from_slice(json.as_bytes());
     }
-    
+
     0
 }
 
 /// Extend PCR 17 with event data for memory sealing (C ABI)
-/// 
+///
 /// Arguments:
 /// - `data_ptr`: Pointer to event data
 /// - `data_len`: Length of event data
-/// 
+///
 /// Returns:
 /// - 0 on success
 /// - -1 if data is null
 /// - -2 if TPM operation failed
 #[no_mangle]
-pub extern "C" fn tpm_record_memory_seal_event(
-    data_ptr: *const u8,
-    data_len: usize
-) -> i32 {
+pub extern "C" fn tpm_record_memory_seal_event(data_ptr: *const u8, data_len: usize) -> i32 {
     if data_ptr.is_null() {
         return -1;
     }
-    
-    let data = unsafe {
-        std::slice::from_raw_parts(data_ptr, data_len)
-    };
-    
+
+    let data = unsafe { std::slice::from_raw_parts(data_ptr, data_len) };
+
     match tpm::record_memory_seal_event(data) {
         Ok(_) => 0,
         Err(e) => {
@@ -2336,117 +2366,129 @@ pub extern "C" fn tpm_record_memory_seal_event(
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
     #[test]
     fn test_kernel_init() {
         // Reset state to ensure clean initial state
         let _ = kernel_reset();
-        
+
         // Should succeed on first initialization
         let result = kernel_init();
         assert_eq!(result, 0, "First kernel_init() should return 0 (success)");
-        
+
         // Should fail if already initialized
         let result = kernel_init();
-        assert_eq!(result, -1, "Second kernel_init() should return -1 (already initialized)");
-        
+        assert_eq!(
+            result, -1,
+            "Second kernel_init() should return -1 (already initialized)"
+        );
+
         // Cleanup - reset to uninitialized state
         let _ = kernel_reset();
-        
+
         // Verify state is reset - should succeed again after reset
         let result = kernel_init();
-        assert_eq!(result, 0, "kernel_init() after reset should return 0 (success)");
-        
+        assert_eq!(
+            result, 0,
+            "kernel_init() after reset should return 0 (success)"
+        );
+
         // Final cleanup
         let _ = kernel_reset();
     }
-    
+
     #[test]
     fn test_kernel_status() {
         // Reset state
         let _ = kernel_reset();
-        
+
         // Should be uninitialized
         let status = get_kernel_status();
         assert_eq!(status, KernelStatus::Uninitialized as i32);
-        
+
         // Initialize
         let _ = kernel_init();
-        
+
         // In the mock implementation, kernel_init might not set RUNNING
         // but it should at least be INITIALIZED
         let status = get_kernel_status();
-        assert!(status == KernelStatus::Running as i32 || status == KernelStatus::Initialized as i32);
-        
+        assert!(
+            status == KernelStatus::Running as i32 || status == KernelStatus::Initialized as i32
+        );
+
         // Cleanup
         let _ = kernel_reset();
     }
-    
+
     #[test]
     fn test_panic_state() {
         // Reset state
         let _ = kernel_reset();
-        
+
         // Should not be panicking
         assert_eq!(panic_in_progress(), 0);
-        
+
         // Set panic state
         set_panic_state(1);
         assert_eq!(panic_in_progress(), 1);
-        
+
         // Clear panic state
         set_panic_state(0);
         assert_eq!(panic_in_progress(), 0);
-        
+
         // Cleanup
         let _ = kernel_reset();
     }
-    
+
     #[test]
     fn test_send_recv_message() {
         // Reset state
         let _ = kernel_reset();
-        
+
         // Initialize
         let _ = kernel_init();
-        
+
         // Test payload
         let payload: [u8; 5] = [1, 2, 3, 4, 5];
-        
+
         // Send message - should succeed with return code 0
         let result = send_message(0, payload.as_ptr(), payload.len());
         assert_eq!(result, 0, "send_message should return 0 on success");
-        
+
         // Receive message
         let mut msg_type: u8 = 0;
         let mut recv_payload = [0u8; 100];
         let mut actual_size: usize = 0;
-        
+
         let result = recv_message(
             &mut msg_type,
             recv_payload.as_mut_ptr(),
             100,
             &mut actual_size,
         );
-        
+
         assert_eq!(result, 0, "recv_message should return 0 on success");
         assert_eq!(msg_type, 0, "Message type should be 0 (ThoughtCycle)");
         assert_eq!(actual_size, 5, "Received payload size should be 5");
-        assert_eq!(&recv_payload[..5], &payload, "Received payload should match sent payload");
-        
+        assert_eq!(
+            &recv_payload[..5],
+            &payload,
+            "Received payload should match sent payload"
+        );
+
         // Cleanup
         let _ = kernel_reset();
     }
-    
+
     // ========================================================================
     // Ed25519 Cryptographic Function Tests
     // ========================================================================
-    
+
     #[test]
     fn test_generate_keypair() {
         let mut public_key = [0u8; 32];
         let mut private_key = [0u8; 64];
-        
+
         // Generate keypair with null seed (random)
         let result = generate_keypair(
             std::ptr::null(),
@@ -2454,20 +2496,20 @@ mod tests {
             private_key.as_mut_ptr(),
         );
         assert_eq!(result, 0);
-        
+
         // Verify public key is not all zeros
         assert!(public_key.iter().any(|&x| x != 0));
-        
+
         // Verify private key is not all zeros
         assert!(private_key.iter().any(|&x| x != 0));
     }
-    
+
     #[test]
     fn test_generate_keypair_with_seed() {
         let seed: [u8; 32] = [0x42; 32];
         let mut public_key = [0u8; 32];
         let mut private_key = [0u8; 64];
-        
+
         // Generate keypair with seed
         let result = generate_keypair(
             seed.as_ptr(),
@@ -2475,39 +2517,39 @@ mod tests {
             private_key.as_mut_ptr(),
         );
         assert_eq!(result, 0);
-        
+
         // Generate again with same seed - should produce same keypair
         let mut public_key2 = [0u8; 32];
         let mut private_key2 = [0u8; 64];
-        
+
         let result2 = generate_keypair(
             seed.as_ptr(),
             public_key2.as_mut_ptr(),
             private_key2.as_mut_ptr(),
         );
         assert_eq!(result2, 0);
-        
+
         assert_eq!(public_key, public_key2);
         assert_eq!(private_key, private_key2);
     }
-    
+
     #[test]
     fn test_sign_and_verify_message() {
         // Generate keypair
         let mut public_key = [0u8; 32];
         let mut private_key = [0u8; 64];
-        
+
         let result = generate_keypair(
             std::ptr::null(),
             public_key.as_mut_ptr(),
             private_key.as_mut_ptr(),
         );
         assert_eq!(result, 0);
-        
+
         // Sign a message
         let message = b"Hello, World! This is a test message.";
         let mut signature = [0u8; 64];
-        
+
         let sign_result = sign_message(
             private_key.as_ptr(),
             message.as_ptr(),
@@ -2515,7 +2557,7 @@ mod tests {
             signature.as_mut_ptr(),
         );
         assert_eq!(sign_result, 0);
-        
+
         // Verify the signature
         let verify_result = verify_message(
             public_key.as_ptr(),
@@ -2525,22 +2567,22 @@ mod tests {
         );
         assert_eq!(verify_result, 0); // 0 means valid
     }
-    
+
     #[test]
     fn test_verify_invalid_signature() {
         // Generate keypair
         let mut public_key = [0u8; 32];
         let mut private_key = [0u8; 64];
-        
+
         let _ = generate_keypair(
             std::ptr::null(),
             public_key.as_mut_ptr(),
             private_key.as_mut_ptr(),
         );
-        
+
         let message = b"Original message";
         let mut signature = [0u8; 64];
-        
+
         // Sign original message
         let _ = sign_message(
             private_key.as_ptr(),
@@ -2548,7 +2590,7 @@ mod tests {
             message.len(),
             signature.as_mut_ptr(),
         );
-        
+
         // Try to verify different message with original signature
         let different_message = b"Different message";
         let verify_result = verify_message(
@@ -2557,10 +2599,10 @@ mod tests {
             different_message.len(),
             signature.as_ptr(),
         );
-        
+
         assert_eq!(verify_result, 1); // 1 means invalid signature
     }
-    
+
     #[test]
     fn test_verify_with_wrong_key() {
         // Generate two keypairs
@@ -2568,13 +2610,21 @@ mod tests {
         let mut private_key1 = [0u8; 64];
         let mut public_key2 = [0u8; 32];
         let mut private_key2 = [0u8; 64];
-        
-        let _ = generate_keypair(std::ptr::null(), public_key1.as_mut_ptr(), private_key1.as_mut_ptr());
-        let _ = generate_keypair(std::ptr::null(), public_key2.as_mut_ptr(), private_key2.as_mut_ptr());
-        
+
+        let _ = generate_keypair(
+            std::ptr::null(),
+            public_key1.as_mut_ptr(),
+            private_key1.as_mut_ptr(),
+        );
+        let _ = generate_keypair(
+            std::ptr::null(),
+            public_key2.as_mut_ptr(),
+            private_key2.as_mut_ptr(),
+        );
+
         let message = b"Test message";
         let mut signature = [0u8; 64];
-        
+
         // Sign with key1
         let _ = sign_message(
             private_key1.as_ptr(),
@@ -2582,7 +2632,7 @@ mod tests {
             message.len(),
             signature.as_mut_ptr(),
         );
-        
+
         // Try to verify with key2's public key
         let verify_result = verify_message(
             public_key2.as_ptr(),
@@ -2590,29 +2640,91 @@ mod tests {
             message.len(),
             signature.as_ptr(),
         );
-        
+
         assert_eq!(verify_result, 1); // 1 means invalid signature
     }
-    
+
     #[test]
     fn test_null_pointer_errors() {
         let message = b"Test";
         let mut signature = [0u8; 64];
         let mut public_key = [0u8; 32];
         let mut private_key = [0u8; 64];
-        
+
         // Test sign_message with null pointers
-        assert_eq!(sign_message(std::ptr::null(), message.as_ptr(), message.len(), signature.as_mut_ptr()), -1);
-        assert_eq!(sign_message(private_key.as_ptr(), std::ptr::null(), message.len(), signature.as_mut_ptr()), -1);
-        assert_eq!(sign_message(private_key.as_ptr(), message.as_ptr(), message.len(), std::ptr::null_mut()), -1);
-        
+        assert_eq!(
+            sign_message(
+                std::ptr::null(),
+                message.as_ptr(),
+                message.len(),
+                signature.as_mut_ptr()
+            ),
+            -1
+        );
+        assert_eq!(
+            sign_message(
+                private_key.as_ptr(),
+                std::ptr::null(),
+                message.len(),
+                signature.as_mut_ptr()
+            ),
+            -1
+        );
+        assert_eq!(
+            sign_message(
+                private_key.as_ptr(),
+                message.as_ptr(),
+                message.len(),
+                std::ptr::null_mut()
+            ),
+            -1
+        );
+
         // Test verify_message with null pointers
-        assert_eq!(verify_message(std::ptr::null(), message.as_ptr(), message.len(), signature.as_ptr()), -1);
-        assert_eq!(verify_message(public_key.as_ptr(), std::ptr::null(), message.len(), signature.as_ptr()), -1);
-        assert_eq!(verify_message(public_key.as_ptr(), message.as_ptr(), message.len(), std::ptr::null()), -1);
-        
+        assert_eq!(
+            verify_message(
+                std::ptr::null(),
+                message.as_ptr(),
+                message.len(),
+                signature.as_ptr()
+            ),
+            -1
+        );
+        assert_eq!(
+            verify_message(
+                public_key.as_ptr(),
+                std::ptr::null(),
+                message.len(),
+                signature.as_ptr()
+            ),
+            -1
+        );
+        assert_eq!(
+            verify_message(
+                public_key.as_ptr(),
+                message.as_ptr(),
+                message.len(),
+                std::ptr::null()
+            ),
+            -1
+        );
+
         // Test generate_keypair with null output pointers
-        assert_eq!(generate_keypair(std::ptr::null(), std::ptr::null_mut(), private_key.as_mut_ptr()), -1);
-        assert_eq!(generate_keypair(std::ptr::null(), public_key.as_mut_ptr(), std::ptr::null_mut()), -1);
+        assert_eq!(
+            generate_keypair(
+                std::ptr::null(),
+                std::ptr::null_mut(),
+                private_key.as_mut_ptr()
+            ),
+            -1
+        );
+        assert_eq!(
+            generate_keypair(
+                std::ptr::null(),
+                public_key.as_mut_ptr(),
+                std::ptr::null_mut()
+            ),
+            -1
+        );
     }
 }

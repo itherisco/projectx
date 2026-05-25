@@ -35,7 +35,10 @@ fn get_zmq_metrics_port() -> u16 {
 /// and forwards to the sensor broadcast channel for SSE streaming
 pub fn start_zmq_metrics_subscriber() {
     let port = get_zmq_metrics_port();
-    log::info!("🔌 SSE ZMQ subscriber starting - connecting to tcp://127.0.0.1:{}", port);
+    log::info!(
+        "🔌 SSE ZMQ subscriber starting - connecting to tcp://127.0.0.1:{}",
+        port
+    );
 
     thread::spawn(move || {
         let ctx = zmq::Context::new();
@@ -48,8 +51,14 @@ pub fn start_zmq_metrics_subscriber() {
         };
 
         // Set subscription to all messages (empty filter)
-        if socket.connect(&format!("tcp://127.0.0.1:{}", port)).is_err() {
-            log::error!("Failed to connect to ZMQ metrics publisher at port {}", port);
+        if socket
+            .connect(&format!("tcp://127.0.0.1:{}", port))
+            .is_err()
+        {
+            log::error!(
+                "Failed to connect to ZMQ metrics publisher at port {}",
+                port
+            );
             return;
         }
 
@@ -59,7 +68,10 @@ pub fn start_zmq_metrics_subscriber() {
             return;
         }
 
-        log::info!("📡 SSE ZMQ subscriber connected to tcp://127.0.0.1:{}", port);
+        log::info!(
+            "📡 SSE ZMQ subscriber connected to tcp://127.0.0.1:{}",
+            port
+        );
 
         loop {
             match socket.recv_string(0) {
@@ -91,7 +103,15 @@ pub fn broadcast_consciousness_metrics(
     tcs: f64,
     cycle_count: u64,
 ) {
-    crate::sensor_server::broadcast_consciousness_metrics(phi, gws, wmc, bci, mcai, tcs, cycle_count);
+    crate::sensor_server::broadcast_consciousness_metrics(
+        phi,
+        gws,
+        wmc,
+        bci,
+        mcai,
+        tcs,
+        cycle_count,
+    );
 }
 
 /// Simulated consciousness metrics provider (fallback when ZMQ unavailable)
