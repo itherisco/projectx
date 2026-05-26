@@ -18,15 +18,6 @@ using Dates
 using DataFrames
 using SQLite
 
-# Try to import MessagePack for binary serialization (optional dependency)
-const _msgpack_available = try
-    using MessagePack
-    true
-catch
-    @debug "MessagePack.jl not available - falling back to JSON3 for serialization"
-    false
-end
-
 # Import SharedTypes for IPCDomain (must be imported before OnlineLearning which may use it)
 include(joinpath(@__DIR__, "..", "..", "src", "SharedTypes", "types.jl"))
 using .SharedTypes: IPCDomain, ACTION_DOMAIN, BRIDGE_DOMAIN, SENSOR_DOMAIN, IntegrationActionProposal
@@ -39,54 +30,6 @@ using .OnlineLearning: query_past_mistakes, log_outcome
 const DOMAIN_ACTION = ACTION_DOMAIN
 const DOMAIN_BRIDGE = BRIDGE_DOMAIN
 const DOMAIN_SENSOR = SENSOR_DOMAIN
-
-# ============================================================================
-# Binary Serialization Support
-# ============================================================================
-
-"""
-    serialize_payload(data::Dict{String, Any}) -> Tuple{Vector{UInt8}, Bool}
-
-Serialize payload using MessagePack (binary) when available, falls back to JSON3.
-Returns (serialized_bytes, is_binary) tuple.
-
-For backward compatibility, JSON is used as default since the Rust Warden expects
-JSON over the wire. Binary serialization is available for future optimization.
-"""
-function serialize_payload(data::Dict{String, Any})::Tuple{Vector{UInt8}, Bool}
-    if _msgpack_available
-        json_bytes = Vector{UInt8}(JSON3.write(data))
-        msgpack_bytes = Vector{UInt8}(MessagePack.pack(data))
-        
-        # Log size comparison for optimization insight
-        json_size = length(json_bytes)
-        msgpack_size = length(msgpack_bytes)
-        reduction = json_size > 0 ? round(Int, (json_size - msgpack_size) / json_size * 100) : 0
-        
-        @debug "Payload serialization comparison" json_size=json_size msgpack_size=msgpack_size reduction="$(reduction)%"
-        
-        # Use binary format only if significantly smaller (threshold: 10% reduction)
-        # This avoids protocol complexity for minimal gains
-        if msgpack_size < json_size * 0.9
-            return (msgpack_bytes, true)
-        else
-            return (json_bytes, false)
-        end
-    else
-        json_bytes = Vector{UInt8}(JSON3.write(data))
-        @debug "Payload JSON serialization" size=length(json_bytes)
-        return (json_bytes, false)
-    end
-end
-
-"""
-    serialize_payload_to_json(data::Dict{String, Any}) -> String
-
-Explicit JSON serialization (for backward compatibility).
-"""
-function serialize_payload_to_json(data::Dict{String, Any})::String
-    return JSON3.write(data)
-end
 
 # ============================================================================
 # Configuration
@@ -794,12 +737,10 @@ function send_action(action::Dict{String, Any}, socket_state::SocketState)::Dict
             payload["flow_token"] = string(action["flow_token"])
         end
 
-        # Use binary serialization (MessagePack when available, JSON3 fallback)
-        serialized_bytes, is_binary = serialize_payload(payload)
-
-# Send to Warden (using JSON format for backward compatibility with Rust Warden)
-        # Binary serialization is logged for optimization insight but current protocol uses JSON
-        write(socket, String(serialized_bytes) * "\n")
+        # METABOLIC OPTIMIZATION: Direct JSON3 serialization to single pass
+        # Eliminates redundant MessagePack checks and intermediate Vector{UInt8} allocations
+        JSON3.write(socket, payload)
+        write(socket, "\n")
 
         # Wait for response
         response_line = _timed_readline(socket; timeout_secs = IPC_TIMEOUT_SECS)
@@ -1258,8 +1199,6 @@ export
     BRIDGE_DOMAIN,
     SENSOR_DOMAIN,
     # Binary serialization exports
-    serialize_payload,
-    serialize_payload_to_json,
     # GC Throttle exports
     GCThrottleState,
     is_gc_enabled,

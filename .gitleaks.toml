@@ -1,0 +1,16 @@
+# Gitleaks configuration file
+# This file is used to ignore false positives in the ITHERIS project
+
+[allowlist]
+description = "Allow Julia Manifest UUIDs and standard hashes"
+regexes = [
+    '(?i)AxisKeys\s*=\s*"[a-f0-9-]{36}"',
+    '(?i)oneAPI\s*=\s*"[a-f0-9-]{36}"',
+    '(?i)git-tree-sha1\s*=\s*"[a-f0-9]{40}"',
+    '(?i)uuid\s*=\s*"[a-f0-9-]{36}"'
+]
+paths = [
+    "adaptive-kernel/Manifest.toml",
+    "julia llm/Manifest.toml",
+    "julia llm/SuperNano/Manifest.toml"
+]
