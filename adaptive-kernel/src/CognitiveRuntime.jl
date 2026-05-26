@@ -38,6 +38,32 @@ const BRAIN_ACTION_MAP = Dict{String, String}(
 )
 
 # =============================================================================
+# Metabolic Optimization: Pre-allocated Perception Struct
+# =============================================================================
+
+mutable struct Perception
+    cpu_load::Float32
+    memory_usage::Float32
+    disk_io::Float32
+    network_latency::Float32
+    overall_severity::Float32
+    threats::Float32
+    file_count::Int
+    process_count::Int
+    energy_level::Float32
+    confidence::Float32
+    system_uptime_hours::Float32
+    user_activity_level::Float32
+    goal_context::Vector{Float32}
+    recent_rewards::Vector{Float32}
+    time_budget_ms::Float32
+
+    function Perception()
+        new(0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, 0, 0, 1.0f0, 0.8f0, 0.0f0, 0.5f0, zeros(Float32, 8), zeros(Float32, 10), 100.0f0)
+    end
+end
+
+# =============================================================================
 # Runtime State with SuperNano Integration
 # =============================================================================
 
@@ -52,6 +78,11 @@ mutable struct RuntimeState
     learning_successes::Int
     checkpoint_interval::Int
     is_active::Bool
+
+    # --- METABOLIC BUFFERS ---
+    perception::Perception
+    prompt_buffer::IOBuffer
+    request_buffer::IOBuffer
 
     # --- SUPER NANO LOCAL INFERENCE STATE ---
     llm_interface::Union{Nothing, SuperNano.SuperNanoConfig}
@@ -117,30 +148,51 @@ function _save_brain_buffer!(brain::Brain.JarvisBrain)
     end
 end
 
-function _build_perception(kernel::Kernel.KernelState)::Dict{String, Any}
+"""
+    _update_perception!(p::Perception, kernel::Kernel.KernelState)
+
+Metabolic in-place update for the pre-allocated Perception struct.
+Eliminates heap churn by reusing existing buffers.
+"""
+function _update_perception!(p::Perception, kernel::Kernel.KernelState)
     obs = kernel.world.observations
-    confidence = Float32(get(kernel.self_metrics, "confidence", 0.8f0))
-    energy = Float32(get(kernel.self_metrics, "energy", 1.0f0))
-    severity = clamp(Float32(obs.cpu_load * 0.5f0 + obs.memory_usage * 0.5f0), 0.0f0, 1.0f0)
-    threats = severity > 0.8f0 ? 1.0f0 : 0.0f0
-    uptime_hours = Float32(time() / 3600.0)
-    user_activity = 0.5f0
+    p.cpu_load = Float32(obs.cpu_load)
+    p.memory_usage = Float32(obs.memory_usage)
+    p.disk_io = Float32(obs.disk_io)
+    p.network_latency = Float32(obs.network_latency)
+    p.overall_severity = clamp(Float32(obs.cpu_load * 0.5f0 + obs.memory_usage * 0.5f0), 0.0f0, 1.0f0)
+    p.threats = p.overall_severity > 0.8f0 ? 1.0f0 : 0.0f0
+    p.file_count = obs.file_count
+    p.process_count = obs.process_count
+    p.energy_level = Float32(get(kernel.self_metrics, "energy", 1.0f0))
+    p.confidence = Float32(get(kernel.self_metrics, "confidence", 0.8f0))
+    p.system_uptime_hours = Float32(time() / 3600.0)
+    p.user_activity_level = 0.5f0
+    # Arrays are reused in-place (assumes no change in length)
+    # If dynamic goals were used, we'd copy values here.
+    return p
+end
+
+function _build_perception(kernel::Kernel.KernelState)::Dict{String, Any}
+    # Legacy wrapper for external modules that haven't transitioned to Perception struct
+    p = Perception()
+    _update_perception!(p, kernel)
     return Dict{String, Any}(
-        "cpu_load" => Float32(obs.cpu_load),
-        "memory_usage" => Float32(obs.memory_usage),
-        "disk_io" => Float32(obs.disk_io),
-        "network_latency" => Float32(obs.network_latency),
-        "overall_severity" => severity,
-        "threats" => threats,
-        "file_count" => obs.file_count,
-        "process_count" => obs.process_count,
-        "energy_level" => energy,
-        "confidence" => confidence,
-        "system_uptime_hours" => uptime_hours,
-        "user_activity_level" => user_activity,
-        "goal_context" => zeros(8),
-        "recent_rewards" => zeros(10),
-        "time_budget_ms" => 100.0f0
+        "cpu_load" => p.cpu_load,
+        "memory_usage" => p.memory_usage,
+        "disk_io" => p.disk_io,
+        "network_latency" => p.network_latency,
+        "overall_severity" => p.overall_severity,
+        "threats" => p.threats,
+        "file_count" => p.file_count,
+        "process_count" => p.process_count,
+        "energy_level" => p.energy_level,
+        "confidence" => p.confidence,
+        "system_uptime_hours" => p.system_uptime_hours,
+        "user_activity_level" => p.user_activity_level,
+        "goal_context" => p.goal_context,
+        "recent_rewards" => p.recent_rewards,
+        "time_budget_ms" => p.time_budget_ms
     )
 end
 
@@ -276,6 +328,9 @@ function _boot_runtime()::RuntimeState
         0,
         max(1, checkpoint_interval),
         true,  # is_active - runtime starts active
+        Perception(), # perception
+        IOBuffer(),   # prompt_buffer
+        IOBuffer(),   # request_buffer
         nothing,  # llm_interface
         nothing,  # llm_params
         SuperNano.SuperNanoConfig(),  # llm_config (will be set)
@@ -467,18 +522,17 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
         return rt
     end
     
-    # 1. Gather local perception
-    current_context = _build_perception(rt.kernel)
+    # 1. Gather local perception (In-place update)
+    _update_perception!(rt.perception, rt.kernel)
     
-    # 2. Construct prompt for local inference
-    prompt = """
-    System State: $(JSON3.write(current_context))
-    You are ITHERIS, operating under strict Fail-Closed security.
-    Based on this telemetry, what is your next action? Return only JSON.
-    """
+    # 2. Construct prompt for local inference (Zero-allocation)
+    take!(rt.prompt_buffer) # Reset buffer
+    print(rt.prompt_buffer, "System State: ")
+    JSON3.write(rt.prompt_buffer, rt.perception)
+    print(rt.prompt_buffer, "\nYou are ITHERIS, operating under strict Fail-Closed security.\nBased on this telemetry, what is your next action? Return only JSON.")
     
-    # 3. Route through SuperNano
-    decision_text = evaluate_situation(rt, prompt)
+    # 3. Route through SuperNano (Passing StringView or String from buffer)
+    decision_text = evaluate_situation(rt, String(take!(rt.prompt_buffer)))
     
     # 4. Parse decision
     action_payload = try
@@ -488,27 +542,27 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
     end
     action_payload["requested_by"] = "julia_brain"
     
-    # 5. Send to Warden
+    # 5. Send to Warden (Optimized IPC)
     capability_id = get(action_payload, "action", "log_status")
-    request = Dict{String, Any}(
-        "intent" => "execute_capability",
-        "target" => capability_id,
-        "params" => Dict("reasoning" => get(action_payload, "reasoning", "")),
-        "requested_by" => "julia_brain"
-    )
-    response = SocketConnector.send_action(request, rt.socket_state)
+
+    # Build request in shared buffer to eliminate Dict and ephemeral String allocations
+    # Using NamedTuple to avoid heap allocation
+    take!(rt.request_buffer)
+    JSON3.write(rt.request_buffer, (
+        intent = "execute_capability",
+        target = capability_id,
+        params = (reasoning = get(action_payload, "reasoning", ""),),
+        requested_by = "julia_brain"
+    ))
+
+    # send_action now supports raw pre-serialized payloads
+    response = SocketConnector.send_raw_action(take!(rt.request_buffer), rt.socket_state)
     
     # 6. Learn from outcome
     success = get(response, "status", "error") == "sanctioned"
     
-    # Extract scalar values only for the state vector (avoid Vector{Float32} values)
-    scalar_values = Float32[]
-    for (k, v) in current_context
-        if !(v isa AbstractArray) && v isa Number
-            push!(scalar_values, Float32(v))
-        end
-    end
-    state_vec = scalar_values[1:min(5, length(scalar_values))]
+    # Use pre-allocated perception for state vector extraction
+    state_vec = [rt.perception.cpu_load, rt.perception.memory_usage, rt.perception.energy_level, rt.perception.overall_severity, rt.perception.confidence]
     _learn!(rt, state_vec, capability_id, response)
     
     rt.cycle_count += 1

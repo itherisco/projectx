@@ -664,6 +664,103 @@ function connect_with_retry(socket_path; max_retries=5)
 end
 
 """
+    send_raw_action(payload_bytes::Vector{UInt8}, socket_state::SocketState)::Dict
+
+Metabolic IPC optimization: Sends a pre-serialized JSON payload directly to the socket.
+Eliminates redundant serialization and intermediate string allocations in the hot loop.
+"""
+function send_raw_action(payload_bytes::Vector{UInt8}, socket_state::SocketState)::Dict
+    # Check fail-shut state first
+    if check_fail_shut(socket_state)
+        return Dict(
+            "status" => "vetoed",
+            "error" => "Julia Brain in fail-shut state - cannot send actions",
+            "result" => nothing,
+            "execution_id" => nothing,
+            "timestamp" => Dates.now()
+        )
+    end
+
+    try
+        # Step 1: Heartbeat check - only reconnect if connection is broken
+        if !check_connection_heartbeat(socket_state)
+            socket = connect_to_warden()
+            socket_state.cached_socket = socket
+        else
+            socket = socket_state.cached_socket
+        end
+        if socket === nothing
+            handle_socket_error!(socket_state, "Failed to connect to Warden")
+            return Dict(
+                "status" => "error",
+                "error" => "Failed to connect to Warden socket",
+                "result" => nothing,
+                "execution_id" => nothing,
+                "timestamp" => Dates.now()
+            )
+        end
+
+        # METABOLIC OPTIMIZATION: Write pre-serialized bytes directly
+        write(socket, payload_bytes)
+        write(socket, "\n")
+        flush(socket)
+
+        # Wait for response
+        response_line = _timed_readline(socket; timeout_secs = IPC_TIMEOUT_SECS)
+
+        # Parse response using JSON3
+        response = JSON3.parse(response_line)
+
+        # Convert JSON3.Object to Dict for compatibility
+        success = haskey(response, :success) ? Bool(response[:success]) :
+                  haskey(response, "success") ? Bool(response["success"]) :
+                  (haskey(response, :status) ? string(response[:status]) == "sanctioned" :
+                   haskey(response, "status") ? string(response["status"]) == "sanctioned" : false)
+
+        result_data = haskey(response, :data) ? response[:data] :
+                      haskey(response, "data") ? response["data"] :
+                      haskey(response, :result) ? response[:result] :
+                      haskey(response, "result") ? response["result"] : nothing
+
+        err_data = haskey(response, :error) ? response[:error] :
+                   haskey(response, "error") ? response["error"] : nothing
+
+        response_dict = Dict{String, Any}(
+            "status" => success ? "sanctioned" : "error",
+            "result" => result_data,
+            "error" => err_data === nothing ? nothing : string(err_data),
+            "execution_id" => nothing,
+            "timestamp" => string(Dates.now()),
+        )
+
+        # Reset reconnect attempts on success
+        socket_state.reconnect_attempts = 0
+        transition_state!(socket_state, STATE_RUNNING)
+
+        return response_dict
+
+    catch e
+        error_msg = string(e)
+        socket_state.cached_socket = nothing
+        can_continue = handle_socket_error!(socket_state, error_msg)
+
+        if !can_continue
+            # Enter sleep loop
+            @error "Entering fail-shut mode due to unrecoverable socket error"
+            enter_sovereign_hibernation!(socket_state)
+        end
+
+        return Dict(
+            "status" => "error",
+            "error" => "Socket communication error: $error_msg",
+            "result" => nothing,
+            "execution_id" => nothing,
+            "timestamp" => Dates.now()
+        )
+    end
+end
+
+"""
     send_action(action::Dict{String, Any}, socket_state::SocketState)::Dict
 
 Send an action to the Warden and receive response
@@ -1190,6 +1287,7 @@ export
     MultiplexedConnection,
     init_multiplexed,
     dispatch_to_warden,
+    send_raw_action,
     connect_to_warden,
     connect_to_bridge,
     connect_to_sensor,
