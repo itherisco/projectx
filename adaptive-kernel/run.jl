@@ -114,7 +114,7 @@ else
 end
 
 using Dates, Sockets, Logging
-using JSON
+using JSON, JSON3
 using ZMQ
 
 # ==============================================================================
@@ -578,31 +578,26 @@ function integrated_main()
         try
             conn = SocketConnector.connect_to_warden()
             if conn !== nothing
-                # IMMEDIATE HANDSHAKE: Send READY status right after connection
+                # IMMEDIATE HANDSHAKE: Send READY status right after connection (Optimized)
                 # This prevents the 30s watchdog timeout in the Rust Warden
-                # Using BrainRequest format (intent/target required by Rust Warden)
-                ready_msg = Dict{String, Any}(
-                    "intent" => "heartbeat",
-                    "target" => "warden",
-                    "requested_by" => "julia_brain",
-                    "params" => Dict{String, Any}(
-                        "status" => "READY",
-                        "type" => "STATUS",
-                        "timestamp" => time()
-                    )
-                )
-                write(conn, JSON.json(ready_msg) * "\n")
+                JSON3.write(conn, (
+                    intent = "heartbeat",
+                    target = "warden",
+                    requested_by = "julia_brain",
+                    params = (status = "READY", type = "STATUS", timestamp = time())
+                ))
+                write(conn, "\n")
                 flush(conn)
                 @info "[IPC] READY handshake sent to Warden"
                 
-                # Send heartbeat registration for TUI relay
-                id_msg = Dict(
-                    "intent" => "heartbeat",
-                    "target" => "warden",
-                    "requested_by" => "julia_brain",
-                    "params" => Dict("status" => "ready")
-                )
-                write(conn, JSON.json(id_msg) * "\n")
+                # Send heartbeat registration for TUI relay (Optimized)
+                JSON3.write(conn, (
+                    intent = "heartbeat",
+                    target = "warden",
+                    requested_by = "julia_brain",
+                    params = (status = "ready",)
+                ))
+                write(conn, "\n")
                 flush(conn)
 
                 while isopen(conn) && !eof(conn) && !SHUTDOWN_FLAG[]
@@ -801,15 +796,17 @@ try
             end
             update_heartbeat_async()
 
-            # 2. TELEMETRY / HEARTBEAT
+            # 2. TELEMETRY / HEARTBEAT (Metabolic IPC Optimization)
             try
-                heartbeat = Dict(
-                    "intent" => "heartbeat",
-                    "target" => "warden",
-                    "requested_by" => "julia_heartbeat",
-                    "params" => Dict("cycle" => ctx.cycle_count, "status" => "nominal")
-                )
-                SocketConnector.send_action(heartbeat, socket_state)
+                # Use a local buffer to avoid intermediate String allocations for heartbeat
+                hb_buf = IOBuffer()
+                JSON3.write(hb_buf, (
+                    intent = "heartbeat",
+                    target = "warden",
+                    requested_by = "julia_heartbeat",
+                    params = (cycle = ctx.cycle_count, status = "nominal")
+                ))
+                SocketConnector.send_raw_action(take!(hb_buf), socket_state)
             catch e
                 @debug "Heartbeat failed - warden might be busy" error=e
             end

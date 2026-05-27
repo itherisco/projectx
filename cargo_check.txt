@@ -1,0 +1,106 @@
+warning: itheris-daemon@1.0.0: protoc not found, skipping gRPC code generation. Pre-generated code in src/ will be used if available.
+warning: unused imports: `debug`, `error`, and `info`
+  --> src/secrets.rs:37:11
+   |
+37 | use log::{debug, error, info, warn};
+   |           ^^^^^  ^^^^^  ^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `std::time::Duration`
+  --> src/sensor_server.rs:12:5
+   |
+12 | use std::time::Duration;
+   |     ^^^^^^^^^^^^^^^^^^^
+
+warning: unused variable: `reader`
+  --> src/sensor_server.rs:38:10
+   |
+38 |     let (reader, mut writer) = tokio::io::split(stream);
+   |          ^^^^^^ help: if this is intentional, prefix it with an underscore: `_reader`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `buffer` is never read
+   --> src/isolation/memory/guards.rs:116:5
+    |
+115 | pub struct RingBuffer {
+    |            ---------- field in this struct
+116 |     buffer: Vec<u8>,
+    |     ^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+  --> src/isolation/memory/guards.rs:80:22
+   |
+80 |     pub fn validator(&self) -> MemoryValidator {
+   |                      ^^^^^     ^^^^^^^^^^^^^^^ the same lifetime is hidden here
+   |                      |
+   |                      the lifetime is elided here
+   |
+   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+   = note: `#[warn(mismatched_lifetime_syntaxes)]` on by default
+help: use `'_` for type paths
+   |
+80 |     pub fn validator(&self) -> MemoryValidator<'_> {
+   |                                               ++++
+
+warning: `itheris-daemon` (lib) generated 5 warnings (run `cargo fix --lib -p itheris-daemon` to apply 4 suggestions)
+warning: unused variable: `state`
+    --> src/main.rs:2214:15
+     |
+2214 |         State(state): State<DaemonState>,
+     |               ^^^^^ help: if this is intentional, prefix it with an underscore: `_state`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `get_default_socket_path` is never used
+  --> src/main.rs:56:4
+   |
+56 | fn get_default_socket_path() -> String {
+   |    ^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `scope_enforcer` is never read
+    --> src/main.rs:1621:9
+     |
+1619 |     struct DaemonState {
+     |            ----------- field in this struct
+1620 |         daemon: Arc<ItherisDaemon>,
+1621 |         scope_enforcer: Arc<ScopeEnforcer>,
+     |         ^^^^^^^^^^^^^^
+     |
+     = note: `DaemonState` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: struct `ReconRequest` is never constructed
+    --> src/main.rs:1808:12
+     |
+1808 |     struct ReconRequest {
+     |            ^^^^^^^^^^^^
+
+warning: struct `ReconResponse` is never constructed
+    --> src/main.rs:1814:12
+     |
+1814 |     struct ReconResponse {
+     |            ^^^^^^^^^^^^^
+
+warning: function `trigger_recon` is never used
+    --> src/main.rs:1822:14
+     |
+1822 |     async fn trigger_recon(
+     |              ^^^^^^^^^^^^^
+
+warning: field `training_enabled` is never read
+    --> src/main.rs:2318:9
+     |
+2317 |     struct BrainConfigRequest {
+     |            ------------------ field in this struct
+2318 |         training_enabled: Option<bool>,
+     |         ^^^^^^^^^^^^^^^^
+     |
+     = note: `BrainConfigRequest` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+warning: `itheris-daemon` (bin "itheris-daemon") generated 7 warnings (run `cargo fix --bin "itheris-daemon" -p itheris-daemon` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.45s
