@@ -83,6 +83,8 @@ mutable struct RuntimeState
     perception::Perception
     prompt_buffer::IOBuffer
     request_buffer::IOBuffer
+    prev_state_buffer::Vector{Float32}
+    next_state_buffer::Vector{Float32}
 
     # --- SUPER NANO LOCAL INFERENCE STATE ---
     llm_interface::Union{Nothing, SuperNano.SuperNanoConfig}
@@ -309,6 +311,8 @@ function _boot_runtime()::RuntimeState
         Perception(), # perception
         IOBuffer(),   # prompt_buffer
         IOBuffer(),   # request_buffer
+        zeros(Float32, 5), # prev_state_buffer
+        zeros(Float32, 5), # next_state_buffer
         nothing,  # llm_interface
         nothing,  # llm_params
         SuperNano.SuperNanoConfig(),  # llm_config (will be set)
@@ -357,7 +361,7 @@ end
 # Learning Functions
 # =============================================================================
 
-function _learn!(rt::RuntimeState, prev_state::Vector{Float32}, action_id::String, result::Dict{String, Any})
+function _learn!(rt::RuntimeState, action_id::String, result::Dict{String, Any})
     rt.brain === nothing && return
     rt.learning_attempts += 1
     reward = get(result, "success", false) ? 0.8f0 : -0.2f0
@@ -365,10 +369,18 @@ function _learn!(rt::RuntimeState, prev_state::Vector{Float32}, action_id::Strin
     # Update perception in-place (Zero-allocation next_state extraction)
     _update_perception!(rt.perception, rt.kernel)
 
-    # Extract fixed-size state vector for brain learning
-    next_state = [rt.perception.cpu_load, rt.perception.memory_usage, rt.perception.energy_level, rt.perception.overall_severity, rt.perception.confidence]
+    # Extract fixed-size state vector for brain learning (Zero-allocation)
+    rt.next_state_buffer[1] = rt.perception.cpu_load
+    rt.next_state_buffer[2] = rt.perception.memory_usage
+    rt.next_state_buffer[3] = rt.perception.energy_level
+    rt.next_state_buffer[4] = rt.perception.overall_severity
+    rt.next_state_buffer[5] = rt.perception.confidence
 
-    learned = Brain.learn_from_experience(rt.brain, prev_state, action_id, reward, next_state)
+    learned = Brain.learn_from_experience(rt.brain, rt.prev_state_buffer, action_id, reward, rt.next_state_buffer)
+
+    # Cycle buffers: current next becomes next cycle's previous
+    copy!(rt.prev_state_buffer, rt.next_state_buffer)
+
     if learned
         rt.learning_successes += 1
     end
@@ -445,11 +457,7 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
         response = SocketConnector.send_raw_action(take!(rt.request_buffer), rt.socket_state)
 
         # 6. Learn from outcome
-        success = get(response, "status", "error") == "sanctioned"
-        
-        # Use pre-allocated perception for state vector extraction
-        state_vec = [rt.perception.cpu_load, rt.perception.memory_usage, rt.perception.energy_level, rt.perception.overall_severity, rt.perception.confidence]
-        _learn!(rt, state_vec, capability_id, response)
+        _learn!(rt, capability_id, response)
 
         rt.cycle_count += 1
         
@@ -530,11 +538,7 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
     response = SocketConnector.send_raw_action(take!(rt.request_buffer), rt.socket_state)
     
     # 6. Learn from outcome
-    success = get(response, "status", "error") == "sanctioned"
-    
-    # Use pre-allocated perception for state vector extraction
-    state_vec = [rt.perception.cpu_load, rt.perception.memory_usage, rt.perception.energy_level, rt.perception.overall_severity, rt.perception.confidence]
-    _learn!(rt, state_vec, capability_id, response)
+    _learn!(rt, capability_id, response)
     
     rt.cycle_count += 1
     
