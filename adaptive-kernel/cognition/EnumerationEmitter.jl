@@ -66,7 +66,7 @@ const HTTP_TIMEOUT = 10
 # Maximum body size to fetch (1MB)
 const MAX_BODY_SIZE = 1024 * 1024
 
-# const ACTION_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"  # No longer used - communication via SocketConnector
+# const ACTION_SOCKET = "joinpath(homedir(), ".itheris/run/itheris_actions.sock"  # No longer used - communication via SocketConnector
 
 # ============================================================================
 # CORE FUNCTIONS

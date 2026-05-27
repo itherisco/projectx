@@ -7,7 +7,7 @@ println("="^60)
 println("Creating SuperNano Training Corpus")
 println("="^60)
 
-train_file, eval_file = create_training_corpus("/home/badra/projectx", "training_data")
+train_file, eval_file = create_training_corpus("$(homedir())/projectx", "training_data")
 
 # Check sizes
 train_size = stat(train_file).size / 1024

@@ -7,7 +7,7 @@ After=network.target
 Type=simple
 User=badra
 Group=badra
-WorkingDirectory=/home/badra/Documents/alpha/projectx
+WorkingDirectory=${HOME}/Documents/alpha/projectx
 
 # Runtime directory for IPC sockets - canonical location per SOP
 RuntimeDirectory=itheris
@@ -19,14 +19,14 @@ Environment=ITHERIS_SOCKET_PATH=/run/itheris/itheris.sock
 Environment=ITHERIS_ACTIONS_SOCKET_PATH=/run/itheris/itheris_actions.sock
 Environment=ITHERIS_BRIDGE_SOCKET_PATH=/run/itheris/itheris_bridge.sock
 Environment=ITHERIS_SENSOR_SOCKET_PATH=/run/itheris/itheris_sensor.sock
-Environment=ITHERIS_DATA_DIR=/home/badra/.itheris
-Environment=ITHERIS_LOG_DIR=/home/badra/.itheris/logs
+Environment=ITHERIS_DATA_DIR=${HOME}/.itheris
+Environment=ITHERIS_LOG_DIR=${HOME}/.itheris/logs
 
 # Binary verification
-ExecStartPre=/bin/bash -c 'cd /home/badra/Documents/alpha/projectx && test -x itheris-daemon/target/release/itheris-daemon || exit 1'
+ExecStartPre=/bin/bash -c 'cd ${HOME}/Documents/alpha/projectx && test -x itheris-daemon/target/release/itheris-daemon || exit 1'
 
 # Executable path
-ExecStart=/home/badra/Documents/alpha/projectx/itheris-daemon/target/release/itheris-daemon
+ExecStart=${HOME}/Documents/alpha/projectx/itheris-daemon/target/release/itheris-daemon
 
 # Restart policy
 Restart=always
@@ -41,7 +41,7 @@ ProtectKernelTunables=yes
 ProtectControlGroups=yes
 ProtectKernelModules=yes
 ReadOnlyPaths=/etc /usr
-ReadWritePaths=/run/itheris /home/badra/.itheris /home/badra/Documents/alpha/projectx
+ReadWritePaths=/run/itheris ${HOME}/.itheris ${HOME}/Documents/alpha/projectx
 
 # Resource limits
 LimitNOFILE=65536

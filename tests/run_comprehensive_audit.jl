@@ -439,7 +439,7 @@ pkill -f itheris-daemon
 
 ### Re-run Audit After Fixes
 \`\`\`bash
-cd /home/badra/Documents/berth/projectx
+cd joinpath(homedir(), "Documents/berth/projectx
 julia tests/run_comprehensive_audit.jl
 \`\`\`
 

@@ -29,7 +29,7 @@ This report documents the comprehensive testing of the NanoLLM (Sovereign LLM Co
 
 - **Julia Version**: 1.12.5
 - **Platform**: Linux x86_64
-- **Working Directory**: `/home/badra/projectx-main/julia llm/`
+- **Working Directory**: `${HOME}/projectx-main/julia llm/`
 - **Project**: `nano-llm` (Local project)
 
 ### 1.2 Dependencies
@@ -287,7 +287,7 @@ The NanoLLM system is **operationally functional** with the following status:
 
 ```bash
 # Run unit tests
-cd /home/badra/projectx-main/julia\ llm
+cd ${HOME}/projectx-main/julia\ llm
 julia --project=. test/runtests.jl
 
 # Start IPC server

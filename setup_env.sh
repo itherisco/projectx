@@ -9,9 +9,9 @@ sudo chown -R badra:badra /run/itheris
 sudo chmod 755 /run/itheris
 
 # 2. Local fallback runtime directory
-mkdir -p /home/badra/.itheris/run
-chmod 700 /home/badra/.itheris
-chmod 755 /home/badra/.itheris/run
+mkdir -p ${HOME}/.itheris/run
+chmod 700 ${HOME}/.itheris
+chmod 755 ${HOME}/.itheris/run
 
 # 3. System logging directory
 sudo mkdir -p /var/log/itheris

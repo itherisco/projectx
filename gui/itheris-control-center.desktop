@@ -1,8 +1,8 @@
 [Desktop Entry]
 Name=ITHERIS Control Center
 Comment=Comprehensive control center for ITHERIS sovereign AI system
-Exec=/home/badra/projectx/gui/launch_control_center.sh
-Icon=/home/badra/projectx/gui/assets/itheris_icon.png
+Exec=${HOME}/projectx/gui/launch_control_center.sh
+Icon=${HOME}/projectx/gui/assets/itheris_icon.png
 Type=Application
 Terminal=false
 Categories=System;AI;Utility;

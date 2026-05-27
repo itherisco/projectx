@@ -5,7 +5,7 @@ Proposed
 
 ## Context
 The ITHERIS system currently exhibits IPC desynchronization where:
-- Julia Cortex expects a monolithic IPC endpoint at `/home/badra/.itheris/run/itheris.sock`
+- Julia Cortex expects a monolithic IPC endpoint at `${HOME}/.itheris/run/itheris.sock`
 - Rust Warden operates using a distributed Multi-Channel IPC topology with separate sockets:
   - `itheris_actions.sock`
   - `itheris_bridge.sock` 

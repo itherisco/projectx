@@ -29,9 +29,9 @@
       "test_name": "Canonical Socket Inventory",
       "result": "PASS",
       "details": {
-        "socket_path": "/home/badra/.itheris/run/itheris.sock",
-        "action_socket_path": "/home/badra/.itheris/run/itheris_actions.sock",
-        "bridge_socket_path": "/home/badra/.itheris/run/itheris_bridge.sock",
+        "socket_path": "${HOME}/.itheris/run/itheris.sock",
+        "action_socket_path": "${HOME}/.itheris/run/itheris_actions.sock",
+        "bridge_socket_path": "${HOME}/.itheris/run/itheris_bridge.sock",
         "all_sockets_ready": true
       }
     },

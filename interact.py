@@ -6,7 +6,7 @@ import socket
 import json
 import sys
 
-ACTION_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"
+ACTION_SOCKET = "${HOME}/.itheris/run/itheris_actions.sock"
 DAEMON_SOCKET = "/run/itheris/itheris.sock"
 
 def query_system():

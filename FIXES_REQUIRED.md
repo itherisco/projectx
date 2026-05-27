@@ -39,7 +39,7 @@ The test failures are due to **Julia socket implementation issues**, not daemon 
 
 **Finding:** Python test confirms daemon responds correctly:
 ```bash
-$ python3 -c "import socket, json; s=socket.socket(socket.AF_UNIX); s.connect('/home/badra/.itheris/run/itheris.sock'); s.send(json.dumps({'intent':'heartbeat','target':'warden','params':{'energy':1.0}}).encode()+b'\n'); print(s.recv(4096).decode())"
+$ python3 -c "import socket, json; s=socket.socket(socket.AF_UNIX); s.connect('${HOME}/.itheris/run/itheris.sock'); s.send(json.dumps({'intent':'heartbeat','target':'warden','params':{'energy':1.0}}).encode()+b'\n'); print(s.recv(4096).decode())"
 
 Response: {"status":"sanctioned", "result":{"message":"heartbeat_received"}, ...}
 ```
@@ -180,7 +180,7 @@ sleep 10
 
 ### Re-run Audit After Fixes
 ```bash
-cd /home/badra/Documents/berth/projectx
+cd ${HOME}/Documents/berth/projectx
 julia tests/run_comprehensive_audit.jl
 ```
 
@@ -188,15 +188,15 @@ julia tests/run_comprehensive_audit.jl
 ```bash
 # Test main socket
 echo '{"intent":"heartbeat","target":"warden","params":{"energy":1.0}}' | \
-  timeout 5 socat - UNIX-CONNECT:/home/badra/.itheris/run/itheris.sock
+  timeout 5 socat - UNIX-CONNECT:${HOME}/.itheris/run/itheris.sock
 
 # Test actions socket  
 echo '{"intent":"execute","target":"warden","params":{"command":"echo hello"}}' | \
-  timeout 5 socat - UNIX-CONNECT:/home/badra/.itheris/run/itheris_actions.sock
+  timeout 5 socat - UNIX-CONNECT:${HOME}/.itheris/run/itheris_actions.sock
 
 # Test bridge socket
 echo '{"intent":"list_modules","target":"bridge"}' | \
-  timeout 5 socat - UNIX-CONNECT:/home/badra/.itheris/run/itheris_bridge.sock
+  timeout 5 socat - UNIX-CONNECT:${HOME}/.itheris/run/itheris_bridge.sock
 ```
 
 ---

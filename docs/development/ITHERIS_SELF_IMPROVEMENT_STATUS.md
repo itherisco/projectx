@@ -87,7 +87,7 @@ Proposals are approved when:
 ## State File Location
 
 ```
-/home/badra/projectx/adaptive-kernel/self_improvement_state.json
+${HOME}/projectx/adaptive-kernel/self_improvement_state.json
 ```
 
 This file contains:
@@ -126,18 +126,18 @@ This file contains:
 ### To Monitor System:
 ```bash
 # Watch self-improvement state
-tail -f /home/badra/projectx/adaptive-kernel/self_improvement_state.json
+tail -f ${HOME}/projectx/adaptive-kernel/self_improvement_state.json
 
 # Check daemon health
 curl -s http://localhost:8080/health | jq
 
 # View system logs
-tail -f /home/badra/.itheris/logs/*.log
+tail -f ${HOME}/.itheris/logs/*.log
 ```
 
 ### To Re-initialize:
 ```julia
-cd /home/badra/projectx/adaptive-kernel
+cd ${HOME}/projectx/adaptive-kernel
 julia --project=. autonomy/enable_self_improvement.jl
 ```
 
@@ -159,7 +159,7 @@ The system now requires hardware deployment verification before enabling full au
 #### Julia Verification (Sovereign Cortex):
 ```julia
 # Run full deployment verification
-cd /home/badra/projectx/adaptive-kernel
+cd ${HOME}/projectx/adaptive-kernel
 julia --project=. -e "
     include(\"autonomy/HardwareDeploymentVerifier.jl\")
     using .HardwareDeploymentVerifier
@@ -175,7 +175,7 @@ julia --project=. -e "
 #### GPIO Bridge Verification (Raspberry Pi CM4):
 ```bash
 # Standalone hardware verification
-cd /home/badra/projectx/gpio-bridge
+cd ${HOME}/projectx/gpio-bridge
 python3 main.py --verify --verify-output report.json -v
 
 # Or programmatically
@@ -194,7 +194,7 @@ python3 -c "from verification_hooks import run_self_test; report = run_self_test
 #### Safety Model:
 - **Fail-closed**: Any critical verification failure blocks deployment
 - **Gradual enablement**: Components pass individually before system activation
-- **Audit trail**: All verification results logged to `/home/badra/.itheris/audit/`
+- **Audit trail**: All verification results logged to `${HOME}/.itheris/audit/`
 - **Re-verification**: Can re-run after repairs or configuration changes
 
 ---

@@ -14,14 +14,14 @@ else
     exit 1
 fi
 
-# Create /home/badra/.itheris/run/
-echo "Creating /home/badra/.itheris/run/..."
-if mkdir -p /home/badra/.itheris/run; then
-    chmod 0755 /home/badra/.itheris/run
-    chown badra:badra /home/badra/.itheris/run 2>/dev/null || true
-    echo "  /home/badra/.itheris/run/ created"
+# Create ${HOME}/.itheris/run/
+echo "Creating ${HOME}/.itheris/run/..."
+if mkdir -p ${HOME}/.itheris/run; then
+    chmod 0755 ${HOME}/.itheris/run
+    chown badra:badra ${HOME}/.itheris/run 2>/dev/null || true
+    echo "  ${HOME}/.itheris/run/ created"
 else
-    echo "  Error: Failed to create /home/badra/.itheris/run/" >&2
+    echo "  Error: Failed to create ${HOME}/.itheris/run/" >&2
     exit 1
 fi
 

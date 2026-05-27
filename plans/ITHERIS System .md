@@ -33,7 +33,7 @@ Architecture
 │  └──────────────┘ └────────────┘ └─────────────┘ └─────────────┘  │
 │  ┌──────────────────────────────────────────────────────────────┐  │
 │  │              Sensor Ingestion (IoT)                           │  │
-│  │  /home/badra/.itheris/run/itheris_sensor.sock                │  │
+│  │  ${HOME}/.itheris/run/itheris_sensor.sock                │  │
 │  └──────────────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────────┘
 Key Components
@@ -152,7 +152,7 @@ System Integration Points
 Interface	Path
 Action Proposals	/run/itheris/itheris_actions.sock (or ~/.itheris/run/)
 Feedback/Telemetry	/run/itheris/itheris.sock
-Sensor Data	/home/badra/.itheris/run/itheris_sensor.sock
+Sensor Data	${HOME}/.itheris/run/itheris_sensor.sock
 Shared Memory IPC	/dev/shm/itheris_ipc (64MB ring buffer)
 ZeroMQ (GUI)	Ports 5555 (chat), 5556 (metrics)
 MQTT (IoT)	localhost:1883

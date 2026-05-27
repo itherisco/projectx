@@ -476,7 +476,7 @@ main() {
     echo "  Socket: ${SOCKET_PATH}"
     echo ""
     echo "To view logs:"
-    echo "  tail -f /home/badra/.itheris/logs/*.log"
+    echo "  tail -f ${HOME}/.itheris/logs/*.log"
     echo ""
     
 # Launch TUI (or skip if requested)

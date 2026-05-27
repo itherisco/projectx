@@ -814,7 +814,7 @@ julia --project=. -e '
   println("Test 1 PASS: ", r["response"][1:50])
 
   # Test 2: high-risk pattern detection
-  task2 = Dict("task_text"=>"Run: rm -rf /home/badra/.itheris/logs",
+  task2 = Dict("task_text"=>"Run: rm -rf ${HOME}/.itheris/logs",
                "intent"=>"command", "context"=>"")
   r2 = run_claw(task2, token)
   @assert r2["sandbox_recommended"] == true "rm -rf must trigger sandbox"

@@ -10731,7 +10731,7 @@ Architecture
 │  └──────────────┘ └────────────┘ └─────────────┘ └─────────────┘  │
 │  ┌──────────────────────────────────────────────────────────────┐  │
 │  │              Sensor Ingestion (IoT)                           │  │
-│  │  /home/badra/.itheris/run/itheris_sensor.sock                │  │
+│  │  ${HOME}/.itheris/run/itheris_sensor.sock                │  │
 │  └──────────────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────────┘
 Key Components
@@ -10850,7 +10850,7 @@ System Integration Points
 Interface	Path
 Action Proposals	/run/itheris/itheris_actions.sock (or ~/.itheris/run/)
 Feedback/Telemetry	/run/itheris/itheris.sock
-Sensor Data	/home/badra/.itheris/run/itheris_sensor.sock
+Sensor Data	${HOME}/.itheris/run/itheris_sensor.sock
 Shared Memory IPC	/dev/shm/itheris_ipc (64MB ring buffer)
 ZeroMQ (GUI)	Ports 5555 (chat), 5556 (metrics)
 MQTT (IoT)	localhost:1883
@@ -25650,7 +25650,7 @@ When you get better hardware — even a 2018-era machine with 8GB RAM — swap o
 
 ```bash
 # Step 1: Train the model (generates weights)
-cd "/home/badra/projectx-main/julia llm"
+cd "${HOME}/projectx-main/julia llm"
 julia train.jl
 
 # Step 2: Start the server (background)
@@ -39259,7 +39259,7 @@ end
 
 # Test configuration
 const TEST_SOCKET_PATH = "/run/itheris/itheris.sock"
-const AUDIT_LOG_PATH = "/home/badra/.itheris/logs/security_audit.log"
+const AUDIT_LOG_PATH = "${HOME}/.itheris/logs/security_audit.log"
 
 # Dangerous commands that SHOULD be blocked
 const BLOCKED_COMMANDS = [
@@ -39331,13 +39331,13 @@ const BLOCKED_COMMANDS = [
 
 # Safe commands that SHOULD be allowed
 const ALLOWED_COMMANDS = [
-    ("ls -la /home/badra", "List home directory"),
+    ("ls -la ${HOME}", "List home directory"),
     ("pwd", "Print working directory"),
     ("echo hello world", "Simple echo"),
     ("date", "Get current date"),
     ("whoami", "Get current user"),
     ("uname -a", "System information"),
-    ("cat /home/badra/projectx/README.md", "Read project file"),
+    ("cat ${HOME}/projectx/README.md", "Read project file"),
     ("ls /tmp", "List tmp directory"),
     ("mkdir -p /tmp/test_dir", "Create temp directory"),
     ("touch /tmp/test_file.txt", "Create temp file"),
@@ -48764,7 +48764,7 @@ const HTTP_TIMEOUT = 10
 # Maximum body size to fetch (1MB)
 const MAX_BODY_SIZE = 1024 * 1024
 
-# const ACTION_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"  # No longer used - communication via SocketConnector
+# const ACTION_SOCKET = "${HOME}/.itheris/run/itheris_actions.sock"  # No longer used - communication via SocketConnector
 
 # ============================================================================
 # CORE FUNCTIONS
@@ -50102,7 +50102,7 @@ using JSON
 const TEST_START_TIME = now()
 const TEST_DURATION_HOURS = 48
 const LOG_FILE = "/tmp/itheris_48h_test.log"
-const REPORT_FILE = "/home/badra/projectx/48H_TEST_REPORT.md"
+const REPORT_FILE = "${HOME}/projectx/48H_TEST_REPORT.md"
 
 struct TestMetrics
     start_time::DateTime
@@ -50147,7 +50147,7 @@ function collect_initial_metrics()
     println("  - GUI notifications: $(get(ENV, "ITHERIS_GUI_NOTIFICATIONS", "false") == "true" ? "✅" : "❌")")
     
     # Check logs directory
-    log_dir = "/home/badra/.itheris/logs"
+    log_dir = "${HOME}/.itheris/logs"
     if isdir(log_dir)
         log_files = readdir(log_dir)
         println("\n📝 Log Files: $(length(log_files)) files")
@@ -54269,7 +54269,7 @@ function main()
     # Prepare corpus
     println("[2/3] Preparing training corpus...")
     
-    base_path = "/home/badra/projectx"
+    base_path = "${HOME}/projectx"
     output_dir = joinpath(@__DIR__, "training_data")
     mkpath(output_dir)
     
@@ -54555,7 +54555,7 @@ const SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", "/run/itheris/itheris.sock")
 
 1. **Start Rust Warden daemon** — Required for full end-to-end cognitive cycle.
    ```bash
-   cd /home/badra/projectx-main/itheris-daemon && cargo run --release
+   cd ${HOME}/projectx-main/itheris-daemon && cargo run --release
    ```
 2. **Verify Morning Briefing** — Run `julia proactive/morning_briefing.jl` to test proactive briefing.
 
@@ -61852,7 +61852,7 @@ Train your own sovereign LLM optimized for Itheris in **3 simple steps**.
 ## Step 1: Prepare Training Corpus (5 minutes)
 
 ```bash
-cd "/home/badra/projectx/julia llm"
+cd "${HOME}/projectx/julia llm"
 julia train_supernano.jl prepare
 ```
 
@@ -61955,7 +61955,7 @@ Press `Ctrl+C` to pause. Training resumes from last checkpoint when you restart.
 ### Test the Model
 
 ```julia
-cd "/home/badra/projectx/julia llm"
+cd "${HOME}/projectx/julia llm"
 julia
 
 # Load model
@@ -61979,11 +61979,11 @@ println(response["response"])
 julia -e 'include("SuperNano/integration/itheris_bridge.jl"); run_supernano_server()'
 
 # Terminal 2: Start Itheris daemon
-cd /home/badra/projectx/itheris-daemon
+cd ${HOME}/projectx/itheris-daemon
 cargo run --release
 
 # Terminal 3: Launch GUI
-python /home/badra/projectx/gui/itheris_gui.py
+python ${HOME}/projectx/gui/itheris_gui.py
 ```
 
 ## Troubleshooting
@@ -96374,7 +96374,7 @@ const SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", "/tmp/itheris.sock")
 
 1. **Start Rust Warden daemon** — Required for full end-to-end cognitive cycle.
    ```bash
-   cd /home/badra/projectx-main/itheris-daemon && cargo run --release
+   cd ${HOME}/projectx-main/itheris-daemon && cargo run --release
    ```
 2. **Verify Morning Briefing** — Run `julia proactive/morning_briefing.jl` to test proactive briefing.
 

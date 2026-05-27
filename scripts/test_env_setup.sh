@@ -35,7 +35,7 @@ if [ -z "${JARVIS_FLOW_INTEGRITY_SECRET:-}" ]; then
 fi
 
 # Set Julia environment
-export JULIA_DEPOT_PATH="${JULIA_DEPOT_PATH:-/home/badra/.julia}"
+export JULIA_DEPOT_PATH="${JULIA_DEPOT_PATH:-${HOME}/.julia}"
 
 echo "Test environment setup complete"
 echo "JARVIS_KERNEL_SECRET: ${JARVIS_KERNEL_SECRET:0:16}..."

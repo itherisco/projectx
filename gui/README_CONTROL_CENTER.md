@@ -88,7 +88,7 @@ A comprehensive control center for the ITHERIS sovereign AI system.
 ### Install Dependencies
 
 ```bash
-cd /home/badra/projectx/gui
+cd ${HOME}/projectx/gui
 pip3 install -r requirements.txt
 ```
 
@@ -107,7 +107,7 @@ pip3 install psutil
 ### Quick Start
 
 ```bash
-cd /home/badra/projectx/gui
+cd ${HOME}/projectx/gui
 ./launch_control_center.sh
 ```
 
@@ -127,7 +127,7 @@ cd /home/badra/projectx/gui
 ### Manual Launch
 
 ```bash
-cd /home/badra/projectx/gui
+cd ${HOME}/projectx/gui
 python3 itheris_gui_expanded.py
 ```
 

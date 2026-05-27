@@ -52,7 +52,7 @@
 
 ### Quick Test (5 minutes)
 ```bash
-cd /home/badra/projectx/adaptive-kernel
+cd ${HOME}/projectx/adaptive-kernel
 julia --project=. -e '
     using SovereignWatchdog
     test = run_sovereign_test(hours=0.08)  # ~5 minutes
@@ -67,18 +67,18 @@ sudo systemctl start itheris-watchdog
 
 # Monitor progress
 sudo journalctl -u itheris-watchdog -f
-tail -f /home/badra/.itheris/audit/sovereign_audit.jsonl
+tail -f ${HOME}/.itheris/audit/sovereign_audit.jsonl
 ```
 
 ### Generate Report
 ```bash
-cd /home/badra/projectx
+cd ${HOME}/projectx
 julia scripts/generate_sovereign_report.jl [test_id] --format markdown
 ```
 
 ### Run Integration Tests
 ```bash
-cd /home/badra/projectx
+cd ${HOME}/projectx
 julia tests/test_sovereign_watchdog.jl
 ```
 
@@ -111,7 +111,7 @@ julia tests/test_sovereign_watchdog.jl
 ## File Locations
 
 ```
-/home/badra/projectx/
+${HOME}/projectx/
 ├── adaptive-kernel/autonomy/
 │   ├── SovereignWatchdog.jl       # Core monitoring
 │   └── HardwareSelfCorrection.jl    # Recovery engine

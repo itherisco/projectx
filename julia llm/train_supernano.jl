@@ -6,7 +6,7 @@ One-command training setup for SuperNano on your hardware.
 Automatically detects hardware and configures optimal training parameters.
 
 Usage:
-    cd "/home/badra/projectx/julia llm"
+    cd "$(homedir())/projectx/julia llm"
     julia train_supernano.jl [phase]
 
 Phases:
@@ -108,7 +108,7 @@ end
 function prepare_corpus()
     println("[2/5] Preparing training corpus...")
     
-    base_path = "/home/badra/projectx"
+    base_path = "$(homedir())/projectx"
     output_dir = joinpath(@__DIR__, "training_data")
     
     mkpath(output_dir)

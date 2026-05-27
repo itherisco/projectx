@@ -56,7 +56,7 @@ class BlackBoxLogger:
     
     def __init__(
         self,
-        log_dir: str = "/home/badra/.itheris/audit",
+        log_dir: str = "${HOME}/.itheris/audit",
         max_entries_per_file: int = 10000,
         enable_hash_chain: bool = True
     ):
@@ -493,7 +493,7 @@ class BlackBoxLogger:
 
 # Factory function
 def create_black_box_logger(
-    log_dir: str = "/home/badra/.itheris/audit",
+    log_dir: str = "${HOME}/.itheris/audit",
     enable_hash_chain: bool = True
 ) -> BlackBoxLogger:
     """Create and initialize Black Box Logger."""

@@ -4,7 +4,7 @@
     "generated_at": "2026-03-29T16:18:42+01:00",
     "report_version": "1.0.0",
     "test_framework": "ItherisIntegrationEval",
-    "test_results_source": "/home/badra/projectx-main/test_results_itheris_eval.json",
+    "test_results_source": "${HOME}/projectx-main/test_results_itheris_eval.json",
     "socket_path": "/run/itheris/itheris.sock",
     "evaluator": "Automated Integration Test Suite"
   },

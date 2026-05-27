@@ -18,10 +18,10 @@ if [ -z "${ITHERIS_SOCKET_PATH:-}" ]; then
     source "${ROOT_DIR}/scripts/itheris_env_defaults.sh" 2>/dev/null || true
 fi
 
-# Socket paths - prefer environment variables, fallback to /home/badra/.itheris/run
-SOCKET_PATH="${ITHERIS_SOCKET_PATH:-/home/badra/.itheris/run/itheris.sock}"
-ACTION_SOCKET="${ITHERIS_ACTIONS_SOCKET_PATH:-/home/badra/.itheris/run/itheris_actions.sock}"
-BRIDGE_SOCKET="${ITHERIS_BRIDGE_SOCKET_PATH:-/home/badra/.itheris/run/itheris_bridge.sock}"
+# Socket paths - prefer environment variables, fallback to ${HOME}/.itheris/run
+SOCKET_PATH="${ITHERIS_SOCKET_PATH:-${HOME}/.itheris/run/itheris.sock}"
+ACTION_SOCKET="${ITHERIS_ACTIONS_SOCKET_PATH:-${HOME}/.itheris/run/itheris_actions.sock}"
+BRIDGE_SOCKET="${ITHERIS_BRIDGE_SOCKET_PATH:-${HOME}/.itheris/run/itheris_bridge.sock}"
 
 # Ports
 HTTP_PORT="${ITHERIS_HTTP_PORT:-8080}"

@@ -5,7 +5,7 @@ After=network.target
 [Service]
 Type=simple
 User=badra
-WorkingDirectory=/home/badra/Documents/alpha/projectx
+WorkingDirectory=${HOME}/Documents/alpha/projectx
 ExecStart=/usr/local/bin/julia -e 'include("adaptive-kernel/proactive/SystemHealthMonitor.jl"); SystemHealthMonitor.monitor_loop(60)'
 Restart=always
 RestartSec=5

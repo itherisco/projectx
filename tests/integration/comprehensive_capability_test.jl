@@ -22,7 +22,7 @@ const TEST_RESULTS = Dict{String, Any}[]
 const SOCKET_PATHS = [
     joinpath(homedir(), ".itheris", "run", "itheris.sock"),
     "/run/itheris/itheris.sock",
-    "/home/badra/.itheris/run/itheris.sock"
+    "joinpath(homedir(), ".itheris/run/itheris.sock"
 ]
 
 # HTTP API endpoint

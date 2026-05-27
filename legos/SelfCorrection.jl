@@ -289,11 +289,11 @@ end # module SelfCorrection
 This sends the current risk_aversion value so the TUI can display it.
 
 # Note
-This requires the socket at /home/badra/.itheris/run/itheris.sock to be available.
+This requires the socket at joinpath(homedir(), ".itheris/run/itheris.sock to be available.
 """
 function emit_stability_pulse()
     try
-        socket_path = get(ENV, "ITHERIS_SOCKET_PATH", "/home/badra/.itheris/run/itheris.sock")
+        socket_path = get(ENV, "ITHERIS_SOCKET_PATH", "joinpath(homedir(), ".itheris/run/itheris.sock")
         if isfile(socket_path)
             # Format: STABILITY:risk_aversion (e.g., STABILITY:0.35)
             stability_msg = "STABILITY:$(global_state.risk_aversion)"

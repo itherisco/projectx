@@ -109,8 +109,8 @@ setup_environment() {
     # Create required directories with canonical /run/itheris path
     mkdir -p "${SOCKET_DIR}"
     chmod 750 "${SOCKET_DIR}" 2>/dev/null || true
-    mkdir -p "/home/badra/.itheris/logs"
-    mkdir -p "/home/badra/.itheris/data"
+    mkdir -p "${HOME}/.itheris/logs"
+    mkdir -p "${HOME}/.itheris/data"
     
     # Set environment variables
     export ITHERIS_SOCKET_PATH="${SOCKET_PATH}"
@@ -195,7 +195,7 @@ start_julia() {
     
     if [ "$DAEMON_MODE" = "true" ]; then
         # Redirect output to log file
-        local log_file="/home/badra/.itheris/logs/julia_brain_$(date +%Y%m%d_%H%M%S).log"
+        local log_file="${HOME}/.itheris/logs/julia_brain_$(date +%Y%m%d_%H%M%S).log"
         log_info "Logging to: ${log_file}"
         
         julia --project="${JULIA_PROJECT}" "${JULIA_ENTRY}" > "$log_file" 2>&1 &
@@ -325,7 +325,7 @@ main() {
     
     if [ "$DAEMON_MODE" = "true" ]; then
         log_info "Running in daemon mode"
-        log_info "Logs: /home/badra/.itheris/logs/julia_brain_*.log"
+        log_info "Logs: ${HOME}/.itheris/logs/julia_brain_*.log"
         exit 0
     else
         # Keep running in foreground

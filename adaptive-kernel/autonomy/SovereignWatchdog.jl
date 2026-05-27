@@ -93,7 +93,7 @@ mutable struct WatchdogConfig
             24,                                    # test_duration_hours
             true,                                  # enable_self_correction
             true,                                  # enable_emergency_shutdown
-            "/home/badra/.itheris/audit/sovereign_audit.jsonl",  # audit_log_path
+            "joinpath(homedir(), ".itheris/audit/sovereign_audit.jsonl",  # audit_log_path
             5,                                     # metrics_interval_seconds
             CPU_WARNING_THRESHOLD,                 # cpu_warning_threshold
             CPU_CRITICAL_THRESHOLD,                # cpu_critical_threshold

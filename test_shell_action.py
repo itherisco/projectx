@@ -6,7 +6,7 @@ Uses StrictActionPayload format: {"action": "SHELL", "payload": "echo TEST", "re
 import socket
 import json
 
-ACTION_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"
+ACTION_SOCKET = "${HOME}/.itheris/run/itheris_actions.sock"
 
 def send_shell_action(command: str, requested_by: str = "JuliaBrain_Socket"):
     """Send a SHELL action using StrictActionPayload format."""

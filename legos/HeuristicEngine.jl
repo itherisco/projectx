@@ -78,7 +78,7 @@ const PORT_DESCRIPTIONS = Dict(
 )
 
 # Socket path for communication with TUI
-const SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", "/home/badra/.itheris/run/itheris.sock")
+const SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", "joinpath(homedir(), ".itheris/run/itheris.sock")
 
 # ============================================================================
 # CORE FUNCTIONS

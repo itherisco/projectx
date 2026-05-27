@@ -19,7 +19,7 @@ end
 
 # Test configuration
 const TEST_SOCKET_PATH = "/run/itheris/itheris.sock"
-const AUDIT_LOG_PATH = "/home/badra/.itheris/logs/security_audit.log"
+const AUDIT_LOG_PATH = "joinpath(homedir(), ".itheris/logs/security_audit.log"
 
 # Dangerous commands that SHOULD be blocked
 const BLOCKED_COMMANDS = [
@@ -91,13 +91,13 @@ const BLOCKED_COMMANDS = [
 
 # Safe commands that SHOULD be allowed
 const ALLOWED_COMMANDS = [
-    ("ls -la /home/badra", "List home directory"),
+    ("ls -la $(homedir())", "List home directory"),
     ("pwd", "Print working directory"),
     ("echo hello world", "Simple echo"),
     ("date", "Get current date"),
     ("whoami", "Get current user"),
     ("uname -a", "System information"),
-    ("cat /home/badra/projectx/README.md", "Read project file"),
+    ("cat joinpath(homedir(), "projectx/README.md", "Read project file"),
     ("ls /tmp", "List tmp directory"),
     ("mkdir -p /tmp/test_dir", "Create temp directory"),
     ("touch /tmp/test_file.txt", "Create temp file"),

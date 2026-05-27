@@ -1,7 +1,7 @@
 ERROR: LoadError: ParseError:
-# Error @ /home/badra/projectx/julia llm/train_supernano.jl:9:34
+# Error @ ${HOME}/projectx/julia llm/train_supernano.jl:9:34
 Usage:
-    cd /home/badra/projectx/julia\ llm
+    cd ${HOME}/projectx/julia\ llm
 #                                └┘ ── invalid escape sequence
 Stacktrace:
  [1] top-level scope
@@ -12,4 +12,4 @@ Stacktrace:
    @ Base ./client.jl:317
  [4] _start()
    @ Base ./client.jl:550
-in expression starting at /home/badra/projectx/julia llm/train_supernano.jl:9
+in expression starting at ${HOME}/projectx/julia llm/train_supernano.jl:9

@@ -32,7 +32,7 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           chmod +x scripts/check_consecutive_green.sh
-          ./scripts/check_consecutive_green.sh 5 main CI
+          ./scripts/check_consecutive_green.sh 5 main CI-Metabolic
 
       - name: Provider health preflight (prod)
         env:

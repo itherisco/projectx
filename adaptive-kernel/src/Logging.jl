@@ -1,6 +1,6 @@
 #!/usr/bin/env julia
 # Logging.jl - Centralized logging for ITHERIS modules
-# Writes timestamped logs to /home/badra/.itheris/logs/
+# Writes timestamped logs to joinpath(homedir(), ".itheris/logs/
 
 module ItherisLogging
 

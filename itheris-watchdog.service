@@ -5,8 +5,8 @@ After=network.target
 [Service]
 Type=simple
 User=badra
-WorkingDirectory=/home/badra/Documents/alpha/projectx
-ExecStart=/usr/local/bin/julia --project=/home/badra/Documents/alpha/projectx/adaptive-kernel -e 'using SovereignWatchdog; run_sovereign_test(hours=48)'
+WorkingDirectory=${HOME}/Documents/alpha/projectx
+ExecStart=/usr/local/bin/julia --project=${HOME}/Documents/alpha/projectx/adaptive-kernel -e 'using SovereignWatchdog; run_sovereign_test(hours=48)'
 Restart=always
 RestartSec=5
 

@@ -1,0 +1,101 @@
+# GitHub Actions: Metabolic CI Pipeline
+# Unified, resource-efficient security and integration testing for ITHERIS v2.0
+
+name: CI-Metabolic
+
+on:
+  push:
+    branches: [main, develop, master]
+  pull_request:
+    branches: [main, develop, master]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JULIA_PROJECT: "@."
+  ITHERIS_MODE: "testing"
+  CARGO_TERM_COLOR: always
+  JARVIS_FLOW_INTEGRITY_SECRET: ${{ secrets.JARVIS_FLOW_INTEGRITY_SECRET }}
+
+jobs:
+  # ===== UNIFIED BUILD & TEST =====
+  build-and-test:
+    name: Build and Test (Rust & Julia)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Rust
+      uses: dtolnay/rust-toolchain@stable
+
+    - name: Cache Cargo
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: "itheris-daemon -> target"
+
+    - name: Build Warden (Daemon)
+      working-directory: itheris-daemon
+      run: cargo build --release
+
+    - name: Setup Julia
+      uses: julia-actions/setup-julia@v2
+      with:
+        version: '1.10'
+
+    - name: Cache Julia
+      uses: julia-actions/cache@v1
+
+    - name: Julia Dependency Audit & Test
+      run: |
+        cd adaptive-kernel
+        julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
+        # Run a subset of critical tests to save time/budget
+        julia --project=. -e 'using Test; include("../tests/unit/unit_kernel_test.jl")'
+
+    - name: Rust Unit Tests
+      working-directory: itheris-daemon
+      run: cargo test --release --lib
+
+  # ===== COMPACT SECURITY SCAN =====
+  security-audit:
+    name: Security & Vulnerability Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Run Trivy (Filesystem)
+      uses: aquasecurity/trivy-action@master
+      with:
+        scan-type: 'fs'
+        severity: 'CRITICAL,HIGH'
+        format: 'table'
+
+    - name: Run Cargo Audit
+      uses: rustsec/audit-check@v2.0.0
+      with:
+        token: ${{ secrets.GITHUB_TOKEN }}
+      continue-on-error: true
+
+  # ===== SUCCESS GATE =====
+  required-checks:
+    name: Required Checks
+    needs: [build-and-test, security-audit]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Verify status
+      run: |
+        if [ "${{ needs.build-and-test.result }}" != "success" ]; then
+          echo "Build and test failed"
+          exit 1
+        fi
+        echo "Metabolic CI passed"

@@ -174,7 +174,7 @@ Pkg.add([
 
 ### Option 1: Use Pre-built Scripts
 ```bash
-cd "/home/badra/projectx/julia llm/SuperNano"
+cd "${HOME}/projectx/julia llm/SuperNano"
 julia train_full.jl
 ```
 

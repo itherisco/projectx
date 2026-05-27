@@ -42,7 +42,7 @@ function main()
     # Prepare corpus
     println("[2/3] Preparing training corpus...")
     
-    base_path = "/home/badra/projectx"
+    base_path = "$(homedir())/projectx"
     output_dir = joinpath(@__DIR__, "training_data")
     mkpath(output_dir)
     

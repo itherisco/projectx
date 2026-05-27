@@ -11,7 +11,7 @@ Train your own sovereign LLM optimized for Itheris in **3 simple steps**.
 ## Step 1: Prepare Training Corpus (5 minutes)
 
 ```bash
-cd "/home/badra/projectx/julia llm"
+cd "${HOME}/projectx/julia llm"
 julia train_supernano.jl prepare
 ```
 
@@ -114,7 +114,7 @@ Press `Ctrl+C` to pause. Training resumes from last checkpoint when you restart.
 ### Test the Model
 
 ```julia
-cd "/home/badra/projectx/julia llm"
+cd "${HOME}/projectx/julia llm"
 julia
 
 # Load model
@@ -138,11 +138,11 @@ println(response["response"])
 julia -e 'include("SuperNano/integration/itheris_bridge.jl"); run_supernano_server()'
 
 # Terminal 2: Start Itheris daemon
-cd /home/badra/projectx/itheris-daemon
+cd ${HOME}/projectx/itheris-daemon
 cargo run --release
 
 # Terminal 3: Launch GUI
-python /home/badra/projectx/gui/itheris_gui.py
+python ${HOME}/projectx/gui/itheris_gui.py
 ```
 
 ## Troubleshooting

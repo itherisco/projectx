@@ -260,7 +260,11 @@ impl Default for DaemonConfig {
 
         DaemonConfig {
             julia_path: std::env::var("JULIA_PATH")
-                .unwrap_or_else(|_| "/home/badra/.juliaup/bin/julia".to_string()),
+                .unwrap_or_else(|_| {
+                    dirs::home_dir()
+                        .map(|h| h.join(".juliaup/bin/julia").to_string_lossy().to_string())
+                        .unwrap_or_else(|| "/usr/local/bin/julia".to_string())
+                }),
             adaptive_kernel_path,
             health_check_interval_secs: 30,
             watchdog_timeout_secs: 120,
@@ -823,7 +827,11 @@ impl ItherisDaemon {
 
         // Setup log file paths for Julia output capture
         let log_dir = std::env::var("ITHERIS_LOG_DIR")
-            .unwrap_or_else(|_| "/home/badra/.itheris/logs".to_string());
+            .unwrap_or_else(|_| {
+                dirs::home_dir()
+                    .map(|h| h.join(".itheris/logs").to_string_lossy().to_string())
+                    .unwrap_or_else(|| "/tmp/.itheris/logs".to_string())
+            });
         let _ = std::fs::create_dir_all(&log_dir);
         let stdout_log = format!("{}/julia_stdout.log", log_dir);
         let stderr_log = format!("{}/julia_stderr.log", log_dir);
@@ -1195,8 +1203,12 @@ impl ItherisDaemon {
                                                 drop(julia_process);
 
             // Log hint to check Julia output
-let log_dir = std::env::var("ITHERIS_LOG_DIR")
-                                                    .unwrap_or_else(|_| "/home/badra/.itheris/logs".to_string());
+                                                let log_dir = std::env::var("ITHERIS_LOG_DIR")
+                                                    .unwrap_or_else(|_| {
+                                                        dirs::home_dir()
+                                                            .map(|h| h.join(".itheris/logs").to_string_lossy().to_string())
+                                                            .unwrap_or_else(|| "/tmp/.itheris/logs".to_string())
+                                                    });
                                                 info!("   📋 Check Julia logs for error details:");
                                                 info!("      - {}/julia_stdout.log", log_dir);
                                                 info!("      - {}/julia_stderr.log", log_dir);

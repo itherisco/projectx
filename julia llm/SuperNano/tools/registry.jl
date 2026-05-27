@@ -286,7 +286,7 @@ function file_read_handler(params::Dict)
     
     # Security: Check path is within allowed directories
     allowed_prefixes = [
-        "/home/badra/projectx",
+        "$(homedir())/projectx",
         "~/projectx",
         pwd(),
     ]

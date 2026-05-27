@@ -103,7 +103,7 @@ export ITHERIS_PROACTIVE_ENABLED=true
 ### Verify Integration
 ```bash
 # Check logs for proactive scan messages
-tail -f /home/badra/.itheris/logs/daemon.log | grep -i proactive
+tail -f ${HOME}/.itheris/logs/daemon.log | grep -i proactive
 ```
 
 ### Trigger Manual Test
@@ -159,7 +159,7 @@ ProactiveNotifier.notify_user(notifier, goal, Dict())
 ### No Proactive Suggestions Appearing
 - Check `ITHERIS_PROACTIVE_ENABLED=true`
 - Verify calendar events exist (mock or real)
-- Check logs: `grep -i "proactive" /home/badra/.itheris/logs/*.log`
+- Check logs: `grep -i "proactive" ${HOME}/.itheris/logs/*.log`
 
 ### Voice Not Working
 - Verify API keys: `echo $OPENAI_API_KEY`

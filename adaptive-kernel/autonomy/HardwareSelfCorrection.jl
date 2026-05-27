@@ -94,7 +94,7 @@ mutable struct RecoveryState
             FaultRecord[],
             String[],
             String[],
-            "/home/badra/.itheris/checkpoints/emergency.json",
+            "joinpath(homedir(), ".itheris/checkpoints/emergency.json",
             nothing,
             0,
             0

@@ -83,6 +83,8 @@ mutable struct RuntimeState
     perception::Perception
     prompt_buffer::IOBuffer
     request_buffer::IOBuffer
+    prev_state_buffer::Vector{Float32}
+    next_state_buffer::Vector{Float32}
 
     # --- SUPER NANO LOCAL INFERENCE STATE ---
     llm_interface::Union{Nothing, SuperNano.SuperNanoConfig}
@@ -173,28 +175,6 @@ function _update_perception!(p::Perception, kernel::Kernel.KernelState)
     return p
 end
 
-function _build_perception(kernel::Kernel.KernelState)::Dict{String, Any}
-    # Legacy wrapper for external modules that haven't transitioned to Perception struct
-    p = Perception()
-    _update_perception!(p, kernel)
-    return Dict{String, Any}(
-        "cpu_load" => p.cpu_load,
-        "memory_usage" => p.memory_usage,
-        "disk_io" => p.disk_io,
-        "network_latency" => p.network_latency,
-        "overall_severity" => p.overall_severity,
-        "threats" => p.threats,
-        "file_count" => p.file_count,
-        "process_count" => p.process_count,
-        "energy_level" => p.energy_level,
-        "confidence" => p.confidence,
-        "system_uptime_hours" => p.system_uptime_hours,
-        "user_activity_level" => p.user_activity_level,
-        "goal_context" => p.goal_context,
-        "recent_rewards" => p.recent_rewards,
-        "time_budget_ms" => p.time_budget_ms
-    )
-end
 
 function _brain_candidates(brain_output)::Vector{Dict{String, Any}}
     out = Dict{String, Any}[]
@@ -331,6 +311,8 @@ function _boot_runtime()::RuntimeState
         Perception(), # perception
         IOBuffer(),   # prompt_buffer
         IOBuffer(),   # request_buffer
+        zeros(Float32, 5), # prev_state_buffer
+        zeros(Float32, 5), # next_state_buffer
         nothing,  # llm_interface
         nothing,  # llm_params
         SuperNano.SuperNanoConfig(),  # llm_config (will be set)
@@ -379,20 +361,26 @@ end
 # Learning Functions
 # =============================================================================
 
-function _learn!(rt::RuntimeState, prev_state::Vector{Float32}, action_id::String, result::Dict{String, Any})
+function _learn!(rt::RuntimeState, action_id::String, result::Dict{String, Any})
     rt.brain === nothing && return
     rt.learning_attempts += 1
     reward = get(result, "success", false) ? 0.8f0 : -0.2f0
-    # next_state for learning - use scalar values only
-    next_percept = _build_perception(rt.kernel)
-    next_state = Float32[]
-    for (k, v) in next_percept
-        if !(v isa AbstractArray) && v isa Number
-            push!(next_state, Float32(v))
-        end
-    end
-    next_state = next_state[1:min(5, length(next_state))]
-    learned = Brain.learn_from_experience(rt.brain, prev_state, action_id, reward, next_state)
+
+    # Update perception in-place (Zero-allocation next_state extraction)
+    _update_perception!(rt.perception, rt.kernel)
+
+    # Extract fixed-size state vector for brain learning (Zero-allocation)
+    rt.next_state_buffer[1] = rt.perception.cpu_load
+    rt.next_state_buffer[2] = rt.perception.memory_usage
+    rt.next_state_buffer[3] = rt.perception.energy_level
+    rt.next_state_buffer[4] = rt.perception.overall_severity
+    rt.next_state_buffer[5] = rt.perception.confidence
+
+    learned = Brain.learn_from_experience(rt.brain, rt.prev_state_buffer, action_id, reward, rt.next_state_buffer)
+
+    # Cycle buffers: current next becomes next cycle's previous
+    copy!(rt.prev_state_buffer, rt.next_state_buffer)
+
     if learned
         rt.learning_successes += 1
     end
@@ -434,51 +422,42 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
     @info "Cognitive runtime started" checkpoint_interval=rt.checkpoint_interval
 
     while rt.is_active
-        # 1. Gather local telemetry (e.g., CPU, memory, filesystem)
-        current_context = _build_perception(rt.kernel)
+        # 1. Gather local perception (In-place update)
+        _update_perception!(rt.perception, rt.kernel)
 
-        # 2. Construct the prompt for the local brain
-        prompt = """
-        System State: $(JSON3.write(current_context))
-        You are ITHERIS, operating under strict Fail-Closed security.
-        Based on this telemetry, what is your next action? Return only JSON.
-        """
+        # 2. Construct prompt for local inference (Zero-allocation)
+        take!(rt.prompt_buffer) # Reset buffer
+        print(rt.prompt_buffer, "System State: ")
+        JSON3.write(rt.prompt_buffer, rt.perception)
+        print(rt.prompt_buffer, "\nYou are ITHERIS, operating under strict Fail-Closed security.\nBased on this telemetry, what is your next action? Return only JSON.")
 
-        # 3. Route through SuperNano (NO EXTERNAL NETWORK CALLS)
-        decision_text = evaluate_situation(rt, prompt)
+        # 3. Route through SuperNano (Passing String from buffer)
+        decision_text = evaluate_situation(rt, String(take!(rt.prompt_buffer)))
 
-        # 4. Parse the local decision and send it to the Rust Warden
+        # 4. Parse decision
         action_payload = try
             JSON3.read(decision_text)
         catch
             Dict("action" => "log_status", "reasoning" => "Failed to parse decision")
         end
 
-        # IMPORTANT: Inject the required identity so Rust accepts it
-        action_payload["requested_by"] = "julia_brain"
-
-        # Send to Warden via SocketConnector
+        # 5. Send to Warden (Optimized IPC)
         capability_id = get(action_payload, "action", "log_status")
-        request = Dict{String, Any}(
-            "intent" => "execute_capability",
-            "target" => capability_id,
-            "params" => Dict("reasoning" => get(action_payload, "reasoning", "")),
-            "requested_by" => "julia_brain"
-        )
-        response = SocketConnector.send_action(request, rt.socket_state)
 
-# 5. Learn from the outcome
-        success = get(response, "status", "error") == "sanctioned"
-        
-        # Extract scalar values only for the state vector (avoid Vector{Float32} values)
-        scalar_values = Float32[]
-        for (k, v) in current_context
-            if !(v isa AbstractArray) && v isa Number
-                push!(scalar_values, Float32(v))
-            end
-        end
-        state_vec = scalar_values[1:min(5, length(scalar_values))]
-        _learn!(rt, state_vec, capability_id, response)
+        # Build request in shared buffer to eliminate Dict and ephemeral String allocations
+        take!(rt.request_buffer)
+        JSON3.write(rt.request_buffer, (
+            intent = "execute_capability",
+            target = capability_id,
+            params = (reasoning = get(action_payload, "reasoning", ""),),
+            requested_by = "julia_brain"
+        ))
+
+        # send_action now supports raw pre-serialized payloads
+        response = SocketConnector.send_raw_action(take!(rt.request_buffer), rt.socket_state)
+
+        # 6. Learn from outcome
+        _learn!(rt, capability_id, response)
 
         rt.cycle_count += 1
         
@@ -559,11 +538,7 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
     response = SocketConnector.send_raw_action(take!(rt.request_buffer), rt.socket_state)
     
     # 6. Learn from outcome
-    success = get(response, "status", "error") == "sanctioned"
-    
-    # Use pre-allocated perception for state vector extraction
-    state_vec = [rt.perception.cpu_load, rt.perception.memory_usage, rt.perception.energy_level, rt.perception.overall_severity, rt.perception.confidence]
-    _learn!(rt, state_vec, capability_id, response)
+    _learn!(rt, capability_id, response)
     
     rt.cycle_count += 1
     

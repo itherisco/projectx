@@ -140,7 +140,7 @@ using .TrainingPipeline
 
 # Build corpus from Itheris project
 train_file, eval_file = create_training_corpus(
-    "/home/badra/projectx",
+    "${HOME}/projectx",
     "training_data"
 )
 ```

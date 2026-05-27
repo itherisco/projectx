@@ -841,7 +841,7 @@ test_sensor_data_ingestion() {
     log_info "Testing sensor data ingestion..."
     local start_time=$(date +%s%3N)
     
-    local sensor_socket="/home/badra/.itheris/run/itheris_sensor.sock"
+    local sensor_socket="${HOME}/.itheris/run/itheris_sensor.sock"
     
     if [ -S "${sensor_socket}" ]; then
         local sensor_data='{"sensor_id":"test_sensor","sensor_type":"temperature","value":25.5,"unit":"celsius"}'

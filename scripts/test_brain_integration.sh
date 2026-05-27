@@ -166,7 +166,7 @@ test_ipc_paths() {
     
     # Test socket path
     if [[ "$platform" == "linux" ]]; then
-        if [[ -d "/home/badra/.itheris" || -d "/tmp" ]]; then
+        if [[ -d "${HOME}/.itheris" || -d "/tmp" ]]; then
             pass "Socket directory path is valid"
         else
             fail "Socket directory path invalid"

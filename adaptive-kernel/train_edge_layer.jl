@@ -12,7 +12,7 @@ end
 include(CORE_PATH)
 using .ITHERISCore
 
-const CORPUS_PATH = "/home/badra/.itheris/run/synaptic_corpus.json"
+const CORPUS_PATH = joinpath(homedir(), ".itheris", "run", "synaptic_corpus.json")
 const WEIGHTS_PATH = joinpath(@__DIR__, "kernel", "storage", "synaptic_weights.json")
 const SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", "/run/itheris/itheris.sock")
 const DEFAULT_EPOCHS = 50

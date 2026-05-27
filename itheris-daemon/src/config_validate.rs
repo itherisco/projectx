@@ -207,18 +207,21 @@ impl ConfigValidator {
 
     /// Validate socket paths
     async fn validate_socket_paths(&self, result: &mut ValidationResult) {
+        let home = dirs::home_dir().unwrap_or_else(|| std::path::PathBuf::from("/tmp"));
+        let default_run_dir = home.join(".itheris/run");
+
         let socket_paths = vec![
             (
                 "ITHERIS_SOCKET_PATH",
-                "/home/badra/.itheris/run/itheris.sock",
+                default_run_dir.join("itheris.sock").to_string_lossy().to_string(),
             ),
             (
                 "ITHERIS_ACTIONS_SOCKET_PATH",
-                "/home/badra/.itheris/run/itheris_actions.sock",
+                default_run_dir.join("itheris_actions.sock").to_string_lossy().to_string(),
             ),
             (
                 "ITHERIS_BRIDGE_SOCKET_PATH",
-                "/home/badra/.itheris/run/itheris_bridge.sock",
+                default_run_dir.join("itheris_bridge.sock").to_string_lossy().to_string(),
             ),
         ];
 

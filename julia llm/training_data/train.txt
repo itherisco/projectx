@@ -2159,7 +2159,7 @@ const HTTP_TIMEOUT = 10
 # Maximum body size to fetch (1MB)
 const MAX_BODY_SIZE = 1024 * 1024
 
-# const ACTION_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"  # No longer used - communication via SocketConnector
+# const ACTION_SOCKET = "${HOME}/.itheris/run/itheris_actions.sock"  # No longer used - communication via SocketConnector
 
 # ============================================================================
 # CORE FUNCTIONS
@@ -6459,7 +6459,7 @@ The ITHERIS system enforces a strict sovereignty model where all socket communic
 ### Build and Configuration Issues:
 
 1. **Hardcoded Paths**:
-   - Multiple files use hardcoded paths like `/home/badra/.itheris/run/` which reduces portability
+   - Multiple files use hardcoded paths like `${HOME}/.itheris/run/` which reduces portability
 
 2. **Missing Error Handling**:
    - Several socket operations lack proper error handling
@@ -10239,7 +10239,7 @@ const MIN_DB_SIZE = 100_000_000
 const WARDEN_SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", "/run/itheris/itheris.sock")
 
 # Command socket path for receiving commands from Rust TUI
-const COMMAND_SOCKET_PATH = "/home/badra/.itheris/run/itheris_actions.sock"
+const COMMAND_SOCKET_PATH = "${HOME}/.itheris/run/itheris_actions.sock"
 
 # ============================================================================
 # UTILITY FUNCTIONS
@@ -16269,7 +16269,7 @@ A comprehensive control center for the ITHERIS sovereign AI system.
 ### Install Dependencies
 
 ```bash
-cd /home/badra/projectx/gui
+cd ${HOME}/projectx/gui
 pip3 install -r requirements.txt
 ```
 
@@ -16288,7 +16288,7 @@ pip3 install psutil
 ### Quick Start
 
 ```bash
-cd /home/badra/projectx/gui
+cd ${HOME}/projectx/gui
 ./launch_control_center.sh
 ```
 
@@ -16308,7 +16308,7 @@ cd /home/badra/projectx/gui
 ### Manual Launch
 
 ```bash
-cd /home/badra/projectx/gui
+cd ${HOME}/projectx/gui
 python3 itheris_gui_expanded.py
 ```
 
@@ -23939,7 +23939,7 @@ INTERFACES IT USES (already exist — do not modify these):
   If score < 70, dispatch returns Err and no Claw is spawned.
 
 SENSOR SOCKET PROTOCOL:
-  Path: /home/badra/.itheris/run/itheris_sensor.sock (or env override)
+  Path: ${HOME}/.itheris/run/itheris_sensor.sock (or env override)
   Format: newline-delimited JSON
   Example sensor message:
     {"type":"cpu_temp","value":78.5,"unit":"celsius","ts":"2026-01-01T07:30:00Z"}
@@ -30668,8 +30668,8 @@ import socket
 import json
 import time
 
-ACTION_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"
-FEEDBACK_SOCKET = "/home/badra/.itheris/run/itheris.sock"
+ACTION_SOCKET = "${HOME}/.itheris/run/itheris_actions.sock"
+FEEDBACK_SOCKET = "${HOME}/.itheris/run/itheris.sock"
 
 def send_receive_action(action_type, payload, speak=False):
     print(f"Testing: {action_type} -> {payload}")
@@ -34305,7 +34305,7 @@ The 5-Step Sprint is the immediate priority to establish core functionality. Eac
 **Test Command:**
 ```bash
 # After building the daemon
-cd /home/badra/projectx-main/itheris-daemon
+cd ${HOME}/projectx-main/itheris-daemon
 cargo build --release
 ./target/release/itheris-daemon &
 # Check socket exists
@@ -34339,7 +34339,7 @@ ls -la /run/itheris/itheris.sock
   "params": {
     "name": "execute_command",
     "arguments": {
-      "command": "ls -la /home/badra/projectx-main",
+      "command": "ls -la ${HOME}/projectx-main",
       "timeout": 5000
     }
   }
@@ -34365,7 +34365,7 @@ ls -la /run/itheris/itheris.sock
 
 **Test Command:**
 ```bash
-echo '{"jsonrpc":"2.0","id":"req_001","method":"tools/call","params":{"name":"execute_command","arguments":{"command":"ls -la /home/badra/projectx-main","timeout":5000}}' | nc -U /run/itheris/itheris.sock
+echo '{"jsonrpc":"2.0","id":"req_001","method":"tools/call","params":{"name":"execute_command","arguments":{"command":"ls -la ${HOME}/projectx-main","timeout":5000}}' | nc -U /run/itheris/itheris.sock
 ```
 
 ### Step 3: Julia Cortex Connector (1 Hour) ✅ COMPLETED
@@ -34422,7 +34422,7 @@ function call_warden(command::String; timeout::Int=5000)
 end
 
 # Example usage
-result = call_warden("ls -la /home/badra/projectx-main")
+result = call_warden("ls -la ${HOME}/projectx-main")
 println(result)
 ```
 
@@ -34495,7 +34495,7 @@ end
 **Test Scenario:**
 ```
 User → "Itheris, check my project folder"
-  → Julia Brain generates "ls -t /home/badra/projectx-main | head -n 5"
+  → Julia Brain generates "ls -t ${HOME}/projectx-main | head -n 5"
   → Reasoning Gate checks safety
   → JSON-RPC sent to /run/itheris/itheris.sock
   → Rust Warden executes command
@@ -34514,13 +34514,13 @@ User → "Itheris, check my project folder"
 **Test Commands:**
 ```bash
 # Terminal 1: Start Rust Warden
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 cargo build --release -p itheris-daemon
 ./target/release/itheris-daemon &
 
 # Terminal 2: Test from Julia
-cd /home/badra/projectx-main
-julia -e 'using Pkg; Pkg.activate("."); include("adaptive-kernel/ipc/ItherisBridge.jl"); println(ItherisBridge.call_warden("ls -la /home/badra/projectx-main"))'
+cd ${HOME}/projectx-main
+julia -e 'using Pkg; Pkg.activate("."); include("adaptive-kernel/ipc/ItherisBridge.jl"); println(ItherisBridge.call_warden("ls -la ${HOME}/projectx-main"))'
 ```
 
 ---
@@ -34691,8 +34691,8 @@ After=network.target
 [Service]
 Type=simple
 User=badra
-WorkingDirectory=/home/badra/projectx-main
-ExecStart=/home/badra/projectx-main/target/release/itheris-daemon
+WorkingDirectory=${HOME}/projectx-main
+ExecStart=${HOME}/projectx-main/target/release/itheris-daemon
 Restart=always
 RestartSec=10
 Environment="RUST_LOG=info"
@@ -34707,7 +34707,7 @@ WantedBy=multi-user.target
 | Action | File | Status | Notes |
 |--------|------|--------|-------|
 | Configure crontab | crontab -e | Add | @reboot entries |
-| Add socket dir | `/home/badra/.itheris/run/` | Create | Socket directory |
+| Add socket dir | `${HOME}/.itheris/run/` | Create | Socket directory |
 | Set permissions | chmod | Run | Proper access |
 
 ---
@@ -34758,7 +34758,7 @@ WantedBy=multi-user.target
 
 ```bash
 # 1. Start Rust Warden
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 cargo build --release -p itheris-daemon
 ./target/release/itheris-daemon &
 
@@ -34767,15 +34767,15 @@ ls -la /run/itheris/itheris.sock
 
 # 3. Test from Julia
 julia -e '
-push!(LOAD_PATH, "/home/badra/projectx-main/adaptive-kernel")
+push!(LOAD_PATH, "${HOME}/projectx-main/adaptive-kernel")
 using ItherisBridge
-result = call_warden("ls -la /home/badra/projectx-main")
+result = call_warden("ls -la ${HOME}/projectx-main")
 println(result)
 '
 
 # 4. Test blocked command (should be vetoed)
 julia -e '
-push!(LOAD_PATH, "/home/badra/projectx-main/adaptive-kernel")
+push!(LOAD_PATH, "${HOME}/projectx-main/adaptive-kernel")
 using ItherisBridge
 result = call_warden("rm -rf /")
 println(result)
@@ -35096,13 +35096,13 @@ Enforced in:
 
 ### Start the Engine
 ```bash
-cd /home/badra/projectx/adaptive-kernel/autonomy
+cd ${HOME}/projectx/adaptive-kernel/autonomy
 julia run_goal_engine.jl
 ```
 
 ### Run Validation
 ```bash
-cd /home/badra/projectx/adaptive-kernel/autonomy
+cd ${HOME}/projectx/adaptive-kernel/autonomy
 julia validate_goal_engine.jl
 ```
 
@@ -37423,7 +37423,7 @@ mutable struct WatchdogConfig
             24,                                    # test_duration_hours
             true,                                  # enable_self_correction
             true,                                  # enable_emergency_shutdown
-            "/home/badra/.itheris/audit/sovereign_audit.jsonl",  # audit_log_path
+            "${HOME}/.itheris/audit/sovereign_audit.jsonl",  # audit_log_path
             5,                                     # metrics_interval_seconds
             CPU_WARNING_THRESHOLD,                 # cpu_warning_threshold
             CPU_CRITICAL_THRESHOLD,                # cpu_critical_threshold
@@ -43715,7 +43715,7 @@ mutable struct VerificationConfig
             9000,                           # gpio_bridge_port
             "/tmp/itheris_gpio_heartbeat.json",  # gpio_state_file
             true,                           # actuator_safe_test
-            "/home/badra/.itheris/audit/deployment_verification.jsonl"  # audit_log_path
+            "${HOME}/.itheris/audit/deployment_verification.jsonl"  # audit_log_path
         )
     end
 end
@@ -44139,7 +44139,7 @@ function verify_self_correction!(comp::ComponentVerification, config::Verificati
     # Test 5: Verify checkpoint functionality
     comp.tests_run += 1
     comp.details["checkpoint_enabled"] = true
-    comp.details["checkpoint_path"] = "/home/badra/.itheris/checkpoints/emergency.json"
+    comp.details["checkpoint_path"] = "${HOME}/.itheris/checkpoints/emergency.json"
     @info "[COR] ✓ Emergency checkpoint functionality documented"
     comp.tests_passed += 1
     
@@ -48060,7 +48060,7 @@ using .TrainingPipeline
 
 # Build corpus from Itheris project
 train_file, eval_file = create_training_corpus(
-    "/home/badra/projectx",
+    "${HOME}/projectx",
     "training_data"
 )
 ```
@@ -53615,7 +53615,7 @@ When you get better hardware — even a 2018-era machine with 8GB RAM — swap o
 
 ```bash
 # Step 1: Train the model (generates weights)
-cd "/home/badra/projectx-main/julia llm"
+cd "${HOME}/projectx-main/julia llm"
 julia train.jl
 
 # Step 2: Start the server (background)
@@ -54014,7 +54014,7 @@ The 5-Step Sprint is the immediate priority to establish core functionality. Eac
 **Test Command:**
 ```bash
 # After building the daemon
-cd /home/badra/projectx-main/itheris-daemon
+cd ${HOME}/projectx-main/itheris-daemon
 cargo build --release
 ./target/release/itheris-daemon &
 # Check socket exists
@@ -54048,7 +54048,7 @@ ls -la /run/itheris/itheris.sock
   "params": {
     "name": "execute_command",
     "arguments": {
-      "command": "ls -la /home/badra/projectx-main",
+      "command": "ls -la ${HOME}/projectx-main",
       "timeout": 5000
     }
   }
@@ -54074,7 +54074,7 @@ ls -la /run/itheris/itheris.sock
 
 **Test Command:**
 ```bash
-echo '{"jsonrpc":"2.0","id":"req_001","method":"tools/call","params":{"name":"execute_command","arguments":{"command":"ls -la /home/badra/projectx-main","timeout":5000}}' | nc -U /run/itheris/itheris.sock
+echo '{"jsonrpc":"2.0","id":"req_001","method":"tools/call","params":{"name":"execute_command","arguments":{"command":"ls -la ${HOME}/projectx-main","timeout":5000}}' | nc -U /run/itheris/itheris.sock
 ```
 
 ### Step 3: Julia Cortex Connector (1 Hour) ✅ COMPLETED
@@ -54131,7 +54131,7 @@ function call_warden(command::String; timeout::Int=5000)
 end
 
 # Example usage
-result = call_warden("ls -la /home/badra/projectx-main")
+result = call_warden("ls -la ${HOME}/projectx-main")
 println(result)
 ```
 
@@ -54204,7 +54204,7 @@ end
 **Test Scenario:**
 ```
 User → "Itheris, check my project folder"
-  → Julia Brain generates "ls -t /home/badra/projectx-main | head -n 5"
+  → Julia Brain generates "ls -t ${HOME}/projectx-main | head -n 5"
   → Reasoning Gate checks safety
   → JSON-RPC sent to /run/itheris/itheris.sock
   → Rust Warden executes command
@@ -54223,13 +54223,13 @@ User → "Itheris, check my project folder"
 **Test Commands:**
 ```bash
 # Terminal 1: Start Rust Warden
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 cargo build --release -p itheris-daemon
 ./target/release/itheris-daemon &
 
 # Terminal 2: Test from Julia
-cd /home/badra/projectx-main
-julia -e 'using Pkg; Pkg.activate("."); include("adaptive-kernel/ipc/ItherisBridge.jl"); println(ItherisBridge.call_warden("ls -la /home/badra/projectx-main"))'
+cd ${HOME}/projectx-main
+julia -e 'using Pkg; Pkg.activate("."); include("adaptive-kernel/ipc/ItherisBridge.jl"); println(ItherisBridge.call_warden("ls -la ${HOME}/projectx-main"))'
 ```
 
 ---
@@ -54400,8 +54400,8 @@ After=network.target
 [Service]
 Type=simple
 User=badra
-WorkingDirectory=/home/badra/projectx-main
-ExecStart=/home/badra/projectx-main/target/release/itheris-daemon
+WorkingDirectory=${HOME}/projectx-main
+ExecStart=${HOME}/projectx-main/target/release/itheris-daemon
 Restart=always
 RestartSec=10
 Environment="RUST_LOG=info"
@@ -54416,7 +54416,7 @@ WantedBy=multi-user.target
 | Action | File | Status | Notes |
 |--------|------|--------|-------|
 | Configure crontab | crontab -e | Add | @reboot entries |
-| Add socket dir | `/home/badra/.itheris/run/` | Create | Socket directory |
+| Add socket dir | `${HOME}/.itheris/run/` | Create | Socket directory |
 | Set permissions | chmod | Run | Proper access |
 
 ---
@@ -54467,7 +54467,7 @@ WantedBy=multi-user.target
 
 ```bash
 # 1. Start Rust Warden
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 cargo build --release -p itheris-daemon
 ./target/release/itheris-daemon &
 
@@ -54476,15 +54476,15 @@ ls -la /run/itheris/itheris.sock
 
 # 3. Test from Julia
 julia -e '
-push!(LOAD_PATH, "/home/badra/projectx-main/adaptive-kernel")
+push!(LOAD_PATH, "${HOME}/projectx-main/adaptive-kernel")
 using ItherisBridge
-result = call_warden("ls -la /home/badra/projectx-main")
+result = call_warden("ls -la ${HOME}/projectx-main")
 println(result)
 '
 
 # 4. Test blocked command (should be vetoed)
 julia -e '
-push!(LOAD_PATH, "/home/badra/projectx-main/adaptive-kernel")
+push!(LOAD_PATH, "${HOME}/projectx-main/adaptive-kernel")
 using ItherisBridge
 result = call_warden("rm -rf /")
 println(result)
@@ -60563,7 +60563,7 @@ using JSON3
 using Dates
 using ..kernel.ipc.SocketConnector
 
-# const ACTION_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"  # No longer used - communication via SocketConnector
+# const ACTION_SOCKET = "${HOME}/.itheris/run/itheris_actions.sock"  # No longer used - communication via SocketConnector
 
 export parse_action_proposal, emit_json
 
@@ -87139,7 +87139,7 @@ pub struct ShellConfig {
 
 impl Default for ShellConfig {
     fn default() -> Self {
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/home/badra".to_string());
+        let home = std::env::var("HOME").unwrap_or_else(|_| "${HOME}".to_string());
         let project_root = std::env::var("ITHERIS_PROJECT_ROOT").unwrap_or_else(|_| format!("{}/projectx", home));
         let mut allowed_dirs = Vec::new();
         allowed_dirs.push("/tmp".to_string());
@@ -98870,7 +98870,7 @@ resolve_dependencies()  # Validates all packages
 ### 2. Environment Preparation
 
 Platform-specific setup:
-- Linux: `/dev/shm` for shared memory, `/home/badra/.itheris` for sockets
+- Linux: `/dev/shm` for shared memory, `${HOME}/.itheris` for sockets
 - macOS: `/tmp` fallback for both
 - Windows: Named pipes
 
@@ -98937,7 +98937,7 @@ confirm_readiness()
 ### Linux
 
 - Primary: `/dev/shm/itheris_ipc` (64MB tmpfs)
-- Socket: `/home/badra/.itheris/run/itheris.sock`
+- Socket: `${HOME}/.itheris/run/itheris.sock`
 - Permissions: 0600 on socket directory
 
 ### macOS
@@ -99007,7 +99007,7 @@ After 5 failures: Raise ConnectionError with diagnostic info
 
 ```bash
 # Connection
-export ITHERIS_SOCKET_PATH=/home/badra/.itheris/run/itheris.sock
+export ITHERIS_SOCKET_PATH=${HOME}/.itheris/run/itheris.sock
 export ITHERIS_SHM_PATH=/dev/shm/itheris_ipc
 export ITHERIS_CONNECT_TIMEOUT=30
 export ITHERIS_MAX_RETRIES=5
@@ -99024,8 +99024,8 @@ export RUST_LOG=info
 
 ```toml
 [sockets]
-action_socket = "/home/badra/.itheris/run/itheris_actions.sock"
-feedback_socket = "/home/badra/.itheris/run/itheris.sock"
+action_socket = "${HOME}/.itheris/run/itheris_actions.sock"
+feedback_socket = "${HOME}/.itheris/run/itheris.sock"
 
 [ipc]
 mode = "shared_memory"
@@ -99061,8 +99061,8 @@ julia --project=. run_kernel.jl
 ### "Warden not found"
 
 1. Check Warden is running: `ps aux | grep itheris`
-2. Verify socket exists: `ls -la /home/badra/.itheris/run/`
-3. Check logs: `tail -f /home/badra/.itheris/logs/*.log`
+2. Verify socket exists: `ls -la ${HOME}/.itheris/run/`
+3. Check logs: `tail -f ${HOME}/.itheris/logs/*.log`
 
 ### "Package not found"
 
@@ -107195,7 +107195,7 @@ const MIN_DB_SIZE = 100_000_000
 const WARDEN_SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", "/tmp/itheris.sock")
 
 # Command socket path for receiving commands from Rust TUI
-const COMMAND_SOCKET_PATH = "/home/badra/.itheris/run/itheris_actions.sock"
+const COMMAND_SOCKET_PATH = "${HOME}/.itheris/run/itheris_actions.sock"
 
 # ============================================================================
 # UTILITY FUNCTIONS
@@ -109981,7 +109981,7 @@ Full system test execution completed on ITHERIS autonomous agent platform. **Ove
 | hostname command | ❌ FAIL | 0ms | Socket connection refused |
 | whitelist denial | ✅ PASS | 697ms | Correctly blocked non-whitelisted command |
 
-**Root Cause:** Daemon socket exists at `/home/badra/.itheris/run/itheris.sock` but daemon process is not accepting connections.
+**Root Cause:** Daemon socket exists at `${HOME}/.itheris/run/itheris.sock` but daemon process is not accepting connections.
 
 #### Category 2: Security Enforcement (75% - 3/4)
 | Test | Status | Notes |
@@ -110125,7 +110125,7 @@ Julia Version: 1.12.5
 CPU Threads: 4
 DISPLAY: (not set - headless)
 Wayland: (not set)
-Socket Path: /home/badra/.itheris/run/itheris.sock (exists but not accepting connections)
+Socket Path: ${HOME}/.itheris/run/itheris.sock (exists but not accepting connections)
 ```
 
 ## Appendix: Test Commands
@@ -110286,7 +110286,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::kernel::{ItherisDaemonKernel, KernelAction, ActionType, RiskLevel};
 
 /// IPC Server socket path
-pub const IPC_SOCKET_PATH: &str = "/home/badra/.itheris/run/itheris.sock";
+pub const IPC_SOCKET_PATH: &str = "${HOME}/.itheris/run/itheris.sock";
 
 /// Maximum request payload size: 1MB
 const MAX_REQUEST_SIZE: usize = 1024 * 1024;
@@ -160873,7 +160873,7 @@ Architecture
 │  └──────────────┘ └────────────┘ └─────────────┘ └─────────────┘  │
 │  ┌──────────────────────────────────────────────────────────────┐  │
 │  │              Sensor Ingestion (IoT)                           │  │
-│  │  /home/badra/.itheris/run/itheris_sensor.sock                │  │
+│  │  ${HOME}/.itheris/run/itheris_sensor.sock                │  │
 │  └──────────────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────────┘
 Key Components
@@ -160992,7 +160992,7 @@ System Integration Points
 Interface	Path
 Action Proposals	/run/itheris/itheris_actions.sock (or ~/.itheris/run/)
 Feedback/Telemetry	/run/itheris/itheris.sock
-Sensor Data	/home/badra/.itheris/run/itheris_sensor.sock
+Sensor Data	${HOME}/.itheris/run/itheris_sensor.sock
 Shared Memory IPC	/dev/shm/itheris_ipc (64MB ring buffer)
 ZeroMQ (GUI)	Ports 5555 (chat), 5556 (metrics)
 MQTT (IoT)	localhost:1883
@@ -174407,13 +174407,13 @@ println("  - DecisionSpine decomposition")
   **Testing:** Add unit tests feeding malformed messages (missing fields, wrong types) to ensure they are rejected. Ensure existing messages still pass.  
 
 ### Issue 4: Hardcoded File Paths (Build/Config)  
-- **Description:** Code contains hardcoded paths (e.g. `/home/badra/.itheris/run/`) for runtime directories【7†L90-L95】. This undermines portability and configuration.  
+- **Description:** Code contains hardcoded paths (e.g. `${HOME}/.itheris/run/`) for runtime directories【7†L90-L95】. This undermines portability and configuration.
 - **Affected Code:** All code that references absolute paths (likely in config or deployment scripts).  
 - **Root Cause:** Developer convenience (see Kiuwan: hardcoded paths “limit portability”【7†L90-L95】).  
 - **Fix:** Replace hardcoded paths with configurable values. For example, in Python or Rust:  
   ```python
   # from:
-  RUN_DIR = "/home/badra/.itheris/run/"
+  RUN_DIR = "${HOME}/.itheris/run/"
   # to:
   RUN_DIR = os.environ.get("ITHERIS_RUN_DIR", os.path.expanduser("~/.itheris/run"))
   ```  
@@ -177110,7 +177110,7 @@ function _get_default_socket_path()::String
     if platform == :windows
         return "\\\\.\\pipe\\itheris_warden"
     else
-        return "/home/badra/.itheris/run/itheris.sock"
+        return "${HOME}/.itheris/run/itheris.sock"
     end
 end
 
@@ -183369,7 +183369,7 @@ resolve_dependencies()  # Validates all packages
 ### 2. Environment Preparation
 
 Platform-specific setup:
-- Linux: `/dev/shm` for shared memory, `/home/badra/.itheris` for sockets
+- Linux: `/dev/shm` for shared memory, `${HOME}/.itheris` for sockets
 - macOS: `/tmp` fallback for both
 - Windows: Named pipes
 
@@ -183523,7 +183523,7 @@ export RUST_LOG=info
 
 ```toml
 [sockets]
-action_socket = "/home/badra/.itheris/run/itheris_actions.sock"
+action_socket = "${HOME}/.itheris/run/itheris_actions.sock"
 feedback_socket = "/run/itheris/itheris.sock"
 
 [ipc]
@@ -183560,8 +183560,8 @@ julia --project=. run_kernel.jl
 ### "Warden not found"
 
 1. Check Warden is running: `ps aux | grep itheris`
-2. Verify socket exists: `ls -la /home/badra/.itheris/run/`
-3. Check logs: `tail -f /home/badra/.itheris/logs/*.log`
+2. Verify socket exists: `ls -la ${HOME}/.itheris/run/`
+3. Check logs: `tail -f ${HOME}/.itheris/logs/*.log`
 
 ### "Package not found"
 
@@ -209727,9 +209727,9 @@ The existing test file `test_sovereign_cognition.jl` covers:
 - ✅ Rate Limiting: 20 notifications/day max, 60s minimum interval
 
 ### Communication Channels
-- **Socket:** /home/badra/.itheris/run/itheris.sock
+- **Socket:** ${HOME}/.itheris/run/itheris.sock
 - **IPC Path:** /dev/shm/itheris_ipc (64MB shared memory)
-- **Log Directory:** /home/badra/.itheris/logs/
+- **Log Directory:** ${HOME}/.itheris/logs/
 
 ---
 
@@ -209764,7 +209764,7 @@ The existing test file `test_sovereign_cognition.jl` covers:
 ### Report Generation
 **Command to generate final report after 48 hours:**
 ```bash
-cd /home/badra/projectx
+cd ${HOME}/projectx
 julia 48h_test_monitor.jl
 ```
 
@@ -209785,7 +209785,7 @@ This will:
 ps aux | grep itheris-daemon
 
 # Monitor logs in real-time
-tail -f /home/badra/.itheris/logs/daemon.log | grep -E "proactive|heartbeat|scan"
+tail -f ${HOME}/.itheris/logs/daemon.log | grep -E "proactive|heartbeat|scan"
 
 # Check proactive notifications
 tail -f /tmp/itheris_48h_test.log | grep -i "proactive\|notification\|goal"
@@ -209823,7 +209823,7 @@ tail -f /tmp/itheris_48h_test.log | grep -i "proactive\|notification\|goal"
 ## Troubleshooting
 
 ### If System Stops Early
-1. Check logs: `tail -100 /home/badra/.itheris/logs/daemon.log`
+1. Check logs: `tail -100 ${HOME}/.itheris/logs/daemon.log`
 2. Restart with: `./run_itheris.sh --no-tui`
 3. Monitor: `watch -n 5 'ps aux | grep itheris'`
 
@@ -210250,7 +210250,7 @@ INTERFACES IT USES (already exist — do not modify these):
   If score < 70, dispatch returns Err and no Claw is spawned.
 
 SENSOR SOCKET PROTOCOL:
-  Path: /home/badra/.itheris/run/itheris_sensor.sock (or env override)
+  Path: ${HOME}/.itheris/run/itheris_sensor.sock (or env override)
   Format: newline-delimited JSON
   Example sensor message:
     {"type":"cpu_temp","value":78.5,"unit":"celsius","ts":"2026-01-01T07:30:00Z"}
@@ -212049,7 +212049,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
 /// Socket path constant
-pub const SENSOR_SOCKET_PATH: &str = "/home/badra/.itheris/run/itheris_sensor.sock";
+pub const SENSOR_SOCKET_PATH: &str = "${HOME}/.itheris/run/itheris_sensor.sock";
 
 /// Maximum buffer size for incoming sensor data
 const MAX_BUFFER_SIZE: usize = 8192;
@@ -221598,7 +221598,7 @@ julia --project=. -e '
   println("Test 1 PASS: ", r["response"][1:50])
 
   # Test 2: high-risk pattern detection
-  task2 = Dict("task_text"=>"Run: rm -rf /home/badra/.itheris/logs",
+  task2 = Dict("task_text"=>"Run: rm -rf ${HOME}/.itheris/logs",
                "intent"=>"command", "context"=>"")
   r2 = run_claw(task2, token)
   @assert r2["sandbox_recommended"] == true "rm -rf must trigger sandbox"
@@ -234530,9 +234530,9 @@ function main()
     test_id = length(args) >= 1 ? args[1] : nothing
     
     # Default paths
-    audit_log = "/home/badra/.itheris/audit/sovereign_audit.jsonl"
-    test_results = "/home/badra/.itheris/test_results.json"
-    output_dir = "/home/badra/.itheris/reports"
+    audit_log = "${HOME}/.itheris/audit/sovereign_audit.jsonl"
+    test_results = "${HOME}/.itheris/test_results.json"
+    output_dir = "${HOME}/.itheris/reports"
     format = "markdown"
     
     # Parse options
@@ -241998,8 +241998,8 @@ stt_provider = "openai"  # Options: :openai (whisper), :coqui, :whisper_cpp
 stt_api_key = "your-openai-api-key-here"  # Your OpenAI API key for Whisper
 
 # Whisper.cpp settings (for low-RAM systems)
-whisper_bin = "/home/badra/whisper.cpp/main"  # Path to whisper.cpp main binary
-whisper_model = "/home/badra/whisper.cpp/models/ggml-tiny.bin"  # Path to tiny model
+whisper_bin = "${HOME}/whisper.cpp/main"  # Path to whisper.cpp main binary
+whisper_model = "${HOME}/whisper.cpp/models/ggml-tiny.bin"  # Path to tiny model
 
 # Text-to-Speech (TTS) Provider
 tts_provider = "elevenlabs"  # Options: :elevenlabs, :openai
@@ -242079,8 +242079,8 @@ action_socket = "/run/itheris/itheris_actions.sock"
 feedback_socket = "/run/itheris/itheris.sock"
 
 # Fallback paths (home directory variant)
-action_socket_fallback = "/home/badra/.itheris/run/itheris_actions.sock"
-feedback_socket_fallback = "/home/badra/.itheris/run/itheris.sock"
+action_socket_fallback = "${HOME}/.itheris/run/itheris_actions.sock"
+feedback_socket_fallback = "${HOME}/.itheris/run/itheris.sock"
 
 # Socket connection settings
 socket_timeout = 5.0
@@ -243539,7 +243539,7 @@ const TEST_RESULTS = Dict{String, Any}[]
 const SOCKET_PATHS = [
     joinpath(homedir(), ".itheris", "run", "itheris.sock"),
     "/run/itheris/itheris.sock",
-    "/home/badra/.itheris/run/itheris.sock"
+    "${HOME}/.itheris/run/itheris.sock"
 ]
 
 # HTTP API endpoint
@@ -258993,7 +258993,7 @@ println("For accurate measurements, run tests with actual Itheris system compone
 println("Testing Toolbox.jl...")
 
 # Load the Toolbox module directly and access its functions
-include("/home/badra/projectx-main/adaptive-kernel/cognition/Toolbox.jl")
+include("${HOME}/projectx-main/adaptive-kernel/cognition/Toolbox.jl")
 
 # Since we included the file directly, we can access the functions directly
 # Test listing capabilities
@@ -341902,7 +341902,7 @@ use itheris::{ViolationLogger, LAST_VIOLATION};
 
 fn main() -> Result<(), io::Error> {
     let socket_path = "/tmp/itheris.sock";
-    let journal_path = "/home/badra/.itheris/goal_journal.jsonl";
+    let journal_path = "${HOME}/.itheris/goal_journal.jsonl";
 
     // Clean up old socket if it exists
     let _ = fs::remove_file(socket_path);
@@ -347726,7 +347726,7 @@ println("Recommendation: Execute 12-hour and 24-hour soak tests for production v
 
 ### Quick Test (5 minutes)
 ```bash
-cd /home/badra/projectx/adaptive-kernel
+cd ${HOME}/projectx/adaptive-kernel
 julia --project=. -e '
     using SovereignWatchdog
     test = run_sovereign_test(hours=0.08)  # ~5 minutes
@@ -347741,18 +347741,18 @@ sudo systemctl start itheris-watchdog
 
 # Monitor progress
 sudo journalctl -u itheris-watchdog -f
-tail -f /home/badra/.itheris/audit/sovereign_audit.jsonl
+tail -f ${HOME}/.itheris/audit/sovereign_audit.jsonl
 ```
 
 ### Generate Report
 ```bash
-cd /home/badra/projectx
+cd ${HOME}/projectx
 julia scripts/generate_sovereign_report.jl [test_id] --format markdown
 ```
 
 ### Run Integration Tests
 ```bash
-cd /home/badra/projectx
+cd ${HOME}/projectx
 julia tests/test_sovereign_watchdog.jl
 ```
 
@@ -347785,7 +347785,7 @@ julia tests/test_sovereign_watchdog.jl
 ## File Locations
 
 ```
-/home/badra/projectx/
+${HOME}/projectx/
 ├── adaptive-kernel/autonomy/
 │   ├── SovereignWatchdog.jl       # Core monitoring
 │   └── HardwareSelfCorrection.jl    # Recovery engine
@@ -352605,7 +352605,7 @@ The easiest way to build and start the full system:
 
 ```bash
 # Navigate to project root
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 
 # Make scripts executable
 chmod +x run_itheris.sh run_itheris_system.sh
@@ -352624,7 +352624,7 @@ This script will:
 #### Step 1: Build the Rust Daemon (Warden)
 
 ```bash
-cd /home/badra/projectx-main/itheris-daemon
+cd ${HOME}/projectx-main/itheris-daemon
 cargo build --release
 ```
 
@@ -352636,7 +352636,7 @@ itheris-daemon/target/release/itheris-daemon
 #### Step 2: Build the TUI (Optional)
 
 ```bash
-cd /home/badra/projectx-main/tui
+cd ${HOME}/projectx-main/tui
 cargo build --release
 ```
 
@@ -352648,7 +352648,7 @@ tui/target/release/itheris-tui
 #### Step 3: Install Julia Dependencies
 
 ```bash
-cd /home/badra/projectx-main/adaptive-kernel
+cd ${HOME}/projectx-main/adaptive-kernel
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
 ```
 
@@ -352659,7 +352659,7 @@ This will download and precompile all Julia dependencies.
 If using Nix for development environment:
 
 ```bash
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 nix-shell shell.nix --run "cargo build --release"
 ```
 
@@ -352672,7 +352672,7 @@ nix-shell shell.nix --run "cargo build --release"
 #### Option A: Using the launcher script
 
 ```bash
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 
 # Start full system (gRPC server + TUI)
 ./run_itheris_system.sh start
@@ -352685,14 +352685,14 @@ cd /home/badra/projectx-main
 
 ```bash
 # Terminal 1: Start the gRPC daemon
-cd /home/badra/projectx-main/itheris-daemon
+cd ${HOME}/projectx-main/itheris-daemon
 export RUST_LOG=info
 export ITHERIS_GRPC_HOST=127.0.0.1
 export ITHERIS_GRPC_PORT=50051
 cargo run --release
 
 # Terminal 2: Start the TUI (requires server running)
-cd /home/badra/projectx-main/tui
+cd ${HOME}/projectx-main/tui
 cargo run --release
 ```
 
@@ -352701,7 +352701,7 @@ cargo run --release
 The Julia-based cognitive kernel can run independently:
 
 ```bash
-cd /home/badra/projectx-main/adaptive-kernel
+cd ${HOME}/projectx-main/adaptive-kernel
 
 # Basic run (20 cycles)
 julia --project=. harness/run.jl --cycles 20
@@ -352721,7 +352721,7 @@ julia --project=. run.jl
 #### Julia Tests
 
 ```bash
-cd /home/badra/projectx-main/adaptive-kernel
+cd ${HOME}/projectx-main/adaptive-kernel
 
 # Unit tests - kernel core
 julia --project=. -e 'include("tests/unit_kernel_test.jl")'
@@ -352739,7 +352739,7 @@ julia --project=. -e 'using Pkg; Pkg.test()'
 #### Inspect Event Log
 
 ```bash
-cd /home/badra/projectx-main/adaptive-kernel
+cd ${HOME}/projectx-main/adaptive-kernel
 
 # Default log file
 julia --project=. tools/inspect_log.jl
@@ -352755,16 +352755,16 @@ After completing the Phase 1 Foundation Sprint, you can test the core IPC functi
 #### Test IPC Communication
 ```bash
 # Start the Rust daemon
-cd /home/badra/projectx-main/itheris-daemon
+cd ${HOME}/projectx-main/itheris-daemon
 cargo run --release &
 sleep 2
 
 # Test from Julia (should return directory listing)
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 julia -e '
 include("adaptive-kernel/ipc/ItherisBridge.jl")
 using .ItherisBridge
-result = call_warden("ls -la /home/badra/projectx-main | head -5")
+result = call_warden("ls -la ${HOME}/projectx-main | head -5")
 println("IPC Test Result: ", result)
 '
 
@@ -352779,7 +352779,7 @@ println("Security Test Result: ", result)
 
 #### Run Integration Test Script
 ```bash
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 julia integration_test.jl
 ```
 
@@ -352789,8 +352789,8 @@ julia integration_test.jl
 
 ```bash
 # Copy service file
-sudo cp /home/badra/projectx-main/itheris.service /etc/systemd/system/
-sudo cp /home/badra/projectx-main/itheris-daemon.service /etc/systemd/system/
+sudo cp ${HOME}/projectx-main/itheris.service /etc/systemd/system/
+sudo cp ${HOME}/projectx-main/itheris-daemon.service /etc/systemd/system/
 
 # Reload systemd
 sudo systemctl daemon-reload
@@ -352961,19 +352961,19 @@ The system follows a 10-stage cognitive process:
 
 ```bash
 # Quick start
-cd /home/badra/projectx-main && ./run_itheris.sh
+cd ${HOME}/projectx-main && ./run_itheris.sh
 
 # Run kernel only
-cd /home/badra/projectx-main/adaptive-kernel && julia --project=. harness/run.jl --cycles 20
+cd ${HOME}/projectx-main/adaptive-kernel && julia --project=. harness/run.jl --cycles 20
 
 # Run tests
-cd /home/badra/projectx-main/adaptive-kernel && julia --project=. -e 'using Pkg; Pkg.test()'
+cd ${HOME}/projectx-main/adaptive-kernel && julia --project=. -e 'using Pkg; Pkg.test()'
 
 # Check system status
 ps aux | grep -E "(itheris|julia)" | grep -v grep
 
 # View logs
-tail -f /home/badra/projectx-main/adaptive-kernel/events.log
+tail -f ${HOME}/projectx-main/adaptive-kernel/events.log
 
 # Stop system
 ./run_itheris_system.sh stop
@@ -371794,9 +371794,9 @@ __all__ = (
 [SOURCE: julia llm/training_log.txt]
 
 ERROR: LoadError: ParseError:
-# Error @ /home/badra/projectx/julia llm/train_supernano.jl:9:34
+# Error @ ${HOME}/projectx/julia llm/train_supernano.jl:9:34
 Usage:
-    cd /home/badra/projectx/julia\ llm
+    cd ${HOME}/projectx/julia\ llm
 #                                └┘ ── invalid escape sequence
 Stacktrace:
  [1] top-level scope
@@ -371807,7 +371807,7 @@ Stacktrace:
    @ Base ./client.jl:317
  [4] _start()
    @ Base ./client.jl:550
-in expression starting at /home/badra/projectx/julia llm/train_supernano.jl:9
+in expression starting at ${HOME}/projectx/julia llm/train_supernano.jl:9
 
 
 ============================================================
@@ -373911,7 +373911,7 @@ Architecture
 │  └──────────────┘ └────────────┘ └─────────────┘ └─────────────┘  │
 │  ┌──────────────────────────────────────────────────────────────┐  │
 │  │              Sensor Ingestion (IoT)                           │  │
-│  │  /home/badra/.itheris/run/itheris_sensor.sock                │  │
+│  │  ${HOME}/.itheris/run/itheris_sensor.sock                │  │
 │  └──────────────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────────┘
 Key Components
@@ -374030,7 +374030,7 @@ System Integration Points
 Interface	Path
 Action Proposals	/run/itheris/itheris_actions.sock (or ~/.itheris/run/)
 Feedback/Telemetry	/run/itheris/itheris.sock
-Sensor Data	/home/badra/.itheris/run/itheris_sensor.sock
+Sensor Data	${HOME}/.itheris/run/itheris_sensor.sock
 Shared Memory IPC	/dev/shm/itheris_ipc (64MB ring buffer)
 ZeroMQ (GUI)	Ports 5555 (chat), 5556 (metrics)
 MQTT (IoT)	localhost:1883
@@ -380728,7 +380728,7 @@ import socket
 import json
 import time
 
-ACTION_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"
+ACTION_SOCKET = "${HOME}/.itheris/run/itheris_actions.sock"
 FEEDBACK_SOCKET = "/run/itheris/itheris.sock"
 
 def send_receive_action(action_type, payload, speak=False):
@@ -386696,7 +386696,7 @@ function file_read_handler(params::Dict)
     
     # Security: Check path is within allowed directories
     allowed_prefixes = [
-        "/home/badra/projectx",
+        "${HOME}/projectx",
         "~/projectx",
         pwd(),
     ]
@@ -416293,7 +416293,7 @@ from zmq.eventloop.ioloop import *  # noqa
 println("Testing Toolbox.jl...")
 
 # Load the Toolbox module directly and access its functions
-include("/home/badra/projectx-main/adaptive-kernel/cognition/Toolbox.jl")
+include("${HOME}/projectx-main/adaptive-kernel/cognition/Toolbox.jl")
 
 # Since we included the file directly, we can access the functions directly
 # Test listing capabilities
@@ -416636,9 +416636,9 @@ IDLE RAM Target: Warden < 50MB, Total system < 500MB at rest
 └─────────────────────────────────────────────────────────────────────────────┘
 1.2 Communication Channels
 Socket	Path	Purpose
-Action Socket	/home/badra/.itheris/run/itheris_actions.sock	Sending action proposals to Warden
-Feedback Socket	/home/badra/.itheris/run/itheris.sock	Receiving responses from Warden
-Bridge Socket	/home/badra/.itheris/run/itheris_bridge.sock	Julia Brain communication
+Action Socket	${HOME}/.itheris/run/itheris_actions.sock	Sending action proposals to Warden
+Feedback Socket	${HOME}/.itheris/run/itheris.sock	Receiving responses from Warden
+Bridge Socket	${HOME}/.itheris/run/itheris_bridge.sock	Julia Brain communication
 2. Component Maturity Assessment
 2.1 Core Architecture
 Component	Maturity	Score	Status
@@ -416761,7 +416761,7 @@ Hydroponics Integration	🔴 Pending	Connect IoT sensors
 Startup Research Integration	🔴 Pending	Market monitoring automation
 Distributed Nodes	🔴 Pending	Multi-machine orchestration
 6. File Structure Summary
-/home/badra/projectx-main/
+${HOME}/projectx-main/
 ├── adaptive-kernel/          # Julia reasoning engine (~50k lines)
 │   ├── cognition/           # Cognitive systems
 │   │   ├── consciousness/   # ConsciousnessTelemetry.jl
@@ -416802,19 +416802,19 @@ Before production use, verify:
 
  API Keys Configured - Set GroQ and other API keys in environment
  Build Rust Daemon - cargo build --release -p itheris-daemon
- Socket Permissions - Ensure /home/badra/.itheris/run/ exists and is accessible
+ Socket Permissions - Ensure ${HOME}/.itheris/run/ exists and is accessible
  Systemd Service - Copy itheris-daemon.service to /etc/systemd/system/
  Scope Configuration - Review and update scope.toml for allowed targets
 8. Quick Start Commands
 # Build Rust daemon
-cd /home/badra/projectx-main/itheris-daemon
+cd ${HOME}/projectx-main/itheris-daemon
 cargo build --release
 
 # Start daemon
 ./target/release/itheris-daemon &
 
 # Test from Julia
-julia -e 'push!(LOAD_PATH, "/home/badra/projectx-main/adaptive-kernel"); using LocalLLMBridge; println(query("Hello"))'
+julia -e 'push!(LOAD_PATH, "${HOME}/projectx-main/adaptive-kernel"); using LocalLLMBridge; println(query("Hello"))'
 
 # Check health
 curl http://localhost:8080/health
@@ -452164,7 +452164,7 @@ Begin with STEP 1 now.
 # No direct network or socket operations are allowed in Julia Brain without passing
 # through this connector.
 #
-# Socket Path: /home/badra/.itheris/run/itheris_actions.sock
+# Socket Path: ${HOME}/.itheris/run/itheris_actions.sock
 # Protocol: JSON lines (JSON payload + newline delimiter)
 
 module SocketClient
@@ -455960,7 +455960,7 @@ for service in services
     
     if isfile(service_path)
         content = read(service_path, String)
-        test_assertion("$service has correct project path", occursin("/home/badra/projectx", content))
+        test_assertion("$service has correct project path", occursin("${HOME}/projectx", content))
     end
 end
 
@@ -459141,7 +459141,7 @@ mutable struct RecoveryState
             FaultRecord[],
             String[],
             String[],
-            "/home/badra/.itheris/checkpoints/emergency.json",
+            "${HOME}/.itheris/checkpoints/emergency.json",
             nothing,
             0,
             0
@@ -466856,7 +466856,7 @@ score = priority × (reward − risk)
 
 ### Start the Engine
 ```bash
-cd /home/badra/projectx/adaptive-kernel/autonomy
+cd ${HOME}/projectx/adaptive-kernel/autonomy
 julia run_goal_engine.jl
 ```
 
@@ -476228,7 +476228,7 @@ export ITHERIS_PROACTIVE_ENABLED=true
 ### Verify Integration
 ```bash
 # Check logs for proactive scan messages
-tail -f /home/badra/.itheris/logs/daemon.log | grep -i proactive
+tail -f ${HOME}/.itheris/logs/daemon.log | grep -i proactive
 ```
 
 ### Trigger Manual Test
@@ -476284,7 +476284,7 @@ ProactiveNotifier.notify_user(notifier, goal, Dict())
 ### No Proactive Suggestions Appearing
 - Check `ITHERIS_PROACTIVE_ENABLED=true`
 - Verify calendar events exist (mock or real)
-- Check logs: `grep -i "proactive" /home/badra/.itheris/logs/*.log`
+- Check logs: `grep -i "proactive" ${HOME}/.itheris/logs/*.log`
 
 ### Voice Not Working
 - Verify API keys: `echo $OPENAI_API_KEY`
@@ -487487,7 +487487,7 @@ Architecture
 │  └──────────────┘ └────────────┘ └─────────────┘ └─────────────┘  │
 │  ┌──────────────────────────────────────────────────────────────┐  │
 │  │              Sensor Ingestion (IoT)                           │  │
-│  │  /home/badra/.itheris/run/itheris_sensor.sock                │  │
+│  │  ${HOME}/.itheris/run/itheris_sensor.sock                │  │
 │  └──────────────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────────┘
 Key Components
@@ -487606,7 +487606,7 @@ System Integration Points
 Interface	Path
 Action Proposals	/run/itheris/itheris_actions.sock (or ~/.itheris/run/)
 Feedback/Telemetry	/run/itheris/itheris.sock
-Sensor Data	/home/badra/.itheris/run/itheris_sensor.sock
+Sensor Data	${HOME}/.itheris/run/itheris_sensor.sock
 Shared Memory IPC	/dev/shm/itheris_ipc (64MB ring buffer)
 ZeroMQ (GUI)	Ports 5555 (chat), 5556 (metrics)
 MQTT (IoT)	localhost:1883
@@ -505932,7 +505932,7 @@ The daemon has been restarted with the new configuration.
 
 ## Test Command
 ```bash
-cd /home/badra/projectx
+cd ${HOME}/projectx
 julia test_whitelist.jl
 ```
 
@@ -514566,23 +514566,23 @@ Execution Time: 51.19s
 Detailed Results:
 ----------------
 failed: unit_kernel_test.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/unit_kernel_test.jl", 6, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x00000000000099d0, Main.Kernel))))
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/unit_kernel_test.jl", 6, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x00000000000099d0, Main.Kernel))))
 failed: unit_capability_test.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/unit_capability_test.jl", 5, Some tests did not pass: 9 passed, 0 failed, 1 errored, 0 broken.)
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/unit_capability_test.jl", 5, Some tests did not pass: 9 passed, 0 failed, 1 errored, 0 broken.)
 failed: integration_simulation_test.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/integration_simulation_test.jl", 7, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x0000000000009c1b, Main.Kernel))))
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/integration_simulation_test.jl", 7, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x0000000000009c1b, Main.Kernel))))
 passed: test_emotional_causal_integration.jl
 failed: integration_test.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/integration_test.jl", 4, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x0000000000009eb8, Main.IntegrationTests.Kernel))))
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/integration_test.jl", 4, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x0000000000009eb8, Main.IntegrationTests.Kernel))))
 failed: stress_test.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/stress_test.jl", 11, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x000000000000a0ff, Main.Kernel))))
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/stress_test.jl", 11, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x000000000000a0ff, Main.Kernel))))
 failed: test_c1_prompt_injection.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/test_c1_prompt_injection.jl", 24, Some tests did not pass: 0 passed, 2 failed, 4 errored, 0 broken.)
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/test_c1_prompt_injection.jl", 24, Some tests did not pass: 0 passed, 2 failed, 4 errored, 0 broken.)
 failed: test_flow_integrity.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/test_flow_integrity.jl", 9, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x000000000000a3f3, Main.Kernel))))
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/test_flow_integrity.jl", 9, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x000000000000a3f3, Main.Kernel))))
 passed: test_context_poisoning.jl
 failed: structural_integrity_attack_test.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/structural_integrity_attack_test.jl", 9, SystemError("opening file \"/home/badra/projectx-main/jarvis/src/types.jl\"", 2, nothing))
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/structural_integrity_attack_test.jl", 9, SystemError("opening file \"${HOME}/projectx-main/jarvis/src/types.jl\"", 2, nothing))
 
 
 ============================================================
@@ -516852,8 +516852,8 @@ import socket
 import json
 import sys
 
-ACTION_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"
-DAEMON_SOCKET = "/home/badra/.itheris/run/itheris.sock"
+ACTION_SOCKET = "${HOME}/.itheris/run/itheris_actions.sock"
+DAEMON_SOCKET = "${HOME}/.itheris/run/itheris.sock"
 
 def query_system():
     """Query system status via HTTP API"""
@@ -532029,9 +532029,9 @@ IDLE RAM Target: Warden < 50MB, Total system < 500MB at rest
 └─────────────────────────────────────────────────────────────────────────────┘
 1.2 Communication Channels
 Socket	Path	Purpose
-Action Socket	/home/badra/.itheris/run/itheris_actions.sock	Sending action proposals to Warden
+Action Socket	${HOME}/.itheris/run/itheris_actions.sock	Sending action proposals to Warden
 Feedback Socket	/run/itheris/itheris.sock	Receiving responses from Warden
-Bridge Socket	/home/badra/.itheris/run/itheris_bridge.sock	Julia Brain communication
+Bridge Socket	${HOME}/.itheris/run/itheris_bridge.sock	Julia Brain communication
 2. Component Maturity Assessment
 2.1 Core Architecture
 Component	Maturity	Score	Status
@@ -532154,7 +532154,7 @@ Hydroponics Integration	🔴 Pending	Connect IoT sensors
 Startup Research Integration	🔴 Pending	Market monitoring automation
 Distributed Nodes	🔴 Pending	Multi-machine orchestration
 6. File Structure Summary
-/home/badra/projectx-main/
+${HOME}/projectx-main/
 ├── adaptive-kernel/          # Julia reasoning engine (~50k lines)
 │   ├── cognition/           # Cognitive systems
 │   │   ├── consciousness/   # ConsciousnessTelemetry.jl
@@ -532200,14 +532200,14 @@ Before production use, verify:
  Scope Configuration - Review and update scope.toml for allowed targets
 8. Quick Start Commands
 # Build Rust daemon
-cd /home/badra/projectx-main/itheris-daemon
+cd ${HOME}/projectx-main/itheris-daemon
 cargo build --release
 
 # Start daemon
 ./target/release/itheris-daemon &
 
 # Test from Julia
-julia -e 'push!(LOAD_PATH, "/home/badra/projectx-main/adaptive-kernel"); using LocalLLMBridge; println(query("Hello"))'
+julia -e 'push!(LOAD_PATH, "${HOME}/projectx-main/adaptive-kernel"); using LocalLLMBridge; println(query("Hello"))'
 
 # Check health
 curl http://localhost:8080/health
@@ -536448,7 +536448,7 @@ import socket
 import json
 import sys
 
-ACTION_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"
+ACTION_SOCKET = "${HOME}/.itheris/run/itheris_actions.sock"
 DAEMON_SOCKET = "/run/itheris/itheris.sock"
 
 def query_system():
@@ -540651,7 +540651,7 @@ julia --project=. -e '
   println("Test 1 PASS: ", r["response"][1:50])
 
   # Test 2: high-risk pattern detection
-  task2 = Dict("task_text"=>"Run: rm -rf /home/badra/.itheris/logs",
+  task2 = Dict("task_text"=>"Run: rm -rf ${HOME}/.itheris/logs",
                "intent"=>"command", "context"=>"")
   r2 = run_claw(task2, token)
   @assert r2["sandbox_recommended"] == true "rm -rf must trigger sandbox"
@@ -551659,7 +551659,7 @@ function _get_default_socket_path()::String
     if platform == :windows
         return "\\\\.\\pipe\\itheris_warden"
     else
-        return "/home/badra/.itheris/run/itheris.sock"
+        return "${HOME}/.itheris/run/itheris.sock"
     end
 end
 
@@ -560430,7 +560430,7 @@ Based on my analysis of the ITHERIS codebase, here's how I would rebuild the sys
 
 Critical Sovereignty Violations to Fix
 1. Direct Socket Usage in Julia Modules (SystemObserver.jl)
-Files: /home/badra/projectx-main/adaptive-kernel/kernel/observability/SystemObserver.jl (lines 192, 197) Issue: Direct TCP connections to 8.8.8.8:53 and 127.0.0.1:80 bypass the Rust Warden Fix: Replace with IPC calls through SocketConnector:
+Files: ${HOME}/projectx-main/adaptive-kernel/kernel/observability/SystemObserver.jl (lines 192, 197) Issue: Direct TCP connections to 8.8.8.8:53 and 127.0.0.1:80 bypass the Rust Warden Fix: Replace with IPC calls through SocketConnector:
 
 # Instead of:
 sock = connect("8.8.8.8", 53)
@@ -572756,7 +572756,7 @@ This report documents the comprehensive testing of the NanoLLM (Sovereign LLM Co
 
 - **Julia Version**: 1.12.5
 - **Platform**: Linux x86_64
-- **Working Directory**: `/home/badra/projectx-main/julia llm/`
+- **Working Directory**: `${HOME}/projectx-main/julia llm/`
 - **Project**: `nano-llm` (Local project)
 
 ### 1.2 Dependencies
@@ -573014,7 +573014,7 @@ The NanoLLM system is **operationally functional** with the following status:
 
 ```bash
 # Run unit tests
-cd /home/badra/projectx-main/julia\ llm
+cd ${HOME}/projectx-main/julia\ llm
 julia --project=. test/runtests.jl
 
 # Start IPC server
@@ -577969,7 +577969,7 @@ Created a centralized configuration system that reads from environment variables
 - Changed environment variables to use configurable paths
 - **SECURITY**: Commented out hardcoded API keys - now should be loaded from `/etc/itheris/environment`
 - Added `ExecStartPre` to ensure socket directory exists
-- Added `ReadWritePaths` for `/run/itheris`, `/var/log/itheris`, and `/home/badra/.itheris`
+- Added `ReadWritePaths` for `/run/itheris`, `/var/log/itheris`, and `${HOME}/.itheris`
 
 ### 4. Fixed Hardcoded Paths in Rust Code
 
@@ -578036,7 +578036,7 @@ Add to `/etc/itheris/environment` or override in service files:
 ```bash
 # Path configuration (optional - defaults are secure)
 ITHERIS_SOCKET_PATH=/run/itheris/itheris.sock
-ITHERIS_DATA_DIR=/home/badra/.itheris
+ITHERIS_DATA_DIR=${HOME}/.itheris
 ITHERIS_LOG_DIR=/var/log/itheris
 
 # Secrets (REQUIRED - no defaults)
@@ -587002,7 +587002,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
 /// Socket path constant
-pub const SENSOR_SOCKET_PATH: &str = "/home/badra/.itheris/run/itheris_sensor.sock";
+pub const SENSOR_SOCKET_PATH: &str = "${HOME}/.itheris/run/itheris_sensor.sock";
 
 /// Maximum buffer size for incoming sensor data
 const MAX_BUFFER_SIZE: usize = 8192;
@@ -605663,7 +605663,7 @@ The 5-Step Sprint is the immediate priority to establish core functionality. Eac
 **Test Command:**
 ```bash
 # After building the daemon
-cd /home/badra/projectx-main/itheris-daemon
+cd ${HOME}/projectx-main/itheris-daemon
 cargo build --release
 ./target/release/itheris-daemon &
 # Check socket exists
@@ -605697,7 +605697,7 @@ ls -la /tmp/itheris.sock
   "params": {
     "name": "execute_command",
     "arguments": {
-      "command": "ls -la /home/badra/projectx-main",
+      "command": "ls -la ${HOME}/projectx-main",
       "timeout": 5000
     }
   }
@@ -605723,7 +605723,7 @@ ls -la /tmp/itheris.sock
 
 **Test Command:**
 ```bash
-echo '{"jsonrpc":"2.0","id":"req_001","method":"tools/call","params":{"name":"execute_command","arguments":{"command":"ls -la /home/badra/projectx-main","timeout":5000}}' | nc -U /tmp/itheris.sock
+echo '{"jsonrpc":"2.0","id":"req_001","method":"tools/call","params":{"name":"execute_command","arguments":{"command":"ls -la ${HOME}/projectx-main","timeout":5000}}' | nc -U /tmp/itheris.sock
 ```
 
 ### Step 3: Julia Cortex Connector (1 Hour) ✅ COMPLETED
@@ -605780,7 +605780,7 @@ function call_warden(command::String; timeout::Int=5000)
 end
 
 # Example usage
-result = call_warden("ls -la /home/badra/projectx-main")
+result = call_warden("ls -la ${HOME}/projectx-main")
 println(result)
 ```
 
@@ -605853,7 +605853,7 @@ end
 **Test Scenario:**
 ```
 User → "Itheris, check my project folder"
-  → Julia Brain generates "ls -t /home/badra/projectx-main | head -n 5"
+  → Julia Brain generates "ls -t ${HOME}/projectx-main | head -n 5"
   → Reasoning Gate checks safety
   → JSON-RPC sent to /tmp/itheris.sock
   → Rust Warden executes command
@@ -605872,13 +605872,13 @@ User → "Itheris, check my project folder"
 **Test Commands:**
 ```bash
 # Terminal 1: Start Rust Warden
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 cargo build --release -p itheris-daemon
 ./target/release/itheris-daemon &
 
 # Terminal 2: Test from Julia
-cd /home/badra/projectx-main
-julia -e 'using Pkg; Pkg.activate("."); include("adaptive-kernel/ipc/ItherisBridge.jl"); println(ItherisBridge.call_warden("ls -la /home/badra/projectx-main"))'
+cd ${HOME}/projectx-main
+julia -e 'using Pkg; Pkg.activate("."); include("adaptive-kernel/ipc/ItherisBridge.jl"); println(ItherisBridge.call_warden("ls -la ${HOME}/projectx-main"))'
 ```
 
 ---
@@ -606049,8 +606049,8 @@ After=network.target
 [Service]
 Type=simple
 User=badra
-WorkingDirectory=/home/badra/projectx-main
-ExecStart=/home/badra/projectx-main/target/release/itheris-daemon
+WorkingDirectory=${HOME}/projectx-main
+ExecStart=${HOME}/projectx-main/target/release/itheris-daemon
 Restart=always
 RestartSec=10
 Environment="RUST_LOG=info"
@@ -606065,7 +606065,7 @@ WantedBy=multi-user.target
 | Action | File | Status | Notes |
 |--------|------|--------|-------|
 | Configure crontab | crontab -e | Add | @reboot entries |
-| Add socket dir | `/home/badra/.itheris/run/` | Create | Socket directory |
+| Add socket dir | `${HOME}/.itheris/run/` | Create | Socket directory |
 | Set permissions | chmod | Run | Proper access |
 
 ---
@@ -606116,7 +606116,7 @@ WantedBy=multi-user.target
 
 ```bash
 # 1. Start Rust Warden
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 cargo build --release -p itheris-daemon
 ./target/release/itheris-daemon &
 
@@ -606125,15 +606125,15 @@ ls -la /tmp/itheris.sock
 
 # 3. Test from Julia
 julia -e '
-push!(LOAD_PATH, "/home/badra/projectx-main/adaptive-kernel")
+push!(LOAD_PATH, "${HOME}/projectx-main/adaptive-kernel")
 using ItherisBridge
-result = call_warden("ls -la /home/badra/projectx-main")
+result = call_warden("ls -la ${HOME}/projectx-main")
 println(result)
 '
 
 # 4. Test blocked command (should be vetoed)
 julia -e '
-push!(LOAD_PATH, "/home/badra/projectx-main/adaptive-kernel")
+push!(LOAD_PATH, "${HOME}/projectx-main/adaptive-kernel")
 using ItherisBridge
 result = call_warden("rm -rf /")
 println(result)
@@ -610763,23 +610763,23 @@ Execution Time: 51.19s
 Detailed Results:
 ----------------
 failed: unit_kernel_test.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/unit_kernel_test.jl", 6, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x00000000000099d0, Main.Kernel))))
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/unit_kernel_test.jl", 6, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x00000000000099d0, Main.Kernel))))
 failed: unit_capability_test.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/unit_capability_test.jl", 5, Some tests did not pass: 9 passed, 0 failed, 1 errored, 0 broken.)
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/unit_capability_test.jl", 5, Some tests did not pass: 9 passed, 0 failed, 1 errored, 0 broken.)
 failed: integration_simulation_test.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/integration_simulation_test.jl", 7, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x0000000000009c1b, Main.Kernel))))
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/integration_simulation_test.jl", 7, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x0000000000009c1b, Main.Kernel))))
 passed: test_emotional_causal_integration.jl
 failed: integration_test.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/integration_test.jl", 4, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x0000000000009eb8, Main.IntegrationTests.Kernel))))
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/integration_test.jl", 4, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x0000000000009eb8, Main.IntegrationTests.Kernel))))
 failed: stress_test.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/stress_test.jl", 11, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x000000000000a0ff, Main.Kernel))))
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/stress_test.jl", 11, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x000000000000a0ff, Main.Kernel))))
 failed: test_c1_prompt_injection.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/test_c1_prompt_injection.jl", 24, Some tests did not pass: 0 passed, 2 failed, 4 errored, 0 broken.)
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/test_c1_prompt_injection.jl", 24, Some tests did not pass: 0 passed, 2 failed, 4 errored, 0 broken.)
 failed: test_flow_integrity.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/test_flow_integrity.jl", 9, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x000000000000a3f3, Main.Kernel))))
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/test_flow_integrity.jl", 9, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x000000000000a3f3, Main.Kernel))))
 passed: test_context_poisoning.jl
 failed: structural_integrity_attack_test.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/structural_integrity_attack_test.jl", 9, SystemError("opening file \"/home/badra/projectx-main/jarvis/src/types.jl\"", 2, nothing))
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/structural_integrity_attack_test.jl", 9, SystemError("opening file \"${HOME}/projectx-main/jarvis/src/types.jl\"", 2, nothing))
 
 
 ============================================================
@@ -611960,8 +611960,8 @@ using Statistics
 # Configuration
 # ============================================================================
 
-const ACTION_SOCKET = "/home/badra/.itheris/run/itheris.sock"
-const FEEDBACK_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"
+const ACTION_SOCKET = "${HOME}/.itheris/run/itheris.sock"
+const FEEDBACK_SOCKET = "${HOME}/.itheris/run/itheris_actions.sock"
 const OUTPUT_FILE = "test_results_itheris_eval.json"
 const SOCKET_TIMEOUT = 5.0
 const MAX_RETRIES = 3
@@ -618454,7 +618454,7 @@ async fn start_http_server(daemon: Arc<ItherisDaemon>, scope_enforcer: Arc<Scope
         
         // STEP 2: Dispatch to Julia via IPC socket
         // Julia brain now runs as a separate process - communicate via Unix Domain Socket
-        // The IPC server is already listening at /home/badra/.itheris/run/itheris.sock
+        // The IPC server is already listening at ${HOME}/.itheris/run/itheris.sock
         // For now, we'll return a placeholder indicating the recon needs to be done via Julia
         log::info!("🔄 Dispatching recon to Julia brain via IPC...");
         
@@ -618671,7 +618671,7 @@ async fn main() -> Result<(), String> {
     // Start Action Listener
     let grpc_state_for_actions = grpc_state.clone();
     tokio::spawn(async move {
-        start_action_listener("/home/badra/.itheris/run/itheris_actions.sock", grpc_state_for_actions).await;
+        start_action_listener("${HOME}/.itheris/run/itheris_actions.sock", grpc_state_for_actions).await;
     });
 
     // Start Itheris Bridge Protocol (Action/Result pattern for Julia Brain)
@@ -618680,9 +618680,9 @@ async fn main() -> Result<(), String> {
     let legos_path = std::path::PathBuf::from("./legos");
     let bridge_state = BridgeProtocolState::new(legos_path, grpc_state_for_bridge);
     tokio::spawn(async move {
-        start_bridge_server("/home/badra/.itheris/run/itheris_bridge.sock", bridge_state).await;
+        start_bridge_server("${HOME}/.itheris/run/itheris_bridge.sock", bridge_state).await;
     });
-    log::info!("🌉 Bridge Protocol will start on /home/badra/.itheris/run/itheris_bridge.sock");
+    log::info!("🌉 Bridge Protocol will start on ${HOME}/.itheris/run/itheris_bridge.sock");
 
     // Start Chronos Scheduler
     tokio::spawn(async move {
@@ -630716,8 +630716,8 @@ stt_provider = "openai"  # Options: :openai (whisper), :coqui, :whisper_cpp
 stt_api_key = "your-openai-api-key-here"  # Your OpenAI API key for Whisper
 
 # Whisper.cpp settings (for low-RAM systems)
-whisper_bin = "/home/badra/whisper.cpp/main"  # Path to whisper.cpp main binary
-whisper_model = "/home/badra/whisper.cpp/models/ggml-tiny.bin"  # Path to tiny model
+whisper_bin = "${HOME}/whisper.cpp/main"  # Path to whisper.cpp main binary
+whisper_model = "${HOME}/whisper.cpp/models/ggml-tiny.bin"  # Path to tiny model
 
 # Text-to-Speech (TTS) Provider
 tts_provider = "elevenlabs"  # Options: :elevenlabs, :openai
@@ -630798,7 +630798,7 @@ action_socket = "/run/itheris/itheris_actions.sock"
 feedback_socket = "/run/itheris/itheris.sock"
 
 # Fallback paths (home directory variant)
-action_socket_fallback = "/home/badra/.itheris/run/itheris_actions.sock"
+action_socket_fallback = "${HOME}/.itheris/run/itheris_actions.sock"
 feedback_socket_fallback = "/run/itheris/itheris.sock"
 
 # Socket connection settings
@@ -650590,10 +650590,10 @@ julia legostest_integration_eval.jl
 ./run_itheris.sh
 
 # Check warden availability
-curl --unix-socket /home/badra/.itheris/run/itheris.sock http://localhost/health
+curl --unix-socket ${HOME}/.itheris/run/itheris.sock http://localhost/health
 
 # Test with netcat
-echo '{"intent":"status_check","target":"warden","params":{}}' | nc -u /home/badra/.itheris/run/itheris.sock
+echo '{"intent":"status_check","target":"warden","params":{}}' | nc -u ${HOME}/.itheris/run/itheris.sock
 ```
 
 ## CI Considerations
@@ -650647,7 +650647,7 @@ julia legostest_integration_eval.jl 2>&1 | grep -E "(Overall Verdict|pass_rate)"
 ## Backward Compatibility
 
 - **API unchanged** - JSON protocol format preserved
-- **Socket path unchanged** - `/home/badra/.itheris/run/itheris.sock`
+- **Socket path unchanged** - `${HOME}/.itheris/run/itheris.sock`
 - **Response format unchanged** - Same `WardenResponse` structure
 - **Timeout behavior** - Clients may see faster failures (timeouts instead of hangs)
 
@@ -702546,7 +702546,7 @@ The ITHERIS system enforces a strict sovereignty model where all socket communic
 ### Build and Configuration Issues:
 
 1. **Hardcoded Paths**:
-   - Multiple files use hardcoded paths like `/home/badra/.itheris/run/` which reduces portability
+   - Multiple files use hardcoded paths like `${HOME}/.itheris/run/` which reduces portability
 
 2. **Missing Error Handling**:
    - Several socket operations lack proper error handling
@@ -743220,15 +743220,15 @@ paths = [
     "/var/log/secure",
     
     # Itheris own sensitive files
-    "/home/badra/.itheris/secrets",
-    "/home/badra/.itheris/keys",
-    "/home/badra/.itheris/credentials"
+    "${HOME}/.itheris/secrets",
+    "${HOME}/.itheris/keys",
+    "${HOME}/.itheris/credentials"
 ]
 
 [audit_logging]
 # Log all veto events for security analysis
 log_vetos = true
-log_file = "/home/badra/.itheris/logs/security_audit.log"
+log_file = "${HOME}/.itheris/logs/security_audit.log"
 max_log_size_mb = 100
 log_retention_days = 30
 
@@ -745081,7 +745081,7 @@ using Statistics
 # ============================================================================
 
 const ACTION_SOCKET = "/run/itheris/itheris.sock"
-const FEEDBACK_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"
+const FEEDBACK_SOCKET = "${HOME}/.itheris/run/itheris_actions.sock"
 const OUTPUT_FILE = "test_results_itheris_eval.json"
 const SOCKET_TIMEOUT = 5.0
 const MAX_RETRIES = 3
@@ -754460,13 +754460,13 @@ end
   **Testing:** Add unit tests feeding malformed messages (missing fields, wrong types) to ensure they are rejected. Ensure existing messages still pass.  
 
 ### Issue 4: Hardcoded File Paths (Build/Config)  
-- **Description:** Code contains hardcoded paths (e.g. `/home/badra/.itheris/run/`) for runtime directories【7†L90-L95】. This undermines portability and configuration.  
+- **Description:** Code contains hardcoded paths (e.g. `${HOME}/.itheris/run/`) for runtime directories【7†L90-L95】. This undermines portability and configuration.
 - **Affected Code:** All code that references absolute paths (likely in config or deployment scripts).  
 - **Root Cause:** Developer convenience (see Kiuwan: hardcoded paths “limit portability”【7†L90-L95】).  
 - **Fix:** Replace hardcoded paths with configurable values. For example, in Python or Rust:  
   ```python
   # from:
-  RUN_DIR = "/home/badra/.itheris/run/"
+  RUN_DIR = "${HOME}/.itheris/run/"
   # to:
   RUN_DIR = os.environ.get("ITHERIS_RUN_DIR", os.path.expanduser("~/.itheris/run"))
   ```  
@@ -761512,7 +761512,7 @@ using JSON3
 using Dates
 using ..kernel.ipc.SocketConnector
 
-# const ACTION_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"  # No longer used - communication via SocketConnector
+# const ACTION_SOCKET = "${HOME}/.itheris/run/itheris_actions.sock"  # No longer used - communication via SocketConnector
 
 export parse_action_proposal, emit_json
 
@@ -763629,7 +763629,7 @@ One-command training setup for SuperNano on your hardware.
 Automatically detects hardware and configures optimal training parameters.
 
 Usage:
-    cd "/home/badra/projectx/julia llm"
+    cd "${HOME}/projectx/julia llm"
     julia train_supernano.jl [phase]
 
 Phases:
@@ -763731,7 +763731,7 @@ end
 function prepare_corpus()
     println("[2/5] Preparing training corpus...")
     
-    base_path = "/home/badra/projectx"
+    base_path = "${HOME}/projectx"
     output_dir = joinpath(@__DIR__, "training_data")
     
     mkpath(output_dir)
@@ -778511,7 +778511,7 @@ This report documents the comprehensive testing of the NanoLLM (Sovereign LLM Co
 
 - **Julia Version**: 1.12.5
 - **Platform**: Linux x86_64
-- **Working Directory**: `/home/badra/projectx-main/julia llm/`
+- **Working Directory**: `${HOME}/projectx-main/julia llm/`
 - **Project**: `nano-llm` (Local project)
 
 ### 1.2 Dependencies
@@ -778769,7 +778769,7 @@ The NanoLLM system is **operationally functional** with the following status:
 
 ```bash
 # Run unit tests
-cd /home/badra/projectx-main/julia\ llm
+cd ${HOME}/projectx-main/julia\ llm
 julia --project=. test/runtests.jl
 
 # Start IPC server
@@ -792584,7 +792584,7 @@ Successfully implemented Phases 2-5 of the Itheris project foundation layer:
    - Categorized blacklist patterns with descriptions
    - Integrated protected paths checking
    - Added comprehensive audit logging with `SecurityAuditEntry` struct
-   - Security events written to `/home/badra/.itheris/logs/security_audit.log`
+   - Security events written to `${HOME}/.itheris/logs/security_audit.log`
 
 3. **Warden Bypass Test** (`tests/test_warden_bypass_attempt.jl`)
    - Tests 30+ dangerous commands to verify blocking
@@ -792648,7 +792648,7 @@ Successfully implemented Phases 2-5 of the Itheris project foundation layer:
 
 ### Completed Tasks:
 
-1. **Systemd Services** (all paths updated to `/home/badra/projectx/`)
+1. **Systemd Services** (all paths updated to `${HOME}/projectx/`)
    - `itheris-daemon.service` - Main security daemon
    - `itheris.service` - Main Itheris service
    - `heartbeat-monitor.service` - System health monitoring
@@ -804879,7 +804879,7 @@ Proposals are approved when:
 ## State File Location
 
 ```
-/home/badra/projectx/adaptive-kernel/self_improvement_state.json
+${HOME}/projectx/adaptive-kernel/self_improvement_state.json
 ```
 
 This file contains:
@@ -804918,18 +804918,18 @@ This file contains:
 ### To Monitor System:
 ```bash
 # Watch self-improvement state
-tail -f /home/badra/projectx/adaptive-kernel/self_improvement_state.json
+tail -f ${HOME}/projectx/adaptive-kernel/self_improvement_state.json
 
 # Check daemon health
 curl -s http://localhost:8080/health | jq
 
 # View system logs
-tail -f /home/badra/.itheris/logs/*.log
+tail -f ${HOME}/.itheris/logs/*.log
 ```
 
 ### To Re-initialize:
 ```julia
-cd /home/badra/projectx/adaptive-kernel
+cd ${HOME}/projectx/adaptive-kernel
 julia --project=. autonomy/enable_self_improvement.jl
 ```
 
@@ -804951,7 +804951,7 @@ The system now requires hardware deployment verification before enabling full au
 #### Julia Verification (Sovereign Cortex):
 ```julia
 # Run full deployment verification
-cd /home/badra/projectx/adaptive-kernel
+cd ${HOME}/projectx/adaptive-kernel
 julia --project=. -e "
     include(\"autonomy/HardwareDeploymentVerifier.jl\")
     using .HardwareDeploymentVerifier
@@ -804967,7 +804967,7 @@ julia --project=. -e "
 #### GPIO Bridge Verification (Raspberry Pi CM4):
 ```bash
 # Standalone hardware verification
-cd /home/badra/projectx/gpio-bridge
+cd ${HOME}/projectx/gpio-bridge
 python3 main.py --verify --verify-output report.json -v
 
 # Or programmatically
@@ -804986,7 +804986,7 @@ python3 -c "from verification_hooks import run_self_test; report = run_self_test
 #### Safety Model:
 - **Fail-closed**: Any critical verification failure blocks deployment
 - **Gradual enablement**: Components pass individually before system activation
-- **Audit trail**: All verification results logged to `/home/badra/.itheris/audit/`
+- **Audit trail**: All verification results logged to `${HOME}/.itheris/audit/`
 - **Re-verification**: Can re-run after repairs or configuration changes
 
 ---
@@ -816278,7 +816278,7 @@ status = GoalEngine.get_status()
 
 ### Quick Start
 ```bash
-cd /home/badra/projectx/adaptive-kernel/autonomy
+cd ${HOME}/projectx/adaptive-kernel/autonomy
 
 # Run the engine
 julia run_goal_engine.jl
@@ -817118,7 +817118,7 @@ export class ErrorBoundary {
 > You can skip this check with --no-gitignore  
 > Add .aider* to .gitignore (recommended)? (Y)es/(N)o [Yes]: y  
 > Added .aider* to .gitignore  
-> /home/badra/.local/bin/aider --model groq/llama3-70b-8192 --map-tokens 1024  
+> ${HOME}/.local/bin/aider --model groq/llama3-70b-8192 --map-tokens 1024
 > Warning: groq/llama3-70b-8192 expects these environment variables  
 > - GROQ_API_KEY: Not set  
 > Warning for groq/llama3-70b-8192: Unknown context window size and costs, using sane defaults.  
@@ -817139,7 +817139,7 @@ export class ErrorBoundary {
 
 # aider chat started at 2026-04-08 15:10:21
 
-> /home/badra/.local/bin/aider --model groq/llama3-70b-8192 --map-tokens 0 --no-fancy-input  
+> ${HOME}/.local/bin/aider --model groq/llama3-70b-8192 --map-tokens 0 --no-fancy-input
 > Warning for groq/llama3-70b-8192: Unknown context window size and costs, using sane defaults.  
 > Warning for groq/llama3-8b-8192: Unknown context window size and costs, using sane defaults.  
 > You can skip this check with --no-show-model-warnings  
@@ -817158,7 +817158,7 @@ export class ErrorBoundary {
 
 # aider chat started at 2026-04-08 15:12:35
 
-> /home/badra/.local/bin/aider --model groq/llama-3.3-70b-versatile --map-tokens 0 --no-fancy-input  
+> ${HOME}/.local/bin/aider --model groq/llama-3.3-70b-versatile --map-tokens 0 --no-fancy-input
 > Aider v0.86.2  
 > Model: groq/llama-3.3-70b-versatile with diff edit format  
 > Git repo: .git with 611 files  
@@ -817223,7 +817223,7 @@ Please add the files related to the itheris system to the chat, and I will be ha
 
 # aider chat started at 2026-04-08 15:21:43
 
-> /home/badra/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0  
+> ${HOME}/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0
 > Aider v0.86.2  
 > Model: groq/llama-3.3-70b-versatile with diff edit format  
 > Git repo: none  
@@ -817272,7 +817272,7 @@ while True:
 
 # aider chat started at 2026-04-08 15:26:42
 
-> /home/badra/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0  
+> ${HOME}/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0
 > Aider v0.86.2  
 > Model: groq/llama-3.3-70b-versatile with diff edit format  
 > Git repo: none  
@@ -817285,49 +817285,49 @@ while True:
 #### 1. Is it using a `REP` (Reply) socket?  
 #### 2. Is it bound to the exact same path?  
 #### 3. Is it expecting the JSON format: `{"intent": "user_input", "content": "..."}`?  
-> No files matched 'The'. Do you want to create /home/badra/projectx-main/The? (Y)es/(N)o [Yes]: y  
-> No files matched 'Python'. Do you want to create /home/badra/projectx-main/Python? (Y)es/(N)o [Yes]: y  
-> No files matched 'UI'. Do you want to create /home/badra/projectx-main/UI? (Y)es/(N)o [Yes]: y  
-> No files matched 'I'. Do you want to create /home/badra/projectx-main/I? (Y)es/(N)o [Yes]: n  
-> No files matched 'just'. Do you want to create /home/badra/projectx-main/just? (Y)es/(N)o [Yes]: n  
-> No files matched 'created'. Do you want to create /home/badra/projectx-main/created? (Y)es/(N)o [Yes]: n  
+> No files matched 'The'. Do you want to create ${HOME}/projectx-main/The? (Y)es/(N)o [Yes]: y
+> No files matched 'Python'. Do you want to create ${HOME}/projectx-main/Python? (Y)es/(N)o [Yes]: y
+> No files matched 'UI'. Do you want to create ${HOME}/projectx-main/UI? (Y)es/(N)o [Yes]: y
+> No files matched 'I'. Do you want to create ${HOME}/projectx-main/I? (Y)es/(N)o [Yes]: n
+> No files matched 'just'. Do you want to create ${HOME}/projectx-main/just? (Y)es/(N)o [Yes]: n
+> No files matched 'created'. Do you want to create ${HOME}/projectx-main/created? (Y)es/(N)o [Yes]: n
 > Please answer with one of: yes, no, skip, all  
-> No files matched 'is'. Do you want to create /home/badra/projectx-main/is? (Y)es/(N)o [Yes]: y  
-> No files matched 'trying'. Do you want to create /home/badra/projectx-main/trying? (Y)es/(N)o [Yes]: y  
-> No files matched 'to'. Do you want to create /home/badra/projectx-main/to? (Y)es/(N)o [Yes]: y  
-> No files matched 'connect'. Do you want to create /home/badra/projectx-main/connect? (Y)es/(N)o [Yes]: y  
-> No files matched '`ipc:///tmp/itheris.sock`.'. Do you want to create /home/badra/projectx-main/`ipc:/tmp/itheris.sock`.? (Y)es/(N)o [Yes]: y  
-> No files matched 'Check'. Do you want to create /home/badra/projectx-main/Check? (Y)es/(N)o [Yes]: y  
-> No files matched 'my'. Do you want to create /home/badra/projectx-main/my? (Y)es/(N)o [Yes]: y  
-> No files matched 'Rust'. Do you want to create /home/badra/projectx-main/Rust? (Y)es/(N)o [Yes]: y  
-> No files matched 'code'. Do you want to create /home/badra/projectx-main/code? (Y)es/(N)o [Yes]: y  
-> No files matched 'in'. Do you want to create /home/badra/projectx-main/in? (Y)es/(N)o [Yes]: y  
-> No files matched '`src/main.rs`:'. Do you want to create /home/badra/projectx-main/`src/main.rs`:? (Y)es/(N)o [Yes]: y  
-> No files matched '1.'. Do you want to create /home/badra/projectx-main/1.? (Y)es/(N)o [Yes]: y  
-> No files matched 'Is'. Do you want to create /home/badra/projectx-main/Is? (Y)es/(N)o [Yes]: y  
-> No files matched 'it'. Do you want to create /home/badra/projectx-main/it? (Y)es/(N)o [Yes]: y  
-> No files matched 'using'. Do you want to create /home/badra/projectx-main/using? (Y)es/(N)o [Yes]: y  
-> No files matched 'a'. Do you want to create /home/badra/projectx-main/a? (Y)es/(N)o [Yes]: y  
-> No files matched '`REP`'. Do you want to create /home/badra/projectx-main/`REP`? (Y)es/(N)o [Yes]: y  
-> No files matched '(Reply)'. Do you want to create /home/badra/projectx-main/(Reply)? (Y)es/(N)o [Yes]: y  
-> No match, and cannot create file with wildcard characters: /home/badra/projectx-main/socket?  
-> No files matched '2.'. Do you want to create /home/badra/projectx-main/2.? (Y)es/(N)o [Yes]: y  
-> No files matched 'bound'. Do you want to create /home/badra/projectx-main/bound? (Y)es/(N)o [Yes]: y  
-> No files matched 'the'. Do you want to create /home/badra/projectx-main/the? (Y)es/(N)o [Yes]: y  
-> No files matched 'exact'. Do you want to create /home/badra/projectx-main/exact? (Y)es/(N)o [Yes]: y  
-> No files matched 'same'. Do you want to create /home/badra/projectx-main/same? (Y)es/(N)o [Yes]: y  
-> No match, and cannot create file with wildcard characters: /home/badra/projectx-main/path?  
-> No files matched '3.'. Do you want to create /home/badra/projectx-main/3.? (Y)es/(N)o [Yes]: y  
-> No files matched 'expecting'. Do you want to create /home/badra/projectx-main/expecting? (Y)es/(N)o [Yes]: y  
-> No files matched 'JSON'. Do you want to create /home/badra/projectx-main/JSON? (Y)es/(N)o [Yes]: y  
-> No files matched 'format:'. Do you want to create /home/badra/projectx-main/format:? (Y)es/(N)o [Yes]: y  
-> No files matched '`{"intent":'. Do you want to create /home/badra/projectx-main/`{"intent":? (Y)es/(N)o [Yes]: y  
-> No files matched 'user_input'. Do you want to create /home/badra/projectx-main/user_input? (Y)es/(N)o [Yes]: y  
-> No files matched ','. Do you want to create /home/badra/projectx-main/,? (Y)es/(N)o [Yes]: y  
-> No files matched 'content'. Do you want to create /home/badra/projectx-main/content? (Y)es/(N)o [Yes]: y  
-> No files matched ':'. Do you want to create /home/badra/projectx-main/:? (Y)es/(N)o [Yes]: y  
-> No files matched '...'. Do you want to create /home/badra/projectx-main/...? (Y)es/(N)o [Yes]: y  
-> No match, and cannot create file with wildcard characters: /home/badra/projectx-main/}`?  
+> No files matched 'is'. Do you want to create ${HOME}/projectx-main/is? (Y)es/(N)o [Yes]: y
+> No files matched 'trying'. Do you want to create ${HOME}/projectx-main/trying? (Y)es/(N)o [Yes]: y
+> No files matched 'to'. Do you want to create ${HOME}/projectx-main/to? (Y)es/(N)o [Yes]: y
+> No files matched 'connect'. Do you want to create ${HOME}/projectx-main/connect? (Y)es/(N)o [Yes]: y
+> No files matched '`ipc:///tmp/itheris.sock`.'. Do you want to create ${HOME}/projectx-main/`ipc:/tmp/itheris.sock`.? (Y)es/(N)o [Yes]: y
+> No files matched 'Check'. Do you want to create ${HOME}/projectx-main/Check? (Y)es/(N)o [Yes]: y
+> No files matched 'my'. Do you want to create ${HOME}/projectx-main/my? (Y)es/(N)o [Yes]: y
+> No files matched 'Rust'. Do you want to create ${HOME}/projectx-main/Rust? (Y)es/(N)o [Yes]: y
+> No files matched 'code'. Do you want to create ${HOME}/projectx-main/code? (Y)es/(N)o [Yes]: y
+> No files matched 'in'. Do you want to create ${HOME}/projectx-main/in? (Y)es/(N)o [Yes]: y
+> No files matched '`src/main.rs`:'. Do you want to create ${HOME}/projectx-main/`src/main.rs`:? (Y)es/(N)o [Yes]: y
+> No files matched '1.'. Do you want to create ${HOME}/projectx-main/1.? (Y)es/(N)o [Yes]: y
+> No files matched 'Is'. Do you want to create ${HOME}/projectx-main/Is? (Y)es/(N)o [Yes]: y
+> No files matched 'it'. Do you want to create ${HOME}/projectx-main/it? (Y)es/(N)o [Yes]: y
+> No files matched 'using'. Do you want to create ${HOME}/projectx-main/using? (Y)es/(N)o [Yes]: y
+> No files matched 'a'. Do you want to create ${HOME}/projectx-main/a? (Y)es/(N)o [Yes]: y
+> No files matched '`REP`'. Do you want to create ${HOME}/projectx-main/`REP`? (Y)es/(N)o [Yes]: y
+> No files matched '(Reply)'. Do you want to create ${HOME}/projectx-main/(Reply)? (Y)es/(N)o [Yes]: y
+> No match, and cannot create file with wildcard characters: ${HOME}/projectx-main/socket?
+> No files matched '2.'. Do you want to create ${HOME}/projectx-main/2.? (Y)es/(N)o [Yes]: y
+> No files matched 'bound'. Do you want to create ${HOME}/projectx-main/bound? (Y)es/(N)o [Yes]: y
+> No files matched 'the'. Do you want to create ${HOME}/projectx-main/the? (Y)es/(N)o [Yes]: y
+> No files matched 'exact'. Do you want to create ${HOME}/projectx-main/exact? (Y)es/(N)o [Yes]: y
+> No files matched 'same'. Do you want to create ${HOME}/projectx-main/same? (Y)es/(N)o [Yes]: y
+> No match, and cannot create file with wildcard characters: ${HOME}/projectx-main/path?
+> No files matched '3.'. Do you want to create ${HOME}/projectx-main/3.? (Y)es/(N)o [Yes]: y
+> No files matched 'expecting'. Do you want to create ${HOME}/projectx-main/expecting? (Y)es/(N)o [Yes]: y
+> No files matched 'JSON'. Do you want to create ${HOME}/projectx-main/JSON? (Y)es/(N)o [Yes]: y
+> No files matched 'format:'. Do you want to create ${HOME}/projectx-main/format:? (Y)es/(N)o [Yes]: y
+> No files matched '`{"intent":'. Do you want to create ${HOME}/projectx-main/`{"intent":? (Y)es/(N)o [Yes]: y
+> No files matched 'user_input'. Do you want to create ${HOME}/projectx-main/user_input? (Y)es/(N)o [Yes]: y
+> No files matched ','. Do you want to create ${HOME}/projectx-main/,? (Y)es/(N)o [Yes]: y
+> No files matched 'content'. Do you want to create ${HOME}/projectx-main/content? (Y)es/(N)o [Yes]: y
+> No files matched ':'. Do you want to create ${HOME}/projectx-main/:? (Y)es/(N)o [Yes]: y
+> No files matched '...'. Do you want to create ${HOME}/projectx-main/...? (Y)es/(N)o [Yes]: y
+> No match, and cannot create file with wildcard characters: ${HOME}/projectx-main/}`?
 > Added (Reply) to the chat  
 > Added , to the chat  
 > Added ... to the chat  
@@ -817419,7 +817419,7 @@ rm path/to/python/ui/file.py
 
 # aider chat started at 2026-04-08 15:30:06
 
-> /home/badra/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0  
+> ${HOME}/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0
 > Aider v0.86.2  
 > Model: groq/llama-3.3-70b-versatile with diff edit format  
 > Git repo: none  
@@ -817433,7 +817433,7 @@ rm path/to/python/ui/file.py
 
 # aider chat started at 2026-04-08 15:31:07
 
-> /home/badra/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0  
+> ${HOME}/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0
 > Aider v0.86.2  
 > Model: groq/llama-3.3-70b-versatile with diff edit format  
 > Git repo: none  
@@ -818883,7 +818883,7 @@ src/main.rs
 
 # aider chat started at 2026-04-08 15:34:10
 
-> /home/badra/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0  
+> ${HOME}/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0
 > Aider v0.86.2  
 > Model: groq/llama-3.3-70b-versatile with diff edit format  
 > Git repo: none  
@@ -818917,8 +818917,8 @@ src/main.rs
 ####     }  
 #### }  
 #### ```"  
-> No files matched 'Rewrite'. Do you want to create /home/badra/projectx-main/Rewrite? (Y)es/(N)o [Yes]: y  
-> No files matched 'include'. Do you want to create /home/badra/projectx-main/include? (Y)es/(N)o [Yes]: n  
+> No files matched 'Rewrite'. Do you want to create ${HOME}/projectx-main/Rewrite? (Y)es/(N)o [Yes]: y
+> No files matched 'include'. Do you want to create ${HOME}/projectx-main/include? (Y)es/(N)o [Yes]: n
 >  
 >  
 > ^C again to exit  
@@ -818928,7 +818928,7 @@ src/main.rs
 
 # aider chat started at 2026-04-08 15:41:22
 
-> /home/badra/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0  
+> ${HOME}/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0
 > Aider v0.86.2  
 > Model: groq/llama-3.3-70b-versatile with diff edit format  
 > Git repo: none  
@@ -822890,7 +822890,7 @@ class BlackBoxLogger:
     
     def __init__(
         self,
-        log_dir: str = "/home/badra/.itheris/audit",
+        log_dir: str = "${HOME}/.itheris/audit",
         max_entries_per_file: int = 10000,
         enable_hash_chain: bool = True
     ):
@@ -823327,7 +823327,7 @@ class BlackBoxLogger:
 
 # Factory function
 def create_black_box_logger(
-    log_dir: str = "/home/badra/.itheris/audit",
+    log_dir: str = "${HOME}/.itheris/audit",
     enable_hash_chain: bool = True
 ) -> BlackBoxLogger:
     """Create and initialize Black Box Logger."""
@@ -851128,7 +851128,7 @@ The easiest way to build and start the full system:
 
 ```bash
 # Navigate to project root
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 
 # Make scripts executable
 chmod +x run_itheris.sh run_itheris_system.sh
@@ -851147,7 +851147,7 @@ This script will:
 #### Step 1: Build the Rust Daemon (Warden)
 
 ```bash
-cd /home/badra/projectx-main/itheris-daemon
+cd ${HOME}/projectx-main/itheris-daemon
 cargo build --release
 ```
 
@@ -851159,7 +851159,7 @@ itheris-daemon/target/release/itheris-daemon
 #### Step 2: Build the TUI (Optional)
 
 ```bash
-cd /home/badra/projectx-main/tui
+cd ${HOME}/projectx-main/tui
 cargo build --release
 ```
 
@@ -851171,7 +851171,7 @@ tui/target/release/itheris-tui
 #### Step 3: Install Julia Dependencies
 
 ```bash
-cd /home/badra/projectx-main/adaptive-kernel
+cd ${HOME}/projectx-main/adaptive-kernel
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
 ```
 
@@ -851182,7 +851182,7 @@ This will download and precompile all Julia dependencies.
 If using Nix for development environment:
 
 ```bash
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 nix-shell shell.nix --run "cargo build --release"
 ```
 
@@ -851195,7 +851195,7 @@ nix-shell shell.nix --run "cargo build --release"
 #### Option A: Using the launcher script
 
 ```bash
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 
 # Start full system (gRPC server + TUI)
 ./run_itheris_system.sh start
@@ -851208,14 +851208,14 @@ cd /home/badra/projectx-main
 
 ```bash
 # Terminal 1: Start the gRPC daemon
-cd /home/badra/projectx-main/itheris-daemon
+cd ${HOME}/projectx-main/itheris-daemon
 export RUST_LOG=info
 export ITHERIS_GRPC_HOST=127.0.0.1
 export ITHERIS_GRPC_PORT=50051
 cargo run --release
 
 # Terminal 2: Start the TUI (requires server running)
-cd /home/badra/projectx-main/tui
+cd ${HOME}/projectx-main/tui
 cargo run --release
 ```
 
@@ -851224,7 +851224,7 @@ cargo run --release
 The Julia-based cognitive kernel can run independently:
 
 ```bash
-cd /home/badra/projectx-main/adaptive-kernel
+cd ${HOME}/projectx-main/adaptive-kernel
 
 # Basic run (20 cycles)
 julia --project=. harness/run.jl --cycles 20
@@ -851244,7 +851244,7 @@ julia --project=. run.jl
 #### Julia Tests
 
 ```bash
-cd /home/badra/projectx-main/adaptive-kernel
+cd ${HOME}/projectx-main/adaptive-kernel
 
 # Unit tests - kernel core
 julia --project=. -e 'include("tests/unit_kernel_test.jl")'
@@ -851262,7 +851262,7 @@ julia --project=. -e 'using Pkg; Pkg.test()'
 #### Inspect Event Log
 
 ```bash
-cd /home/badra/projectx-main/adaptive-kernel
+cd ${HOME}/projectx-main/adaptive-kernel
 
 # Default log file
 julia --project=. tools/inspect_log.jl
@@ -851278,16 +851278,16 @@ After completing the Phase 1 Foundation Sprint, you can test the core IPC functi
 #### Test IPC Communication
 ```bash
 # Start the Rust daemon
-cd /home/badra/projectx-main/itheris-daemon
+cd ${HOME}/projectx-main/itheris-daemon
 cargo run --release &
 sleep 2
 
 # Test from Julia (should return directory listing)
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 julia -e '
 include("adaptive-kernel/ipc/ItherisBridge.jl")
 using .ItherisBridge
-result = call_warden("ls -la /home/badra/projectx-main | head -5")
+result = call_warden("ls -la ${HOME}/projectx-main | head -5")
 println("IPC Test Result: ", result)
 '
 
@@ -851302,7 +851302,7 @@ println("Security Test Result: ", result)
 
 #### Run Integration Test Script
 ```bash
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 julia integration_test.jl
 ```
 
@@ -851312,8 +851312,8 @@ julia integration_test.jl
 
 ```bash
 # Copy service file
-sudo cp /home/badra/projectx-main/itheris.service /etc/systemd/system/
-sudo cp /home/badra/projectx-main/itheris-daemon.service /etc/systemd/system/
+sudo cp ${HOME}/projectx-main/itheris.service /etc/systemd/system/
+sudo cp ${HOME}/projectx-main/itheris-daemon.service /etc/systemd/system/
 
 # Reload systemd
 sudo systemctl daemon-reload
@@ -851484,19 +851484,19 @@ The system follows a 10-stage cognitive process:
 
 ```bash
 # Quick start
-cd /home/badra/projectx-main && ./run_itheris.sh
+cd ${HOME}/projectx-main && ./run_itheris.sh
 
 # Run kernel only
-cd /home/badra/projectx-main/adaptive-kernel && julia --project=. harness/run.jl --cycles 20
+cd ${HOME}/projectx-main/adaptive-kernel && julia --project=. harness/run.jl --cycles 20
 
 # Run tests
-cd /home/badra/projectx-main/adaptive-kernel && julia --project=. -e 'using Pkg; Pkg.test()'
+cd ${HOME}/projectx-main/adaptive-kernel && julia --project=. -e 'using Pkg; Pkg.test()'
 
 # Check system status
 ps aux | grep -E "(itheris|julia)" | grep -v grep
 
 # View logs
-tail -f /home/badra/projectx-main/adaptive-kernel/events.log
+tail -f ${HOME}/projectx-main/adaptive-kernel/events.log
 
 # Stop system
 ./run_itheris_system.sh stop
@@ -855490,7 +855490,7 @@ Last updated: 2026-04-12 (full system test execution)
 - File operations, system info, and desktop detection work correctly
 - Security enforcement mostly functional (dangerous commands blocked)
 - Shell command execution requires daemon running with active socket
-- Socket exists at `/home/badra/.itheris/run/itheris.sock` but connection is refused
+- Socket exists at `${HOME}/.itheris/run/itheris.sock` but connection is refused
 
 ### Persistence Layer Test (2026-04-12)
 **GoalJournal: ✅ PASS** - JSONL-based goal persistence fully functional
@@ -861712,7 +861712,7 @@ end # module
 # No direct network or socket operations are allowed in Julia Brain without passing
 # through this connector.
 #
-# Socket Path: /home/badra/.itheris/run/itheris_actions.sock
+# Socket Path: ${HOME}/.itheris/run/itheris_actions.sock
 # Protocol: JSON lines (JSON payload + newline delimiter)
 
 module SocketClient
@@ -864651,7 +864651,7 @@ println("=" ^ 60)
 # SocketConnector.jl - Unix Domain Socket Client for Rust Warden Communication
 # 
 # This module provides a sovereign communication channel to the Rust Warden
-# via Unix Domain Socket at /home/badra/.itheris/run/itheris.sock
+# via Unix Domain Socket at ${HOME}/.itheris/run/itheris.sock
 #
 # SECURITY: All socket communication goes through this connector - no direct
 # network or socket operations are allowed in Julia Brain

@@ -19,7 +19,7 @@
         {
             "details": {
                 "status": "connection_refused",
-                "socket_path": "/home/badra/.itheris/run/itheris_actions.sock",
+                "socket_path": "${HOME}/.itheris/run/itheris_actions.sock",
                 "error": "Connection refused - daemon not listening"
             },
             "test_name": "socket_connectivity",

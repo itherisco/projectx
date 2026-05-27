@@ -256,7 +256,7 @@ The easiest way to build and start the full system:
 
 ```bash
 # Navigate to project root
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 
 # Make scripts executable
 chmod +x run_itheris.sh run_itheris_system.sh
@@ -275,7 +275,7 @@ This script will:
 #### Step 1: Build the Rust Daemon (Warden)
 
 ```bash
-cd /home/badra/projectx-main/itheris-daemon
+cd ${HOME}/projectx-main/itheris-daemon
 cargo build --release
 ```
 
@@ -287,7 +287,7 @@ itheris-daemon/target/release/itheris-daemon
 #### Step 2: Build the TUI (Optional)
 
 ```bash
-cd /home/badra/projectx-main/tui
+cd ${HOME}/projectx-main/tui
 cargo build --release
 ```
 
@@ -299,7 +299,7 @@ tui/target/release/itheris-tui
 #### Step 3: Install Julia Dependencies
 
 ```bash
-cd /home/badra/projectx-main/adaptive-kernel
+cd ${HOME}/projectx-main/adaptive-kernel
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
 ```
 
@@ -310,7 +310,7 @@ This will download and precompile all Julia dependencies.
 If using Nix for development environment:
 
 ```bash
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 nix-shell shell.nix --run "cargo build --release"
 ```
 
@@ -323,7 +323,7 @@ nix-shell shell.nix --run "cargo build --release"
 #### Option A: Using the launcher script
 
 ```bash
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 
 # Start full system (gRPC server + TUI)
 ./run_itheris_system.sh start
@@ -336,14 +336,14 @@ cd /home/badra/projectx-main
 
 ```bash
 # Terminal 1: Start the gRPC daemon
-cd /home/badra/projectx-main/itheris-daemon
+cd ${HOME}/projectx-main/itheris-daemon
 export RUST_LOG=info
 export ITHERIS_GRPC_HOST=127.0.0.1
 export ITHERIS_GRPC_PORT=50051
 cargo run --release
 
 # Terminal 2: Start the TUI (requires server running)
-cd /home/badra/projectx-main/tui
+cd ${HOME}/projectx-main/tui
 cargo run --release
 ```
 
@@ -352,7 +352,7 @@ cargo run --release
 The Julia-based cognitive kernel can run independently:
 
 ```bash
-cd /home/badra/projectx-main/adaptive-kernel
+cd ${HOME}/projectx-main/adaptive-kernel
 
 # Basic run (20 cycles)
 julia --project=. harness/run.jl --cycles 20
@@ -372,7 +372,7 @@ julia --project=. run.jl
 #### Julia Tests
 
 ```bash
-cd /home/badra/projectx-main/adaptive-kernel
+cd ${HOME}/projectx-main/adaptive-kernel
 
 # Unit tests - kernel core
 julia --project=. -e 'include("tests/unit_kernel_test.jl")'
@@ -390,7 +390,7 @@ julia --project=. -e 'using Pkg; Pkg.test()'
 #### Inspect Event Log
 
 ```bash
-cd /home/badra/projectx-main/adaptive-kernel
+cd ${HOME}/projectx-main/adaptive-kernel
 
 # Default log file
 julia --project=. tools/inspect_log.jl
@@ -406,16 +406,16 @@ After completing the Phase 1 Foundation Sprint, you can test the core IPC functi
 #### Test IPC Communication
 ```bash
 # Start the Rust daemon
-cd /home/badra/projectx-main/itheris-daemon
+cd ${HOME}/projectx-main/itheris-daemon
 cargo run --release &
 sleep 2
 
 # Test from Julia (should return directory listing)
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 julia -e '
 include("adaptive-kernel/ipc/ItherisBridge.jl")
 using .ItherisBridge
-result = call_warden("ls -la /home/badra/projectx-main | head -5")
+result = call_warden("ls -la ${HOME}/projectx-main | head -5")
 println("IPC Test Result: ", result)
 '
 
@@ -430,7 +430,7 @@ println("Security Test Result: ", result)
 
 #### Run Integration Test Script
 ```bash
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 julia integration_test.jl
 ```
 
@@ -440,8 +440,8 @@ julia integration_test.jl
 
 ```bash
 # Copy service file
-sudo cp /home/badra/projectx-main/itheris.service /etc/systemd/system/
-sudo cp /home/badra/projectx-main/itheris-daemon.service /etc/systemd/system/
+sudo cp ${HOME}/projectx-main/itheris.service /etc/systemd/system/
+sudo cp ${HOME}/projectx-main/itheris-daemon.service /etc/systemd/system/
 
 # Reload systemd
 sudo systemctl daemon-reload
@@ -612,19 +612,19 @@ The system follows a 10-stage cognitive process:
 
 ```bash
 # Quick start
-cd /home/badra/projectx-main && ./run_itheris.sh
+cd ${HOME}/projectx-main && ./run_itheris.sh
 
 # Run kernel only
-cd /home/badra/projectx-main/adaptive-kernel && julia --project=. harness/run.jl --cycles 20
+cd ${HOME}/projectx-main/adaptive-kernel && julia --project=. harness/run.jl --cycles 20
 
 # Run tests
-cd /home/badra/projectx-main/adaptive-kernel && julia --project=. -e 'using Pkg; Pkg.test()'
+cd ${HOME}/projectx-main/adaptive-kernel && julia --project=. -e 'using Pkg; Pkg.test()'
 
 # Check system status
 ps aux | grep -E "(itheris|julia)" | grep -v grep
 
 # View logs
-tail -f /home/badra/projectx-main/adaptive-kernel/events.log
+tail -f ${HOME}/projectx-main/adaptive-kernel/events.log
 
 # Stop system
 ./run_itheris_system.sh stop

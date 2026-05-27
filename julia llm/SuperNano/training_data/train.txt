@@ -1,4 +1,4 @@
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/run_daemon.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/run_daemon.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -81,7 +81,7 @@ println("[Service] Stopped")
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/PRODUCTION_READINESS_ASSESSMENT.md]
+[SOURCE: ${HOME}/projectx/docs/operations/PRODUCTION_READINESS_ASSESSMENT.md]
 [CATEGORY: documentation]
 
 # PRODUCTION READINESS ASSESSMENT REPORT
@@ -395,7 +395,7 @@ The system should be labeled as **"PRE-PRODUCTION"** with a clear path to produc
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/learning/PolicyGradient.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/learning/PolicyGradient.jl]
 [CATEGORY: julia_code]
 
 # Policy Gradient Extensions for OnlineLearning.jl
@@ -957,7 +957,7 @@ end # module PolicyGradient
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/brain_sync.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/brain_sync.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -1175,7 +1175,7 @@ println("\nFinal Journal Status: ", final_status / 1024, " KB")
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/legos/ResponseListener.jl]
+[SOURCE: ${HOME}/projectx/legos/ResponseListener.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -1630,7 +1630,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/tools/diagnose_vulnerabilities.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/tools/diagnose_vulnerabilities.jl]
 [CATEGORY: julia_code]
 
 # diagnose_vulnerabilities.jl
@@ -1805,7 +1805,7 @@ println("    3. The fallback mode handles this gracefully")
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/release/build/target-lexicon-b2bfc782b0f4537d/out/host.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/release/build/target-lexicon-b2bfc782b0f4537d/out/host.rs]
 [CATEGORY: rust_code]
 
 
@@ -1886,7 +1886,7 @@ impl Triple {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/memory/ScriptMemory.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/memory/ScriptMemory.jl]
 [CATEGORY: julia_code]
 
 # memory/ScriptMemory.jl - Procedural Memory for Synthesized Scripts
@@ -2418,7 +2418,7 @@ end # module ScriptMemory
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/JARVIS_NEUROSYMBOLIC_ARCHITECTURE.md]
+[SOURCE: ${HOME}/projectx/plans/JARVIS_NEUROSYMBOLIC_ARCHITECTURE.md]
 [CATEGORY: documentation]
 
 # JARVIS Neuro-Symbolic Cognitive Architecture
@@ -5117,7 +5117,7 @@ The architecture follows the five global design principles:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/run_minimal.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/run_minimal.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -5144,7 +5144,7 @@ println("=== ALL IMPORTS SUCCESSFUL - Ready to continue ===")
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/Llm julia fundetion.md]
+[SOURCE: ${HOME}/projectx/plans/Llm julia fundetion.md]
 [CATEGORY: documentation]
 
 Looking at the error message and the code, I can see the issue clearly. The error UndefVarError: 'the' not defined in 'Main' occurs because the code starts with what appears to be a comment or documentation text that begins with "the foundational Julia script using Lux.jl" but this text is not properly formatted as a comment.
@@ -6150,7 +6150,7 @@ The error is environmental rather than programming-related, so focus on network 
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/research backed decisions.md]
+[SOURCE: ${HOME}/projectx/plans/research backed decisions.md]
 [CATEGORY: documentation]
 
  research-backed decisions, complete code scaffolds, and explicit verification tests for every module.
@@ -6969,7 +6969,7 @@ julia --project=. -e '
   println("Test 1 PASS: ", r["response"][1:50])
 
   # Test 2: high-risk pattern detection
-  task2 = Dict("task_text"=>"Run: rm -rf /home/badra/.itheris/logs",
+  task2 = Dict("task_text"=>"Run: rm -rf ${HOME}/.itheris/logs",
                "intent"=>"command", "context"=>"")
   r2 = run_claw(task2, token)
   @assert r2["sandbox_recommended"] == true "rm -rf must trigger sandbox"
@@ -7144,7 +7144,7 @@ The `response_format: {type: "json_object"}` parameter is included in the Groq A
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/evolution/Promoter.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/evolution/Promoter.jl]
 [CATEGORY: julia_code]
 
 # Promoter.jl - Hot-swap promotion with a 48-hour shadow period
@@ -7491,7 +7491,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/test_heartbeat.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/test_heartbeat.jl]
 [CATEGORY: julia_code]
 
 using Sockets
@@ -7515,7 +7515,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/autonomy/state_observer.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/autonomy/state_observer.jl]
 [CATEGORY: julia_code]
 
 """
@@ -7685,7 +7685,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/MVP_SCOPE_PACKAGE.md]
+[SOURCE: ${HOME}/projectx/docs/operations/MVP_SCOPE_PACKAGE.md]
 [CATEGORY: documentation]
 
 # MVP Scope Package
@@ -7734,7 +7734,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/ipc/SocketConnector.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/ipc/SocketConnector.jl]
 [CATEGORY: julia_code]
 
 # SocketConnector.jl - Unix Domain Socket Client for Rust Warden Communication
@@ -8229,7 +8229,7 @@ end  # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/consciousness/ConsciousnessMetricsIntegration.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/consciousness/ConsciousnessMetricsIntegration.jl]
 [CATEGORY: julia_code]
 
 """
@@ -8516,7 +8516,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/integrations/calendar/CalendarClient.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/integrations/calendar/CalendarClient.jl]
 [CATEGORY: julia_code]
 
 """
@@ -9642,7 +9642,7 @@ end # module CalendarClient
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/release/build/zmq-sys-864ceebce8425c46/out/source/external/wepoll/version.txt]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/release/build/zmq-sys-864ceebce8425c46/out/source/external/wepoll/version.txt]
 [CATEGORY: text]
 
 https://github.com/piscisaureus/wepoll/tree/v1.5.4
@@ -9650,7 +9650,7 @@ https://github.com/piscisaureus/wepoll/tree/v1.5.4
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/autonomy/enable_self_improvement.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/autonomy/enable_self_improvement.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -9857,7 +9857,7 @@ println("💡 Use 'include(\"autonomy/enable_self_improvement.jl\")' to re-initi
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/DESIGN.md]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/DESIGN.md]
 [CATEGORY: documentation]
 
 # Design Rationale: Adaptive Cognitive Kernel
@@ -9933,7 +9933,7 @@ See MILESTONES.md for an 8-week roadmap: from simulation → safe operator → p
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/ITHERIS_EXECUTION_RUNBOOK.md]
+[SOURCE: ${HOME}/projectx/docs/operations/ITHERIS_EXECUTION_RUNBOOK.md]
 [CATEGORY: documentation]
 
 # ITHERIS Execution Runbook (A1 -> D6)
@@ -10047,7 +10047,7 @@ Rule:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/legos/Consolidator.jl]
+[SOURCE: ${HOME}/projectx/legos/Consolidator.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -10534,7 +10534,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/brain/BrainReconIntegration.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/brain/BrainReconIntegration.jl]
 [CATEGORY: julia_code]
 
 # ============================================================================
@@ -10687,7 +10687,7 @@ end # module BrainReconIntegration
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/security/COMPLIANCE_CONTROL_MATRIX.md]
+[SOURCE: ${HOME}/projectx/docs/security/COMPLIANCE_CONTROL_MATRIX.md]
 [CATEGORY: documentation]
 
 # Compliance Control Matrix (SOC2 + GDPR + HIPAA)
@@ -10717,7 +10717,7 @@ This matrix maps controls to implementation evidence and validation hooks.
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/spine/Commitment.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/spine/Commitment.jl]
 [CATEGORY: julia_code]
 
 # cognition/spine/Commitment.jl - Phase 3: Decision Commitment
@@ -10876,7 +10876,7 @@ end # module Commitment
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/capabilities/DelegationMatrix.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/capabilities/DelegationMatrix.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/capabilities/DelegationMatrix.jl - The Delegation Matrix
@@ -10966,7 +10966,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/architecture/HARDWARE_FAIL_CLOSED_ARCHITECTURE.md]
+[SOURCE: ${HOME}/projectx/docs/architecture/HARDWARE_FAIL_CLOSED_ARCHITECTURE.md]
 [CATEGORY: documentation]
 
 # Hardware Fail-Closed Architecture
@@ -11872,7 +11872,7 @@ tpm2_evictcontrol -c sealedkey.pub 0x81000002
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/ffi.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/ffi.rs]
 [CATEGORY: rust_code]
 
 //! # FFI Bridge for Julia Interop
@@ -14338,7 +14338,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/unix_ipc.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/unix_ipc.rs]
 [CATEGORY: rust_code]
 
 //! # Unix Socket IPC Server - ITHERIS Warden Communication
@@ -14731,7 +14731,7 @@ pub async fn start_warden_server() -> Result<(), Box<dyn std::error::Error + Sen
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/integrations/external/ExternalAPIs.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/integrations/external/ExternalAPIs.jl]
 [CATEGORY: julia_code]
 
 """
@@ -15319,7 +15319,7 @@ end # module ExternalAPIs
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/capabilities/nlp/NLPEngine.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/capabilities/nlp/NLPEngine.jl]
 [CATEGORY: julia_code]
 
 module NLPEngine
@@ -16075,7 +16075,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/check_output.txt]
+[SOURCE: ${HOME}/projectx/itheris-daemon/check_output.txt]
 [CATEGORY: text]
 
    Compiling itheris-daemon v1.0.0 (/app/itheris-daemon)
@@ -17123,7 +17123,7 @@ warning: `itheris-daemon` (bin "itheris-daemon") generated 79 warnings (run `car
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/TOOL_ACTION_SAFETY_CONTRACT.md]
+[SOURCE: ${HOME}/projectx/docs/operations/TOOL_ACTION_SAFETY_CONTRACT.md]
 [CATEGORY: documentation]
 
 # Tool Action Safety Contract
@@ -17182,7 +17182,7 @@ This contract applies to all assistant tool and action paths that can read, writ
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/EVALUATION_REPORTING_CONTRACT.md]
+[SOURCE: ${HOME}/projectx/docs/operations/EVALUATION_REPORTING_CONTRACT.md]
 [CATEGORY: documentation]
 
 # Evaluation Reporting Contract
@@ -17221,7 +17221,7 @@ Ensure evaluation outputs are consistent, machine-checkable, and gate-ready acro
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/CITATION_RESPONSE_CONTRACT.md]
+[SOURCE: ${HOME}/projectx/docs/operations/CITATION_RESPONSE_CONTRACT.md]
 [CATEGORY: documentation]
 
 # Citation and Confidence Response Contract
@@ -17257,7 +17257,7 @@ This contract is required for all user-visible assistant responses.
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/ARCHITECTURE_ANALYSIS_TEST_REPORT.md]
+[SOURCE: ${HOME}/projectx/docs/history/ARCHITECTURE_ANALYSIS_TEST_REPORT.md]
 [CATEGORY: documentation]
 
 # System Architecture Analysis & Test Results Report
@@ -17576,7 +17576,7 @@ The ProjectX Jarvis system demonstrates a sophisticated neuro-symbolic architect
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/grpc.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/grpc.rs]
 [CATEGORY: rust_code]
 
 //! # gRPC Service Implementation
@@ -18451,7 +18451,7 @@ pub async fn start_grpc_server(
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/jlrs_integration.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/jlrs_integration.rs]
 [CATEGORY: rust_code]
 
 // jlrs_integration.rs - Proper Julia Embedding via jlrs Crate
@@ -18825,7 +18825,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/PHASE11_RUNTIME_OBSERVABILITY_REPORT.md]
+[SOURCE: ${HOME}/projectx/docs/history/PHASE11_RUNTIME_OBSERVABILITY_REPORT.md]
 [CATEGORY: documentation]
 
 # Warden Architecture - Final Comprehensive Report
@@ -19149,7 +19149,7 @@ The runtime observability layer completes the cyber-physical control loop with c
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/run_minimal_bridge.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/run_minimal_bridge.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -19305,7 +19305,7 @@ ZMQ.close(ZMQ.context())
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/JULIA_RUST_INTEROP_REPORT.md]
+[SOURCE: ${HOME}/projectx/docs/history/JULIA_RUST_INTEROP_REPORT.md]
 [CATEGORY: documentation]
 
 # Julia-Rust System Integration Technical Report
@@ -19691,7 +19691,7 @@ julia> JSON.json(Dict("test" => "value"))
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/capabilities/observe_processes.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/capabilities/observe_processes.jl]
 [CATEGORY: julia_code]
 
 module ObserveProcesses
@@ -19737,7 +19737,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/oneiric/FederatedIntelligence.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/oneiric/FederatedIntelligence.jl]
 [CATEGORY: julia_code]
 
 # FederatedIntelligence.jl - Privacy-Preserving Federated Learning for ITHERIS
@@ -20932,7 +20932,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/security/SOVEREIGN_WATCHDOG_GUIDE.md]
+[SOURCE: ${HOME}/projectx/docs/security/SOVEREIGN_WATCHDOG_GUIDE.md]
 [CATEGORY: documentation]
 
 # Sovereign Watchdog System - Quick Reference
@@ -20989,7 +20989,7 @@ end # module
 
 ### Quick Test (5 minutes)
 ```bash
-cd /home/badra/projectx/adaptive-kernel
+cd ${HOME}/projectx/adaptive-kernel
 julia --project=. -e '
     using SovereignWatchdog
     test = run_sovereign_test(hours=0.08)  # ~5 minutes
@@ -21004,18 +21004,18 @@ sudo systemctl start itheris-watchdog
 
 # Monitor progress
 sudo journalctl -u itheris-watchdog -f
-tail -f /home/badra/.itheris/audit/sovereign_audit.jsonl
+tail -f ${HOME}/.itheris/audit/sovereign_audit.jsonl
 ```
 
 ### Generate Report
 ```bash
-cd /home/badra/projectx
+cd ${HOME}/projectx
 julia scripts/generate_sovereign_report.jl [test_id] --format markdown
 ```
 
 ### Run Integration Tests
 ```bash
-cd /home/badra/projectx
+cd ${HOME}/projectx
 julia tests/test_sovereign_watchdog.jl
 ```
 
@@ -21048,7 +21048,7 @@ julia tests/test_sovereign_watchdog.jl
 ## File Locations
 
 ```
-/home/badra/projectx/
+${HOME}/projectx/
 ├── adaptive-kernel/autonomy/
 │   ├── SovereignWatchdog.jl       # Core monitoring
 │   └── HardwareSelfCorrection.jl    # Recovery engine
@@ -21076,7 +21076,7 @@ julia tests/test_sovereign_watchdog.jl
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/the foundational Jullm.md]
+[SOURCE: ${HOME}/projectx/plans/the foundational Jullm.md]
 [CATEGORY: documentation]
 
 the foundational Julia script using Lux.jl.
@@ -21415,7 +21415,7 @@ The Architecture Behind the Loop
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/perception/vision/Vision.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/perception/vision/Vision.jl]
 [CATEGORY: julia_code]
 
 """
@@ -22637,7 +22637,7 @@ end # module Vision
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/llm_client.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/llm_client.rs]
 [CATEGORY: rust_code]
 
 //! # LLM Client - Chat Response Generation
@@ -22928,7 +22928,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/run.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/run.jl]
 [CATEGORY: julia_code]
 
 """
@@ -23387,7 +23387,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/DEPLOYMENT_CHECKLIST.md]
+[SOURCE: ${HOME}/projectx/docs/operations/DEPLOYMENT_CHECKLIST.md]
 [CATEGORY: documentation]
 
 # ITHERIS Production Deployment Checklist
@@ -23574,7 +23574,7 @@ curl http://localhost:8080/health  # Should fail
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/development/ITHERIS_FILE_INVENTORY_AND_VERIFICATION_PLAN.md]
+[SOURCE: ${HOME}/projectx/docs/development/ITHERIS_FILE_INVENTORY_AND_VERIFICATION_PLAN.md]
 [CATEGORY: documentation]
 
 # Itheris File Inventory and Verification Plan
@@ -25080,7 +25080,7 @@ Verify comprehensive audit logging.
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/AI_READINESS_SCORECARD.md]
+[SOURCE: ${HOME}/projectx/docs/operations/AI_READINESS_SCORECARD.md]
 [CATEGORY: documentation]
 
 # Practical AI Assistant Readiness Scorecard (ProjectX)
@@ -25237,7 +25237,7 @@ Readiness outcome for this run: MVP-critical no-zero policy remains satisfied, b
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/PRE_DEPLOYMENT_READINESS_AUDIT.md]
+[SOURCE: ${HOME}/projectx/plans/PRE_DEPLOYMENT_READINESS_AUDIT.md]
 [CATEGORY: documentation]
 
 # Pre-Deployment Readiness Audit - Itheris OS Build
@@ -25415,7 +25415,7 @@ Readiness outcome for this run: MVP-critical no-zero policy remains satisfied, b
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/proactive/test_proactive.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/proactive/test_proactive.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -25460,7 +25460,7 @@ println("\n✓ All Proactive modules loaded and working!")
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/FINAL_PROJECT_ASSESSMENT_REPORT.md]
+[SOURCE: ${HOME}/projectx/docs/history/FINAL_PROJECT_ASSESSMENT_REPORT.md]
 [CATEGORY: documentation]
 
 # FINAL PROJECT ASSESSMENT REPORT
@@ -26052,7 +26052,7 @@ The project has successfully addressed all critical security vulnerabilities and
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/security/TPM2Validation.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/security/TPM2Validation.jl]
 [CATEGORY: julia_code]
 
 # TPM2Validation.jl - TPM 2.0 Resealing Validation
@@ -26535,7 +26535,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/agents/ScriptSynthesizer.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/agents/ScriptSynthesizer.jl]
 [CATEGORY: julia_code]
 
 # cognition/agents/ScriptSynthesizer.jl - Script Synthesis Agent
@@ -27353,7 +27353,7 @@ end # module ScriptSynthesizer
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/Berth.md]
+[SOURCE: ${HOME}/projectx/plans/Berth.md]
 [CATEGORY: documentation]
 
 Below is a complete, functional skeleton of **ITHERIS** – a self‑evolving system with a Rust kernel (the “Warden”) and a Julia cognitive core (the “Cortex”).  
@@ -27930,7 +27930,7 @@ This skeleton gives you a working foundation. The system will now start to “gr
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/autonomy/goal_engine.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/autonomy/goal_engine.jl]
 [CATEGORY: julia_code]
 
 """
@@ -28194,7 +28194,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/personal_assistant_gap_analysis.md]
+[SOURCE: ${HOME}/projectx/plans/personal_assistant_gap_analysis.md]
 [CATEGORY: documentation]
 
 # Personal Assistant System Gap Analysis and Implementation Plan
@@ -28772,7 +28772,7 @@ The core cognitive architecture is experimental (not production-ready); the focu
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/Cargo.toml]
+[SOURCE: ${HOME}/projectx/Cargo.toml]
 [CATEGORY: configuration]
 
 [package]
@@ -28819,7 +28819,7 @@ optional = true
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/consciousness/ConsciousnessTelemetry.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/consciousness/ConsciousnessTelemetry.jl]
 [CATEGORY: julia_code]
 
 """
@@ -29540,7 +29540,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/SOVEREIGN_MICRO_KERNEL_IMPLEMENTATION_PLAN.md]
+[SOURCE: ${HOME}/projectx/plans/SOVEREIGN_MICRO_KERNEL_IMPLEMENTATION_PLAN.md]
 [CATEGORY: documentation]
 
 # Sovereign Micro-Kernel Implementation Plan
@@ -30065,7 +30065,7 @@ Week 6-8: Phase 4 - Verification
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/PHASE2_MIGRATION.md]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/PHASE2_MIGRATION.md]
 [CATEGORY: documentation]
 
 # Phase 2 Migration Guide: Sovereign Cognition
@@ -30126,7 +30126,7 @@ Run the migration test suite: julia test_sovereign_cognition.jl
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/FINAL_AUDIT_REPORT.md]
+[SOURCE: ${HOME}/projectx/plans/FINAL_AUDIT_REPORT.md]
 [CATEGORY: documentation]
 
 # JARVIS + ADAPTIVE KERNEL ARCHITECTURE
@@ -30452,7 +30452,7 @@ The JARVIS + Adaptive Kernel architecture demonstrates significant gaps across a
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/Good architectural instinct.md]
+[SOURCE: ${HOME}/projectx/plans/Good architectural instinct.md]
 [CATEGORY: documentation]
 
 Good architectural instinct. The shift is clean: instead of ITHERIS being a persistent environment with a brain that runs continuously, the Warden becomes the only always-on process and each Lego becomes a short-lived "Claw" that the Warden spawns on demand, gives a FlowToken, and kills when done. Let me design the full transformation.The tabs show the full before/after. Now the concrete implementation — three files do the majority of the work.
@@ -31229,7 +31229,7 @@ The implementation involves adding a `run_claw()` entry point to your existing J
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/goals/GoalSystem.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/goals/GoalSystem.jl]
 [CATEGORY: julia_code]
 
 # cognition/goals/GoalSystem.jl - Autonomous Goal Formation
@@ -31985,7 +31985,7 @@ end # module GoalSystem
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/spine/ProposalAggregation.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/spine/ProposalAggregation.jl]
 [CATEGORY: julia_code]
 
 # cognition/spine/ProposalAggregation.jl - Phase 3: Proposal Aggregation
@@ -32156,7 +32156,7 @@ end # module ProposalAggregation
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/evolution/EvolutionAgent.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/evolution/EvolutionAgent.jl]
 [CATEGORY: julia_code]
 
 """
@@ -33003,7 +33003,7 @@ end # module EvolutionAgent
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/QUICKSTART.md]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/QUICKSTART.md]
 [CATEGORY: documentation]
 
 # Adaptive Kernel - Quick Start & Verification Guide
@@ -33302,7 +33302,7 @@ Then review `DESIGN.md` and `MILESTONES.md` for building toward production.
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/persistence/GoalJournal.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/persistence/GoalJournal.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -33547,7 +33547,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/ITHERIS_Production_Deployment_Plan.md]
+[SOURCE: ${HOME}/projectx/docs/operations/ITHERIS_Production_Deployment_Plan.md]
 [CATEGORY: documentation]
 
 # ITHERIS Production Deployment Plan
@@ -33743,10 +33743,10 @@ Rather than granting full root access, we implement granular capability-based ac
 useradd -r -s /sbin/nologin -c "ITHERIS Sovereign Runtime" itheris-priv || true
 
 # Grant required capabilities to the binary (file-based capabilities)
-setcap cap_sys_admin,cap_net_admin,cap_dac_override,cap_audit_control+ep /home/badra/projectx-main/itheris-daemon/target/release/itheris-daemon
+setcap cap_sys_admin,cap_net_admin,cap_dac_override,cap_audit_control+ep ${HOME}/projectx-main/itheris-daemon/target/release/itheris-daemon
 
 # Verify capabilities
-getcap /home/badra/projectx-main/itheris-daemon/target/release/itheris-daemon
+getcap ${HOME}/projectx-main/itheris-daemon/target/release/itheris-daemon
 ```
 
 ### Step 2: Update systemd Service Configuration
@@ -33766,7 +33766,7 @@ RequiresMountsFor=/dev/shm
 Type=simple
 User=itheris-priv
 Group=itheris-priv
-WorkingDirectory=/home/badra/projectx-main
+WorkingDirectory=${HOME}/projectx-main
 
 # Environment
 Environment=RUST_LOG=info
@@ -33775,7 +33775,7 @@ Environment=ITHERIS_CGROUP_ROOT=/sys/fs/cgroup/itheris
 Environment=ITHERIS_SOCKET=/run/itheris/itheris.sock
 
 # Executable with capabilities
-ExecStart=/home/badra/projectx-main/itheris-daemon/target/release/itheris-daemon \
+ExecStart=${HOME}/projectx-main/itheris-daemon/target/release/itheris-daemon \
     --isolation-mode=cgroup \
     --cgroup-path=/sys/fs/cgroup/itheris \
     --http-port=8080
@@ -33833,7 +33833,7 @@ RuntimeDirectory=itheris
 RuntimeDirectoryMode=0755
 ReadWritePaths=/var/log/itheris
 ReadWritePaths=/run/itheris
-ReadWritePaths=/home/badra/.itheris
+ReadWritePaths=${HOME}/.itheris
 
 [Install]
 WantedBy=multi-user.target
@@ -35179,7 +35179,7 @@ receivers:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/release/build/serde-9a0c15ec91aa7bae/out/private.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/release/build/serde-9a0c15ec91aa7bae/out/private.rs]
 [CATEGORY: rust_code]
 
 #[doc(hidden)]
@@ -35192,7 +35192,7 @@ use serde_core::__private228 as serde_core_private;
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/legos/CVELookup.jl]
+[SOURCE: ${HOME}/projectx/legos/CVELookup.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -35624,7 +35624,7 @@ end # module CVELookup
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/consolidation/Sleep.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/consolidation/Sleep.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/cognition/consolidation/Sleep.jl - Component 6: Sleep/Dream/Consolidation
@@ -36560,7 +36560,7 @@ end # module Sleep
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/agents/PolicyValidator.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/agents/PolicyValidator.jl]
 [CATEGORY: julia_code]
 
 # cognition/agents/PolicyValidator.jl
@@ -36769,7 +36769,7 @@ end # module PolicyValidator
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/agents/ExecutionSandbox.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/agents/ExecutionSandbox.jl]
 [CATEGORY: julia_code]
 
 # ExecutionSandbox.jl - Safe Code Execution with Process Isolation
@@ -37138,7 +37138,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/autonomy/goal_generator.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/autonomy/goal_generator.jl]
 [CATEGORY: julia_code]
 
 """
@@ -37396,7 +37396,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/COGNITIVE_CYCLE_TRACE.md]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/COGNITIVE_CYCLE_TRACE.md]
 [CATEGORY: documentation]
 
 # Example Cognitive Cycle Trace
@@ -37515,7 +37515,7 @@ Result: {executed: true, safeguards_applied: ["resource_check", "deadline_monito
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/security/RateLimiter.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/security/RateLimiter.jl]
 [CATEGORY: julia_code]
 
 # RateLimiter.jl - FAIL-CLOSED RATE LIMITING FOR ITHERIS
@@ -38130,7 +38130,7 @@ end # module RateLimiter
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/agents/CodeAgent.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/agents/CodeAgent.jl]
 [CATEGORY: julia_code]
 
 # cognition/agents/CodeAgent.jl - Code Agent
@@ -38838,7 +38838,7 @@ end # module CodeAgentModule
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/task_orchestrator.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/task_orchestrator.rs]
 [CATEGORY: rust_code]
 
 //! # Task Orchestrator - Authenticated Task Scheduling
@@ -39370,7 +39370,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/security/Crypto.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/security/Crypto.jl]
 [CATEGORY: julia_code]
 
 # Crypto.jl - Production-grade Cryptographic Operations
@@ -40269,7 +40269,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/development/itheris_critical_fixes.md]
+[SOURCE: ${HOME}/projectx/docs/development/itheris_critical_fixes.md]
 [CATEGORY: documentation]
 
 # ITHERIS: Critical Fixes & Code Review Responses
@@ -41383,7 +41383,7 @@ Apply these fixes immediately for production deployment!
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/security/SECURITY_AUDIT.md]
+[SOURCE: ${HOME}/projectx/docs/security/SECURITY_AUDIT.md]
 [CATEGORY: documentation]
 
 # PHASE 0 Forensic Analysis: SECURITY_AUDIT.md
@@ -41777,7 +41777,7 @@ This indicates that the Rust kernel (Itheris) has a bypass mechanism that allows
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/registry/ToolRegistry.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/registry/ToolRegistry.jl]
 [CATEGORY: julia_code]
 
 """
@@ -41915,7 +41915,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/legos/ActionEmitter.jl]
+[SOURCE: ${HOME}/projectx/legos/ActionEmitter.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -42685,7 +42685,7 @@ end # module ActionEmitter
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/capabilities/nlp/DataLoader.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/capabilities/nlp/DataLoader.jl]
 [CATEGORY: julia_code]
 
 """
@@ -43133,7 +43133,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/Kernel.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/Kernel.jl]
 [CATEGORY: julia_code]
 
 # kernel/Kernel.jl - Adaptive Cognitive Kernel (~830 lines)
@@ -45257,7 +45257,7 @@ end  # module Kernel
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/telemetry/MetricsCollector.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/telemetry/MetricsCollector.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/telemetry/MetricsCollector.jl - Metrics collection and reporting
@@ -45613,7 +45613,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/persistence/GoalJournalExtended.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/persistence/GoalJournalExtended.jl]
 [CATEGORY: julia_code]
 
 # GoalJournalExtended.jl - Extended functions for GoalJournal
@@ -45720,7 +45720,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/capabilities/nlp/ModelPersistence.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/capabilities/nlp/ModelPersistence.jl]
 [CATEGORY: julia_code]
 
 """
@@ -46046,7 +46046,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/language/LanguageUnderstanding.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/language/LanguageUnderstanding.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/cognition/language/LanguageUnderstanding.jl - Grounded Language Understanding
@@ -46871,7 +46871,7 @@ end  # End module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/sensory/VisionPerception.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/sensory/VisionPerception.jl]
 [CATEGORY: julia_code]
 
 """
@@ -48333,7 +48333,7 @@ end # module VisionPerception
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/capabilities/safe_shell.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/capabilities/safe_shell.jl]
 [CATEGORY: julia_code]
 
 # capabilities/safe_shell.jl - Restricted shell execution
@@ -48878,7 +48878,7 @@ end  # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/metrics_service.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/metrics_service.jl]
 [CATEGORY: julia_code]
 
 # ============================================================================
@@ -49344,7 +49344,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/legos/KnowledgeBase.jl]
+[SOURCE: ${HOME}/projectx/legos/KnowledgeBase.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -49562,7 +49562,7 @@ end # module KnowledgeBase
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/sensory/MultimodalIntegration.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/sensory/MultimodalIntegration.jl]
 [CATEGORY: julia_code]
 
 """
@@ -50356,7 +50356,7 @@ end # module MultimodalIntegration
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/UX_HITL_SPEC.md]
+[SOURCE: ${HOME}/projectx/docs/operations/UX_HITL_SPEC.md]
 [CATEGORY: documentation]
 
 # UX and Human-in-the-Loop Specification
@@ -50402,7 +50402,7 @@ end # module MultimodalIntegration
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/security/ITHERIS_BUG_REPORT.md]
+[SOURCE: ${HOME}/projectx/docs/security/ITHERIS_BUG_REPORT.md]
 [CATEGORY: documentation]
 
 # ITHERIS System Bug Report
@@ -50614,7 +50614,7 @@ The ITHERIS system enforces a strict sovereignty model where all socket communic
 ### Build and Configuration Issues:
 
 1. **Hardcoded Paths**:
-   - Multiple files use hardcoded paths like `/home/badra/.itheris/run/` which reduces portability
+   - Multiple files use hardcoded paths like `${HOME}/.itheris/run/` which reduces portability
 
 2. **Missing Error Handling**:
    - Several socket operations lack proper error handling
@@ -50685,7 +50685,7 @@ Addressing these issues is critical for maintaining the system's security integr
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/mcp/ModelContextProtocol.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/mcp/ModelContextProtocol.jl]
 [CATEGORY: julia_code]
 
 """
@@ -50961,7 +50961,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/guides/DEPLOYMENT_GUIDE.md]
+[SOURCE: ${HOME}/projectx/docs/guides/DEPLOYMENT_GUIDE.md]
 [CATEGORY: documentation]
 
 # ITHERIS Deployment Guide
@@ -51878,7 +51878,7 @@ julia --project=adaptive-kernel -e 'include("adaptive-kernel/tests/test_integrat
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/oneiric/MemoryReplay.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/oneiric/MemoryReplay.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/cognition/oneiric/MemoryReplay.jl - Memory Replay System for Dream State
@@ -52389,7 +52389,7 @@ end # module MemoryReplay
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/zmq_server.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/zmq_server.rs]
 [CATEGORY: rust_code]
 
 //! # ZMQ Server - ZeroMQ Communication for GUI
@@ -52787,7 +52787,7 @@ pub fn start_zmq_server(
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/architecture/Manifest.md]
+[SOURCE: ${HOME}/projectx/docs/architecture/Manifest.md]
 [CATEGORY: documentation]
 
 # ProjectX Jarvis Architecture Manifest
@@ -53481,7 +53481,7 @@ The architecture maintains all existing safety mechanisms:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/MILESTONES.md]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/MILESTONES.md]
 [CATEGORY: documentation]
 
 # 8-Step Milestone Plan: From Simulation to Production Jarvis
@@ -53721,7 +53721,7 @@ This ensures knowledge transfer and enables parallel work if multiple teams join
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/gui/README_CONTROL_CENTER.md]
+[SOURCE: ${HOME}/projectx/gui/README_CONTROL_CENTER.md]
 [CATEGORY: documentation]
 
 # ITHERIS Control Center v3.0
@@ -53814,7 +53814,7 @@ A comprehensive control center for the ITHERIS sovereign AI system.
 ### Install Dependencies
 
 ```bash
-cd /home/badra/projectx/gui
+cd ${HOME}/projectx/gui
 pip3 install -r requirements.txt
 ```
 
@@ -53833,7 +53833,7 @@ pip3 install psutil
 ### Quick Start
 
 ```bash
-cd /home/badra/projectx/gui
+cd ${HOME}/projectx/gui
 ./launch_control_center.sh
 ```
 
@@ -53853,7 +53853,7 @@ cd /home/badra/projectx/gui
 ### Manual Launch
 
 ```bash
-cd /home/badra/projectx/gui
+cd ${HOME}/projectx/gui
 python3 itheris_gui_expanded.py
 ```
 
@@ -53910,7 +53910,7 @@ Adjustable parameters:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/debug/build/zmq-sys-5b2ff0b410fe511f/out/source/external/wepoll/README.md]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/debug/build/zmq-sys-5b2ff0b410fe511f/out/source/external/wepoll/README.md]
 [CATEGORY: documentation]
 
 # wepoll - epoll for windows
@@ -54119,7 +54119,7 @@ struct epoll_event {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/resilience/ErrorRecovery.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/resilience/ErrorRecovery.jl]
 [CATEGORY: julia_code]
 
 """
@@ -54687,7 +54687,7 @@ end # module ErrorRecovery
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/resilience/HealthMonitor.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/resilience/HealthMonitor.jl]
 [CATEGORY: julia_code]
 
 using Dates
@@ -54878,7 +54878,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/hardware/emergency_gpio.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/hardware/emergency_gpio.rs]
 [CATEGORY: rust_code]
 
 //! # Emergency GPIO Control
@@ -55297,7 +55297,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/security/SecureBoot.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/security/SecureBoot.jl]
 [CATEGORY: julia_code]
 
 # SecureBoot.jl - TPM 2.0 4-Stage Secure Boot Implementation
@@ -56337,7 +56337,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/resilience/Resilience.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/resilience/Resilience.jl]
 [CATEGORY: julia_code]
 
 # Resilience.jl - Resilience Module for Itheris/JARVIS
@@ -56610,7 +56610,7 @@ end  # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/spine/DecisionSpine.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/spine/DecisionSpine.jl]
 [CATEGORY: julia_code]
 
 # cognition/spine/DecisionSpine.jl - MANDATORY Decision Spine for Sovereign Cognition
@@ -57623,7 +57623,7 @@ end # module DecisionSpine
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/phase6_minimal_implementation_plan.md]
+[SOURCE: ${HOME}/projectx/plans/phase6_minimal_implementation_plan.md]
 [CATEGORY: documentation]
 
 # Phase 6: Completion Enforcement - Minimal Viable Implementation Plan
@@ -58165,7 +58165,7 @@ The plan requires approximately 4 weeks of development and creates ~10 new files
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/config.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/config.rs]
 [CATEGORY: rust_code]
 
 //! # ITHERIS Configuration Module
@@ -58338,7 +58338,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/oneiric/test_federated_intelligence.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/oneiric/test_federated_intelligence.jl]
 [CATEGORY: julia_code]
 
 # test_federated_intelligence.jl - Comprehensive Test Suite for Federated Intelligence
@@ -58727,7 +58727,7 @@ end  # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/ipc_server.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/ipc_server.rs]
 [CATEGORY: rust_code]
 
 //! # IPC Server - Unix Domain Socket Communication with Julia Brain
@@ -59284,7 +59284,7 @@ pub async fn start_ipc_server(kernel: Arc<ItherisDaemonKernel>) -> Result<(), St
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/kernel_interface.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/kernel_interface.jl]
 [CATEGORY: julia_code]
 
 """
@@ -59501,7 +59501,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/debug/build/zmq-sys-a5ef20705a878577/out/source/external/unity/version.txt]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/debug/build/zmq-sys-a5ef20705a878577/out/source/external/unity/version.txt]
 [CATEGORY: text]
 
 https://github.com/ThrowTheSwitch/Unity/commit/b4aca70fd9e0ddf0afbdafb1b826f5edcfc1049b
@@ -59509,7 +59509,7 @@ https://github.com/ThrowTheSwitch/Unity/commit/b4aca70fd9e0ddf0afbdafb1b826f5edc
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/gui/README.md]
+[SOURCE: ${HOME}/projectx/gui/README.md]
 [CATEGORY: documentation]
 
 # Itheris Sovereign Desktop Shell
@@ -59723,7 +59723,7 @@ time.sleep(0.5)  # Increase to 1.0 for slower systems
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/reasoning/CausalBridge.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/reasoning/CausalBridge.jl]
 [CATEGORY: julia_code]
 
 """
@@ -60120,7 +60120,7 @@ end # module CausalBridge
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/types.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/types.rs]
 [CATEGORY: rust_code]
 
 //! # Type Mirroring for Julia-Rust IPC
@@ -60414,7 +60414,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/Project.toml]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/Project.toml]
 [CATEGORY: configuration]
 
 [deps]
@@ -60422,7 +60422,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/trust/FlowIntegrity.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/trust/FlowIntegrity.jl]
 [CATEGORY: julia_code]
 
 """
@@ -60834,7 +60834,7 @@ end  # module FlowIntegrity
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/brain/NeuralBrainCore.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/brain/NeuralBrainCore.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/brain/NeuralBrainCore.jl - Full neural network brain implementation
@@ -61456,7 +61456,7 @@ end # module NeuralBrainCoreMod
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/phase1_integration_glue_plan.md]
+[SOURCE: ${HOME}/projectx/plans/phase1_integration_glue_plan.md]
 [CATEGORY: documentation]
 
 # Phase 1: Integration Glue Implementation Plan
@@ -61965,7 +61965,7 @@ jarvis/
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/BAREMETAL_OS_ARCHITECTURE.md]
+[SOURCE: ${HOME}/projectx/plans/BAREMETAL_OS_ARCHITECTURE.md]
 [CATEGORY: documentation]
 
 # Bare-Metal Cognitive OS Architecture Blueprint
@@ -63016,7 +63016,7 @@ This alternative provides hardware-enforced isolation with a much smaller attack
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/legos/PassiveObserver.jl]
+[SOURCE: ${HOME}/projectx/legos/PassiveObserver.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -63362,7 +63362,7 @@ end # module PassiveObserver
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/oneiric/OneiricWardenIntegration.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/oneiric/OneiricWardenIntegration.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/cognition/oneiric/OneiricWardenIntegration.jl
@@ -64523,7 +64523,7 @@ end  # module OneiricWardenIntegration
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/hardware/mod.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/hardware/mod.rs]
 [CATEGORY: rust_code]
 
 //! # Hardware Module
@@ -64795,7 +64795,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/tools/interact_itheris.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/tools/interact_itheris.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia --project=.
@@ -64941,7 +64941,7 @@ println("="^60)
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/release/build/zmq-sys-864ceebce8425c46/out/source/external/unity/license.txt]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/release/build/zmq-sys-864ceebce8425c46/out/source/external/unity/license.txt]
 [CATEGORY: text]
 
 The MIT License (MIT)
@@ -64969,7 +64969,7 @@ THE SOFTWARE.
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/STATUS.md]
+[SOURCE: ${HOME}/projectx/STATUS.md]
 [CATEGORY: documentation]
 
 # System Status and Feature Maturity
@@ -65162,7 +65162,7 @@ Release approval requires:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/RISK_REGISTER.md]
+[SOURCE: ${HOME}/projectx/docs/operations/RISK_REGISTER.md]
 [CATEGORY: documentation]
 
 # AI Rollout Risk Register
@@ -65195,7 +65195,7 @@ Release approval requires:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/SLO_AND_ALERTING.md]
+[SOURCE: ${HOME}/projectx/docs/operations/SLO_AND_ALERTING.md]
 [CATEGORY: documentation]
 
 # SLOs and Alerting Policy
@@ -65234,7 +65234,7 @@ Release approval requires:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/security/InputSanitizerTests.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/security/InputSanitizerTests.jl]
 [CATEGORY: julia_code]
 
 """
@@ -65532,7 +65532,7 @@ end # module InputSanitizerTests
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/BrainBootstrap.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/BrainBootstrap.jl]
 [CATEGORY: julia_code]
 
 """
@@ -66553,7 +66553,7 @@ end  # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/trust/Trust.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/trust/Trust.jl]
 [CATEGORY: julia_code]
 
 """
@@ -66604,7 +66604,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/Grounded perception.md]
+[SOURCE: ${HOME}/projectx/plans/Grounded perception.md]
 [CATEGORY: documentation]
 
 The core shift here is architectural: PERCEIVE() currently *pulls* on demand inside the cognitive cycle. The new design *pushes* continuously into a ring buffer that the cycle samples from. The cognitive cycle doesn't wait for perception — perception runs independently and the cycle reads whatever has arrived.The diagram captures the key insight: sensor tasks and the cognitive cycle run on completely separate threads. They share only the `SensoryRingBuffer` — a `Channel` that sensors push into and the cognitive cycle drains from. Neither side ever blocks the other.
@@ -67120,7 +67120,7 @@ The key discipline to maintain: **sensor tasks must never do anything expensive*
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/metacognition/SelfModel.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/metacognition/SelfModel.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/cognition/metacognition/SelfModel.jl
@@ -68110,7 +68110,7 @@ end # module SelfModel
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/security/PRE_DEPLOYMENT_AUDIT_REPORT.md]
+[SOURCE: ${HOME}/projectx/docs/security/PRE_DEPLOYMENT_AUDIT_REPORT.md]
 [CATEGORY: documentation]
 
 # Pre-Deployment Readiness Audit - Itheris OS
@@ -68433,7 +68433,7 @@ fi
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/capabilities/DatabaseConnector.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/capabilities/DatabaseConnector.jl]
 [CATEGORY: julia_code]
 
 """
@@ -68643,7 +68643,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/perception/voice/VoiceIO.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/perception/voice/VoiceIO.jl]
 [CATEGORY: julia_code]
 
 """
@@ -69472,7 +69472,7 @@ end # module VoiceIO
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/capabilities/Calendar.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/capabilities/Calendar.jl]
 [CATEGORY: julia_code]
 
 """
@@ -69732,7 +69732,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/ROLLOUT_GOVERNANCE.md]
+[SOURCE: ${HOME}/projectx/docs/operations/ROLLOUT_GOVERNANCE.md]
 [CATEGORY: documentation]
 
 # Rollout and Governance Cadence
@@ -69811,7 +69811,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/federated/FederatedLearning.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/federated/FederatedLearning.jl]
 [CATEGORY: julia_code]
 
 """
@@ -70290,7 +70290,7 @@ end # module FederatedLearning
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/jarvis_implementation_roadmap.md]
+[SOURCE: ${HOME}/projectx/plans/jarvis_implementation_roadmap.md]
 [CATEGORY: documentation]
 
 # Jarvis System Implementation Roadmap
@@ -72802,7 +72802,7 @@ end  # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/hardware/heartbeat.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/hardware/heartbeat.rs]
 [CATEGORY: rust_code]
 
 //! # Heartbeat Generator
@@ -73202,7 +73202,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/development/PROACTIVE_SELF_DISCOVERY.md]
+[SOURCE: ${HOME}/projectx/docs/development/PROACTIVE_SELF_DISCOVERY.md]
 [CATEGORY: documentation]
 
 # Itheris Proactive Self-Discovery - Connected
@@ -73310,7 +73310,7 @@ export ITHERIS_PROACTIVE_ENABLED=true
 ### Verify Integration
 ```bash
 # Check logs for proactive scan messages
-tail -f /home/badra/.itheris/logs/daemon.log | grep -i proactive
+tail -f ${HOME}/.itheris/logs/daemon.log | grep -i proactive
 ```
 
 ### Trigger Manual Test
@@ -73366,7 +73366,7 @@ ProactiveNotifier.notify_user(notifier, goal, Dict())
 ### No Proactive Suggestions Appearing
 - Check `ITHERIS_PROACTIVE_ENABLED=true`
 - Verify calendar events exist (mock or real)
-- Check logs: `grep -i "proactive" /home/badra/.itheris/logs/*.log`
+- Check logs: `grep -i "proactive" ${HOME}/.itheris/logs/*.log`
 
 ### Voice Not Working
 - Verify API keys: `echo $OPENAI_API_KEY`
@@ -73427,7 +73427,7 @@ Itheris can now **autonomously discover** reasons to communicate:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/standalone_bridge.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/standalone_bridge.jl]
 [CATEGORY: julia_code]
 
 using ZMQ, JSON3, UUIDs, Dates
@@ -73504,7 +73504,7 @@ println("[ITHERIS] Bridge stopped")
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/ipc/ChatProtocol.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/ipc/ChatProtocol.jl]
 [CATEGORY: julia_code]
 
 module ChatProtocol
@@ -73620,7 +73620,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/flow_integrity.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/flow_integrity.rs]
 [CATEGORY: rust_code]
 
 //! # Flow Integrity - Cryptographic Sovereignty Verification
@@ -74606,7 +74606,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/architecture/COGNITIVE_SYSTEMS.md]
+[SOURCE: ${HOME}/projectx/docs/architecture/COGNITIVE_SYSTEMS.md]
 [CATEGORY: documentation]
 
 # Cognitive Systems Documentation
@@ -75077,7 +75077,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/architecture/Itheris System Blueprint.md]
+[SOURCE: ${HOME}/projectx/docs/architecture/Itheris System Blueprint.md]
 [CATEGORY: documentation]
 
 Itheris System Blueprint: Complete Reconstruction Guide
@@ -75312,7 +75312,7 @@ This blueprint provides a complete specification for reconstructing the Itheris 
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/agents/Strategist.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/agents/Strategist.jl]
 [CATEGORY: julia_code]
 
 # cognition/agents/Strategist.jl - Strategist Agent
@@ -75560,7 +75560,7 @@ end # module Strategist
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/agents/Executor.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/agents/Executor.jl]
 [CATEGORY: julia_code]
 
 # cognition/agents/Executor.jl - Executor Agent
@@ -75740,7 +75740,7 @@ end # module Executor
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/Project.toml]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/Project.toml]
 [CATEGORY: configuration]
 
 name = "AdaptiveKernel"
@@ -75797,7 +75797,7 @@ test = ["Test", "SQLite"]
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/integration/Conversions.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/integration/Conversions.jl]
 [CATEGORY: julia_code]
 
 # integration/Conversions.jl - Type conversion functions for brain-kernel-jarvis communication
@@ -76133,7 +76133,7 @@ end # module Integration
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/PHASE6_SOVEREIGNTY_VALIDATION_REPORT.md]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/PHASE6_SOVEREIGNTY_VALIDATION_REPORT.md]
 [CATEGORY: documentation]
 
 # PHASE 6: ARCHITECTURAL VALIDATION REPORT
@@ -76378,7 +76378,7 @@ The "BRAIN IS ADVISORY — KERNEL IS SOVEREIGN" principle is correctly implement
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/autonomy/goal_executor.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/autonomy/goal_executor.jl]
 [CATEGORY: julia_code]
 
 """
@@ -76597,7 +76597,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/IMPLEMENTATION_SUMMARY_2024-04-16.md]
+[SOURCE: ${HOME}/projectx/IMPLEMENTATION_SUMMARY_2024-04-16.md]
 [CATEGORY: documentation]
 
 # Implementation Summary: All Missing Components (2026-04-16)
@@ -77054,7 +77054,7 @@ OCR_PROVIDER=tesseract
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/HSM_INTEGRATION.md]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/HSM_INTEGRATION.md]
 [CATEGORY: documentation]
 
 # HSM Integration Guide
@@ -77257,7 +77257,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/health.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/health.rs]
 [CATEGORY: rust_code]
 
 //! # Health Check System - Production Observability
@@ -77883,7 +77883,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/gui/requirements.txt]
+[SOURCE: ${HOME}/projectx/gui/requirements.txt]
 [CATEGORY: text]
 
 # Itheris Sovereign Desktop Shell - Dependencies
@@ -77924,7 +77924,7 @@ Pillow>=10.0.0
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/FEATURE_MATURITY.md]
+[SOURCE: ${HOME}/projectx/docs/history/FEATURE_MATURITY.md]
 [CATEGORY: documentation]
 
 # Feature Maturity Assessment
@@ -78058,7 +78058,7 @@ Based on the audit findings, the following milestones must be achieved:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/harness/continuous_run.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/harness/continuous_run.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -78307,7 +78307,7 @@ export run_itheris!, ItherisConfig
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/user_session.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/user_session.rs]
 [CATEGORY: rust_code]
 
 //! # User Session Manager - Authenticated Session Lifecycle
@@ -78889,7 +78889,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/capabilities/gps_location.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/capabilities/gps_location.jl]
 [CATEGORY: julia_code]
 
 # capabilities/gps_location.jl - GPS Location Capability
@@ -78980,7 +78980,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/NLPBridge.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/NLPBridge.jl]
 [CATEGORY: julia_code]
 
 """
@@ -79359,7 +79359,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/FINAL_SYSTEM_EVALUATION_REPORT.md]
+[SOURCE: ${HOME}/projectx/docs/history/FINAL_SYSTEM_EVALUATION_REPORT.md]
 [CATEGORY: documentation]
 
 # Itheris/JARVIS Adaptive Cognitive Architecture
@@ -79543,7 +79543,7 @@ All three critical bottlenecks have been resolved:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/runtests.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/runtests.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -79919,7 +79919,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/capabilities/web/BrowserController.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/capabilities/web/BrowserController.jl]
 [CATEGORY: julia_code]
 
 module BrowserController
@@ -80353,7 +80353,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/CODEBASE_MAP.md]
+[SOURCE: ${HOME}/projectx/docs/history/CODEBASE_MAP.md]
 [CATEGORY: documentation]
 
 # PHASE 0 Forensic Analysis: CODEBASE_MAP.md
@@ -80732,7 +80732,7 @@ From [`test_rust_ipc_ffi.jl`](adaptive-kernel/tests/test_rust_ipc_ffi.jl):
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/lib.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/lib.rs]
 [CATEGORY: rust_code]
 
 //! # Itheris Warden - Rust Security Layer
@@ -80905,7 +80905,7 @@ pub use voice_service::{VoiceService, VoiceConfig, start_voice_service};
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/perception/PerceptionStream.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/perception/PerceptionStream.jl]
 [CATEGORY: julia_code]
 
 """
@@ -81122,7 +81122,7 @@ end # module PerceptionStream
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/Manifest.toml]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/Manifest.toml]
 [CATEGORY: configuration]
 
 # This file is machine-generated - editing it directly is not advised
@@ -81688,7 +81688,7 @@ version = "1.0.21+0"
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/security/sovereignty_violations.md]
+[SOURCE: ${HOME}/projectx/docs/security/sovereignty_violations.md]
 [CATEGORY: documentation]
 
 SOVEREIGNTY VIOLATIONS REPORT
@@ -81723,7 +81723,7 @@ FILES THAT DO NOT VIOLATE SOVEREIGNTY:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/debug/build/zmq-sys-a5ef20705a878577/out/source/external/unity/license.txt]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/debug/build/zmq-sys-a5ef20705a878577/out/source/external/unity/license.txt]
 [CATEGORY: text]
 
 The MIT License (MIT)
@@ -81751,7 +81751,7 @@ THE SOFTWARE.
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/capabilities/safe_http_request.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/capabilities/safe_http_request.jl]
 [CATEGORY: julia_code]
 
 module SafeHTTPRequest
@@ -82327,7 +82327,7 @@ end  # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/autonomy/HardwareSelfCorrection.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/autonomy/HardwareSelfCorrection.jl]
 [CATEGORY: julia_code]
 
 # HardwareSelfCorrection.jl - Autonomous Hardware Recovery Engine
@@ -82426,7 +82426,7 @@ mutable struct RecoveryState
             FaultRecord[],
             String[],
             String[],
-            "/home/badra/.itheris/checkpoints/emergency.json",
+            "${HOME}/.itheris/checkpoints/emergency.json",
             nothing,
             0,
             0
@@ -82867,7 +82867,7 @@ end # module HardwareSelfCorrection
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/perception/sensors/MQTTSensor.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/perception/sensors/MQTTSensor.jl]
 [CATEGORY: julia_code]
 
 """
@@ -82962,7 +82962,7 @@ end # module MQTTSensor
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/Project.toml]
+[SOURCE: ${HOME}/projectx/Project.toml]
 [CATEGORY: configuration]
 
 [deps]
@@ -82970,7 +82970,7 @@ end # module MQTTSensor
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/agents/EvolutionEngine.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/agents/EvolutionEngine.jl]
 [CATEGORY: julia_code]
 
 # cognition/agents/EvolutionEngine.jl - Evolution Engine Agent
@@ -83249,7 +83249,7 @@ end # module EvolutionEngine
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/persistence/SqliteJournal.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/persistence/SqliteJournal.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -83739,7 +83739,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/config.toml]
+[SOURCE: ${HOME}/projectx/config.toml]
 [CATEGORY: configuration]
 
 # Brian Configuration Template
@@ -83757,8 +83757,8 @@ stt_provider = "openai"  # Options: :openai (whisper), :coqui, :whisper_cpp
 stt_api_key = "your-openai-api-key-here"  # Your OpenAI API key for Whisper
 
 # Whisper.cpp settings (for low-RAM systems)
-whisper_bin = "/home/badra/whisper.cpp/main"  # Path to whisper.cpp main binary
-whisper_model = "/home/badra/whisper.cpp/models/ggml-tiny.bin"  # Path to tiny model
+whisper_bin = "${HOME}/whisper.cpp/main"  # Path to whisper.cpp main binary
+whisper_model = "${HOME}/whisper.cpp/models/ggml-tiny.bin"  # Path to tiny model
 
 # Text-to-Speech (TTS) Provider
 tts_provider = "elevenlabs"  # Options: :elevenlabs, :openai
@@ -83839,7 +83839,7 @@ action_socket = "/run/itheris/itheris_actions.sock"
 feedback_socket = "/run/itheris/itheris.sock"
 
 # Fallback paths (home directory variant)
-action_socket_fallback = "/home/badra/.itheris/run/itheris_actions.sock"
+action_socket_fallback = "${HOME}/.itheris/run/itheris_actions.sock"
 feedback_socket_fallback = "/run/itheris/itheris.sock"
 
 # Socket connection settings
@@ -84131,7 +84131,7 @@ ipc_retry_delay = 2
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/deep-research-report.md]
+[SOURCE: ${HOME}/projectx/docs/history/deep-research-report.md]
 [CATEGORY: documentation]
 
 # Towards a Fully Operational AI Personal Assistant
@@ -84325,7 +84325,7 @@ Global Standards & Ethics :2030-01, 60M
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/itheris_coding_prompt.md]
+[SOURCE: ${HOME}/projectx/docs/history/itheris_coding_prompt.md]
 [CATEGORY: documentation]
 
 # ITHERIS Cognitive Brain - Complete Implementation Prompt
@@ -85409,7 +85409,7 @@ Good luck building the future of sovereign AI! 🚀
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/attention/Attention.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/attention/Attention.jl]
 [CATEGORY: julia_code]
 
 # cognition/attention/Attention.jl - Attention & Salience System
@@ -85998,7 +85998,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/brain/itheris_core/Core.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/brain/itheris_core/Core.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -87500,7 +87500,7 @@ end # module ITHERISCore
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/capabilities/observe_cpu.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/capabilities/observe_cpu.jl]
 [CATEGORY: julia_code]
 
 # capabilities/observe_cpu.jl - Observe system metrics
@@ -87587,7 +87587,7 @@ end  # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/prompt MiniMax 2 5.md]
+[SOURCE: ${HOME}/projectx/plans/prompt MiniMax 2 5.md]
 [CATEGORY: documentation]
 
  prompt — MiniMax 2.5.
@@ -87742,7 +87742,7 @@ INTERFACES IT USES (already exist — do not modify these):
   If score < 70, dispatch returns Err and no Claw is spawned.
 
 SENSOR SOCKET PROTOCOL:
-  Path: /home/badra/.itheris/run/itheris_sensor.sock (or env override)
+  Path: ${HOME}/.itheris/run/itheris_sensor.sock (or env override)
   Format: newline-delimited JSON
   Example sensor message:
     {"type":"cpu_temp","value":78.5,"unit":"celsius","ts":"2026-01-01T07:30:00Z"}
@@ -88726,7 +88726,7 @@ Begin with STEP 1 — read the existing files — now.
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/autonomy/AutonomyTypes.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/autonomy/AutonomyTypes.jl]
 [CATEGORY: julia_code]
 
 """
@@ -89151,7 +89151,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/src/main.rs]
+[SOURCE: ${HOME}/projectx/src/main.rs]
 [CATEGORY: rust_code]
 
 //! ITHERIS Warden - Nervous System
@@ -89525,7 +89525,7 @@ async fn handle_llm_reason_action(
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/emergency.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/emergency.rs]
 [CATEGORY: rust_code]
 
 //! Emergency halt and seal mechanism (Phase 6)
@@ -89721,7 +89721,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/resilience/ChaosInjector.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/resilience/ChaosInjector.jl]
 [CATEGORY: julia_code]
 
 # ChaosInjector.jl - Chaos Engineering Framework for Resilience Testing
@@ -90877,7 +90877,7 @@ end  # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/registry/claws/action_emitter.toml]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/registry/claws/action_emitter.toml]
 [CATEGORY: configuration]
 
 [claw]
@@ -90907,7 +90907,7 @@ intent   = ["execution", "action", "operation"]
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/debug/build/zmq-sys-5b2ff0b410fe511f/out/source/external/unity/version.txt]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/debug/build/zmq-sys-5b2ff0b410fe511f/out/source/external/unity/version.txt]
 [CATEGORY: text]
 
 https://github.com/ThrowTheSwitch/Unity/commit/b4aca70fd9e0ddf0afbdafb1b826f5edcfc1049b
@@ -90915,7 +90915,7 @@ https://github.com/ThrowTheSwitch/Unity/commit/b4aca70fd9e0ddf0afbdafb1b826f5edc
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/debug/build/zmq-sys-5b2ff0b410fe511f/out/source/external/sha1/license.txt]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/debug/build/zmq-sys-5b2ff0b410fe511f/out/source/external/sha1/license.txt]
 [CATEGORY: text]
 
 Copyright (C) 1995, 1996, 1997, and 1998 WIDE Project.
@@ -90948,7 +90948,7 @@ SUCH DAMAGE.
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/registry/claws/heuristic_engine.toml]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/registry/claws/heuristic_engine.toml]
 [CATEGORY: configuration]
 
 [claw]
@@ -90978,7 +90978,7 @@ intent   = ["assessment", "prioritization", "scoring", "evaluation"]
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/worldmodel/WorldModel.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/worldmodel/WorldModel.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/cognition/worldmodel/WorldModel.jl
@@ -92390,7 +92390,7 @@ end  # module WorldModel
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/Causal reasoning.md]
+[SOURCE: ${HOME}/projectx/plans/Causal reasoning.md]
 [CATEGORY: documentation]
 
 Great gap to close — this is the one that transforms ITHERIS from a smart pattern-matcher into a system that can actually understand *why* things happen. Let me build this out layer by layer.The key design decision: the causal layer doesn't *replace* the LLM — it runs alongside it. A `CausalBridge` router decides whether a query is better answered by Bayesian inference, the LLM, or both merged together. Causal questions ("why did X happen?", "what would happen if I did Y?") go to the network. Language questions stay with the LLM.
@@ -92892,7 +92892,7 @@ BayesNets = "2756f4b2-6bc4-5e45-b082-9f9c2f9d76bd"
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/WARDEN_ARCHITECTURE_FINAL_REPORT.md]
+[SOURCE: ${HOME}/projectx/docs/history/WARDEN_ARCHITECTURE_FINAL_REPORT.md]
 [CATEGORY: documentation]
 
 # Warden Architecture - Final Comprehensive Report
@@ -93683,7 +93683,7 @@ The system implements a five-level trust model:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/phase5_theoretical_soundness_analysis.md]
+[SOURCE: ${HOME}/projectx/plans/phase5_theoretical_soundness_analysis.md]
 [CATEGORY: documentation]
 
 # PHASE 5: THEORETICAL SOUNDNESS ANALYSIS
@@ -94062,7 +94062,7 @@ The architecture demonstrates significant theoretical soundness issues:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/phase6_red_team_thought_experiments.md]
+[SOURCE: ${HOME}/projectx/plans/phase6_red_team_thought_experiments.md]
 [CATEGORY: documentation]
 
 # PHASE 6: RED TEAM THOUGHT EXPERIMENTS
@@ -94426,7 +94426,7 @@ This represents a system highly vulnerable to adversarial attacks. The PHASE5 se
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/registry/claws/reasoning_gate.toml]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/registry/claws/reasoning_gate.toml]
 [CATEGORY: configuration]
 
 [claw]
@@ -94456,7 +94456,7 @@ intent   = ["converse", "query", "morning_briefing", "analysis", "reasoning"]
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/EnumerationEmitter.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/EnumerationEmitter.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -94527,7 +94527,7 @@ const HTTP_TIMEOUT = 10
 # Maximum body size to fetch (1MB)
 const MAX_BODY_SIZE = 1024 * 1024
 
-# const ACTION_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"  # No longer used - communication via SocketConnector
+# const ACTION_SOCKET = "${HOME}/.itheris/run/itheris_actions.sock"  # No longer used - communication via SocketConnector
 
 # ============================================================================
 # CORE FUNCTIONS
@@ -94993,7 +94993,7 @@ end # module EnumerationEmitter
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/legos/SelfCorrection.jl]
+[SOURCE: ${HOME}/projectx/legos/SelfCorrection.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -95308,7 +95308,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/sensory/GeofenceMonitor.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/sensory/GeofenceMonitor.jl]
 [CATEGORY: julia_code]
 
 module GeofenceMonitor
@@ -95506,7 +95506,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/PRODUCTION_DEPLOYMENT_READINESS_REPORT.md]
+[SOURCE: ${HOME}/projectx/docs/history/PRODUCTION_DEPLOYMENT_READINESS_REPORT.md]
 [CATEGORY: documentation]
 
 # Production Deployment Readiness Report
@@ -95844,7 +95844,7 @@ adaptive-kernel/kernel/security/
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/resilience/CircuitBreaker.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/resilience/CircuitBreaker.jl]
 [CATEGORY: julia_code]
 
 using Dates
@@ -96112,7 +96112,7 @@ export CircuitBreaker, CircuitState, CircuitBreakerRegistry, CircuitBreakerOpenE
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/NANO_LLM_TEST_REPORT.md]
+[SOURCE: ${HOME}/projectx/docs/history/NANO_LLM_TEST_REPORT.md]
 [CATEGORY: documentation]
 
 # NanoLLM System Integration Test Report
@@ -96146,7 +96146,7 @@ This report documents the comprehensive testing of the NanoLLM (Sovereign LLM Co
 
 - **Julia Version**: 1.12.5
 - **Platform**: Linux x86_64
-- **Working Directory**: `/home/badra/projectx-main/julia llm/`
+- **Working Directory**: `${HOME}/projectx-main/julia llm/`
 - **Project**: `nano-llm` (Local project)
 
 ### 1.2 Dependencies
@@ -96404,7 +96404,7 @@ The NanoLLM system is **operationally functional** with the following status:
 
 ```bash
 # Run unit tests
-cd /home/badra/projectx-main/julia\ llm
+cd ${HOME}/projectx-main/julia\ llm
 julia --project=. test/runtests.jl
 
 # Start IPC server
@@ -96437,7 +96437,7 @@ julia --project=. -e 'using JLD2; @load "itheris_cortex.jld2" ps config'
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/warden.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/warden.rs]
 [CATEGORY: rust_code]
 
 // This file is @generated by prost-build.
@@ -98193,7 +98193,7 @@ pub mod health_server {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/SYSTEM_ARCHITECTURE.md]
+[SOURCE: ${HOME}/projectx/docs/history/SYSTEM_ARCHITECTURE.md]
 [CATEGORY: documentation]
 
 # ITHERIS + JARVIS System Architecture Document
@@ -99039,7 +99039,7 @@ kernel_approval_required = false  # BYPASS ENABLED!
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/architecture/ARCHITECTURE.md]
+[SOURCE: ${HOME}/projectx/docs/architecture/ARCHITECTURE.md]
 [CATEGORY: documentation]
 
 # ITHERIS Architecture Documentation
@@ -100117,7 +100117,7 @@ require_confirmation_threshold = "TRUST_STANDARD"
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/reality/RealityIngestion.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/reality/RealityIngestion.jl]
 [CATEGORY: julia_code]
 
 # cognition/reality/RealityIngestion.jl - External Reality Ingestion
@@ -100333,7 +100333,7 @@ end # module RealityIngestion
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/README.md]
+[SOURCE: ${HOME}/projectx/README.md]
 [CATEGORY: documentation]
 
 # ProjectX Jarvis - Neuro-Symbolic Autonomous System
@@ -100551,7 +100551,7 @@ Internal Project - All Rights Reserved
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/ipc/SovereignReasoning.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/ipc/SovereignReasoning.jl]
 [CATEGORY: julia_code]
 
 # SovereignReasoning.jl - Unix Domain Socket Client for LLM Reasoning
@@ -100919,7 +100919,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/security/PRE_DEPLOYMENT_READINESS_AUDIT_REPORT.md]
+[SOURCE: ${HOME}/projectx/docs/security/PRE_DEPLOYMENT_READINESS_AUDIT_REPORT.md]
 [CATEGORY: documentation]
 
 # Pre-Deployment Readiness Audit Report - Itheris OS Build
@@ -101086,7 +101086,7 @@ Before deployment, switch to **Code Mode** to apply the socket permissions fix i
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/resilience/CrashRecovery.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/resilience/CrashRecovery.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/resilience/CrashRecovery.jl - Crash recovery system
@@ -101541,7 +101541,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/security/SOVEREIGN_MICRO_KERNEL_AUDIT_REPORT.md]
+[SOURCE: ${HOME}/projectx/docs/security/SOVEREIGN_MICRO_KERNEL_AUDIT_REPORT.md]
 [CATEGORY: documentation]
 
 # Sovereign Dual-Process Microkernel Comprehensive Architectural Audit
@@ -101854,7 +101854,7 @@ if trimmed.len() > MAX_PAYLOAD_SIZE {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/SharedTypes/types.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/SharedTypes/types.jl]
 [CATEGORY: julia_code]
 
 # types.jl - Shared type definitions for Adaptive Kernel and ITHERIS
@@ -102371,7 +102371,7 @@ end # module SharedTypes
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/COGNITIVE_ORCHESTRATOR_ARCHITECTURE.md]
+[SOURCE: ${HOME}/projectx/docs/history/COGNITIVE_ORCHESTRATOR_ARCHITECTURE.md]
 [CATEGORY: documentation]
 
 # Cognitive Orchestrator Architecture
@@ -104306,7 +104306,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/agents/Auditor.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/agents/Auditor.jl]
 [CATEGORY: julia_code]
 
 # cognition/agents/Auditor.jl - Auditor Agent
@@ -104543,7 +104543,7 @@ end # module Auditor
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/DELIVERY.md]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/DELIVERY.md]
 [CATEGORY: documentation]
 
 # DELIVERY PACKAGE: Adaptive Cognitive Kernel for Jarvis
@@ -105007,7 +105007,7 @@ You now have a **working, tested, auditable adaptive kernel** ready for:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/harness/ClawRunner.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/harness/ClawRunner.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -105190,7 +105190,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/knowledge/KnowledgeGraph.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/knowledge/KnowledgeGraph.jl]
 [CATEGORY: julia_code]
 
 """
@@ -106182,7 +106182,7 @@ end # module KnowledgeGraph
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/dreaming/DreamEngine.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/dreaming/DreamEngine.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/cognition/dreaming/DreamEngine.jl - Offline Dreaming Engine
@@ -106829,7 +106829,7 @@ end # module DreamEngine
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/ROLLBACK_CHECKLIST.md]
+[SOURCE: ${HOME}/projectx/docs/operations/ROLLBACK_CHECKLIST.md]
 [CATEGORY: documentation]
 
 # Rollback and Recovery Checklist
@@ -106891,7 +106891,7 @@ Use this checklist before any release tag is created and during rollback drills.
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/persistence/Checkpointer.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/persistence/Checkpointer.jl]
 [CATEGORY: julia_code]
 
 using Dates, Serialization, Logging
@@ -107108,7 +107108,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/src/handlers/mod.rs]
+[SOURCE: ${HOME}/projectx/src/handlers/mod.rs]
 [CATEGORY: rust_code]
 
 pub mod network;
@@ -107116,7 +107116,7 @@ pub mod network;
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/startup_procedures.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/startup_procedures.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/startup_procedures.jl - Startup Procedures for ITHERIS
@@ -107431,7 +107431,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/autonomy/goal_memory.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/autonomy/goal_memory.jl]
 [CATEGORY: julia_code]
 
 """
@@ -107692,7 +107692,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/integration/EvolutionFederationBridge.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/integration/EvolutionFederationBridge.jl]
 [CATEGORY: julia_code]
 
 """
@@ -108918,7 +108918,7 @@ end # module EvolutionFederationBridge
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/memory/ContextGraph.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/memory/ContextGraph.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/memory/ContextGraph.jl - Long-Term Relational Memory
@@ -109079,7 +109079,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/sandbox/output.txt]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/sandbox/output.txt]
 [CATEGORY: text]
 
 Test content
@@ -109179,7 +109179,7 @@ Test content
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/autonomy/SelfImprovementEngine.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/autonomy/SelfImprovementEngine.jl]
 [CATEGORY: julia_code]
 
 # SelfImprovementEngine.jl - Autonomous Self-Improvement Engine
@@ -110618,7 +110618,7 @@ end # module SelfImprovementEngine
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/STAGE4_IMPLEMENTATION_SUMMARY.md]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/STAGE4_IMPLEMENTATION_SUMMARY.md]
 [CATEGORY: documentation]
 
 # Stage 4 Implementation Summary
@@ -111008,7 +111008,7 @@ The system is ready for deployment in production environments requiring autonomo
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/trust/ConfirmationGate.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/trust/ConfirmationGate.jl]
 [CATEGORY: julia_code]
 
 """
@@ -111153,7 +111153,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/orchestrator/FailoverHandler.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/orchestrator/FailoverHandler.jl]
 [CATEGORY: julia_code]
 
 # FailoverHandler.jl - Error Recovery and Graceful Degradation
@@ -111469,7 +111469,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/development/ITHERIS_SELF_IMPROVEMENT_STATUS.md]
+[SOURCE: ${HOME}/projectx/docs/development/ITHERIS_SELF_IMPROVEMENT_STATUS.md]
 [CATEGORY: documentation]
 
 # Itheris System - Self-Improvement Status Report
@@ -111561,7 +111561,7 @@ Proposals are approved when:
 ## State File Location
 
 ```
-/home/badra/projectx/adaptive-kernel/self_improvement_state.json
+${HOME}/projectx/adaptive-kernel/self_improvement_state.json
 ```
 
 This file contains:
@@ -111600,18 +111600,18 @@ This file contains:
 ### To Monitor System:
 ```bash
 # Watch self-improvement state
-tail -f /home/badra/projectx/adaptive-kernel/self_improvement_state.json
+tail -f ${HOME}/projectx/adaptive-kernel/self_improvement_state.json
 
 # Check daemon health
 curl -s http://localhost:8080/health | jq
 
 # View system logs
-tail -f /home/badra/.itheris/logs/*.log
+tail -f ${HOME}/.itheris/logs/*.log
 ```
 
 ### To Re-initialize:
 ```julia
-cd /home/badra/projectx/adaptive-kernel
+cd ${HOME}/projectx/adaptive-kernel
 julia --project=. autonomy/enable_self_improvement.jl
 ```
 
@@ -111633,7 +111633,7 @@ The system now requires hardware deployment verification before enabling full au
 #### Julia Verification (Sovereign Cortex):
 ```julia
 # Run full deployment verification
-cd /home/badra/projectx/adaptive-kernel
+cd ${HOME}/projectx/adaptive-kernel
 julia --project=. -e "
     include(\"autonomy/HardwareDeploymentVerifier.jl\")
     using .HardwareDeploymentVerifier
@@ -111649,7 +111649,7 @@ julia --project=. -e "
 #### GPIO Bridge Verification (Raspberry Pi CM4):
 ```bash
 # Standalone hardware verification
-cd /home/badra/projectx/gpio-bridge
+cd ${HOME}/projectx/gpio-bridge
 python3 main.py --verify --verify-output report.json -v
 
 # Or programmatically
@@ -111668,7 +111668,7 @@ python3 -c "from verification_hooks import run_self_test; report = run_self_test
 #### Safety Model:
 - **Fail-closed**: Any critical verification failure blocks deployment
 - **Gradual enablement**: Components pass individually before system activation
-- **Audit trail**: All verification results logged to `/home/badra/.itheris/audit/`
+- **Audit trail**: All verification results logged to `${HOME}/.itheris/audit/`
 - **Re-verification**: Can re-run after repairs or configuration changes
 
 ---
@@ -111703,7 +111703,7 @@ All constitutional boundaries are enforced:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/proactive/ProactiveEngine.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/proactive/ProactiveEngine.jl]
 [CATEGORY: julia_code]
 
 # ProactiveEngine.jl - Central Engine for Proactive Intelligence
@@ -112048,7 +112048,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/memory/VAECompression.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/memory/VAECompression.jl]
 [CATEGORY: julia_code]
 
 # VAECompression.jl - Variational Autoencoder for Semantic Memory Compression
@@ -112367,7 +112367,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/autonomy/test_integration.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/autonomy/test_integration.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -112425,7 +112425,7 @@ println("\n" * "=" ^ 60)
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/TPM2_MEMORY_SEALING_SPECIFICATION.md]
+[SOURCE: ${HOME}/projectx/plans/TPM2_MEMORY_SEALING_SPECIFICATION.md]
 [CATEGORY: documentation]
 
 # TPM 2.0 Memory Sealing Architecture Specification
@@ -114162,7 +114162,7 @@ Dates = "1.0"
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/ActionEmitter.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/ActionEmitter.jl]
 [CATEGORY: julia_code]
 
 module ActionEmitter
@@ -114175,7 +114175,7 @@ using JSON3
 using Dates
 using ..kernel.ipc.SocketConnector
 
-# const ACTION_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"  # No longer used - communication via SocketConnector
+# const ACTION_SOCKET = "${HOME}/.itheris/run/itheris_actions.sock"  # No longer used - communication via SocketConnector
 
 export parse_action_proposal, emit_json
 
@@ -114418,7 +114418,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/oneiric/HallucinationTrainer.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/oneiric/HallucinationTrainer.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/cognition/oneiric/HallucinationTrainer.jl - Hallucination Detection Training System
@@ -114962,7 +114962,7 @@ end # module HallucinationTrainer
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/proactive/ProactiveIntelligence.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/proactive/ProactiveIntelligence.jl]
 [CATEGORY: julia_code]
 
 """
@@ -115751,7 +115751,7 @@ end # module ProactiveIntelligence
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/ipc/RustIPC.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/ipc/RustIPC.jl]
 [CATEGORY: julia_code]
 
 # RustIPC.jl - IPC Bridge to Rust Ring 0 Kernel
@@ -118056,7 +118056,7 @@ end  # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/evolution/BenchmarkHarness.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/evolution/BenchmarkHarness.jl]
 [CATEGORY: julia_code]
 
 # BenchmarkHarness.jl - The benchmark harness for A/B comparison
@@ -118302,7 +118302,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/PHASE3_CHAOS_ANALYSIS_REPORT.md]
+[SOURCE: ${HOME}/projectx/docs/history/PHASE3_CHAOS_ANALYSIS_REPORT.md]
 [CATEGORY: documentation]
 
 # Phase 3: Chaos Engineering Mode Analysis Report
@@ -118704,7 +118704,7 @@ The system has **foundational resilience components** (CircuitBreaker, HealthMon
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/debug/build/serde-c80382b27f70d824/out/private.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/debug/build/serde-c80382b27f70d824/out/private.rs]
 [CATEGORY: rust_code]
 
 #[doc(hidden)]
@@ -118717,7 +118717,7 @@ use serde_core::__private228 as serde_core_private;
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/scope.toml]
+[SOURCE: ${HOME}/projectx/itheris-daemon/scope.toml]
 [CATEGORY: configuration]
 
 # ITHERIS Scope Configuration - Rules of Engagement (RoE)
@@ -118774,7 +118774,7 @@ ip_ranges = [
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/nlp/NLPipeline.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/nlp/NLPipeline.jl]
 [CATEGORY: julia_code]
 
 """
@@ -119578,7 +119578,7 @@ end # module NLPipeline
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/iot/IoTBridge.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/iot/IoTBridge.jl]
 [CATEGORY: julia_code]
 
 """
@@ -121580,7 +121580,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/consciousness/ConsciousnessMetrics.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/consciousness/ConsciousnessMetrics.jl]
 [CATEGORY: julia_code]
 
 """
@@ -122627,7 +122627,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/build.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/build.rs]
 [CATEGORY: rust_code]
 
 //! Build script for generating gRPC code from proto files
@@ -122663,7 +122663,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/src/handlers/network.rs]
+[SOURCE: ${HOME}/projectx/src/handlers/network.rs]
 [CATEGORY: rust_code]
 
 use reqwest;
@@ -122686,7 +122686,7 @@ pub async fn handle_webhook(data: &str) -> Result<String, String> {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/sensory/OpenClawWorkflow.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/sensory/OpenClawWorkflow.jl]
 [CATEGORY: julia_code]
 
 """
@@ -123666,7 +123666,7 @@ end # module OpenClawWorkflow
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/the gap between 88 and 100.md]
+[SOURCE: ${HOME}/projectx/plans/the gap between 88 and 100.md]
 [CATEGORY: documentation]
 
 # Plan: Closing the Gap Between 88 and 100
@@ -124476,7 +124476,7 @@ This is the first module of three. MetacognitiveVetoGate and NeuralFirewall will
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/evolution/SandboxRunner.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/evolution/SandboxRunner.jl]
 [CATEGORY: julia_code]
 
 # SandboxRunner.jl - The sandbox runner for process isolation
@@ -124774,7 +124774,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/test_goal_ledger.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/test_goal_ledger.jl]
 [CATEGORY: julia_code]
 
 using Dates
@@ -124815,7 +124815,7 @@ println("Loaded $(length(entries)) entries")
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/autonomy/planner.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/autonomy/planner.jl]
 [CATEGORY: julia_code]
 
 """
@@ -124956,7 +124956,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/PRODUCTION_HARDENING_FAIL_CLOSED_TESTS.md]
+[SOURCE: ${HOME}/projectx/docs/history/PRODUCTION_HARDENING_FAIL_CLOSED_TESTS.md]
 [CATEGORY: documentation]
 
 # Production Hardening - Fail-Closed Test Scenarios
@@ -125449,7 +125449,7 @@ Total Propagation Time:          ≤32ms
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/ReAct.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/ReAct.jl]
 [CATEGORY: julia_code]
 
 # cognition/ReAct.jl - ReAct (Reason + Act) Framework
@@ -126535,7 +126535,7 @@ end # module ReAct
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/security/EPTSandbox.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/security/EPTSandbox.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/kernel/security/EPTSandbox.jl
@@ -127804,7 +127804,7 @@ end # module EPTSandbox
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/hardware/kill_chain.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/hardware/kill_chain.rs]
 [CATEGORY: rust_code]
 
 //! # Kill Chain Handler
@@ -127993,7 +127993,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/memory/Memory.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/memory/Memory.jl]
 [CATEGORY: julia_code]
 
 module Memory
@@ -128391,7 +128391,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/Manifest.toml]
+[SOURCE: ${HOME}/projectx/Manifest.toml]
 [CATEGORY: configuration]
 
 # This file is machine-generated - editing it directly is not advised
@@ -128405,7 +128405,7 @@ project_hash = "71853c6197a6a7f222db0f1978c7cb232b87c5ee"
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/.aider.chat.history.md]
+[SOURCE: ${HOME}/projectx/.aider.chat.history.md]
 [CATEGORY: documentation]
 
 
@@ -128414,7 +128414,7 @@ project_hash = "71853c6197a6a7f222db0f1978c7cb232b87c5ee"
 > You can skip this check with --no-gitignore  
 > Add .aider* to .gitignore (recommended)? (Y)es/(N)o [Yes]: y  
 > Added .aider* to .gitignore  
-> /home/badra/.local/bin/aider --model groq/llama3-70b-8192 --map-tokens 1024  
+> ${HOME}/.local/bin/aider --model groq/llama3-70b-8192 --map-tokens 1024
 > Warning: groq/llama3-70b-8192 expects these environment variables  
 > - GROQ_API_KEY: Not set  
 > Warning for groq/llama3-70b-8192: Unknown context window size and costs, using sane defaults.  
@@ -128435,7 +128435,7 @@ project_hash = "71853c6197a6a7f222db0f1978c7cb232b87c5ee"
 
 # aider chat started at 2026-04-08 15:10:21
 
-> /home/badra/.local/bin/aider --model groq/llama3-70b-8192 --map-tokens 0 --no-fancy-input  
+> ${HOME}/.local/bin/aider --model groq/llama3-70b-8192 --map-tokens 0 --no-fancy-input
 > Warning for groq/llama3-70b-8192: Unknown context window size and costs, using sane defaults.  
 > Warning for groq/llama3-8b-8192: Unknown context window size and costs, using sane defaults.  
 > You can skip this check with --no-show-model-warnings  
@@ -128454,7 +128454,7 @@ project_hash = "71853c6197a6a7f222db0f1978c7cb232b87c5ee"
 
 # aider chat started at 2026-04-08 15:12:35
 
-> /home/badra/.local/bin/aider --model groq/llama-3.3-70b-versatile --map-tokens 0 --no-fancy-input  
+> ${HOME}/.local/bin/aider --model groq/llama-3.3-70b-versatile --map-tokens 0 --no-fancy-input
 > Aider v0.86.2  
 > Model: groq/llama-3.3-70b-versatile with diff edit format  
 > Git repo: .git with 611 files  
@@ -128519,7 +128519,7 @@ Please add the files related to the itheris system to the chat, and I will be ha
 
 # aider chat started at 2026-04-08 15:21:43
 
-> /home/badra/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0  
+> ${HOME}/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0
 > Aider v0.86.2  
 > Model: groq/llama-3.3-70b-versatile with diff edit format  
 > Git repo: none  
@@ -128568,7 +128568,7 @@ while True:
 
 # aider chat started at 2026-04-08 15:26:42
 
-> /home/badra/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0  
+> ${HOME}/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0
 > Aider v0.86.2  
 > Model: groq/llama-3.3-70b-versatile with diff edit format  
 > Git repo: none  
@@ -128581,49 +128581,49 @@ while True:
 #### 1. Is it using a `REP` (Reply) socket?  
 #### 2. Is it bound to the exact same path?  
 #### 3. Is it expecting the JSON format: `{"intent": "user_input", "content": "..."}`?  
-> No files matched 'The'. Do you want to create /home/badra/projectx-main/The? (Y)es/(N)o [Yes]: y  
-> No files matched 'Python'. Do you want to create /home/badra/projectx-main/Python? (Y)es/(N)o [Yes]: y  
-> No files matched 'UI'. Do you want to create /home/badra/projectx-main/UI? (Y)es/(N)o [Yes]: y  
-> No files matched 'I'. Do you want to create /home/badra/projectx-main/I? (Y)es/(N)o [Yes]: n  
-> No files matched 'just'. Do you want to create /home/badra/projectx-main/just? (Y)es/(N)o [Yes]: n  
-> No files matched 'created'. Do you want to create /home/badra/projectx-main/created? (Y)es/(N)o [Yes]: n  
+> No files matched 'The'. Do you want to create ${HOME}/projectx-main/The? (Y)es/(N)o [Yes]: y
+> No files matched 'Python'. Do you want to create ${HOME}/projectx-main/Python? (Y)es/(N)o [Yes]: y
+> No files matched 'UI'. Do you want to create ${HOME}/projectx-main/UI? (Y)es/(N)o [Yes]: y
+> No files matched 'I'. Do you want to create ${HOME}/projectx-main/I? (Y)es/(N)o [Yes]: n
+> No files matched 'just'. Do you want to create ${HOME}/projectx-main/just? (Y)es/(N)o [Yes]: n
+> No files matched 'created'. Do you want to create ${HOME}/projectx-main/created? (Y)es/(N)o [Yes]: n
 > Please answer with one of: yes, no, skip, all  
-> No files matched 'is'. Do you want to create /home/badra/projectx-main/is? (Y)es/(N)o [Yes]: y  
-> No files matched 'trying'. Do you want to create /home/badra/projectx-main/trying? (Y)es/(N)o [Yes]: y  
-> No files matched 'to'. Do you want to create /home/badra/projectx-main/to? (Y)es/(N)o [Yes]: y  
-> No files matched 'connect'. Do you want to create /home/badra/projectx-main/connect? (Y)es/(N)o [Yes]: y  
-> No files matched '`ipc:///tmp/itheris.sock`.'. Do you want to create /home/badra/projectx-main/`ipc:/tmp/itheris.sock`.? (Y)es/(N)o [Yes]: y  
-> No files matched 'Check'. Do you want to create /home/badra/projectx-main/Check? (Y)es/(N)o [Yes]: y  
-> No files matched 'my'. Do you want to create /home/badra/projectx-main/my? (Y)es/(N)o [Yes]: y  
-> No files matched 'Rust'. Do you want to create /home/badra/projectx-main/Rust? (Y)es/(N)o [Yes]: y  
-> No files matched 'code'. Do you want to create /home/badra/projectx-main/code? (Y)es/(N)o [Yes]: y  
-> No files matched 'in'. Do you want to create /home/badra/projectx-main/in? (Y)es/(N)o [Yes]: y  
-> No files matched '`src/main.rs`:'. Do you want to create /home/badra/projectx-main/`src/main.rs`:? (Y)es/(N)o [Yes]: y  
-> No files matched '1.'. Do you want to create /home/badra/projectx-main/1.? (Y)es/(N)o [Yes]: y  
-> No files matched 'Is'. Do you want to create /home/badra/projectx-main/Is? (Y)es/(N)o [Yes]: y  
-> No files matched 'it'. Do you want to create /home/badra/projectx-main/it? (Y)es/(N)o [Yes]: y  
-> No files matched 'using'. Do you want to create /home/badra/projectx-main/using? (Y)es/(N)o [Yes]: y  
-> No files matched 'a'. Do you want to create /home/badra/projectx-main/a? (Y)es/(N)o [Yes]: y  
-> No files matched '`REP`'. Do you want to create /home/badra/projectx-main/`REP`? (Y)es/(N)o [Yes]: y  
-> No files matched '(Reply)'. Do you want to create /home/badra/projectx-main/(Reply)? (Y)es/(N)o [Yes]: y  
-> No match, and cannot create file with wildcard characters: /home/badra/projectx-main/socket?  
-> No files matched '2.'. Do you want to create /home/badra/projectx-main/2.? (Y)es/(N)o [Yes]: y  
-> No files matched 'bound'. Do you want to create /home/badra/projectx-main/bound? (Y)es/(N)o [Yes]: y  
-> No files matched 'the'. Do you want to create /home/badra/projectx-main/the? (Y)es/(N)o [Yes]: y  
-> No files matched 'exact'. Do you want to create /home/badra/projectx-main/exact? (Y)es/(N)o [Yes]: y  
-> No files matched 'same'. Do you want to create /home/badra/projectx-main/same? (Y)es/(N)o [Yes]: y  
-> No match, and cannot create file with wildcard characters: /home/badra/projectx-main/path?  
-> No files matched '3.'. Do you want to create /home/badra/projectx-main/3.? (Y)es/(N)o [Yes]: y  
-> No files matched 'expecting'. Do you want to create /home/badra/projectx-main/expecting? (Y)es/(N)o [Yes]: y  
-> No files matched 'JSON'. Do you want to create /home/badra/projectx-main/JSON? (Y)es/(N)o [Yes]: y  
-> No files matched 'format:'. Do you want to create /home/badra/projectx-main/format:? (Y)es/(N)o [Yes]: y  
-> No files matched '`{"intent":'. Do you want to create /home/badra/projectx-main/`{"intent":? (Y)es/(N)o [Yes]: y  
-> No files matched 'user_input'. Do you want to create /home/badra/projectx-main/user_input? (Y)es/(N)o [Yes]: y  
-> No files matched ','. Do you want to create /home/badra/projectx-main/,? (Y)es/(N)o [Yes]: y  
-> No files matched 'content'. Do you want to create /home/badra/projectx-main/content? (Y)es/(N)o [Yes]: y  
-> No files matched ':'. Do you want to create /home/badra/projectx-main/:? (Y)es/(N)o [Yes]: y  
-> No files matched '...'. Do you want to create /home/badra/projectx-main/...? (Y)es/(N)o [Yes]: y  
-> No match, and cannot create file with wildcard characters: /home/badra/projectx-main/}`?  
+> No files matched 'is'. Do you want to create ${HOME}/projectx-main/is? (Y)es/(N)o [Yes]: y
+> No files matched 'trying'. Do you want to create ${HOME}/projectx-main/trying? (Y)es/(N)o [Yes]: y
+> No files matched 'to'. Do you want to create ${HOME}/projectx-main/to? (Y)es/(N)o [Yes]: y
+> No files matched 'connect'. Do you want to create ${HOME}/projectx-main/connect? (Y)es/(N)o [Yes]: y
+> No files matched '`ipc:///tmp/itheris.sock`.'. Do you want to create ${HOME}/projectx-main/`ipc:/tmp/itheris.sock`.? (Y)es/(N)o [Yes]: y
+> No files matched 'Check'. Do you want to create ${HOME}/projectx-main/Check? (Y)es/(N)o [Yes]: y
+> No files matched 'my'. Do you want to create ${HOME}/projectx-main/my? (Y)es/(N)o [Yes]: y
+> No files matched 'Rust'. Do you want to create ${HOME}/projectx-main/Rust? (Y)es/(N)o [Yes]: y
+> No files matched 'code'. Do you want to create ${HOME}/projectx-main/code? (Y)es/(N)o [Yes]: y
+> No files matched 'in'. Do you want to create ${HOME}/projectx-main/in? (Y)es/(N)o [Yes]: y
+> No files matched '`src/main.rs`:'. Do you want to create ${HOME}/projectx-main/`src/main.rs`:? (Y)es/(N)o [Yes]: y
+> No files matched '1.'. Do you want to create ${HOME}/projectx-main/1.? (Y)es/(N)o [Yes]: y
+> No files matched 'Is'. Do you want to create ${HOME}/projectx-main/Is? (Y)es/(N)o [Yes]: y
+> No files matched 'it'. Do you want to create ${HOME}/projectx-main/it? (Y)es/(N)o [Yes]: y
+> No files matched 'using'. Do you want to create ${HOME}/projectx-main/using? (Y)es/(N)o [Yes]: y
+> No files matched 'a'. Do you want to create ${HOME}/projectx-main/a? (Y)es/(N)o [Yes]: y
+> No files matched '`REP`'. Do you want to create ${HOME}/projectx-main/`REP`? (Y)es/(N)o [Yes]: y
+> No files matched '(Reply)'. Do you want to create ${HOME}/projectx-main/(Reply)? (Y)es/(N)o [Yes]: y
+> No match, and cannot create file with wildcard characters: ${HOME}/projectx-main/socket?
+> No files matched '2.'. Do you want to create ${HOME}/projectx-main/2.? (Y)es/(N)o [Yes]: y
+> No files matched 'bound'. Do you want to create ${HOME}/projectx-main/bound? (Y)es/(N)o [Yes]: y
+> No files matched 'the'. Do you want to create ${HOME}/projectx-main/the? (Y)es/(N)o [Yes]: y
+> No files matched 'exact'. Do you want to create ${HOME}/projectx-main/exact? (Y)es/(N)o [Yes]: y
+> No files matched 'same'. Do you want to create ${HOME}/projectx-main/same? (Y)es/(N)o [Yes]: y
+> No match, and cannot create file with wildcard characters: ${HOME}/projectx-main/path?
+> No files matched '3.'. Do you want to create ${HOME}/projectx-main/3.? (Y)es/(N)o [Yes]: y
+> No files matched 'expecting'. Do you want to create ${HOME}/projectx-main/expecting? (Y)es/(N)o [Yes]: y
+> No files matched 'JSON'. Do you want to create ${HOME}/projectx-main/JSON? (Y)es/(N)o [Yes]: y
+> No files matched 'format:'. Do you want to create ${HOME}/projectx-main/format:? (Y)es/(N)o [Yes]: y
+> No files matched '`{"intent":'. Do you want to create ${HOME}/projectx-main/`{"intent":? (Y)es/(N)o [Yes]: y
+> No files matched 'user_input'. Do you want to create ${HOME}/projectx-main/user_input? (Y)es/(N)o [Yes]: y
+> No files matched ','. Do you want to create ${HOME}/projectx-main/,? (Y)es/(N)o [Yes]: y
+> No files matched 'content'. Do you want to create ${HOME}/projectx-main/content? (Y)es/(N)o [Yes]: y
+> No files matched ':'. Do you want to create ${HOME}/projectx-main/:? (Y)es/(N)o [Yes]: y
+> No files matched '...'. Do you want to create ${HOME}/projectx-main/...? (Y)es/(N)o [Yes]: y
+> No match, and cannot create file with wildcard characters: ${HOME}/projectx-main/}`?
 > Added (Reply) to the chat  
 > Added , to the chat  
 > Added ... to the chat  
@@ -128715,7 +128715,7 @@ rm path/to/python/ui/file.py
 
 # aider chat started at 2026-04-08 15:30:06
 
-> /home/badra/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0  
+> ${HOME}/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0
 > Aider v0.86.2  
 > Model: groq/llama-3.3-70b-versatile with diff edit format  
 > Git repo: none  
@@ -128729,7 +128729,7 @@ rm path/to/python/ui/file.py
 
 # aider chat started at 2026-04-08 15:31:07
 
-> /home/badra/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0  
+> ${HOME}/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0
 > Aider v0.86.2  
 > Model: groq/llama-3.3-70b-versatile with diff edit format  
 > Git repo: none  
@@ -130179,7 +130179,7 @@ src/main.rs
 
 # aider chat started at 2026-04-08 15:34:10
 
-> /home/badra/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0  
+> ${HOME}/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0
 > Aider v0.86.2  
 > Model: groq/llama-3.3-70b-versatile with diff edit format  
 > Git repo: none  
@@ -130213,8 +130213,8 @@ src/main.rs
 ####     }  
 #### }  
 #### ```"  
-> No files matched 'Rewrite'. Do you want to create /home/badra/projectx-main/Rewrite? (Y)es/(N)o [Yes]: y  
-> No files matched 'include'. Do you want to create /home/badra/projectx-main/include? (Y)es/(N)o [Yes]: n  
+> No files matched 'Rewrite'. Do you want to create ${HOME}/projectx-main/Rewrite? (Y)es/(N)o [Yes]: y
+> No files matched 'include'. Do you want to create ${HOME}/projectx-main/include? (Y)es/(N)o [Yes]: n
 >  
 >  
 > ^C again to exit  
@@ -130224,7 +130224,7 @@ src/main.rs
 
 # aider chat started at 2026-04-08 15:41:22
 
-> /home/badra/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0  
+> ${HOME}/.local/bin/aider --model groq/llama-3.3-70b-versatile --no-git --map-tokens 0
 > Aider v0.86.2  
 > Model: groq/llama-3.3-70b-versatile with diff edit format  
 > Git repo: none  
@@ -130239,7 +130239,7 @@ You haven't shared any files for me to edit or run. To proceed, I need the files
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/run.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/run.jl]
 [CATEGORY: julia_code]
 
 """
@@ -130698,7 +130698,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/security/InputSanitizer.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/security/InputSanitizer.jl]
 [CATEGORY: julia_code]
 
 """
@@ -131747,7 +131747,7 @@ end # module InputSanitizer
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/release/build/thiserror-47fe5214af70aed4/out/private.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/release/build/thiserror-47fe5214af70aed4/out/private.rs]
 [CATEGORY: rust_code]
 
 #[doc(hidden)]
@@ -131759,7 +131759,7 @@ pub mod __private18 {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/gui/api_client.py]
+[SOURCE: ${HOME}/projectx/gui/api_client.py]
 [CATEGORY: python_code]
 
 #!/usr/bin/env python3
@@ -132225,7 +132225,7 @@ if __name__ == "__main__":
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/ipc/LocalLLMBridge.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/ipc/LocalLLMBridge.jl]
 [CATEGORY: julia_code]
 
 module LocalLLMBridge
@@ -132461,7 +132461,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/autonomy/run_goal_engine.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/autonomy/run_goal_engine.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -132552,7 +132552,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/How can I make it run.md]
+[SOURCE: ${HOME}/projectx/plans/How can I make it run.md]
 [CATEGORY: documentation]
 
  How can I make it run and upgrade itself like add components like GPS and Google search or something like that and study and learn and then grow to talk to talk to talk to me and find me like like make
@@ -132947,7 +132947,7 @@ Should I provide the JSON schema for the message-passing between Rust and Julia 
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/ServiceManager.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/ServiceManager.jl]
 [CATEGORY: julia_code]
 
 # ServiceManager.jl - PID 1 Service Manager for Bare-Metal Cognitive OS
@@ -133297,7 +133297,7 @@ end  # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/security/InputSanitizerIntegration.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/security/InputSanitizerIntegration.jl]
 [CATEGORY: julia_code]
 
 """
@@ -133396,7 +133396,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/registry/README.md]
+[SOURCE: ${HOME}/projectx/itheris-daemon/registry/README.md]
 [CATEGORY: documentation]
 
 # ITHERIS Capability Registry
@@ -133600,7 +133600,7 @@ See `/docs/registry/API.md` for complete registry API documentation.
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/START_HERE.md]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/START_HERE.md]
 [CATEGORY: documentation]
 
 🎉 ADAPTIVE KERNEL: DELIVERED
@@ -134009,7 +134009,7 @@ Enjoy! 🚀
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/kernel.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/kernel.rs]
 [CATEGORY: rust_code]
 
 //! # ITHERIS Fail-Closed Kernel
@@ -135829,7 +135829,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/consciousness/Consciousness.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/consciousness/Consciousness.jl]
 [CATEGORY: julia_code]
 
 """
@@ -135898,7 +135898,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/Cognition.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/Cognition.jl]
 [CATEGORY: julia_code]
 
 # cognition/Cognition.jl - Main Sovereign Cognition Module
@@ -137392,7 +137392,7 @@ end # module Cognition
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/ARCHITECTURAL_UNIFICATION_PLAN.md]
+[SOURCE: ${HOME}/projectx/plans/ARCHITECTURAL_UNIFICATION_PLAN.md]
 [CATEGORY: documentation]
 
 # Architectural Unification Plan: Simple + Sovereign Paths
@@ -137631,7 +137631,7 @@ After unification, the following sovereignty properties will be enforced:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/zmq_bridge.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/zmq_bridge.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -137781,7 +137781,7 @@ println("[ZMQ] Bridge stopped")
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/security/KeyManagement.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/security/KeyManagement.jl]
 [CATEGORY: julia_code]
 
 # KeyManagement.jl - Hardware Security Module (HSM) Integration
@@ -139329,7 +139329,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/julia_rust_ipc_integration_plan.md]
+[SOURCE: ${HOME}/projectx/plans/julia_rust_ipc_integration_plan.md]
 [CATEGORY: documentation]
 
 # Julia-Rust IPC Integration Plan
@@ -139635,7 +139635,7 @@ JULIA_PRIVATE_KEY = load_or_generate_key()
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/release/build/zmq-sys-864ceebce8425c46/out/source/external/wepoll/README.md]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/release/build/zmq-sys-864ceebce8425c46/out/source/external/wepoll/README.md]
 [CATEGORY: documentation]
 
 # wepoll - epoll for windows
@@ -139844,7 +139844,7 @@ struct epoll_event {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/api/API_REFERENCE.md]
+[SOURCE: ${HOME}/projectx/docs/api/API_REFERENCE.md]
 [CATEGORY: documentation]
 
 # API Reference Documentation
@@ -140961,7 +140961,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/Persistence/Persistence.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/Persistence/Persistence.jl]
 [CATEGORY: julia_code]
 
 # persistence/Persistence.jl - Append-only event log + SQLite state store
@@ -141550,7 +141550,7 @@ end  # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/TEST_STRATEGY.md]
+[SOURCE: ${HOME}/projectx/docs/history/TEST_STRATEGY.md]
 [CATEGORY: documentation]
 
 # COMPREHENSIVE SYSTEM-WIDE TEST STRATEGY
@@ -142991,7 +142991,7 @@ This is achieved through:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/legos/ReconEngine.jl]
+[SOURCE: ${HOME}/projectx/legos/ReconEngine.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -143530,7 +143530,7 @@ end # module ReconEngine
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/FORENSIC_DEVELOPMENT_AUDIT_REPORT.md]
+[SOURCE: ${HOME}/projectx/docs/history/FORENSIC_DEVELOPMENT_AUDIT_REPORT.md]
 [CATEGORY: documentation]
 
 # FORENSIC DEVELOPMENT AUDIT REPORT
@@ -143953,7 +143953,7 @@ InputSanitizer → Brain [SECURITY BOUNDARY]
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/JARVIS_IMPLEMENTATION_BLUEPRINT.md]
+[SOURCE: ${HOME}/projectx/plans/JARVIS_IMPLEMENTATION_BLUEPRINT.md]
 [CATEGORY: documentation]
 
 # JARVIS PRODUCTION IMPLEMENTATION BLUEPRINT
@@ -145449,7 +145449,7 @@ stages:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/registries/General.toml]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/registries/General.toml]
 [CATEGORY: configuration]
 
 git-tree-sha1 = "3f4a8c55183af1ef0a24beaec2cb0d7f506403e5"
@@ -145459,7 +145459,7 @@ path = "General.tar.gz"
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/voice.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/voice.rs]
 [CATEGORY: rust_code]
 
 use std::process::{Command, Stdio};
@@ -145512,7 +145512,7 @@ pub fn speak(text: String) {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/oneiric/OneiricController.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/oneiric/OneiricController.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/cognition/oneiric/OneiricController.jl - Oneiric (Dream State) Controller
@@ -146164,7 +146164,7 @@ end # module OneiricController
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/nano_llm_client.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/nano_llm_client.rs]
 [CATEGORY: rust_code]
 
 //! NanoLLM IPC Client - Rust ↔ Julia Unix Socket
@@ -146340,7 +146340,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/CognitiveLoop.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/CognitiveLoop.jl]
 [CATEGORY: julia_code]
 
 # cognition/CognitiveLoop.jl - Julia Cognitive Brain Loop at 136.1 Hz
@@ -147405,7 +147405,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/security/SecurityIntegration.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/security/SecurityIntegration.jl]
 [CATEGORY: julia_code]
 
 # SecurityIntegration.jl - UNIFIED SECURITY BOUNDARY FOR ITHERIS
@@ -147887,7 +147887,7 @@ end # module SecurityIntegration
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/PRODUCTION_HARDENING_SECURITY_AUDIT.md]
+[SOURCE: ${HOME}/projectx/docs/history/PRODUCTION_HARDENING_SECURITY_AUDIT.md]
 [CATEGORY: documentation]
 
 # Production Hardening - Security Audit Framework
@@ -148349,7 +148349,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/security/SECURITY.md]
+[SOURCE: ${HOME}/projectx/docs/security/SECURITY.md]
 [CATEGORY: documentation]
 
 # Security Policy
@@ -148377,7 +148377,7 @@ declined, etc.
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/agents/MindMapAgent.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/agents/MindMapAgent.jl]
 [CATEGORY: julia_code]
 
 # cognition/agents/MindMapAgent.jl - MindMap Agent
@@ -149327,7 +149327,7 @@ end # module MindMapAgent
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/security/SECURITY_TESTING.md]
+[SOURCE: ${HOME}/projectx/docs/security/SECURITY_TESTING.md]
 [CATEGORY: documentation]
 
 # ITHERIS Security Testing Summary
@@ -149510,7 +149510,7 @@ These are tracked security debt items, not unreported vulnerabilities:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/security/NeuralFirewall.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/security/NeuralFirewall.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/kernel/security/NeuralFirewall.jl - Adversarial Drift Detection
@@ -149824,7 +149824,7 @@ end # module NeuralFirewall
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/debug/build/zmq-sys-5b2ff0b410fe511f/out/source/external/wepoll/license.txt]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/debug/build/zmq-sys-5b2ff0b410fe511f/out/source/external/wepoll/license.txt]
 [CATEGORY: text]
 
 wepoll - epoll for Windows
@@ -149859,7 +149859,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/training/UnifiedTrainingPipeline.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/training/UnifiedTrainingPipeline.jl]
 [CATEGORY: julia_code]
 
 """
@@ -150264,7 +150264,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/architecture/IPC_SPEC.md]
+[SOURCE: ${HOME}/projectx/docs/architecture/IPC_SPEC.md]
 [CATEGORY: documentation]
 
 # PHASE 0 Forensic Analysis: IPC_SPEC.md
@@ -150994,7 +150994,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/proactive/ProactiveNotifier.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/proactive/ProactiveNotifier.jl]
 [CATEGORY: julia_code]
 
 """
@@ -151245,7 +151245,7 @@ end # module ProactiveNotifier
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/ipc/WardenSocket.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/ipc/WardenSocket.jl]
 [CATEGORY: julia_code]
 
 # WardenSocket.jl - Unix Socket IPC to Rust Warden
@@ -151435,7 +151435,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/PHASE4_COGNITIVE_VALIDATION_REPORT.md]
+[SOURCE: ${HOME}/projectx/docs/history/PHASE4_COGNITIVE_VALIDATION_REPORT.md]
 [CATEGORY: documentation]
 
 # Phase 4: Cognitive Validation Report
@@ -151749,7 +151749,7 @@ The existing test file `test_sovereign_cognition.jl` covers:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/PHASE6_FINAL_REPORT.md]
+[SOURCE: ${HOME}/projectx/plans/PHASE6_FINAL_REPORT.md]
 [CATEGORY: documentation]
 
 # Phase 6: Completion Enforcement - FINAL REPORT
@@ -152029,7 +152029,7 @@ The 4-week minimal implementation plan addresses the critical gaps and achieves 
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/test.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/test.jl]
 [CATEGORY: julia_code]
 
 module TestMod
@@ -152039,7 +152039,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/guides/DEPLOYMENT_REQUIREMENTS.md]
+[SOURCE: ${HOME}/projectx/docs/guides/DEPLOYMENT_REQUIREMENTS.md]
 [CATEGORY: documentation]
 
 # ITHERIS Deployment Requirements
@@ -152284,7 +152284,7 @@ If you encounter issues configuring API keys:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/hardware/memory_protector.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/hardware/memory_protector.rs]
 [CATEGORY: rust_code]
 
 //! # Memory Region Scanner and Protector
@@ -152740,7 +152740,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/run_kernel.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/run_kernel.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -152959,7 +152959,7 @@ println("\n=== System ran successfully for 5 cycles ===")
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/SYSTEM_OPERATION_GUIDE.md]
+[SOURCE: ${HOME}/projectx/docs/operations/SYSTEM_OPERATION_GUIDE.md]
 [CATEGORY: documentation]
 
 # ProjectX Jarvis / ITHERIS - System Operation Guide
@@ -153220,7 +153220,7 @@ The easiest way to build and start the full system:
 
 ```bash
 # Navigate to project root
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 
 # Make scripts executable
 chmod +x run_itheris.sh run_itheris_system.sh
@@ -153239,7 +153239,7 @@ This script will:
 #### Step 1: Build the Rust Daemon (Warden)
 
 ```bash
-cd /home/badra/projectx-main/itheris-daemon
+cd ${HOME}/projectx-main/itheris-daemon
 cargo build --release
 ```
 
@@ -153251,7 +153251,7 @@ itheris-daemon/target/release/itheris-daemon
 #### Step 2: Build the TUI (Optional)
 
 ```bash
-cd /home/badra/projectx-main/tui
+cd ${HOME}/projectx-main/tui
 cargo build --release
 ```
 
@@ -153263,7 +153263,7 @@ tui/target/release/itheris-tui
 #### Step 3: Install Julia Dependencies
 
 ```bash
-cd /home/badra/projectx-main/adaptive-kernel
+cd ${HOME}/projectx-main/adaptive-kernel
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
 ```
 
@@ -153274,7 +153274,7 @@ This will download and precompile all Julia dependencies.
 If using Nix for development environment:
 
 ```bash
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 nix-shell shell.nix --run "cargo build --release"
 ```
 
@@ -153287,7 +153287,7 @@ nix-shell shell.nix --run "cargo build --release"
 #### Option A: Using the launcher script
 
 ```bash
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 
 # Start full system (gRPC server + TUI)
 ./run_itheris_system.sh start
@@ -153300,14 +153300,14 @@ cd /home/badra/projectx-main
 
 ```bash
 # Terminal 1: Start the gRPC daemon
-cd /home/badra/projectx-main/itheris-daemon
+cd ${HOME}/projectx-main/itheris-daemon
 export RUST_LOG=info
 export ITHERIS_GRPC_HOST=127.0.0.1
 export ITHERIS_GRPC_PORT=50051
 cargo run --release
 
 # Terminal 2: Start the TUI (requires server running)
-cd /home/badra/projectx-main/tui
+cd ${HOME}/projectx-main/tui
 cargo run --release
 ```
 
@@ -153316,7 +153316,7 @@ cargo run --release
 The Julia-based cognitive kernel can run independently:
 
 ```bash
-cd /home/badra/projectx-main/adaptive-kernel
+cd ${HOME}/projectx-main/adaptive-kernel
 
 # Basic run (20 cycles)
 julia --project=. harness/run.jl --cycles 20
@@ -153336,7 +153336,7 @@ julia --project=. run.jl
 #### Julia Tests
 
 ```bash
-cd /home/badra/projectx-main/adaptive-kernel
+cd ${HOME}/projectx-main/adaptive-kernel
 
 # Unit tests - kernel core
 julia --project=. -e 'include("tests/unit_kernel_test.jl")'
@@ -153354,7 +153354,7 @@ julia --project=. -e 'using Pkg; Pkg.test()'
 #### Inspect Event Log
 
 ```bash
-cd /home/badra/projectx-main/adaptive-kernel
+cd ${HOME}/projectx-main/adaptive-kernel
 
 # Default log file
 julia --project=. tools/inspect_log.jl
@@ -153370,16 +153370,16 @@ After completing the Phase 1 Foundation Sprint, you can test the core IPC functi
 #### Test IPC Communication
 ```bash
 # Start the Rust daemon
-cd /home/badra/projectx-main/itheris-daemon
+cd ${HOME}/projectx-main/itheris-daemon
 cargo run --release &
 sleep 2
 
 # Test from Julia (should return directory listing)
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 julia -e '
 include("adaptive-kernel/ipc/ItherisBridge.jl")
 using .ItherisBridge
-result = call_warden("ls -la /home/badra/projectx-main | head -5")
+result = call_warden("ls -la ${HOME}/projectx-main | head -5")
 println("IPC Test Result: ", result)
 '
 
@@ -153394,7 +153394,7 @@ println("Security Test Result: ", result)
 
 #### Run Integration Test Script
 ```bash
-cd /home/badra/projectx-main
+cd ${HOME}/projectx-main
 julia integration_test.jl
 ```
 
@@ -153404,8 +153404,8 @@ julia integration_test.jl
 
 ```bash
 # Copy service file
-sudo cp /home/badra/projectx-main/itheris.service /etc/systemd/system/
-sudo cp /home/badra/projectx-main/itheris-daemon.service /etc/systemd/system/
+sudo cp ${HOME}/projectx-main/itheris.service /etc/systemd/system/
+sudo cp ${HOME}/projectx-main/itheris-daemon.service /etc/systemd/system/
 
 # Reload systemd
 sudo systemctl daemon-reload
@@ -153576,19 +153576,19 @@ The system follows a 10-stage cognitive process:
 
 ```bash
 # Quick start
-cd /home/badra/projectx-main && ./run_itheris.sh
+cd ${HOME}/projectx-main && ./run_itheris.sh
 
 # Run kernel only
-cd /home/badra/projectx-main/adaptive-kernel && julia --project=. harness/run.jl --cycles 20
+cd ${HOME}/projectx-main/adaptive-kernel && julia --project=. harness/run.jl --cycles 20
 
 # Run tests
-cd /home/badra/projectx-main/adaptive-kernel && julia --project=. -e 'using Pkg; Pkg.test()'
+cd ${HOME}/projectx-main/adaptive-kernel && julia --project=. -e 'using Pkg; Pkg.test()'
 
 # Check system status
 ps aux | grep -E "(itheris|julia)" | grep -v grep
 
 # View logs
-tail -f /home/badra/projectx-main/adaptive-kernel/events.log
+tail -f ${HOME}/projectx-main/adaptive-kernel/events.log
 
 # Stop system
 ./run_itheris_system.sh stop
@@ -153614,7 +153614,7 @@ tail -f /home/badra/projectx-main/adaptive-kernel/events.log
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/scope.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/scope.rs]
 [CATEGORY: rust_code]
 
 //! # Scope Enforcement Module - Rules of Engagement (RoE)
@@ -154245,7 +154245,7 @@ pub fn strict_fetch(url: &str) -> Result<String, String> {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/isolation.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/isolation.rs]
 [CATEGORY: rust_code]
 
 //! # Isolation Layer - Software-Based Containment
@@ -157105,7 +157105,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/test_mod.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/test_mod.jl]
 [CATEGORY: julia_code]
 
 module TestMod
@@ -157121,7 +157121,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/trust/SecureConfirmationGate.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/trust/SecureConfirmationGate.jl]
 [CATEGORY: julia_code]
 
 """
@@ -158251,7 +158251,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/AUTONOMOUS_ARCHITECTURE.md]
+[SOURCE: ${HOME}/projectx/docs/history/AUTONOMOUS_ARCHITECTURE.md]
 [CATEGORY: documentation]
 
 # Autonomous Goal Engine Architecture
@@ -158730,7 +158730,7 @@ This architecture enables truly autonomous operation while maintaining safety th
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/CognitiveRuntime.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/CognitiveRuntime.jl]
 [CATEGORY: julia_code]
 
 module CognitiveRuntime
@@ -159059,7 +159059,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/development/MISSING_COMPONENTS.md]
+[SOURCE: ${HOME}/projectx/docs/development/MISSING_COMPONENTS.md]
 [CATEGORY: documentation]
 
 # Missing Components for Fully Operational ITHERIS AI Assistant
@@ -159131,7 +159131,7 @@ The Phase 1 foundation (socket communication, Warden executor, Julia connector, 
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/BRAIN_WARDEN_INTEGRATION.md]
+[SOURCE: ${HOME}/projectx/docs/BRAIN_WARDEN_INTEGRATION.md]
 [CATEGORY: documentation]
 
 # Brain-Warden Integration Guide
@@ -159216,7 +159216,7 @@ resolve_dependencies()  # Validates all packages
 ### 2. Environment Preparation
 
 Platform-specific setup:
-- Linux: `/dev/shm` for shared memory, `/home/badra/.itheris` for sockets
+- Linux: `/dev/shm` for shared memory, `${HOME}/.itheris` for sockets
 - macOS: `/tmp` fallback for both
 - Windows: Named pipes
 
@@ -159370,7 +159370,7 @@ export RUST_LOG=info
 
 ```toml
 [sockets]
-action_socket = "/home/badra/.itheris/run/itheris_actions.sock"
+action_socket = "${HOME}/.itheris/run/itheris_actions.sock"
 feedback_socket = "/run/itheris/itheris.sock"
 
 [ipc]
@@ -159407,8 +159407,8 @@ julia --project=. run_kernel.jl
 ### "Warden not found"
 
 1. Check Warden is running: `ps aux | grep itheris`
-2. Verify socket exists: `ls -la /home/badra/.itheris/run/`
-3. Check logs: `tail -f /home/badra/.itheris/logs/*.log`
+2. Verify socket exists: `ls -la ${HOME}/.itheris/run/`
+3. Check logs: `tail -f ${HOME}/.itheris/logs/*.log`
 
 ### "Package not found"
 
@@ -159441,7 +159441,7 @@ julia --project=. run_kernel.jl
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/release/build/serde-d2d4a54c94447d42/out/private.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/release/build/serde-d2d4a54c94447d42/out/private.rs]
 [CATEGORY: rust_code]
 
 #[doc(hidden)]
@@ -159454,7 +159454,7 @@ use serde_core::__private228 as serde_core_private;
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/run_heartbeat_test.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/run_heartbeat_test.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -159525,7 +159525,7 @@ println("[Heartbeat] Done")
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/learning/AdaptationEngine.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/learning/AdaptationEngine.jl]
 [CATEGORY: julia_code]
 
 module AdaptationEngine
@@ -159924,7 +159924,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/file_consolidation_plan.md]
+[SOURCE: ${HOME}/projectx/plans/file_consolidation_plan.md]
 [CATEGORY: documentation]
 
 # File Consolidation Plan
@@ -160043,7 +160043,7 @@ This document identifies files that can be merged without creating new files. Th
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/CONSOLE_ARCHITECTURE.md]
+[SOURCE: ${HOME}/projectx/docs/history/CONSOLE_ARCHITECTURE.md]
 [CATEGORY: documentation]
 
 # ProjectX Jarvis/ITHERIS Full OS Interface Architecture
@@ -160402,7 +160402,7 @@ For detailed API documentation, see [`API_REFERENCE.md`](API_REFERENCE.md).
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/tools/diagnose_ipc.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/tools/diagnose_ipc.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -160519,7 +160519,7 @@ println("\n=== Diagnosis Complete ===")
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/debug/build/thiserror-b3bd59669e44e882/out/private.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/debug/build/thiserror-b3bd59669e44e882/out/private.rs]
 [CATEGORY: rust_code]
 
 #[doc(hidden)]
@@ -160531,7 +160531,7 @@ pub mod __private18 {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/ITHERIS_MERGED_EXECUTION_BACKLOG.md]
+[SOURCE: ${HOME}/projectx/docs/operations/ITHERIS_MERGED_EXECUTION_BACKLOG.md]
 [CATEGORY: documentation]
 
 # ITHERIS Merged Execution Backlog
@@ -160584,7 +160584,7 @@ Each backlog item is complete only when all are true:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/ipc/ItherisBridge.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/ipc/ItherisBridge.jl]
 [CATEGORY: julia_code]
 
 module ItherisBridge
@@ -160813,7 +160813,7 @@ end  # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/safe_http.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/safe_http.rs]
 [CATEGORY: rust_code]
 
 //! # Safe HTTP Request - Async HTTP with Rate Limiting & URL Whitelisting
@@ -161206,7 +161206,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/gui/voice_client.py]
+[SOURCE: ${HOME}/projectx/gui/voice_client.py]
 [CATEGORY: python_code]
 
 #!/usr/bin/env python3
@@ -161677,7 +161677,7 @@ if __name__ == "__main__":
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/hardware/tpm.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/hardware/tpm.rs]
 [CATEGORY: rust_code]
 
 //! # TPM 2.0 Hardware Integration
@@ -161915,7 +161915,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/run_cognitive.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/run_cognitive.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -162094,7 +162094,7 @@ wait(metrics_thread)
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/ARCHITECTURE_RUST_WARDEN.md]
+[SOURCE: ${HOME}/projectx/docs/history/ARCHITECTURE_RUST_WARDEN.md]
 [CATEGORY: documentation]
 
 # Rust Warden Type-1 Hypervisor - Technical Specification
@@ -164228,7 +164228,7 @@ This hypervisor is designed with the following security principles:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/debug/build/zmq-sys-a5ef20705a878577/out/source/external/wepoll/license.txt]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/debug/build/zmq-sys-a5ef20705a878577/out/source/external/wepoll/license.txt]
 [CATEGORY: text]
 
 wepoll - epoll for Windows
@@ -164263,7 +164263,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/perception/sensors/CalendarSensor.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/perception/sensors/CalendarSensor.jl]
 [CATEGORY: julia_code]
 
 """
@@ -164389,7 +164389,7 @@ end # module CalendarSensor
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/test_results.txt]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/test_results.txt]
 [CATEGORY: text]
 
 Adaptive Kernel Test Results
@@ -164404,28 +164404,28 @@ Execution Time: 51.19s
 Detailed Results:
 ----------------
 failed: unit_kernel_test.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/unit_kernel_test.jl", 6, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x00000000000099d0, Main.Kernel))))
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/unit_kernel_test.jl", 6, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x00000000000099d0, Main.Kernel))))
 failed: unit_capability_test.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/unit_capability_test.jl", 5, Some tests did not pass: 9 passed, 0 failed, 1 errored, 0 broken.)
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/unit_capability_test.jl", 5, Some tests did not pass: 9 passed, 0 failed, 1 errored, 0 broken.)
 failed: integration_simulation_test.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/integration_simulation_test.jl", 7, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x0000000000009c1b, Main.Kernel))))
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/integration_simulation_test.jl", 7, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x0000000000009c1b, Main.Kernel))))
 passed: test_emotional_causal_integration.jl
 failed: integration_test.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/integration_test.jl", 4, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x0000000000009eb8, Main.IntegrationTests.Kernel))))
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/integration_test.jl", 4, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x0000000000009eb8, Main.IntegrationTests.Kernel))))
 failed: stress_test.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/stress_test.jl", 11, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x000000000000a0ff, Main.Kernel))))
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/stress_test.jl", 11, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x000000000000a0ff, Main.Kernel))))
 failed: test_c1_prompt_injection.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/test_c1_prompt_injection.jl", 24, Some tests did not pass: 0 passed, 2 failed, 4 errored, 0 broken.)
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/test_c1_prompt_injection.jl", 24, Some tests did not pass: 0 passed, 2 failed, 4 errored, 0 broken.)
 failed: test_flow_integrity.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/test_flow_integrity.jl", 9, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("/home/badra/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x000000000000a3f3, Main.Kernel))))
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/test_flow_integrity.jl", 9, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/Kernel.jl", 5, LoadError("${HOME}/projectx-main/adaptive-kernel/kernel/ipc/SovereignReasoning.jl", 17, UndefVarError(:SocketConnector, 0x000000000000a3f3, Main.Kernel))))
 passed: test_context_poisoning.jl
 failed: structural_integrity_attack_test.jl
-  Error: LoadError("/home/badra/projectx-main/adaptive-kernel/tests/structural_integrity_attack_test.jl", 9, SystemError("opening file \"/home/badra/projectx-main/jarvis/src/types.jl\"", 2, nothing))
+  Error: LoadError("${HOME}/projectx-main/adaptive-kernel/tests/structural_integrity_attack_test.jl", 9, SystemError("opening file \"${HOME}/projectx-main/jarvis/src/types.jl\"", 2, nothing))
 
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/PRODUCTION_IMPLEMENTATION_PLAN.md]
+[SOURCE: ${HOME}/projectx/plans/PRODUCTION_IMPLEMENTATION_PLAN.md]
 [CATEGORY: documentation]
 
 # Jarvis Production Implementation Plan
@@ -166908,7 +166908,7 @@ rotation:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/resilience/CircuitBreakerIntegration.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/resilience/CircuitBreakerIntegration.jl]
 [CATEGORY: julia_code]
 
 # CircuitBreakerIntegration.jl - Integration layer for Circuit Breaker
@@ -167196,7 +167196,7 @@ end  # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/memory/SemanticMemory.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/memory/SemanticMemory.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/memory/SemanticMemory.jl - Latent Memory Compression System
@@ -168020,7 +168020,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/release/build/serde_core-79b63d5116f030ec/out/private.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/release/build/serde_core-79b63d5116f030ec/out/private.rs]
 [CATEGORY: rust_code]
 
 #[doc(hidden)]
@@ -168032,7 +168032,7 @@ pub mod __private228 {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/security/AUDIT_CHECKLIST.md]
+[SOURCE: ${HOME}/projectx/docs/security/AUDIT_CHECKLIST.md]
 [CATEGORY: documentation]
 
 # ITHERIS External Security Audit Preparation
@@ -168269,7 +168269,7 @@ This checklist must be completed before engaging external auditors:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/main.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/main.rs]
 [CATEGORY: rust_code]
 
 //! # ITHERIS Daemon - Persistent Runtime
@@ -169693,7 +169693,7 @@ async fn main() -> Result<(), String> {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/ipc/IPCKeyManagement.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/ipc/IPCKeyManagement.jl]
 [CATEGORY: julia_code]
 
 # IPCKeyManagement.jl - HSM Integration for IPC Secret Keys
@@ -170440,7 +170440,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/SYSTEM_SUMMARY.md]
+[SOURCE: ${HOME}/projectx/docs/SYSTEM_SUMMARY.md]
 [CATEGORY: documentation]
 
 # ProjectX Jarvis - System Summary
@@ -170861,7 +170861,7 @@ julia --project=. -e 'using Pkg; Pkg.test()'
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/architecture/hardware_fail_closed_spec.md]
+[SOURCE: ${HOME}/projectx/docs/architecture/hardware_fail_closed_spec.md]
 [CATEGORY: documentation]
 
 # Hardware Fail-Closed Architecture Specification
@@ -171202,7 +171202,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/MASTER_EVALUATION_PROMPT.md]
+[SOURCE: ${HOME}/projectx/docs/history/MASTER_EVALUATION_PROMPT.md]
 [CATEGORY: documentation]
 
 # MASTER SYSTEM EVALUATION PROMPT
@@ -171729,7 +171729,7 @@ Use this checklist to ensure comprehensive coverage:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/capabilities/observe_filesystem.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/capabilities/observe_filesystem.jl]
 [CATEGORY: julia_code]
 
 module ObserveFilesystem
@@ -171796,7 +171796,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/lego_discovery.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/lego_discovery.rs]
 [CATEGORY: rust_code]
 
 //! # Lego Device Discovery Module
@@ -172228,7 +172228,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/perception/Sensors.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/perception/Sensors.jl]
 [CATEGORY: julia_code]
 
 """
@@ -172253,7 +172253,7 @@ end # module Sensors
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/brain/Brain.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/brain/Brain.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/brain/Brain.jl - ITHERIS Neural Brain Module
@@ -173079,7 +173079,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/types.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/types.jl]
 [CATEGORY: julia_code]
 
 # cognition/types.jl - Type definitions for Sovereign Cognition system
@@ -173740,7 +173740,7 @@ end # module CognitionTypes
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/feedback/Emotions.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/feedback/Emotions.jl]
 [CATEGORY: julia_code]
 
 # cognition/feedback/Emotions.jl - Emotional Architecture (Component 7)
@@ -174388,7 +174388,7 @@ end # module Emotions
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/ipc/NanoLLMBridge.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/ipc/NanoLLMBridge.jl]
 [CATEGORY: julia_code]
 
 module NanoLLMBridge
@@ -174528,7 +174528,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/execution/CapabilityExecutor.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/execution/CapabilityExecutor.jl]
 [CATEGORY: julia_code]
 
 module CapabilityExecutor
@@ -175028,7 +175028,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/context/WorkingMemory.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/context/WorkingMemory.jl]
 [CATEGORY: julia_code]
 
 # cognition/context/WorkingMemory.jl - Multi-turn Context and Working Memory
@@ -175436,7 +175436,7 @@ end  # module WorkingMemory
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/ITHERIS_AUDIT_REPORT.md]
+[SOURCE: ${HOME}/projectx/docs/history/ITHERIS_AUDIT_REPORT.md]
 [CATEGORY: documentation]
 
 # ITHERIS SYSTEM COMPREHENSIVE SECURITY & COGNITIVE ARCHITECTURE AUDIT
@@ -175876,7 +175876,7 @@ The ITHERIS system now demonstrates full production readiness with comprehensive
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/sensor_ingestion.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/sensor_ingestion.rs]
 [CATEGORY: rust_code]
 
 //! # Sensor Ingestion Socket (Gap C2)
@@ -175919,7 +175919,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
 /// Socket path constant
-pub const SENSOR_SOCKET_PATH: &str = "/home/badra/.itheris/run/itheris_sensor.sock";
+pub const SENSOR_SOCKET_PATH: &str = "${HOME}/.itheris/run/itheris_sensor.sock";
 
 /// Maximum buffer size for incoming sensor data
 const MAX_BUFFER_SIZE: usize = 8192;
@@ -176616,7 +176616,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/legos/SyncProvider.jl]
+[SOURCE: ${HOME}/projectx/legos/SyncProvider.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -176668,7 +176668,7 @@ const MIN_DB_SIZE = 100_000_000
 const WARDEN_SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", "/run/itheris/itheris.sock")
 
 # Command socket path for receiving commands from Rust TUI
-const COMMAND_SOCKET_PATH = "/home/badra/.itheris/run/itheris_actions.sock"
+const COMMAND_SOCKET_PATH = "${HOME}/.itheris/run/itheris_actions.sock"
 
 # ============================================================================
 # UTILITY FUNCTIONS
@@ -176956,7 +176956,7 @@ end # module SyncProvider
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/orchestrator/CognitiveOrchestrator.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/orchestrator/CognitiveOrchestrator.jl]
 [CATEGORY: julia_code]
 
 """
@@ -177727,7 +177727,7 @@ end # module CognitiveOrchestrator
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/capabilities/EmailClient.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/capabilities/EmailClient.jl]
 [CATEGORY: julia_code]
 
 """
@@ -177982,7 +177982,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/harness/run.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/harness/run.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -178211,7 +178211,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/debug/build/zmq-sys-a5ef20705a878577/out/source/external/wepoll/version.txt]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/debug/build/zmq-sys-a5ef20705a878577/out/source/external/wepoll/version.txt]
 [CATEGORY: text]
 
 https://github.com/piscisaureus/wepoll/tree/v1.5.4
@@ -178219,7 +178219,7 @@ https://github.com/piscisaureus/wepoll/tree/v1.5.4
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/legos/test_bridge.jl]
+[SOURCE: ${HOME}/projectx/legos/test_bridge.jl]
 [CATEGORY: julia_code]
 
 # legos/test_bridge.jl - Test script for the Cognitive Bridge
@@ -178487,7 +178487,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/BAREMETAL_OS_TEST_REPORT.md]
+[SOURCE: ${HOME}/projectx/plans/BAREMETAL_OS_TEST_REPORT.md]
 [CATEGORY: documentation]
 
 # Bare-Metal OS Implementation Test Report
@@ -178671,7 +178671,7 @@ For full bare-metal deployment, the following is needed and this is NOT producti
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/test/minimal_test.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/test/minimal_test.jl]
 [CATEGORY: julia_code]
 
 # Minimal test that doesn't require the full Persistence module
@@ -178689,7 +178689,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/registry/claws/recon_engine.toml]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/registry/claws/recon_engine.toml]
 [CATEGORY: configuration]
 
 [claw]
@@ -178719,7 +178719,7 @@ intent   = ["recon", "discovery", "enumeration", "mapping"]
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/debug/build/target-lexicon-0e59b942028a6fa9/out/host.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/debug/build/target-lexicon-0e59b942028a6fa9/out/host.rs]
 [CATEGORY: rust_code]
 
 
@@ -178800,7 +178800,7 @@ impl Triple {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/bridge_protocol.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/bridge_protocol.rs]
 [CATEGORY: rust_code]
 
 //! # Itheris Bridge Protocol
@@ -179394,7 +179394,7 @@ let allowed_base = std::env::var("ITHERIS_DATA_DIR")
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/metabolic/MetabolicController.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/metabolic/MetabolicController.jl]
 [CATEGORY: julia_code]
 
 # cognition/metabolic/MetabolicController.jl - Simulated Metabolism System
@@ -179913,7 +179913,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/README.md]
+[SOURCE: ${HOME}/projectx/docs/README.md]
 [CATEGORY: documentation]
 
 # ITHERIS Documentation
@@ -179980,7 +179980,7 @@ When adding new documentation:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/trust/Types.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/trust/Types.jl]
 [CATEGORY: julia_code]
 
 """
@@ -180087,7 +180087,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/PHASE5_SECURITY_REPORT.md]
+[SOURCE: ${HOME}/projectx/docs/history/PHASE5_SECURITY_REPORT.md]
 [CATEGORY: documentation]
 
 # PHASE 5: SECURITY PENETRATION TEST REPORT
@@ -180457,7 +180457,7 @@ The JARVIS/Adaptive-Kernel system has **critical security vulnerabilities** that
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/autonomy/SovereignWatchdog.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/autonomy/SovereignWatchdog.jl]
 [CATEGORY: julia_code]
 
 # SovereignWatchdog.jl - Hardware Deployment Verification System
@@ -180555,7 +180555,7 @@ mutable struct WatchdogConfig
             24,                                    # test_duration_hours
             true,                                  # enable_self_correction
             true,                                  # enable_emergency_shutdown
-            "/home/badra/.itheris/audit/sovereign_audit.jsonl",  # audit_log_path
+            "${HOME}/.itheris/audit/sovereign_audit.jsonl",  # audit_log_path
             5,                                     # metrics_interval_seconds
             CPU_WARNING_THRESHOLD,                 # cpu_warning_threshold
             CPU_CRITICAL_THRESHOLD,                # cpu_critical_threshold
@@ -181332,7 +181332,7 @@ end # module SovereignWatchdog
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/SOVEREIGNTY_FIX_IMPLEMENTATION_PLAN.md]
+[SOURCE: ${HOME}/projectx/plans/SOVEREIGNTY_FIX_IMPLEMENTATION_PLAN.md]
 [CATEGORY: documentation]
 
 # JARVIS Sovereignty Fix Implementation Plan
@@ -181558,7 +181558,7 @@ After implementation:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/ITHERIS_IMPLEMENTATION_PLANS_AND_COMPLETION.md]
+[SOURCE: ${HOME}/projectx/docs/operations/ITHERIS_IMPLEMENTATION_PLANS_AND_COMPLETION.md]
 [CATEGORY: documentation]
 
 # ITHERIS Neuro-Symbolic Autonomous System  
@@ -181706,7 +181706,7 @@ This document is the consolidated source for implementation-plan coverage and sy
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/ITHERIS_TEST_REPORT_2026-03-12.md]
+[SOURCE: ${HOME}/projectx/docs/history/ITHERIS_TEST_REPORT_2026-03-12.md]
 [CATEGORY: documentation]
 
 # ITHERIS Test Execution Report
@@ -181909,7 +181909,7 @@ The system shows promise in capability testing and emotional integration, but re
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/orchestrator/CycleMonitor.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/orchestrator/CycleMonitor.jl]
 [CATEGORY: julia_code]
 
 """
@@ -182365,7 +182365,7 @@ end # module CycleMonitor
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/capabilities/write_file.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/capabilities/write_file.jl]
 [CATEGORY: julia_code]
 
 # capabilities/write_file.jl - Write to sandbox
@@ -182498,7 +182498,7 @@ end  # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/config_validate.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/config_validate.rs]
 [CATEGORY: rust_code]
 
 //! # Configuration Validation Module
@@ -183071,7 +183071,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/security/HardwareKillChainTests.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/security/HardwareKillChainTests.jl]
 [CATEGORY: julia_code]
 
 # HardwareKillChainTests.jl - Hardware Kill Chain Integration Tests
@@ -183704,7 +183704,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/planning/TaskPlanner.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/planning/TaskPlanner.jl]
 [CATEGORY: julia_code]
 
 module TaskPlanner
@@ -184136,14 +184136,14 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/scratchspaces/44cfe95a-1eb2-52ea-b672-e2afdf69b78f/registry_updates.toml]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/scratchspaces/44cfe95a-1eb2-52ea-b672-e2afdf69b78f/registry_updates.toml]
 [CATEGORY: configuration]
 
 
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/chronos.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/chronos.rs]
 [CATEGORY: rust_code]
 
 //! # Chronos - Background Task Scheduler
@@ -184281,7 +184281,7 @@ pub async fn start_chronos_loop() {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/coordination/AgentCoordinator.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/coordination/AgentCoordinator.jl]
 [CATEGORY: julia_code]
 
 module AgentCoordinator
@@ -184740,7 +184740,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/PROMPT_MODEL_CHANGE_CONTROL.md]
+[SOURCE: ${HOME}/projectx/docs/operations/PROMPT_MODEL_CHANGE_CONTROL.md]
 [CATEGORY: documentation]
 
 # Prompt and Model Change Control
@@ -184776,7 +184776,7 @@ Each change must include:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/scheduler.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/scheduler.rs]
 [CATEGORY: rust_code]
 
 //! # Proactive Scheduler - ITHERIS Cron and Sensor Event System
@@ -185067,7 +185067,7 @@ pub async fn start(
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/tools/inspect_log.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/tools/inspect_log.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -185152,7 +185152,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/debug/build/serde-b1bc6066e7db9af4/out/private.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/debug/build/serde-b1bc6066e7db9af4/out/private.rs]
 [CATEGORY: rust_code]
 
 #[doc(hidden)]
@@ -185165,7 +185165,7 @@ use serde_core::__private228 as serde_core_private;
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/jwt_auth.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/jwt_auth.rs]
 [CATEGORY: rust_code]
 
 //! # JWT Authentication - Secure Token Management
@@ -185750,7 +185750,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/trust/RiskClassifier.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/trust/RiskClassifier.jl]
 [CATEGORY: julia_code]
 
 """
@@ -186015,7 +186015,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/agents/WebSearchAgent.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/agents/WebSearchAgent.jl]
 [CATEGORY: julia_code]
 
 # cognition/agents/WebSearchAgent.jl - Web Search Agent
@@ -186498,7 +186498,7 @@ end # module WebSearchAgentModule
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/oneiric/OneiricFederationIntegration.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/oneiric/OneiricFederationIntegration.jl]
 [CATEGORY: julia_code]
 
 # OneiricFederationIntegration.jl - Federated Intelligence Integration with Oneiric Cycle
@@ -186969,7 +186969,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/capabilities/IoTController.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/capabilities/IoTController.jl]
 [CATEGORY: julia_code]
 
 """
@@ -187835,7 +187835,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/proactive/Proactive.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/proactive/Proactive.jl]
 [CATEGORY: julia_code]
 
 # Proactive.jl - Parent module for Proactive Intelligence System
@@ -187908,7 +187908,7 @@ end # module Proactive
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/SECURITY_AUDIT_SCHEDULE.md]
+[SOURCE: ${HOME}/projectx/docs/history/SECURITY_AUDIT_SCHEDULE.md]
 [CATEGORY: documentation]
 
 # Regular Security Audits and Penetration Testing Schedule
@@ -188252,7 +188252,7 @@ julia --project=. -e 'include("tools/generate_security_report.jl")'
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/autonomy/BayesianHyperparameterTuner.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/autonomy/BayesianHyperparameterTuner.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/autonomy/BayesianHyperparameterTuner.jl
@@ -189194,7 +189194,7 @@ end # module BayesianHyperparameterTuner
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/security/FALLBACK_SECURITY_DOCUMENTATION.md]
+[SOURCE: ${HOME}/projectx/docs/security/FALLBACK_SECURITY_DOCUMENTATION.md]
 [CATEGORY: documentation]
 
 # Critical Fallback Security Documentation
@@ -189507,7 +189507,7 @@ Security-critical fallbacks are validated by the following tests:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/setup_environment.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/setup_environment.jl]
 [CATEGORY: julia_code]
 
 # setup_environment.jl
@@ -189532,7 +189532,7 @@ println("All dependencies are installed and ready.")
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/debug/build/serde_core-63846a40900fd271/out/private.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/debug/build/serde_core-63846a40900fd271/out/private.rs]
 [CATEGORY: rust_code]
 
 #[doc(hidden)]
@@ -189544,7 +189544,7 @@ pub mod __private228 {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/run_simple.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/run_simple.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -189616,7 +189616,7 @@ println("Done")
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/shutdown.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/shutdown.rs]
 [CATEGORY: rust_code]
 
 //! # Graceful Shutdown System
@@ -190036,7 +190036,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/release/build/zmq-sys-864ceebce8425c46/out/source/external/unity/version.txt]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/release/build/zmq-sys-864ceebce8425c46/out/source/external/unity/version.txt]
 [CATEGORY: text]
 
 https://github.com/ThrowTheSwitch/Unity/commit/b4aca70fd9e0ddf0afbdafb1b826f5edcfc1049b
@@ -190044,7 +190044,7 @@ https://github.com/ThrowTheSwitch/Unity/commit/b4aca70fd9e0ddf0afbdafb1b826f5edc
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/sensory/SensoryProcessing.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/sensory/SensoryProcessing.jl]
 [CATEGORY: julia_code]
 
 """
@@ -190726,7 +190726,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/perception/VoiceBridge.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/perception/VoiceBridge.jl]
 [CATEGORY: julia_code]
 
 """
@@ -190916,7 +190916,7 @@ end # module VoiceBridge
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/README.md]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/README.md]
 [CATEGORY: documentation]
 
 # Adaptive Cognitive Kernel
@@ -191226,7 +191226,7 @@ MIT (or your preferred license)
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/debug/build/zmq-sys-5b2ff0b410fe511f/out/source/external/wepoll/version.txt]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/debug/build/zmq-sys-5b2ff0b410fe511f/out/source/external/wepoll/version.txt]
 [CATEGORY: text]
 
 https://github.com/piscisaureus/wepoll/tree/v1.5.4
@@ -191234,7 +191234,7 @@ https://github.com/piscisaureus/wepoll/tree/v1.5.4
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/architecture/ARCHITECTURAL_CONSOLIDATION.md]
+[SOURCE: ${HOME}/projectx/docs/architecture/ARCHITECTURAL_CONSOLIDATION.md]
 [CATEGORY: documentation]
 
 # Architectural Consolidation: Sovereign Intelligence Implementation
@@ -191281,7 +191281,7 @@ The system currently maintains two parallel architectures, which leads to a "Sov
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/planning/AutonomousPlanner.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/planning/AutonomousPlanner.jl]
 [CATEGORY: julia_code]
 
 # planning/AutonomousPlanner.jl - Long-horizon Autonomous Planning Engine
@@ -191872,7 +191872,7 @@ end # module AutonomousPlanner
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/FAILURE_MODES.md]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/FAILURE_MODES.md]
 [CATEGORY: documentation]
 
 # How This System Fails If Misused
@@ -192008,7 +192008,7 @@ All of these represent MISUSE. The system is designed to detect and resist these
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/user_store.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/user_store.rs]
 [CATEGORY: rust_code]
 
 //! # User Store - Database for User Accounts and Profiles
@@ -192706,7 +192706,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/integrations/messaging/Messaging.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/integrations/messaging/Messaging.jl]
 [CATEGORY: julia_code]
 
 """
@@ -193192,7 +193192,7 @@ end # module Messaging
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/DirectiveExecutor.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/DirectiveExecutor.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/cognition/DirectiveExecutor.jl - The Cybernetic Hands
@@ -193292,7 +193292,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/safe_shell.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/safe_shell.rs]
 [CATEGORY: rust_code]
 
 //! # Safe Shell - Secure Command Execution with Jailing
@@ -193369,7 +193369,7 @@ pub struct ShellConfig {
 
 impl Default for ShellConfig {
     fn default() -> Self {
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/home/badra".to_string());
+        let home = std::env::var("HOME").unwrap_or_else(|_| "${HOME}".to_string());
         let project_root = std::env::var("ITHERIS_PROJECT_ROOT").unwrap_or_else(|_| format!("{}/projectx", home));
         let mut allowed_dirs = Vec::new();
         allowed_dirs.push("/tmp".to_string());
@@ -193680,7 +193680,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/architecture/COGNITIVE_LOOP.md]
+[SOURCE: ${HOME}/projectx/docs/architecture/COGNITIVE_LOOP.md]
 [CATEGORY: documentation]
 
 # PHASE 0 Forensic Analysis: COGNITIVE_LOOP.md
@@ -194548,7 +194548,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/debug/build/serde_core-a23cfba02ad02c58/out/private.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/debug/build/serde_core-a23cfba02ad02c58/out/private.rs]
 [CATEGORY: rust_code]
 
 #[doc(hidden)]
@@ -194560,7 +194560,7 @@ pub mod __private228 {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/FORENSIC_AUDIT_REVISED_2026-03-06.md]
+[SOURCE: ${HOME}/projectx/docs/history/FORENSIC_AUDIT_REVISED_2026-03-06.md]
 [CATEGORY: documentation]
 
 # FORENSIC DEVELOPMENT AUDIT REPORT - REVISED
@@ -194942,7 +194942,7 @@ The system demonstrates ambitious design but requires critical fixes before any 
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/src/run_llm_bridge.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/src/run_llm_bridge.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -195157,7 +195157,7 @@ ZMQ.close(ctx)
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/debug/build/zmq-sys-5b2ff0b410fe511f/out/source/external/unity/license.txt]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/debug/build/zmq-sys-5b2ff0b410fe511f/out/source/external/unity/license.txt]
 [CATEGORY: text]
 
 The MIT License (MIT)
@@ -195185,7 +195185,7 @@ THE SOFTWARE.
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/legos/ReasoningGate.jl]
+[SOURCE: ${HOME}/projectx/legos/ReasoningGate.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -196131,7 +196131,7 @@ end # module ReasoningGate
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/legos/Manifest.toml]
+[SOURCE: ${HOME}/projectx/legos/Manifest.toml]
 [CATEGORY: configuration]
 
 # This file is machine-generated - editing it directly is not advised
@@ -196362,7 +196362,7 @@ version = "1.3.1+2"
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/release/build/zmq-sys-864ceebce8425c46/out/source/external/wepoll/license.txt]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/release/build/zmq-sys-864ceebce8425c46/out/source/external/wepoll/license.txt]
 [CATEGORY: text]
 
 wepoll - epoll for Windows
@@ -196397,7 +196397,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/evolution/PromotionGate.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/evolution/PromotionGate.jl]
 [CATEGORY: julia_code]
 
 # PromotionGate.jl - The promotion scorecard and human gate
@@ -196626,7 +196626,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/TEST_DESKTOP_APP_LAUNCH.md]
+[SOURCE: ${HOME}/projectx/docs/operations/TEST_DESKTOP_APP_LAUNCH.md]
 [CATEGORY: documentation]
 
 # Test Plan: Desktop Application Launch Capability
@@ -196879,7 +196879,7 @@ During test execution, monitor:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/BAREMETAL_OS_IMPLEMENTATION_PLAN.md]
+[SOURCE: ${HOME}/projectx/plans/BAREMETAL_OS_IMPLEMENTATION_PLAN.md]
 [CATEGORY: documentation]
 
 # Bare-Metal OS Architecture Implementation Plan
@@ -197596,7 +197596,7 @@ flowchart LR
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/COMPREHENSIVE_DIAGNOSTIC_REPORT.md]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/COMPREHENSIVE_DIAGNOSTIC_REPORT.md]
 [CATEGORY: documentation]
 
 # Comprehensive System Diagnostic Report
@@ -197943,7 +197943,7 @@ The comprehensive logging and monitoring infrastructure is in place, but the sys
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/README.md]
+[SOURCE: ${HOME}/projectx/itheris-daemon/README.md]
 [CATEGORY: documentation]
 
 # ITHERIS Daemon
@@ -198084,7 +198084,7 @@ DaemonConfig {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/autonomy/goal_scheduler.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/autonomy/goal_scheduler.jl]
 [CATEGORY: julia_code]
 
 """
@@ -198316,7 +198316,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/TEST_RESULTS.md]
+[SOURCE: ${HOME}/projectx/docs/history/TEST_RESULTS.md]
 [CATEGORY: documentation]
 
 # Test Execution Results Summary
@@ -198456,7 +198456,7 @@ Expected output:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/evolution/StaticAnalyzer.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/evolution/StaticAnalyzer.jl]
 [CATEGORY: julia_code]
 
 # StaticAnalyzer.jl - Static analysis before anything runs
@@ -198631,7 +198631,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/oneiric/SynapticHomeostasis.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/oneiric/SynapticHomeostasis.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/cognition/oneiric/SynapticHomeostasis.jl - Synaptic Homeostasis System
@@ -199246,7 +199246,7 @@ end # module SynapticHomeostasis
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/proactive/SystemHealthMonitor.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/proactive/SystemHealthMonitor.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -199596,7 +199596,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/sensory/MULTIMODAL_SENSORY_EXPANSION.md]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/sensory/MULTIMODAL_SENSORY_EXPANSION.md]
 [CATEGORY: documentation]
 
 # Multimodal Sensory Expansion Documentation
@@ -199922,7 +199922,7 @@ Test coverage:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/legos/README.md]
+[SOURCE: ${HOME}/projectx/itheris-daemon/legos/README.md]
 [CATEGORY: documentation]
 
 # ITHERIS Legos (Micro-Modules)
@@ -200101,7 +200101,7 @@ Multiple versions can coexist: `legos/http-get/1.0/`, `legos/http-get/1.1/`
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/Genuine self-modification.md]
+[SOURCE: ${HOME}/projectx/plans/Genuine self-modification.md]
 [CATEGORY: documentation]
 
 The core challenge here is that self-modification is the most dangerous capability you can give an AI system — a bug in a new module could corrupt the kernel itself. The design principle that makes it safe: **the sandbox is a completely separate Julia process with no shared memory, no filesystem access beyond a temp directory, and a hard execution budget enforced by the OS, not by the module being tested.**Notice the pipeline has five hard gates before any new code touches the live system: static analysis, OS-level process isolation, benchmarking against real historical data, safety verification, and finally your explicit approval. A module can only be promoted if it clears every one.
@@ -200800,7 +200800,7 @@ What you end up with is a system that genuinely improves itself over time — no
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/consciousness/IMPLEMENTATION_PLAN.md]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/consciousness/IMPLEMENTATION_PLAN.md]
 [CATEGORY: documentation]
 
 # Consciousness Metrics Implementation Plan
@@ -201067,7 +201067,7 @@ What you end up with is a system that genuinely improves itself over time — no
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/src/config.rs]
+[SOURCE: ${HOME}/projectx/src/config.rs]
 [CATEGORY: rust_code]
 
 //! Centralized Configuration for ITHERIS Warden
@@ -201483,7 +201483,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/proactive/PredictiveAssistant.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/proactive/PredictiveAssistant.jl]
 [CATEGORY: julia_code]
 
 # PredictiveAssistant.jl - Predictive Assistance Module
@@ -201852,7 +201852,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/src/error.rs]
+[SOURCE: ${HOME}/projectx/src/error.rs]
 [CATEGORY: rust_code]
 
 //! Structured Error Taxonomy for ITHERIS
@@ -202272,7 +202272,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/perception/sensors/SystemSensor.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/perception/sensors/SystemSensor.jl]
 [CATEGORY: julia_code]
 
 """
@@ -202365,7 +202365,7 @@ end # module SystemSensor
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/risk_classifier.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/risk_classifier.rs]
 [CATEGORY: rust_code]
 
 //! # Risk Classifier - Law Enforcement Point (LEP) Veto Equation
@@ -203051,7 +203051,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/persistence/debug_tags.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/persistence/debug_tags.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -203109,7 +203109,7 @@ SQLite.close(db)
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/validation/WorldModelValidator.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/validation/WorldModelValidator.jl]
 [CATEGORY: julia_code]
 
 """
@@ -203299,7 +203299,7 @@ export VALID_STATE_DIM, MAX_VALID_ACTION, MAX_REWARD_VALUE, MIN_REWARD_VALUE
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/registry/claws/knowledge_base.toml]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/registry/claws/knowledge_base.toml]
 [CATEGORY: configuration]
 
 [claw]
@@ -203329,7 +203329,7 @@ intent   = ["knowledge", "retrieval", "memory", "learning"]
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/DATA_GOVERNANCE_AND_PROVENANCE.md]
+[SOURCE: ${HOME}/projectx/docs/operations/DATA_GOVERNANCE_AND_PROVENANCE.md]
 [CATEGORY: documentation]
 
 # Data Governance and Provenance Controls
@@ -203407,7 +203407,7 @@ intent   = ["knowledge", "retrieval", "memory", "learning"]
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/gui/voice_bridge.py]
+[SOURCE: ${HOME}/projectx/gui/voice_bridge.py]
 [CATEGORY: python_code]
 
 #!/usr/bin/env python3
@@ -203636,7 +203636,7 @@ if __name__ == "__main__":
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/CONSCIOUSNESS_METRICS_DESIGN.md]
+[SOURCE: ${HOME}/projectx/plans/CONSCIOUSNESS_METRICS_DESIGN.md]
 [CATEGORY: documentation]
 
 # Consciousness Metrics Implementation Design
@@ -204536,7 +204536,7 @@ flowchart TD
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/orchestrator.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/orchestrator.rs]
 [CATEGORY: rust_code]
 
 //! # Claw Orchestrator - OpenClaw Dispatch Engine
@@ -205086,7 +205086,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/gui/itheris_gui.py]
+[SOURCE: ${HOME}/projectx/gui/itheris_gui.py]
 [CATEGORY: python_code]
 
 #!/usr/bin/env python3
@@ -206019,7 +206019,7 @@ if __name__ == "__main__":
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/ipc/ZMQBridge.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/ipc/ZMQBridge.jl]
 [CATEGORY: julia_code]
 
 module ZMQBridge
@@ -206287,7 +206287,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/ipc/AdaptiveLLMBridge.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/ipc/AdaptiveLLMBridge.jl]
 [CATEGORY: julia_code]
 
 module AdaptiveLLMBridge
@@ -206600,7 +206600,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/AI_CODING_AGENT_PROMPT.md]
+[SOURCE: ${HOME}/projectx/plans/AI_CODING_AGENT_PROMPT.md]
 [CATEGORY: documentation]
 
 # AI Coding Agent Prompt: ITHERIS Full OS Interface Implementation
@@ -206721,7 +206721,7 @@ score = priority × (reward - risk)
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/STAGE4_AUTONOMOUS_SELF_IMPROVEMENT_ARCHITECTURE.md]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/STAGE4_AUTONOMOUS_SELF_IMPROVEMENT_ARCHITECTURE.md]
 [CATEGORY: documentation]
 
 # Stage 4: Autonomous Self-Improvement Architecture
@@ -208022,7 +208022,7 @@ allow_human_override = true
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/operations/PROJECT_DOCUMENTATION.md]
+[SOURCE: ${HOME}/projectx/docs/operations/PROJECT_DOCUMENTATION.md]
 [CATEGORY: documentation]
 
 # ProjectX Jarvis - Complete System Documentation
@@ -208637,7 +208637,7 @@ See [`adaptive-kernel/MILESTONES.md`](adaptive-kernel/MILESTONES.md) for detaile
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/sandbox/ExecutionSandbox.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/sandbox/ExecutionSandbox.jl]
 [CATEGORY: julia_code]
 
 """
@@ -209457,7 +209457,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/PHASE9_TRUTH_CHECK_REPORT.md]
+[SOURCE: ${HOME}/projectx/docs/history/PHASE9_TRUTH_CHECK_REPORT.md]
 [CATEGORY: documentation]
 
 # PHASE 9: Documentation Truth Check Report
@@ -209696,7 +209696,7 @@ All function counts represent actual function definitions found in source files.
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/secrets.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/secrets.rs]
 [CATEGORY: rust_code]
 
 //! # Secrets Manager - TPM 2.0 + AES-256-GCM Secure Storage
@@ -210285,7 +210285,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/memory/GoalLedger.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/memory/GoalLedger.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/memory/GoalLedger.jl - Goal Ledger for Episodic Memory-based RAG
@@ -210696,7 +210696,7 @@ end # module GoalLedger
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/orchestrator/orchestrator_helpers.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/orchestrator/orchestrator_helpers.jl]
 [CATEGORY: julia_code]
 
 # orchestrator_helpers.jl - Helper functions for CognitiveOrchestrator
@@ -210776,7 +210776,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/SYSTEM_TEST_REPORT.md]
+[SOURCE: ${HOME}/projectx/docs/history/SYSTEM_TEST_REPORT.md]
 [CATEGORY: documentation]
 
 # SYSTEM-WIDE TEST REPORT
@@ -211025,7 +211025,7 @@ cd adaptive-kernel && julia --project=. runtests.jl
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/shared_memory.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/shared_memory.rs]
 [CATEGORY: rust_code]
 
 //! # Shared Memory Ring Buffer for Rust-Julia IPC
@@ -211633,7 +211633,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/planning/Planner.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/planning/Planner.jl]
 [CATEGORY: julia_code]
 
 module Planner
@@ -211730,7 +211730,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/architecture/ITHERIS_DOCUMENTATION.md]
+[SOURCE: ${HOME}/projectx/docs/architecture/ITHERIS_DOCUMENTATION.md]
 [CATEGORY: documentation]
 
 # Itheris Personal Assistant - Complete Documentation
@@ -212519,7 +212519,7 @@ julia --project=. -e 'using Pkg; Pkg.test()'
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/gui/itheris_gui_expanded.py]
+[SOURCE: ${HOME}/projectx/gui/itheris_gui_expanded.py]
 [CATEGORY: python_code]
 
 #!/usr/bin/env python3
@@ -214944,7 +214944,7 @@ if __name__ == "__main__":
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/secure_confirmation.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/secure_confirmation.rs]
 [CATEGORY: rust_code]
 
 //! # Secure Confirmation Gate - Sovereign Veto for High-Risk Actions
@@ -215586,7 +215586,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/capabilities/vision/VisionProcessor.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/capabilities/vision/VisionProcessor.jl]
 [CATEGORY: julia_code]
 
 module VisionProcessor
@@ -215969,7 +215969,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/target/debug/build/zmq-sys-a5ef20705a878577/out/source/external/wepoll/README.md]
+[SOURCE: ${HOME}/projectx/itheris-daemon/target/debug/build/zmq-sys-a5ef20705a878577/out/source/external/wepoll/README.md]
 [CATEGORY: documentation]
 
 # wepoll - epoll for windows
@@ -216178,7 +216178,7 @@ struct epoll_event {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/JARVIS_EXECUTABLE_ARCHITECTURE.md]
+[SOURCE: ${HOME}/projectx/plans/JARVIS_EXECUTABLE_ARCHITECTURE.md]
 [CATEGORY: documentation]
 
 # JARVIS Production Implementation Blueprint
@@ -217610,7 +217610,7 @@ A module is **Production Ready** when:
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/reasoning/CausalEngine.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/reasoning/CausalEngine.jl]
 [CATEGORY: julia_code]
 
 """
@@ -218059,7 +218059,7 @@ end # module CausalEngine
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/security/AuditLogger.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/security/AuditLogger.jl]
 [CATEGORY: julia_code]
 
 """
@@ -218913,7 +218913,7 @@ end # module AuditLogger
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/FEDERATED_INTELLIGENCE_ARCHITECTURE.md]
+[SOURCE: ${HOME}/projectx/plans/FEDERATED_INTELLIGENCE_ARCHITECTURE.md]
 [CATEGORY: documentation]
 
 # Federated Intelligence Architecture for ITHERIS + JARVIS
@@ -219822,7 +219822,7 @@ export
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/feedback/PainFeedback.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/feedback/PainFeedback.jl]
 [CATEGORY: julia_code]
 
 # cognition/feedback/PainFeedback.jl - Pain-Driven Feedback System
@@ -220060,7 +220060,7 @@ end # module PainFeedback
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/registry/claws/cve_lookup.toml]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/registry/claws/cve_lookup.toml]
 [CATEGORY: configuration]
 
 [claw]
@@ -220090,7 +220090,7 @@ intent   = ["lookup", "query", "analysis", "research"]
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/legos/HeuristicEngine.jl]
+[SOURCE: ${HOME}/projectx/legos/HeuristicEngine.jl]
 [CATEGORY: julia_code]
 
 #!/usr/bin/env julia
@@ -220431,7 +220431,7 @@ end # module HeuristicEngine
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/PHASE7_CRITICAL_REMEDIATION_PLAN.md]
+[SOURCE: ${HOME}/projectx/plans/PHASE7_CRITICAL_REMEDIATION_PLAN.md]
 [CATEGORY: documentation]
 
 # Phase 7: Critical Remediation Plan
@@ -220703,7 +220703,7 @@ graph TD
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/history/PHASE7_TEST_SYSTEM_HARDENING_REPORT.md]
+[SOURCE: ${HOME}/projectx/docs/history/PHASE7_TEST_SYSTEM_HARDENING_REPORT.md]
 [CATEGORY: documentation]
 
 # PHASE 7: TEST SYSTEM HARDENING - COMPREHENSIVE REPORT
@@ -221130,7 +221130,7 @@ All tests are ready for execution and provide comprehensive coverage for the ada
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/docs/ITHERIS_TECHNICAL_DOCUMENTATION.md]
+[SOURCE: ${HOME}/projectx/docs/ITHERIS_TECHNICAL_DOCUMENTATION.md]
 [CATEGORY: documentation]
 
 # ITHERIS Neuro-Symbolic Autonomous System — Technical Documentation
@@ -221628,7 +221628,7 @@ julia --project=. harness/run.jl --cycles 20 --unsafe
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/kernel/validation/LLMOutputValidator.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/kernel/validation/LLMOutputValidator.jl]
 [CATEGORY: julia_code]
 
 """
@@ -222019,7 +222019,7 @@ export ALLOWED_INTENTS, ALLOWED_PRIORITIES, ALLOWED_CONTEXTS
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/test/runtests.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/test/runtests.jl]
 [CATEGORY: julia_code]
 
 using AdaptiveKernel
@@ -222033,7 +222033,7 @@ end
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/plans/itheris_critical_fixes.md]
+[SOURCE: ${HOME}/projectx/plans/itheris_critical_fixes.md]
 [CATEGORY: documentation]
 
 # ITHERIS: Critical Fixes & Code Review Responses
@@ -223147,7 +223147,7 @@ Apply these fixes immediately for production deployment!
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/secure_boot.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/secure_boot.rs]
 [CATEGORY: rust_code]
 
 //! # ITHERIS Secure Boot Module
@@ -223444,7 +223444,7 @@ mod tests {
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/auth/SessionManager.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/auth/SessionManager.jl]
 [CATEGORY: julia_code]
 
 """
@@ -224235,7 +224235,7 @@ end # module SessionManager
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/telemetry/Telemetry.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/telemetry/Telemetry.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/telemetry/Telemetry.jl - Central telemetry system
@@ -224507,7 +224507,7 @@ end # module
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/orchestrator/OrchestratorState.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/orchestrator/OrchestratorState.jl]
 [CATEGORY: julia_code]
 
 """
@@ -224976,7 +224976,7 @@ end # module OrchestratorState
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/adaptive-kernel/cognition/learning/OnlineLearning.jl]
+[SOURCE: ${HOME}/projectx/adaptive-kernel/cognition/learning/OnlineLearning.jl]
 [CATEGORY: julia_code]
 
 # adaptive-kernel/cognition/learning/OnlineLearning.jl
@@ -227246,7 +227246,7 @@ end # module OnlineLearning
 
 ===DOCUMENT_BOUNDARY===
 
-[SOURCE: /home/badra/projectx/itheris-daemon/src/hardware/panic_handler.rs]
+[SOURCE: ${HOME}/projectx/itheris-daemon/src/hardware/panic_handler.rs]
 [CATEGORY: rust_code]
 
 //! # Panic Handler Registration

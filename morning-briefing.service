@@ -7,8 +7,8 @@ After=network.target
 Type=oneshot
 User=badra
 Group=badra
-WorkingDirectory=/home/badra/projectx/proactive
-ExecStart=/usr/bin/julia --project=/home/badra/projectx/adaptive-kernel -e 'using Pkg; Pkg.instantiate(); include("morning_briefing.jl"); MorningBriefing.generate_morning_briefing()'
+WorkingDirectory=${HOME}/projectx/proactive
+ExecStart=/usr/bin/julia --project=${HOME}/projectx/adaptive-kernel -e 'using Pkg; Pkg.instantiate(); include("morning_briefing.jl"); MorningBriefing.generate_morning_briefing()'
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=morning-briefing
