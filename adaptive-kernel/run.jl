@@ -798,15 +798,15 @@ try
 
             # 2. TELEMETRY / HEARTBEAT (Metabolic IPC Optimization)
             try
-                # Use a local buffer to avoid intermediate String allocations for heartbeat
-                hb_buf = IOBuffer()
-                JSON3.write(hb_buf, (
+                # Re-use the existing request_buffer from runtime_state to avoid allocations
+                take!(runtime_state.request_buffer)
+                JSON3.write(runtime_state.request_buffer, (
                     intent = "heartbeat",
                     target = "warden",
                     requested_by = "julia_heartbeat",
                     params = (cycle = ctx.cycle_count, status = "nominal")
                 ))
-                SocketConnector.send_raw_action(take!(hb_buf), socket_state)
+                SocketConnector.send_raw_action(take!(runtime_state.request_buffer), socket_state)
             catch e
                 @debug "Heartbeat failed - warden might be busy" error=e
             end

@@ -150,7 +150,7 @@ INTERFACES IT USES (already exist — do not modify these):
   If score < 70, dispatch returns Err and no Claw is spawned.
 
 SENSOR SOCKET PROTOCOL:
-  Path: /home/badra/.itheris/run/itheris_sensor.sock (or env override)
+  Path: ${HOME}/.itheris/run/itheris_sensor.sock (or env override)
   Format: newline-delimited JSON
   Example sensor message:
     {"type":"cpu_temp","value":78.5,"unit":"celsius","ts":"2026-01-01T07:30:00Z"}
