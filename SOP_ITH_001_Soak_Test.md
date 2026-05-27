@@ -38,7 +38,7 @@ This SOP validates the ITHERIS neuro-symbolic system stability over extended ope
 
 ### 1.1 Prerequisite Verification
 
-Execute from project root: `/home/badra/Documents/alpha/projectx`
+Execute from project root: `${HOME}/Documents/alpha/projectx`
 
 ```bash
 # Verify system directories exist with correct permissions
@@ -56,7 +56,7 @@ test -f adaptive-kernel/train_edge_layer.jl || (echo "ERROR: Training script mis
 test -f /etc/systemd/system/itheris-daemon.service || (echo "WARNING: Service unit not found, using manual launch")
 
 # Verify corpus data exists for training
-test -f /home/badra/.itheris/run/synaptic_corpus.json || (echo "WARNING: No corpus data - using empty training set")
+test -f ${HOME}/.itheris/run/synaptic_corpus.json || (echo "WARNING: No corpus data - using empty training set")
 ```
 
 ### 1.2 Restarting the Sovereign Warden Daemon (Rust) via systemd
@@ -89,7 +89,7 @@ ls -la /run/itheris/*.sock
 
 ```bash
 # Step 1: Activate project environment and launch training
-cd /home/badra/Documents/alpha/projectx/adaptive-kernel
+cd ${HOME}/Documents/alpha/projectx/adaptive-kernel
 
 # Step 2: Execute 200-epoch training loop (use screen/tmux for persistent session)
 julia --project=. train_edge_layer.jl --epochs=200
@@ -107,7 +107,7 @@ screen -r soak-test
 |-----------|---------------|
 | **Entry Point** | `BrainCore` initialization via `initialize_brain(input_size=10, hidden_size=64)` |
 | **Weights Source** | `kernel/storage/synaptic_weights.json` |
-| **Training Data** | `/home/badra/.itheris/run/synaptic_corpus.json` |
+| **Training Data** | `${HOME}/.itheris/run/synaptic_corpus.json` |
 | **IPC Socket** | `/run/itheris/itheris.sock` |
 | **Default Epochs** | 50 (override via `--epochs=N`) |
 | **Telemetry Format** | Newlines-delimited JSON via IPC |
@@ -255,9 +255,9 @@ sudo systemctl stop itheris-daemon.service
 pkill -f "train_edge_layer.jl"
 
 # Restore previous weights (if backup exists)
-if [ -f /home/badra/Documents/alpha/projectx/adaptive-kernel/kernel/storage/synaptic_weights.json.backup ]; then
-    cp /home/badra/Documents/alpha/projectx/adaptive-kernel/kernel/storage/synaptic_weights.json.backup \
-       /home/badra/Documents/alpha/projectx/adaptive-kernel/kernel/storage/synaptic_weights.json
+if [ -f ${HOME}/Documents/alpha/projectx/adaptive-kernel/kernel/storage/synaptic_weights.json.backup ]; then
+    cp ${HOME}/Documents/alpha/projectx/adaptive-kernel/kernel/storage/synaptic_weights.json.backup \
+       ${HOME}/Documents/alpha/projectx/adaptive-kernel/kernel/storage/synaptic_weights.json
 fi
 
 # Restart with known-good state

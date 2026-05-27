@@ -58,7 +58,7 @@ fi
 # Create models directory
 echo ""
 echo "Setting up model directory..."
-MODELS_DIR="/home/badra/models"
+MODELS_DIR="${HOME}/models"
 mkdir -p "$MODELS_DIR"
 
 # Check if model already exists
@@ -85,12 +85,12 @@ fi
 # Create environment example
 echo ""
 echo "Creating environment configuration example..."
-cat > /home/badra/projectx-main/.env.example << 'EOF'
+cat > ${HOME}/projectx-main/.env.example << 'EOF'
 # Sovereign Cortex Configuration
 # Uncomment and adjust as needed:
 
 # Path to GGUF model (default)
-# ITHERIS_MODEL_PATH=/home/badra/models/llama-3.2-1b-instruct-q4_k_m.gguf
+# ITHERIS_MODEL_PATH=${HOME}/models/llama-3.2-1b-instruct-q4_k_m.gguf
 
 # Number of CPU threads for inference (default: auto-detect)
 # ITHERIS_LLAMA_THREADS=2

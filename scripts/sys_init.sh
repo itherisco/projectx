@@ -9,9 +9,9 @@ set -o pipefail
 
 SCRIPT_NAME="sys_init.sh"
 REQUIRED_DIRS=(
-    "/run/itheris:0755:badra:badra"
-    "/home/badra/.itheris/run:0755:badra:badra"
-    "/var/log/itheris:0755:badra:badra"
+    "/run/itheris:0755:$(id -un):$(id -gn)"
+    "${HOME}/.itheris/run:0755:$(id -un):$(id -gn)"
+    "/var/log/itheris:0755:$(id -un):$(id -gn)"
 )
 
 log_info() {
@@ -52,7 +52,7 @@ create_directory() {
     log_info "Processing ${dir_path}..."
 
     # Determine if parent needs to be created first
-    if [[ "$dir_path" == /home/badra/* ]]; then
+    if [[ "$dir_path" == ${HOME}/* ]]; then
         use_sudo="false"
     fi
 

@@ -258,14 +258,14 @@ paths = [
     "/var/log/secure",
     
     # Itheris own sensitive files
-    "/home/badra/.itheris/secrets",
-    "/home/badra/.itheris/keys",
-    "/home/badra/.itheris/credentials"
+    "${HOME}/.itheris/secrets",
+    "${HOME}/.itheris/keys",
+    "${HOME}/.itheris/credentials"
 ]
 
 [audit_logging]
 # Log all veto events for security analysis
 log_vetos = true
-log_file = "/home/badra/.itheris/logs/security_audit.log"
+log_file = "${HOME}/.itheris/logs/security_audit.log"
 max_log_size_mb = 100
 log_retention_days = 30

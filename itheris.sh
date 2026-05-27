@@ -39,21 +39,21 @@ ITHERIS_DAEMON="$PROJECT_ROOT/itheris-daemon"
 GUI_PATH="$PROJECT_ROOT/gui/itheris_gui.py"
 
 SOCKET_PATH="/run/itheris/itheris.sock"
-ACTION_SOCKET="/home/badra/.itheris/run/itheris_actions.sock"
-SENSOR_SOCKET="/home/badra/.itheris/run/itheris_sensor.sock"
+ACTION_SOCKET="${HOME}/.itheris/run/itheris_actions.sock"
+SENSOR_SOCKET="${HOME}/.itheris/run/itheris_sensor.sock"
 SHM_PATH="/dev/shm/itheris_ipc"
 
 WARDEN_BINARY="${ITHERIS_DAEMON}/target/release/itheris-daemon"
 JULIA_ENTRY="$ADAPTIVE_KERNEL/run_kernel.jl"
 JULIA_PROJECT="$ADAPTIVE_KERNEL"
 
-LOG_DIR="/home/badra/.itheris/logs"
-DATA_DIR="/home/badra/.itheris/data"
-RUNTIME_DIR="/home/badra/.itheris/run"
+LOG_DIR="${HOME}/.itheris/logs"
+DATA_DIR="${HOME}/.itheris/data"
+RUNTIME_DIR="${HOME}/.itheris/run"
 
-WARDEN_PID_FILE="/home/badra/.itheris/warden.pid"
-BRAIN_PID_FILE="/home/badra/.itheris/brain.pid"
-GUI_PID_FILE="/home/badra/.itheris/gui.pid"
+WARDEN_PID_FILE="${HOME}/.itheris/warden.pid"
+BRAIN_PID_FILE="${HOME}/.itheris/brain.pid"
+GUI_PID_FILE="${HOME}/.itheris/gui.pid"
 
 CONNECT_TIMEOUT=30
 SOCKET_WAIT=3

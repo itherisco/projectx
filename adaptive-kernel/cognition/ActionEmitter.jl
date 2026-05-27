@@ -8,7 +8,7 @@ using JSON3
 using Dates
 using ..SocketConnector
 
-# const ACTION_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"  # No longer used - communication via SocketConnector
+# const ACTION_SOCKET = "joinpath(homedir(), ".itheris/run/itheris_actions.sock"  # No longer used - communication via SocketConnector
 
 export parse_action_proposal, emit_json
 

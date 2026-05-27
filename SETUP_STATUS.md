@@ -96,7 +96,7 @@ export ITHERIS_DEPLOYMENT_PROFILE="prod"
 
 ```bash
 # System is running - run full test suite
-cd /home/badra/Documents/berth/projectx
+cd ${HOME}/Documents/berth/projectx
 julia tests/comprehensive_capability_test.jl
 ```
 

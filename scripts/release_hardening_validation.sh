@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="${ROOT}/release_validation"
 mkdir -p "${OUT_DIR}"
 source "${ROOT}/scripts/itheris_env_defaults.sh"
-DEBUG_LOG_PATH="/home/badra/projectx/.cursor/debug-5b0013.log"
+DEBUG_LOG_PATH="${HOME}/projectx/.cursor/debug-5b0013.log"
 
 debug_log() {
   local run_id="$1"

@@ -39,7 +39,7 @@ Last updated: 2026-05-07 (startup validation test execution)
 - File operations, system info, and desktop detection work correctly
 - Security enforcement mostly functional (dangerous commands blocked)
 - Shell command execution requires daemon running with active socket
-- Socket exists at `/home/badra/.itheris/run/itheris.sock` but connection is refused
+- Socket exists at `${HOME}/.itheris/run/itheris.sock` but connection is refused
 
 ### Persistence Layer Test (2026-04-12)
 **GoalJournal: ✅ PASS** - JSONL-based goal persistence fully functional

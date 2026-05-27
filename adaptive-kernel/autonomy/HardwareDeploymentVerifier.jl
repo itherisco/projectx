@@ -140,7 +140,7 @@ mutable struct VerificationConfig
             9000,                           # gpio_bridge_port
             "/tmp/itheris_gpio_heartbeat.json",  # gpio_state_file
             true,                           # actuator_safe_test
-            "/home/badra/.itheris/audit/deployment_verification.jsonl"  # audit_log_path
+            "joinpath(homedir(), ".itheris/audit/deployment_verification.jsonl"  # audit_log_path
         )
     end
 end
@@ -564,7 +564,7 @@ function verify_self_correction!(comp::ComponentVerification, config::Verificati
     # Test 5: Verify checkpoint functionality
     comp.tests_run += 1
     comp.details["checkpoint_enabled"] = true
-    comp.details["checkpoint_path"] = "/home/badra/.itheris/checkpoints/emergency.json"
+    comp.details["checkpoint_path"] = "joinpath(homedir(), ".itheris/checkpoints/emergency.json"
     @info "[COR] ✓ Emergency checkpoint functionality documented"
     comp.tests_passed += 1
     

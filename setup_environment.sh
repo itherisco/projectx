@@ -14,7 +14,7 @@ PROJECT_ROOT="$(cd "$(dirname "$0")" && pwd)"
 ITHERIS_INSTALL_DIR="${ITHERIS_INSTALL_DIR:-/opt/itheris}"
 JULIA_VERSION="${JULIA_VERSION:-1.10.5}"
 RUST_VERSION="${RUST_VERSION:-1.75.0}"
-SOCKET_PATH="${SOCKET_PATH:-/home/badra/.itheris/run/itheris.sock}"
+SOCKET_PATH="${SOCKET_PATH:-${HOME}/.itheris/run/itheris.sock}"
 LOG_FILE="${LOG_FILE:-/var/log/itheris-setup.log}"
 
 # Colors for output

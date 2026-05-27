@@ -5,7 +5,7 @@
 
 using Sockets, JSON3
 
-const SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", "/home/badra/.itheris/run/itheris.sock")
+const SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", joinpath(homedir(), ".itheris", "run", "itheris.sock"))
 
 function run_stress_validation(burst_count::Int)
     @info "🤖 Initializing Mock Daemon Test Harness..."

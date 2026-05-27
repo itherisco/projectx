@@ -45,8 +45,8 @@ chmod 770 /run/itheris
 mkdir -p /var/log/itheris
 chmod 755 /var/log/itheris
 
-mkdir -p /home/badra/.itheris/logs
-chmod 755 /home/badra/.itheris
+mkdir -p ${HOME}/.itheris/logs
+chmod 755 ${HOME}/.itheris
 
 # Install service files
 SERVICES=(
@@ -103,7 +103,7 @@ cat > "${ENV_FILE}" << 'EOF'
 
 # Path Configuration (override defaults if needed)
 # ITHERIS_SOCKET_PATH=/run/itheris/itheris.sock
-# ITHERIS_DATA_DIR=/home/badra/.itheris
+# ITHERIS_DATA_DIR=${HOME}/.itheris
 # ITHERIS_LOG_DIR=/var/log/itheris
 EOF
 
@@ -111,8 +111,8 @@ chmod 600 "${ENV_FILE}"
 log_warn "IMPORTANT: Edit ${ENV_FILE} to add your API keys and secrets"
 
 # Fix ownership for badra user
-chown -R badra:badra /home/badra/.itheris 2>/dev/null || true
-chown badra:badra /run/itheris
+chown -R $(id -un):$(id -gn) ${HOME}/.itheris 2>/dev/null || true
+chown $(id -un):$(id -gn) /run/itheris
 
 log_info "=============================================="
 log_info "Service installation complete!"

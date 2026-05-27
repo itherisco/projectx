@@ -5,8 +5,8 @@ After=network.target
 [Service]
 Type=simple
 User=badra
-WorkingDirectory=/home/badra/Documents/alpha/projectx
-ExecStart=/home/badra/Documents/alpha/projectx/itheris-daemon/target/release/itheris-daemon
+WorkingDirectory=${HOME}/Documents/alpha/projectx
+ExecStart=${HOME}/Documents/alpha/projectx/itheris-daemon/target/release/itheris-daemon
 Restart=always
 RestartSec=5
 Environment=ITHERIS_SOCKET_PATH=/run/itheris/itheris.sock

@@ -176,7 +176,7 @@ When you get better hardware — even a 2018-era machine with 8GB RAM — swap o
 
 ```bash
 # Step 1: Train the model (generates weights)
-cd "/home/badra/projectx-main/julia llm"
+cd "${HOME}/projectx-main/julia llm"
 julia train.jl
 
 # Step 2: Start the server (background)

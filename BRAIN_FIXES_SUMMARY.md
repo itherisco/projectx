@@ -53,7 +53,7 @@ All immediate and short-term fixes for Julia brain instability have been success
 
 ## Files Modified
 
-- `/home/badra/projectx/adaptive-kernel/brain/itheris_core/Core.jl`:
+- `${HOME}/projectx/adaptive-kernel/brain/itheris_core/Core.jl`:
   - Enhanced `GradientFailureTracker` struct with new fields
   - Added gradient clipping to all network updates
   - Added detailed logging throughout
@@ -61,7 +61,7 @@ All immediate and short-term fixes for Julia brain instability have been success
   - Implemented circuit breaker pattern
   - Adjusted thresholds for production stability
 
-- `/home/badra/projectx/adaptive-kernel/brain/Brain.jl`:
+- `${HOME}/projectx/adaptive-kernel/brain/Brain.jl`:
   - Added input validation functions
   - Integrated validation into `infer_brain()`
 
@@ -96,7 +96,7 @@ Pkg.add(["Distributions", "Flux", "Functors", "Dates", "UUIDs", "LinearAlgebra",
 
 2. Run the brain integration test:
 ```bash
-cd /home/badra/projectx
+cd ${HOME}/projectx
 julia --project=adaptive-kernel adaptive-kernel/src/run.jl
 ```
 

@@ -118,7 +118,7 @@ function get_category(file::String)
 end
 
 # Run
-create_corpus("/home/badra/projectx", "training_data")
+create_corpus("$(homedir())/projectx", "training_data")
 
 println("\n" * "="^60)
 println("Corpus creation complete!")

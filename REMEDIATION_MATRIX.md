@@ -17,7 +17,7 @@
   - `adaptive-kernel/kernel/ipc/SocketConnector.jl`
   - `itheris-daemon/src/ipc_server.rs`
 - **Actions**:
-  - Standardize on `/home/badra/.itheris/run/itheris.sock` as the primary control socket for Julia Cortex
+  - Standardize on `${HOME}/.itheris/run/itheris.sock` as the primary control socket for Julia Cortex
   - Ensure Julia SocketConnector respects ITHERIS_SOCKET_PATH environment variable
   - Verify Rust Warden creates socket in correct location with proper permissions (0600)
   - Add directory creation logic with error handling before socket binding (`std::fs::create_dir_all(...)`)

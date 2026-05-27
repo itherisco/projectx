@@ -111,7 +111,7 @@ for service in services
     
     if isfile(service_path)
         content = read(service_path, String)
-        test_assertion("$service has correct project path", occursin("/home/badra/projectx", content))
+        test_assertion("$service has correct project path", occursin("joinpath(homedir(), "projectx", content))
     end
 end
 

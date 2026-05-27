@@ -191,10 +191,10 @@ Rather than granting full root access, we implement granular capability-based ac
 useradd -r -s /sbin/nologin -c "ITHERIS Sovereign Runtime" itheris-priv || true
 
 # Grant required capabilities to the binary (file-based capabilities)
-setcap cap_sys_admin,cap_net_admin,cap_dac_override,cap_audit_control+ep /home/badra/projectx-main/itheris-daemon/target/release/itheris-daemon
+setcap cap_sys_admin,cap_net_admin,cap_dac_override,cap_audit_control+ep ${HOME}/projectx-main/itheris-daemon/target/release/itheris-daemon
 
 # Verify capabilities
-getcap /home/badra/projectx-main/itheris-daemon/target/release/itheris-daemon
+getcap ${HOME}/projectx-main/itheris-daemon/target/release/itheris-daemon
 ```
 
 ### Step 2: Update systemd Service Configuration
@@ -214,7 +214,7 @@ RequiresMountsFor=/dev/shm
 Type=simple
 User=itheris-priv
 Group=itheris-priv
-WorkingDirectory=/home/badra/projectx-main
+WorkingDirectory=${HOME}/projectx-main
 
 # Environment
 Environment=RUST_LOG=info
@@ -223,7 +223,7 @@ Environment=ITHERIS_CGROUP_ROOT=/sys/fs/cgroup/itheris
 Environment=ITHERIS_SOCKET=/run/itheris/itheris.sock
 
 # Executable with capabilities
-ExecStart=/home/badra/projectx-main/itheris-daemon/target/release/itheris-daemon \
+ExecStart=${HOME}/projectx-main/itheris-daemon/target/release/itheris-daemon \
     --isolation-mode=cgroup \
     --cgroup-path=/sys/fs/cgroup/itheris \
     --http-port=8080
@@ -281,7 +281,7 @@ RuntimeDirectory=itheris
 RuntimeDirectoryMode=0755
 ReadWritePaths=/var/log/itheris
 ReadWritePaths=/run/itheris
-ReadWritePaths=/home/badra/.itheris
+ReadWritePaths=${HOME}/.itheris
 
 [Install]
 WantedBy=multi-user.target

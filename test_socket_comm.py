@@ -8,8 +8,8 @@ import json
 import time
 
 # Socket paths (both point to the same IPC server running in the daemon)
-ACTION_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"
-MAIN_SOCKET = "/home/badra/.itheris/run/itheris.sock"
+ACTION_SOCKET = "${HOME}/.itheris/run/itheris_actions.sock"
+MAIN_SOCKET = "${HOME}/.itheris/run/itheris.sock"
 
 def send_receive_action(intent: str, target: str, params=None):
     """Send a BrainRequest and receive response on the same socket connection."""

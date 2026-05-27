@@ -87,13 +87,13 @@
   **Testing:** Add unit tests feeding malformed messages (missing fields, wrong types) to ensure they are rejected. Ensure existing messages still pass.  
 
 ### Issue 4: Hardcoded File Paths (Build/Config)  
-- **Description:** Code contains hardcoded paths (e.g. `/home/badra/.itheris/run/`) for runtime directories【7†L90-L95】. This undermines portability and configuration.  
+- **Description:** Code contains hardcoded paths (e.g. `${HOME}/.itheris/run/`) for runtime directories【7†L90-L95】. This undermines portability and configuration.
 - **Affected Code:** All code that references absolute paths (likely in config or deployment scripts).  
 - **Root Cause:** Developer convenience (see Kiuwan: hardcoded paths “limit portability”【7†L90-L95】).  
 - **Fix:** Replace hardcoded paths with configurable values. For example, in Python or Rust:  
   ```python
   # from:
-  RUN_DIR = "/home/badra/.itheris/run/"
+  RUN_DIR = "${HOME}/.itheris/run/"
   # to:
   RUN_DIR = os.environ.get("ITHERIS_RUN_DIR", os.path.expanduser("~/.itheris/run"))
   ```  

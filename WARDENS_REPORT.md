@@ -78,8 +78,8 @@ if usage_percent > 85.0 {
 **Fix:** Removed regular file, created symlink to `demo_system.jl`
 
 ```bash
-rm /home/badra/projectx/projectx/assets/models/ItherisCore.jl
-ln -s /home/badra/projectx/projectx/demo_system.jl /home/badra/projectx/projectx/assets/models/ItherisCore.jl
+rm ${HOME}/projectx/projectx/assets/models/ItherisCore.jl
+ln -s ${HOME}/projectx/projectx/demo_system.jl ${HOME}/projectx/projectx/assets/models/ItherisCore.jl
 ```
 
 ### Phase 1.3: Julia Dependency Injection

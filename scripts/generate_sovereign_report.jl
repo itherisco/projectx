@@ -417,9 +417,9 @@ function main()
     test_id = length(args) >= 1 ? args[1] : nothing
     
     # Default paths
-    audit_log = "/home/badra/.itheris/audit/sovereign_audit.jsonl"
-    test_results = "/home/badra/.itheris/test_results.json"
-    output_dir = "/home/badra/.itheris/reports"
+    audit_log = "joinpath(homedir(), ".itheris/audit/sovereign_audit.jsonl"
+    test_results = "joinpath(homedir(), ".itheris/test_results.json"
+    output_dir = "joinpath(homedir(), ".itheris/reports"
     format = "markdown"
     
     # Parse options

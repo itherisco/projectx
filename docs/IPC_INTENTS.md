@@ -109,24 +109,24 @@ The following combinations are currently **not supported** and will return a vet
 
 ### Heartbeat
 ```bash
-echo '{"intent":"heartbeat","target":"warden"}' | socat - UNIX-CONNECT:/home/badra/.itheris/run/itheris.sock
+echo '{"intent":"heartbeat","target":"warden"}' | socat - UNIX-CONNECT:${HOME}/.itheris/run/itheris.sock
 ```
 
 ### Execute Command (requires flow_token for high-risk actions)
 ```bash
-echo '{"intent":"execute","target":"warden","params":{"action":"echo","args":["test"]}}' | socat - UNIX-CONNECT:/home/badra/.itheris/run/itheris.sock
+echo '{"intent":"execute","target":"warden","params":{"action":"echo","args":["test"]}}' | socat - UNIX-CONNECT:${HOME}/.itheris/run/itheris.sock
 ```
 
 ### Read File
 ```bash
-echo '{"intent":"read_file","target":"warden","params":{"path":"/tmp/test.txt"}}' | socat - UNIX-CONNECT:/home/badra/.itheris/run/itheris.sock
+echo '{"intent":"read_file","target":"warden","params":{"path":"/tmp/test.txt"}}' | socat - UNIX-CONNECT:${HOME}/.itheris/run/itheris.sock
 ```
 
 ## Security Notes
 
 - High-risk actions (execute, write_file, network_request) require a `flow_token` for approval when `ITHERIS_STRICT_CONFIRMATION` is enabled
 - The system uses a fail-closed security model - unknown intent/target combinations are automatically vetoed
-- All IPC communications should use the canonical socket path: `/home/badra/.itheris/run/itheris.sock`
+- All IPC communications should use the canonical socket path: `${HOME}/.itheris/run/itheris.sock`
 
 ## See Also
 

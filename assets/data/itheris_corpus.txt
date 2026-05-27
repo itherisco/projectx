@@ -1482,7 +1482,7 @@ function _get_default_socket_path()::String
     if platform == :windows
         return "\\\\.\\pipe\\itheris_warden"
     else
-        return "/home/badra/.itheris/run/itheris.sock"
+        return "${HOME}/.itheris/run/itheris.sock"
     end
 end
 
@@ -39460,7 +39460,7 @@ Create a new Sovereign MQTT client using Unix Socket IPC
 """
 function create_mqtt_client(client_id::String; username=nothing, password=nothing, keepalive::Int=60)
     MQTTClient(
-        "/home/badra/.itheris/run/itheris.sock",  # Unix Socket to Rust Warden
+        "${HOME}/.itheris/run/itheris.sock",  # Unix Socket to Rust Warden
         false,
         client_id,
         UInt16(keepalive),
@@ -61529,10 +61529,10 @@ using Base.Threads
 # ============================================================================
 
 # Default path for the Itheris Warden socket
-const DEFAULT_SOCKET_PATH = "/home/badra/.itheris/run/itheris.sock"
+const DEFAULT_SOCKET_PATH = "${HOME}/.itheris/run/itheris.sock"
 
 # Alternative socket path from SocketConnector for compatibility
-const ALT_SOCKET_PATH = "/home/badra/.itheris/run/itheris.sock"
+const ALT_SOCKET_PATH = "${HOME}/.itheris/run/itheris.sock"
 
 # Default timeout for reasoning requests (seconds)
 const DEFAULT_TIMEOUT = 30.0
@@ -61897,7 +61897,7 @@ end # module
 # SocketConnector.jl - Unix Domain Socket Client for Rust Warden Communication
 # 
 # This module provides a sovereign communication channel to the Rust Warden
-# via Unix Domain Socket at /home/badra/.itheris/run/itheris.sock
+# via Unix Domain Socket at ${HOME}/.itheris/run/itheris.sock
 #
 # SECURITY: All socket communication goes through this connector - no direct
 # network or socket operations are allowed in Julia Brain
@@ -61917,7 +61917,7 @@ using Dates
 # Configuration
 # ============================================================================
 
-const SOCKET_PATH = "/home/badra/.itheris/run/itheris.sock"
+const SOCKET_PATH = "${HOME}/.itheris/run/itheris.sock"
 
 # ============================================================================
 # Thought-to-Action Buffer
@@ -68082,7 +68082,7 @@ using ..ConsciousnessMetrics
 # SOVEREIGN: Unix Socket IPC Configuration
 # ============================================================================
 
-const SOCKET_PATH = "/home/badra/.itheris/run/itheris.sock"
+const SOCKET_PATH = "${HOME}/.itheris/run/itheris.sock"
 
 """
 SovereignTelemetry - Telemetry pipe through IPC bridge
@@ -81993,7 +81993,7 @@ using ..ConsciousnessTelemetry
 using JSON
 # SOVEREIGNTY: Sockets.jl removed - all socket communication must go through Rust via FFI
 
-const ACTION_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"
+const ACTION_SOCKET = "${HOME}/.itheris/run/itheris_actions.sock"
 
 """
     emit(action_type::String, message::String; speak::Bool=false, flow_token::Union{Dict, Nothing}=nothing)
@@ -83931,7 +83931,7 @@ const HTTP_TIMEOUT = 10
 const MAX_BODY_SIZE = 1024 * 1024
 
 # Socket path for action emission
-const ACTION_SOCKET = "/home/badra/.itheris/run/itheris_actions.sock"
+const ACTION_SOCKET = "${HOME}/.itheris/run/itheris_actions.sock"
 
 # ============================================================================
 # CORE FUNCTIONS

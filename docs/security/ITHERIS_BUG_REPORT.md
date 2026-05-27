@@ -207,7 +207,7 @@ The ITHERIS system enforces a strict sovereignty model where all socket communic
 ### Build and Configuration Issues:
 
 1. **Hardcoded Paths**:
-   - Multiple files use hardcoded paths like `/home/badra/.itheris/run/` which reduces portability
+   - Multiple files use hardcoded paths like `${HOME}/.itheris/run/` which reduces portability
 
 2. **Missing Error Handling**:
    - Several socket operations lack proper error handling

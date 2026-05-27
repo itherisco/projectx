@@ -235,7 +235,7 @@ function metabolic_governor()
 end
 
 # 3. Asynchronous Heartbeat
-const HEARTBEAT_FILE = "/home/badra/.itheris/run/brain.heartbeat"
+const HEARTBEAT_FILE = joinpath(homedir(), ".itheris", "run", "brain.heartbeat")
 
 """
     update_heartbeat_async()

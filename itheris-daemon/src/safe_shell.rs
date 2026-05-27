@@ -71,7 +71,7 @@ pub struct ShellConfig {
 
 impl Default for ShellConfig {
     fn default() -> Self {
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/home/badra".to_string());
+        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
         let project_root =
             std::env::var("ITHERIS_PROJECT_ROOT").unwrap_or_else(|_| format!("{}/projectx", home));
         let mut allowed_dirs = Vec::new();

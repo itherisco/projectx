@@ -80,7 +80,7 @@ resolve_dependencies()  # Validates all packages
 ### 2. Environment Preparation
 
 Platform-specific setup:
-- Linux: `/dev/shm` for shared memory, `/home/badra/.itheris` for sockets
+- Linux: `/dev/shm` for shared memory, `${HOME}/.itheris` for sockets
 - macOS: `/tmp` fallback for both
 - Windows: Named pipes
 
@@ -234,7 +234,7 @@ export RUST_LOG=info
 
 ```toml
 [sockets]
-action_socket = "/home/badra/.itheris/run/itheris_actions.sock"
+action_socket = "${HOME}/.itheris/run/itheris_actions.sock"
 feedback_socket = "/run/itheris/itheris.sock"
 
 [ipc]
@@ -271,8 +271,8 @@ julia --project=. run_kernel.jl
 ### "Warden not found"
 
 1. Check Warden is running: `ps aux | grep itheris`
-2. Verify socket exists: `ls -la /home/badra/.itheris/run/`
-3. Check logs: `tail -f /home/badra/.itheris/logs/*.log`
+2. Verify socket exists: `ls -la ${HOME}/.itheris/run/`
+3. Check logs: `tail -f ${HOME}/.itheris/logs/*.log`
 
 ### "Package not found"
 
