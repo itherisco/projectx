@@ -24,6 +24,9 @@ Environment=ITHERIS_DATA_DIR=${HOME}/.itheris
 Environment=ITHERIS_LOG_DIR=${HOME}/.itheris/logs
 Environment=ITHERIS_RUNTIME_DIR=/run/itheris
 
+# CRITICAL: Local-only network enforcement
+Environment=ITHERIS_LOCAL_ONLY=true
+
 # Runtime directory for IPC
 RuntimeDirectory=itheris
 RuntimeDirectoryMode=0750
@@ -40,7 +43,24 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=read-only
 PrivateTmp=yes
-ReadWritePaths=/run/itheris ${HOME}/.itheris ${HOME}/Documents/alpha/projectx
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ReadOnlyPaths=/etc /usr
+ReadWritePaths=/run/itheris ${HOME}/.itheris ${HOME}/Documents/alpha/projectx ${HOME}/.julia
+
+# CRITICAL: Memory limits to prevent OOM kills (root cause of SIGKILL)
+MemoryMax=2G
+MemorySwapMax=1G
+OOMScoreAdjust=-500
+
+# Resource limits
+LimitNOFILE=65536
+LimitNPROC=4096
+
+# Network isolation - only allow localhost
+IPAddressDeny=any
+IPAddressAllow=127.0.0.0/8
 
 # Logging
 StandardOutput=journal

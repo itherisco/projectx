@@ -93,7 +93,7 @@ const GROQ_MODEL = "llama-3.1-8b-instant"
 const GROQ_TEMPERATURE = 0.4
 
 # Local llama.cpp server endpoint (fallback for local inference)
-const LLM_API = "http://localhost:8081/v1/chat/completions"
+const LLM_API = "http://127.0.0.1:8081/v1/chat/completions"
 
 # Model name (adjust based on your GGUF file)
 const DEFAULT_MODEL = "tiny-llama"
@@ -593,26 +593,20 @@ end
     is_llm_server_available()
 
 Check if the llama.cpp server is running and responsive.
+SECURITY: Uses socket file check to avoid DNS resolution that could violate local-only policy.
 """
 function is_llm_server_available()
+    # SECURITY: Check socket file first to avoid DNS resolution
+    socket_path = get(ENV, "ITHERIS_LLM_SOCKET", "")
+    if !isempty(socket_path) && isfile(socket_path)
+        return true
+    end
+    # Fallback to localhost:8081 - only proceeds if explicitly in grace period
     try
-        resp = HTTP.get("http://localhost:8081/health"; timeout=5)
+        resp = HTTP.get("http://127.0.0.1:8081/health"; timeout=5)
         return resp.status == 200
     catch
-        # Try alternative health check
-        try
-            resp = HTTP.post(LLM_API, 
-                ["Content-Type" => "application/json"],
-                JSON3.write(Dict(
-                    "model" => DEFAULT_MODEL,
-                    "messages" => [Dict("role" => "user", "content" => "ping")],
-                    "max_tokens" => 1
-                )); 
-                timeout=5)
-            return true
-        catch
-            return false
-        end
+        return false
     end
 end
 

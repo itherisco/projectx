@@ -187,7 +187,7 @@ struct QdrantClient
     timeout::Int  # seconds
 end
 
-function QdrantClient(;host::String="localhost", port::Int=6333, collection::String="itheris_memory")
+function QdrantClient(;host::String="127.0.0.1", port::Int=6333, collection::String="itheris_memory")
     return QdrantClient("http://$host:$port", collection, 5)
 end
 

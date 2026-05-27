@@ -15,8 +15,41 @@ function meta()::Dict{String,Any}
     )
 end
 
+# Helper: Check if IP is localhost (127.0.0.1, ::1) or RFC1918 private range
+# RFC1918 ranges: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16
+function is_local_host(host::String)::Bool
+    host == "127.0.0.1" && return true
+    host == "localhost" && return true
+    host == "::1" && return true
+    
+    # Check RFC1918 private ranges (allowed for local network communications)
+    if startswith(host, "10.")
+        return true
+    end
+    if startswith(host, "192.168.")
+        return true
+    end
+    # 172.16.0.0/12 range (172.16.x.x - 172.31.x.x)
+    m = match(r"^172\.(1[6-9]|2[0-9]|3[01])\.", host)
+    if m !== nothing
+        return true
+    end
+    
+    return false
+end
+
 function execute(params::Dict{String,Any})::Dict{String,Any}
-    host = get(params, "host", "8.8.8.8")
+    # Security: Default to localhost only; use ENV for test host configuration
+    test_host = get(ENV, "ITHERIS_NETWORK_TEST_HOST", "127.0.0.1")
+    host = get(params, "host", test_host)
+    
+    # Security: Block external hosts to maintain local-only policy
+    # RFC1918 addresses (10.x, 172.16-31.x, 192.168.x) are allowed for private network
+    if !is_local_host(host)
+        @warn "External network test host blocked by security policy: $host"
+        return Dict("success"=>false, "error"=>"External hosts blocked by security policy", "data"=>Dict("reachable"=>false))
+    end
+    
     rtt = 0.0
     reachable = false
     try

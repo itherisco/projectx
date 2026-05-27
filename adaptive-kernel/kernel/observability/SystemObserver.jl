@@ -183,22 +183,24 @@ Returns latency in milliseconds (0.0-1.0 scale: 0ms = 0.0, 1000ms = 1.0)
 """
 function _read_network_latency()::Float32
     try
-        # Try to connect to a well-known host to measure latency
-        # Use a quick TCP connection test
         sock = nothing
         start_time = time()
         
+        # Get test host from environment or use localhost only (security: no external connections)
+        test_host = get(ENV, "ITHERIS_LATENCY_TEST_HOST", "127.0.0.1")
+        test_port = parse(Int, get(ENV, "ITHERIS_LATENCY_TEST_PORT", "80"))
+        
+        # Only attempt connection if explicitly configured (security policy)
+        if test_host != "127.0.0.1"
+            @warn "Non-local latency test host configured, skipping to maintain security policy"
+            return 0.5f0
+        end
+        
         try
-            sock = connect("8.8.8.8", 53)  # Google DNS
+            sock = connect(test_host, test_port)
             close(sock)
         catch
-            # Fallback: try localhost
-            try
-                sock = connect("127.0.0.1", 80)
-                close(sock)
-            catch
-                # No network available
-            end
+            # No network available
         end
         
         latency_ms = (time() - start_time) * 1000.0

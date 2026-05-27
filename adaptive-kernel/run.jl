@@ -15,6 +15,11 @@ ENV["JULIA_PKG_OFFLINE"] = "true"
 # 2. Disable telemetry and update checks
 ENV["JULIA_NO_VERIFY_HOSTS"] = "**"
 
+# 3. Hardened network suppression
+ENV["JULIA_LOAD_PATH"] = "@:@stdlib"
+ENV["JULIA_PKG_TOKEN"] = ""  # Disable package registry token prompts
+ENV["JULIA_PYTHONCALL_OFFLINE"] = "true"  # If PyCall is used, force offline mode
+
 # Set flow integrity secret for kernel initialization
 ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "default-test-secret-2026")
 

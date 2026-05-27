@@ -34,6 +34,9 @@ module WebFuzzer
 
 using HTTP, JSON, URIs, Dates
 
+# Use ScopeValidator from Main scope (loaded before this module)
+import Main.ScopeValidator: validate_target
+
 export fuzz_directories, test_sqli, test_xss, test_lfi, test_parameters
 export FuzzResult, run_claw
 
@@ -359,6 +362,13 @@ function test_sqli(base_url::String, param::String; timeout::Int=10)
     for payload in SQLI_PAYLOADS[1:min(20, end)]  # Test first 20 payloads
         test_url = build_test_url(base_url, param, payload)
         
+        # Validate scope before making request
+        host = _extract_host_from_url(test_url)
+        result = validate_target(host)
+        if !result.allowed
+            continue  # Skip blocked targets
+        end
+        
         try
             t0 = time()
             resp = HTTP.get(test_url, readtimeout=timeout, status_exception=false)
@@ -407,6 +417,13 @@ function test_xss(base_url::String, param::String; timeout::Int=10)
     for payload in test_payloads
         test_url = build_test_url(base_url, param, payload)
         
+        # Validate scope before making request
+        host = _extract_host_from_url(test_url)
+        result = validate_target(host)
+        if !result.allowed
+            continue  # Skip blocked targets
+        end
+        
         try
             t0 = time()
             resp = HTTP.get(test_url, readtimeout=timeout, status_exception=false)
@@ -448,6 +465,13 @@ function test_lfi(base_url::String, param::String; timeout::Int=10)
     
     for payload in LFI_PAYLOADS[1:min(10, end)]
         test_url = build_test_url(base_url, param, payload)
+        
+        # Validate scope before making request
+        host = _extract_host_from_url(test_url)
+        result = validate_target(host)
+        if !result.allowed
+            continue  # Skip blocked targets
+        end
         
         try
             t0 = time()
@@ -515,7 +539,25 @@ function test_parameters(base_url::String, params::Vector{String};
 end
 
 # Internal helper functions
+function _extract_host_from_url(url::String)::String
+    try
+        parsed = URIs.parseURI(url)
+        return parsed.host
+    catch
+        # Fallback: extract host manually
+        m = match(r"^https?://([^/:]+)", url)
+        return m !== nothing ? m.captures[1] : url
+    end
+end
+
 function test_url_probe(url::String)::FuzzResult
+    # Validate target scope before making request
+    host = _extract_host_from_url(url)
+    result = validate_target(host)
+    if !result.allowed
+        return FuzzResult(url, "", 0, 0, 0.0, false, "blocked", "Target blocked: $(result.reason)")
+    end
+    
     try
         t0 = time()
         resp = HTTP.get(url, readtimeout=10, status_exception=false)
@@ -574,6 +616,13 @@ Standard Claw entry point.
 function run_claw(task, token)
     url = get(task, :url, get(task, "url", ""))
     isempty(url) && error("WebFuzzer requires task.url")
+    
+    # Validate target URL scope first
+    host = _extract_host_from_url(url)
+    result = validate_target(host)
+    if !result.allowed
+        @error "[WebFuzzer] URL host blocked by scope validation: $host - $(result.reason)"
+    end
     
     mode = get(task, :mode, get(task, "mode", "directories"))
     

@@ -24,6 +24,7 @@
 
 module ActionEmitter
 
+using HTTP
 using JSON
 using Dates
 using ../../adaptive-kernel.kernel.ipc.SocketConnector
@@ -192,8 +193,18 @@ Perform HTTP/HTTPS enumeration - grab headers, check for interesting paths.
 This is the most common Level 2 follow-up.
 """
 function execute_http_enumeration(target::String, port::Int)
+    # SECURITY: Only allow HTTP enumeration on allowed targets
+    if target != "localhost" && target != "127.0.0.1"
+        # Check against allowed targets from ENV
+        allowed = get(ENV, "ITHERIS_RECON_TARGET", "")
+        if isempty(allowed) || allowed != target
+            @warn "HTTP enumeration blocked: target '$target' not in allowed targets (set ITHERIS_RECON_TARGET)"
+            return
+        end
+    end
+
     println("AUTONOMOUS: Starting HTTP Enumeration on $target:$port")
-    
+
     try
         # Build the URL
         url = port == 443 || port == 8443 ? "https://$target" : "http://$target:$port"

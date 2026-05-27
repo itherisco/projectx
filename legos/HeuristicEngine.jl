@@ -28,6 +28,10 @@
 #   target = get(ENV, "ITHERIS_RECON_TARGET", "localhost")
 #   analyze_asset(target, "8080", "HTTP-Proxy")
 #
+# # Example with custom IP:
+#   ENV["ITHERIS_RECON_TARGET"] = "10.0.0.50"
+#   analyze_asset(ENV["ITHERIS_RECON_TARGET"], "8080", "HTTP-Proxy")
+#
 # ============================================================================
 
 module HeuristicEngine
@@ -153,7 +157,7 @@ end
 Analyze a discovered asset and send CRITICAL:ASSET pulse if high-value.
 
 # Arguments
-- `target::String`: The target IP or hostname
+- `target::String`: The target IP or hostname (use ENV["ITHERIS_RECON_TARGET"] for dynamic target)
 - `port::String`: The port number as string
 - `service::String`: The detected service name
 
@@ -162,8 +166,9 @@ Analyze a discovered asset and send CRITICAL:ASSET pulse if high-value.
 
 # Example
 ```julia
-result = analyze_asset("192.168.1.100", "8080", "HTTP-Proxy")
-# If high-value: sends CRITICAL:ASSET:192.168.1.100:8080:HTTP-Proxy pulse
+target = get(ENV, "ITHERIS_RECON_TARGET", "localhost")
+result = analyze_asset(target, "8080", "HTTP-Proxy")
+# Sends: "CRITICAL:ASSET:{target}:8080:HTTP-Proxy" if high-value
 ```
 """
 function analyze_asset(target::String, port::String, service::String)
@@ -202,7 +207,7 @@ end
 Send a CRITICAL:ASSET pulse to the Warden/TUI.
 
 # Arguments
-- `target::String`: The target IP or hostname
+- `target::String`: The target IP or hostname (from ENV["ITHERIS_RECON_TARGET"])
 - `port::String`: The port number
 - `service::String`: The detected service name
 
@@ -211,8 +216,9 @@ Send a CRITICAL:ASSET pulse to the Warden/TUI.
 
 # Example
 ```julia
-send_critical_asset_pulse("192.168.1.100", "8080", "HTTP-Proxy")
-# Sends: "CRITICAL:ASSET:192.168.1.100:8080:HTTP-Proxy"
+target = get(ENV, "ITHERIS_RECON_TARGET", "localhost")
+send_critical_asset_pulse(target, "8080", "HTTP-Proxy")
+# Sends: "CRITICAL:ASSET:{target}:8080:HTTP-Proxy"
 ```
 """
 function send_critical_asset_pulse(target::String, port::String, service::String)
@@ -273,7 +279,7 @@ end
 Format a CRITICAL:ASSET message for display.
 
 # Arguments
-- `target::String`: The target IP or hostname
+- `target::String`: The target IP or hostname (from ENV["ITHERIS_RECON_TARGET"])
 - `port::String`: The port number
 - `service::String`: The detected service name
 
@@ -282,8 +288,9 @@ Format a CRITICAL:ASSET message for display.
 
 # Example
 ```julia
-format_critical_message("192.168.1.100", "8080", "HTTP-Proxy")
-# Returns: "⚠ [CRITICAL] 192.168.1.100:8080 (HTTP-Proxy)"
+target = get(ENV, "ITHERIS_RECON_TARGET", "localhost")
+format_critical_message(target, "8080", "HTTP-Proxy")
+# Returns: "⚠ [CRITICAL] {target}:8080 (HTTP-Proxy)"
 ```
 """
 function format_critical_message(target::String, port::String, service::String)

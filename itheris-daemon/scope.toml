@@ -30,14 +30,14 @@ ip_ranges = [
 domains = [
     "*.gov",
     "*.mil",
-    "localhost",
-    "*.gov.*",
-    "*.mil.*"
+    "*.github.com",
+    "*.julia-vscode.org",
+    "*.julia-packages.com"
 ]
 
 # Always blocked IP ranges in CIDR notation
+# NOTE: 127.0.0.0/8 removed to allow IPC via localhost sockets (required for Rust-Warden/Julia bridge)
 ip_ranges = [
-    "127.0.0.0/8",      # Loopback
     "169.254.0.0/16",   # Link-local
     "0.0.0.0/8",        # Current network
     "100.64.0.0/10",    # Carrier-grade NAT

@@ -83,7 +83,7 @@ function default_calendar_config()::CalendarConfig
         google_calendar,
         get(ENV, "GOOGLE_CLIENT_ID", ""),
         get(ENV, "GOOGLE_CLIENT_SECRET", ""),
-        "http://localhost:8080/oauth/callback",
+        "http://127.0.0.1:8080/oauth/callback",
         "",
         get(ENV, "GOOGLE_REFRESH_TOKEN", ""),
         DateTime(1),
@@ -264,6 +264,15 @@ end
     authenticate_calendar!(client::CalendarClient, auth_code::String) -> Bool
 """
 function authenticate_calendar!(client::CalendarClient, auth_code::String)::Bool
+    # SECURITY: Skip in offline mode
+    offline = lowercase(get(ENV, "ITHERIS_OFFLINE_MODE", "0")) in ["1", "true", "yes"] ||
+              lowercase(get(ENV, "JULIA_OFFLINE", "0")) in ["1", "true", "yes"]
+    
+    if offline
+        @info "Calendar authentication skipped - offline mode enabled"
+        return false
+    end
+    
     url = "https://oauth2.googleapis.com/token"
     
     body = JSON.json(Dict(
@@ -297,6 +306,15 @@ end
     refresh_calendar_token!(client::CalendarClient) -> Bool
 """
 function refresh_calendar_token!(client::CalendarClient)::Bool
+    # SECURITY: Skip in offline mode
+    offline = lowercase(get(ENV, "ITHERIS_OFFLINE_MODE", "0")) in ["1", "true", "yes"] ||
+              lowercase(get(ENV, "JULIA_OFFLINE", "0")) in ["1", "true", "yes"]
+    
+    if offline
+        @info "Calendar token refresh skipped - offline mode enabled"
+        return false
+    end
+    
     isempty(client.config.google_refresh_token) && return false
     
     url = "https://oauth2.googleapis.com/token"

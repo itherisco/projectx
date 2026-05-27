@@ -74,6 +74,7 @@ end
 """
 Call Whisper API with raw PCM bytes (16kHz, mono, 16-bit).
 Returns (transcript, confidence, energy, embedding_proxy).
+SECURITY: Only uses external Whisper API if explicitly enabled via ITHERIS_ENABLE_WHISPER=1.
 """
 function transcribe_audio(pipeline::SensoryInputPipeline,
                            pcm_bytes::Vector{UInt8})::NamedTuple
@@ -92,6 +93,13 @@ function transcribe_audio(pipeline::SensoryInputPipeline,
         transcript="", confidence=0.0f0, energy=energy,
         embedding=zeros(Float32, 512)
     )
+
+    # SECURITY: Gate external API calls behind environment variable
+    whisper_enabled = lowercase(get(ENV, "ITHERIS_ENABLE_WHISPER", "0")) in ["1", "true", "yes"]
+    if !whisper_enabled || isempty(pipeline.api_key)
+        return (transcript="", confidence=0.0f0, energy=energy,
+                embedding=zeros(Float32, 512))
+    end
 
     # Encode as WAV for Whisper (minimal WAV header)
     wav_bytes = encode_wav(pcm_bytes, AUDIO_SAMPLE_RATE)
@@ -142,10 +150,11 @@ end
 Process a raw JPEG/PNG frame (bytes).
 Returns (description, activity_score, salience_score, embedding_proxy).
 Uses OpenAI vision endpoint (gpt-4o) for captioning.
+SECURITY: Only uses external vision API if explicitly enabled via ITHERIS_ENABLE_VISION=1.
 """
 function encode_visual_frame(pipeline::SensoryInputPipeline,
-                              frame_bytes::Vector{UInt8},
-                              prev_frame_bytes::Vector{UInt8})::NamedTuple
+                               frame_bytes::Vector{UInt8},
+                               prev_frame_bytes::Vector{UInt8})::NamedTuple
 
     isempty(frame_bytes) && return (
         description="", activity=0.0f0, salience=0.0f0,
@@ -158,6 +167,13 @@ function encode_visual_frame(pipeline::SensoryInputPipeline,
         Float32(clamp(mean(diff) / 128.0, 0.0, 1.0))
     else
         0.5f0
+    end
+
+    # SECURITY: Gate external API calls behind environment variable
+    vision_enabled = lowercase(get(ENV, "ITHERIS_ENABLE_VISION", "0")) in ["1", "true", "yes"]
+    if !vision_enabled || isempty(pipeline.api_key)
+        return (description="", activity=activity, salience=0.0f0,
+                embedding=zeros(Float32, 512))
     end
 
     # Vision model caption via GPT-4o

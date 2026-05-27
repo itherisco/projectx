@@ -207,7 +207,7 @@ impl<T: TelemetryWriter> AmbientSensorManager<T> {
         sysinfo::System::load_average().one as f64
     }
 
-    async fn get_memory_pressure(&self) -> Option<f64> {
+async fn get_memory_pressure(&self) -> Option<f64> {
         // Optimization: Reuse the system instance and only refresh memory stats.
         // This avoids re-scanning all system information every 3 seconds.
         let mut sys = self.system.lock().await;

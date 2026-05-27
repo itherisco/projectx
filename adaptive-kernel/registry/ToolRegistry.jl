@@ -21,7 +21,7 @@ mutable struct ToolRegistry
     native_capabilities::Dict{String, Any}  # capability_name => Capability
     tool_metadata::Dict{String, ToolMetadata}
     
-    function ToolRegistry(endpoint::String="http://localhost:3000")
+    function ToolRegistry(endpoint::String="http://127.0.0.1:3000")
         new(endpoint, Dict{String, Any}(), Dict{String, ToolMetadata}())
     end
 end

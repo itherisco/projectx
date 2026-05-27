@@ -507,8 +507,8 @@ mod tests {
                 ip_ranges: vec!["192.168.1.0/24".to_string(), "10.0.0.0/8".to_string()],
             },
             blacklisted: BlacklistedTargets {
-                domains: vec!["*.gov".to_string(), "localhost".to_string()],
-                ip_ranges: vec!["127.0.0.0/8".to_string()],
+                domains: vec!["*.gov".to_string(), "*.github.com".to_string()],
+                ip_ranges: vec!["169.254.0.0/16".to_string()],
             },
         }
     }
@@ -609,12 +609,10 @@ pub fn strict_fetch(url: &str) -> Result<String, String> {
     use reqwest::blocking::Client;
     use std::time::Duration;
 
-    // Zero-Trust Whitelist
-    let allowed_domains = [
-        "api.weather.com",
-        "zarzis-park.com", // Example Tunisian economic zone domain
-        "github.com",
-    ];
+    // Zero-Trust Whitelist - EMPTY by default for local-only enforcement
+    // Network access for external domains should use ScopeEnforcer::safe_get() with scope.toml
+    // This prevents the warden from accidentally allowing connections blocked in scope.toml
+    let allowed_domains: [&str; 0] = [];
 
     // Parse URL and check exact hostname match to prevent subdomain spoofing
     let parsed_url = match url.parse::<url::Url>() {
@@ -625,77 +623,11 @@ pub fn strict_fetch(url: &str) -> Result<String, String> {
     };
 
     let hostname = parsed_url.host_str().unwrap_or("");
-    let is_allowed = allowed_domains.iter().any(|&domain| hostname == domain);
 
-    if !is_allowed {
-        return Err(format!(
-            "❌ SECURITY VETO: Domain {} is not in the Warden whitelist.",
-            url
-        ));
-    }
-
-    // Lightweight blocking client
-    let client = Client::builder()
-        .timeout(Duration::from_secs(5))
-        .build()
-        .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
-
-    match client.get(url).send() {
-        Ok(response) => {
-            if response.status().is_success() {
-                response
-                    .text()
-                    .map_err(|e| format!("Error decoding response text: {}", e))
-            } else {
-                let _ = crate::ipc_server::broadcast_alert(
-                    "NETWORK",
-                    &format!(
-                        "Network instability detected during fetch of {}. \
-                         Transitioning to Offline Local Mode.",
-                        url
-                    ),
-                );
-                if let Ok(f) = std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open("/var/log/itheris/blackbox.log")
-                {
-                    use std::io::{BufWriter, Write};
-                    let mut writer = BufWriter::new(f);
-                    let _ = writeln!(
-                        writer,
-                        "[{}] 🛡️ WARDEN_INTERVENTION - Network Instability during fetch of {}. \
-                         Transitioning to Offline Local Mode.",
-                        chrono::Utc::now().to_rfc3339(),
-                        url
-                    );
-                    let _ = writer.flush();
-                }
-                Err(format!("HTTP Error: {}", response.status()))
-            }
-        }
-        Err(e) => {
-            let _ = crate::ipc_server::broadcast_alert(
-                "NETWORK",
-                "Air-gap detected. Transitioning to Offline Local Mode.",
-            );
-            if let Ok(f) = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open("/var/log/itheris/blackbox.log")
-            {
-                use std::io::{BufWriter, Write};
-                let mut writer = BufWriter::new(f);
-                let _ = writeln!(
-                    writer,
-                    "[{}] 🛡️ WARDEN_INTERVENTION - Network Instability: {}. \
-                     Transitioning to Offline Local Mode.",
-                    chrono::Utc::now().to_rfc3339(),
-                    e
-                );
-                let _ = writer.flush();
-            }
-            Err(format!("Network Error: {}", e))
-        }
-    }
+    // Empty whitelist means local-only enforcement - reject all external requests
+    // For local-only mode, only localhost connections via IPC/ZMQ are allowed
+    return Err(format!(
+        "❌ SECURITY VETO: External HTTP fetch blocked - local-only mode enforced. Domain: {}",
+        hostname
+    ));
 }

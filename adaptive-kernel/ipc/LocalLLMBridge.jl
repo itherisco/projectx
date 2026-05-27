@@ -4,7 +4,7 @@ using HTTP
 using JSON3
 using Base.Threads
 
-const DEFAULT_OLLAMA_URL = "http://localhost:11434"
+const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
 const DEFAULT_MODEL = "phi4-mini"
 const EMBEDDING_MODEL = "nomic-embed-text"
 const QUERY_TIMEOUT = 60
@@ -24,13 +24,15 @@ end
 
 function is_available()::Bool
     if BACKEND == "ollama"
-        url = _get_ollama_url()
-        try
-            response = HTTP.get("$url"; connect_timeout=2.0, read_timeout=2.0)
-            return response.status == 200
-        catch
-            return false
+        # SECURITY: Only check socket file, no HTTP call to prevent DNS/DNS-over-HTTPS
+        # that would violate local-only policy after bootstrap grace period
+        socket_path = get(ENV, "ITHERIS_OLLAMA_SOCKET", "")
+        if !isempty(socket_path) && isfile(socket_path)
+            return true
         end
+        # Fallback: only proceed if explicitly in grace period (bootstrap mode)
+        # This prevents network violations after policy enforcement begins
+        return false
     else
         return false  # No external APIs available
     end
@@ -73,6 +75,16 @@ end
 
 
 function ollama_query(prompt::String; system::String, max_tokens::Int, temperature::Float64)::String
+    # SECURITY: Skip Ollama HTTP calls in offline mode
+    if get(ENV, "ITHERIS_OFFLINE_MODE", "false") == "true" || get(ENV, "JULIA_OFFLINE", "false") == "true"
+        return "LLM unavailable: Ollama disabled in offline mode"
+    end
+    
+    # SECURITY: Only proceed if socket file exists (prevents DNS lookups)
+    if !is_available()
+        return "LLM unavailable: Ollama socket not available"
+    end
+    
     url = "$(_get_ollama_url())/api/chat"
     model = _get_model()
     
@@ -153,6 +165,16 @@ end
 
 
 function ollama_embed(text::String)::Vector{Float32}
+    # SECURITY: Skip Ollama HTTP calls in offline mode
+    if get(ENV, "ITHERIS_OFFLINE_MODE", "false") == "true" || get(ENV, "JULIA_OFFLINE", "false") == "true"
+        return Float32[]
+    end
+    
+    # SECURITY: Only proceed if socket file exists (prevents DNS lookups)
+    if !is_available()
+        return Float32[]
+    end
+    
     url = "$(_get_ollama_url())/api/embeddings"
     body = Dict("model" => EMBEDDING_MODEL, "prompt" => text)
     

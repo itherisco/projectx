@@ -230,7 +230,7 @@ end
     activation_threshold::Float64 = DEFAULT_ACTIVATION_THRESHOLD
     max_operations_per_day::Int = DEFAULT_MAX_OPERATIONS_PER_DAY
     budget_overage_threshold::Float64 = DEFAULT_BUDGET_OVERAGE_THRESHOLD
-    warden_endpoint::String = "localhost:50051"
+    warden_endpoint::String = "127.0.0.1:50051"
     pruning_interval_hours::Float64 = DEFAULT_PRUNING_INTERVAL_HOURS
     enable_monitoring::Bool = true
 end
@@ -316,7 +316,7 @@ function create_oneiric_warden_state(;
     activation_threshold::Float64=DEFAULT_ACTIVATION_THRESHOLD,
     max_operations_per_day::Int=DEFAULT_MAX_OPERATIONS_PER_DAY,
     budget_overage_threshold::Float64=DEFAULT_BUDGET_OVERAGE_THRESHOLD,
-    warden_endpoint::String="localhost:50051",
+    warden_endpoint::String="127.0.0.1:50051",
     pruning_interval_hours::Float64=DEFAULT_PRUNING_INTERVAL_HOURS,
     enable_monitoring::Bool=true
 )::OneiricWardenState

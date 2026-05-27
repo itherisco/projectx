@@ -166,7 +166,7 @@ reward_denied = -50.0
 
 [openclaw]
 # Docker endpoint for OpenClaw tools
-endpoint = "http://localhost:3000"
+endpoint = "http://127.0.0.1:3000"
 
 # Optional API key for OpenClaw
 api_key = ""
@@ -263,7 +263,7 @@ fail_closed = true
 
 [iot]
 # MQTT Broker settings
-mqtt_broker = "localhost"
+mqtt_broker = "127.0.0.1"
 mqtt_port = 1883
 mqtt_client_id = "adaptive-brain-iot"
 

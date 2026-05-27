@@ -114,7 +114,7 @@ function main()
     isempty(claw_id)    && error("--claw required")
     isempty(token_json) && error("--token required")
     isempty(secret)     && error("ITHERIS_TOKEN_SECRET not set")
-
+    
     # Step 1: Verify token — no token, no execution
     token = try
         verify_token!(token_json, secret)
@@ -124,12 +124,35 @@ function main()
                                0.0, 0.0, string(now())))
         exit(1)
     end
-
+    
     # Verify claw_id matches token
     token.claw_id != claw_id &&
         error("Token claw_id mismatch: got $(token.claw_id), expected $claw_id")
-
-    # Step 2: Load the Claw module
+    
+    # Step 2: Load ScopeValidator FIRST (for offensive security modules)
+    scope_validator_path = joinpath(dirname(abspath(claw_entry)), "..", "ScopeValidator.jl")
+    # Also try the known path
+    scope_validator_path = isfile(scope_validator_path) ? scope_validator_path : 
+                         "/home/badra/Documents/alpha/projectx/offensive_security/ScopeValidator.jl"
+    
+    if !isfile(scope_validator_path)
+        # Try relative to claw_entry directory
+        scope_validator_path = joinpath(dirname(claw_entry), "..", "ScopeValidator.jl")
+        if !isfile(scope_validator_path)
+            @warn "ScopeValidator.jl not found - scope validation will fail-closed"
+        end
+    end
+    
+    # Load ScopeValidator if it exists (pre-loading to ensure it's available for modules)
+    if isfile(scope_validator_path)
+        try
+            include(scope_validator_path)
+        catch e
+            @warn "Failed to load ScopeValidator: $e"
+        end
+    end
+    
+    # Step 3: Load the Claw module
     isempty(claw_entry) && error("--entry required")
     if !isfile(claw_entry)
         emit_result(ClawResult(token.task_id, claw_id, token.token_id, token.hmac, false, Dict(),
@@ -137,9 +160,9 @@ function main()
                                0.0, token.lep_score, string(now())))
         exit(1)
     end
-    include(claw_entry)
-
-    # Step 3: Verify run_claw function exists
+include(claw_entry)
+    
+    # Step 4: Verify run_claw function exists
     if !isdefined(Main, :run_claw)
         emit_result(ClawResult(token.task_id, claw_id, token.token_id, token.hmac, false, Dict(),
                                "run_claw() function not found in $claw_entry",
@@ -147,7 +170,7 @@ function main()
         exit(1)
     end
     
-    # Step 4: Parse the task
+    # Step 5: Parse the task
     task = JSON3.read(task_json)
     
     # Step 5: Run the Claw function

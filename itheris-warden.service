@@ -5,11 +5,56 @@ After=network.target
 [Service]
 Type=simple
 User=badra
-WorkingDirectory=${HOME}/Documents/alpha/projectx
-ExecStart=${HOME}/Documents/alpha/projectx/itheris-daemon/target/release/itheris-daemon
+Group=badra
+WorkingDirectory=/home/badra/Documents/alpha/projectx
+
+# Runtime directory for IPC
+RuntimeDirectory=itheris
+RuntimeDirectoryMode=0750
+
+# Environment - canonical socket paths
+Environment=RUST_LOG=info
+Environment=ITHERIS_SOCKET_PATH=/run/itheris/itheris.sock
+Environment=ITHERIS_DATA_DIR=/home/badra/.itheris
+Environment=ITHERIS_LOG_DIR=/home/badra/.itheris/logs
+
+# CRITICAL: Local-only network enforcement
+Environment=ITHERIS_LOCAL_ONLY=true
+
+# Executable path
+ExecStart=/home/badra/Documents/alpha/projectx/itheris-daemon/target/release/itheris-daemon
+
+# Restart policy
 Restart=always
 RestartSec=5
-Environment=ITHERIS_SOCKET_PATH=/run/itheris/itheris.sock
+
+# CRITICAL: Memory limits to prevent OOM kills (root cause of SIGKILL)
+MemoryMax=2G
+MemorySwapMax=1G
+OOMScoreAdjust=-500
+
+# Resource limits
+LimitNOFILE=65536
+LimitNPROC=4096
+
+# Network isolation - only allow localhost
+IPAddressDeny=any
+IPAddressAllow=127.0.0.0/8
+
+# Security hardening - OS Integration Grade
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ReadWritePaths=/run/itheris /home/badra/.itheris /home/badra/Documents/alpha/projectx /home/badra/.julia
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=itheris-warden
 
 [Install]
 WantedBy=multi-user.target

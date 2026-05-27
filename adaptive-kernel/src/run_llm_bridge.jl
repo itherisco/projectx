@@ -183,7 +183,7 @@ metrics_thread = Threads.@spawn begin
 end
 
 println("\n=== Bridge Started ===")
-println("Connect GUI to tcp://localhost:5555")
+println("Connect GUI to tcp://127.0.0.1:5555")
 println("Press Ctrl+C to stop")
 
 # Main loop

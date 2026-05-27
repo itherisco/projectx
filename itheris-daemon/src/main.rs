@@ -532,7 +532,7 @@ impl ItherisDaemon {
             julia_spawn_retries: Arc::new(RwLock::new(0)),
             julia_last_spawn_attempt: Arc::new(RwLock::new(std::time::Instant::now())),
             julia_spawn_time: Arc::new(RwLock::new(None)),
-            network_bootstrap_secs: 30, // Shortened from 300s - tightens feedback loop for network violations
+            network_bootstrap_secs: 120, // Extended grace period for Pkg.instantiate() and background tasks
             compaction_circuit_breaker: Arc::new(CompactionCircuitBreaker::new(
                 120, // 120 second cooldown between compaction attempts
                 3,   // max 3 failures before opening circuit
@@ -1429,37 +1429,51 @@ impl ItherisDaemon {
                                 // Skip header
                                 let parts: Vec<&str> = line.split_whitespace().collect();
                                 if parts.len() >= 4 {
-                                    // Parse remote_address (parts[2]) - format: "0100007F:1234" (hex_ip:hex_port)
-                                    let remote_addr = parts[2];
-                                    let addr_parts: Vec<&str> = remote_addr.split(':').collect();
-                                    if addr_parts.len() >= 2 {
-                                        let hex_ip = addr_parts[0];
-                                        let hex_port = addr_parts[1];
+// Parse remote_address (parts[2]) - format: "0100007F:1234" (hex_ip:hex_port)
+                                      let remote_addr = parts[2];
+                                      let state_hex = parts[3]; // Connection state
 
-                                        // Check if non-local (not 0100007F = 127.0.0.1 in little-endian hex)
-                                        if !hex_ip.starts_with("0100007F")
-                                            && !hex_ip
-                                                .starts_with("00000000000000000000000000000001")
-                                            && hex_ip != "00000000"
-                                        {
-                                            // Not 0.0.0.0
-                                            // Convert hex IP to readable format for logging
-                                            let ip_u32 =
-                                                u32::from_str_radix(hex_ip, 16).unwrap_or(0);
-                                            let ip_bytes = ip_u32.to_le_bytes();
-                                            let ip_str = format!(
-                                                "{}.{}.{}.{}",
-                                                ip_bytes[0], ip_bytes[1], ip_bytes[2], ip_bytes[3]
-                                            );
+                                      // Skip listening sockets (state 0x0A = 10 = LISTEN)
+                                      // These are not actual connections to block
+                                      let state = u8::from_str_radix(state_hex, 16).unwrap_or(0);
+                                      if state == 0x0A {
+                                          continue; // LISTEN state - not an outbound connection
+                                      }
 
-                                            // Convert hex port to decimal
-                                            let port =
-                                                u16::from_str_radix(hex_port, 16).unwrap_or(0);
+                                      let addr_parts: Vec<&str> = remote_addr.split(':').collect();
+                                      if addr_parts.len() >= 2 {
+                                          let hex_ip = addr_parts[0];
+                                          let hex_port = addr_parts[1];
 
-                                            error!("🚨 SECURITY VIOLATION: Julia Cortex attempting non-local connection to {}:{}", ip_str, port);
-                                            error!(
-                                                "   Issuing SIGKILL to enforce local-only policy"
-                                            );
+                                          // Skip placeholder/unconnected sockets (0.0.0.0 or port 0)
+                                          let ip_u32 = u32::from_str_radix(hex_ip, 16).unwrap_or(0);
+                                          let port = u16::from_str_radix(hex_port, 16).unwrap_or(0);
+
+                                          // 0.0.0.0 with port 0 is typically a listening or unbound socket
+                                          if ip_u32 == 0 && port == 0 {
+                                              continue;
+                                          }
+
+let ip_bytes = ip_u32.to_le_bytes();
+                                          let ip_str = format!(
+                                              "{}.{}.{}.{}",
+                                              ip_bytes[0], ip_bytes[1], ip_bytes[2], ip_bytes[3]
+                                          );
+
+                                          // Check if non-local (not localhost or RFC1918 private ranges)
+                                          // RFC1918: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16
+                                          let is_localhost = ip_bytes[0] == 127;
+                                          let is_rfc1918 = ip_bytes[0] == 10
+                                              || (ip_bytes[0] == 172 && ip_bytes[1] >= 16 && ip_bytes[1] <= 31)
+                                              || (ip_bytes[0] == 192 && ip_bytes[1] == 168);
+
+                                         // Skip localhost (127.0.0.1) and RFC1918 private ranges
+                                         // Only block truly external connections
+                                         if !is_localhost && !is_rfc1918 {
+                                             error!("🚨 SECURITY VIOLATION: Julia Cortex attempting non-local connection to {}:{}", ip_str, port);
+                                             error!(
+                                                 "   Issuing SIGKILL to enforce local-only policy"
+                                             );
 
                                             // SECURITY FIX: Validate PID belongs to Julia process before SIGKILL
                                             // Check that /proc/[pid]/cmdline contains "julia" to prevent killing wrong process

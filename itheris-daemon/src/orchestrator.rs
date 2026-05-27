@@ -13,6 +13,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -354,8 +355,23 @@ impl Orchestrator {
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
 
+        // Bind Julia's life to the Rust Warden - if parent dies, child dies instantly
+        unsafe {
+            cmd.pre_exec(|| {
+                let result = libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+                if result == 0 {
+                    Ok(())
+                } else {
+                    Err(std::io::Error::new(
+                        std::io::ErrorKind::Other,
+                        "prctl(PR_SET_PDEATHSIG, SIGKILL) failed",
+                    ))
+                }
+            });
+        }
+
         log::debug!(
-            "Spawning Claw {} with timeout {}s",
+            "Spawning Claw {} with timeout {}s (PDEATHSIG bound)",
             manifest.claw.id,
             manifest.claw.timeout_sec
         );

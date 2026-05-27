@@ -33,6 +33,9 @@ module SubdomainEnumerator
 
 using Sockets, HTTP, JSON, Dates
 
+# Use ScopeValidator from Main scope (loaded before this module)
+import Main.ScopeValidator: validate_target, enforce_local_only
+
 export enumerate_subdomains, brute_subdomains, check_dns, run_claw
 
 # Default wordlist - top 1000 common subdomains
@@ -186,18 +189,30 @@ function enumerate_subdomains(domain::String;
         use_brute::Bool=true,
         brute_limit::Int=1000)
     
+    # Validate target scope first
+    result = validate_target(domain)
+    if !result.allowed
+        @error "[SubdomainEnumerator] Domain blocked by scope validation: $(result.reason)"
+        return String[]
+    end
+    
     subdomains = Set{String}()
     
     println("[*] Enumerating subdomains for: $domain")
     
-    # 1. Certificate Transparency logs
+    # 1. Certificate Transparency logs (only if external connections allowed)
     if use_crtsh
-        println("  [+] Querying certificate transparency logs...")
-        crtsh_results = query_crtsh(domain)
-        for sub in crtsh_results
-            push!(subdomains, sub)
+        # Check if we can reach external services
+        if !enforce_local_only()
+            println("  [+] Querying certificate transparency logs...")
+            crtsh_results = query_crtsh(domain)
+            for sub in crtsh_results
+                push!(subdomains, sub)
+            end
+            println("  [+] Found $(length(crtsh_results)) subdomains from CT logs")
+        else
+            println("  [!] Skipping crt.sh - external connections blocked (strict mode)")
         end
-        println("  [+] Found $(length(crtsh_results)) subdomains from CT logs")
     end
     
     # 2. DNS brute force
@@ -221,8 +236,9 @@ function enumerate_subdomains(domain::String;
     # 3. Add common subdomains
     common_subs = ["www", "mail", "ftp", "admin", "api", "blog", "shop", "dev", "staging", "test"]
     for sub in common_subs
-        full = "sub.domain"
-        if check_dns(full)
+        full = "$sub.$domain"
+        # Validate scope before DNS check
+        if validate_target(full).allowed && check_dns(full)
             push!(subdomains, full)
         end
     end
@@ -241,9 +257,14 @@ Query crt.sh (Certificate Transparency logs) for subdomains.
 function query_crtsh(domain::String)::Vector{String}
     subdomains = Set{String}()
     
+    # Check if external connections are allowed - crt.sh is always external
+    if enforce_local_only()
+        return collect(subdomains)
+    end
+    
     try
         # crt.sh JSON API
-        url = "https://crt.sh/?q=%25.domain&output=json"
+        url = "https://crt.sh/?q=%25.$domain&output=json"
         resp = HTTP.get(url, readtimeout=30)
         
         if resp.status == 200
@@ -282,8 +303,9 @@ function brute_subdomains(domain::String, wordlist::Vector{String})::Vector{Stri
     for chunk in Iterators.partition(wordlist, chunk_size)
         tasks = map(chunk) do word
             @async begin
-                subdomain = "word.domain"
-                if check_dns(subdomain)
+                subdomain = "$word.$domain"
+                # Validate scope before DNS check
+                if validate_target(subdomain).allowed && check_dns(subdomain)
                     println("    [FOUND] $subdomain")
                     return subdomain
                 end

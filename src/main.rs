@@ -84,7 +84,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .with_exporter(
                 new_exporter()
                     .tonic()
-                    .with_endpoint("http://localhost:4317") // Default OTLP endpoint
+                    .with_endpoint("http://127.0.0.1:4317") // Default OTLP endpoint
             )
             .install_batch(trace_sdk::runtime::Tokio)
             .expect("Failed to install OpenTelemetry tracer");

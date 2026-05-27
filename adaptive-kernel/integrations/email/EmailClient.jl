@@ -89,7 +89,7 @@ function default_email_config()::EmailConfig
         gmail,
         get(ENV, "GMAIL_CLIENT_ID", ""),
         get(ENV, "GMAIL_CLIENT_SECRET", ""),
-        "http://localhost:8080/oauth/callback",
+        "http://127.0.0.1:8080/oauth/callback",
         "",
         get(ENV, "GMAIL_REFRESH_TOKEN", ""),
         DateTime(1),

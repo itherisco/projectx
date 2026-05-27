@@ -6,6 +6,10 @@
 #   - Conversational repair ("no", "stop", "that's wrong")
 #   - Surfacing BrainOutput.reasoning to the user
 #   - Graceful interrupt / correction handling
+#
+# SECURITY NOTE: Process termination uses Julia's kill() function. The 'kill' syscall
+# must be allowed in the seccomp profile (see IsolationLayer.jl) to prevent SIGKILL
+# from seccomp violations. Local-only policy is enforced via external host blocking.
 
 module VoiceLoop
 
@@ -108,34 +112,44 @@ end
 """
 Convert text to speech via OpenAI TTS and play immediately.
 Non-blocking: spawns aplay/afplay in background so UI stays responsive.
+SECURITY: Only uses external TTS if explicitly enabled via ITHERIS_ENABLE_TTS=1.
 """
 function speak(session::VoiceSession, text::String; block::Bool = false)
     isempty(text) && return
     session.is_speaking = true
     @async begin
         tmp_mp3 = tempname() * ".mp3"
+        # SECURITY: Gate external API calls behind environment variable
+        tts_enabled = lowercase(get(ENV, "ITHERIS_ENABLE_TTS", "0")) in ["1", "true", "yes"]
+
         try
-            r = HTTP.post(
-                TTS_URL,
-                ["Authorization" => "Bearer $(session.api_key)",
-                 "Content-Type"  => "application/json"],
-                JSON.json(Dict(
-                    "model" => TTS_MODEL,
-                    "voice" => TTS_VOICE,
-                    "input" => text
-                ));
-                readtimeout=20
-            )
-            write(tmp_mp3, r.body)
+            if tts_enabled && !isempty(session.api_key)
+                r = HTTP.post(
+                    TTS_URL,
+                    ["Authorization" => "Bearer $(session.api_key)",
+                     "Content-Type"  => "application/json"],
+                    JSON.json(Dict(
+                        "model" => TTS_MODEL,
+                        "voice" => TTS_VOICE,
+                        "input" => text
+                    ));
+                    readtimeout=20
+                )
+                write(tmp_mp3, r.body)
 
-            player = Sys.isapple() ? `afplay $tmp_mp3` :
-                     Sys.iswindows() ? `powershell -c (New-Object Media.SoundPlayer "$tmp_mp3").PlaySync()` :
-                     `mpg123 -q $tmp_mp3`
+                player = Sys.isapple() ? `afplay $tmp_mp3` :
+                         Sys.iswindows() ? `powershell -c (New-Object Media.SoundPlayer "$tmp_mp3").PlaySync()` :
+                         `mpg123 -q $tmp_mp3`
 
-            proc = run(player; wait=false)
-            while process_running(proc)
-                session.should_stop && (kill(proc); break)
-                sleep(0.05)
+                proc = run(player; wait=false)
+                while process_running(proc)
+                    session.should_stop && (kill(proc); break)
+                    sleep(0.05)
+                end
+            else
+                # Fallback: print to terminal (local-only mode)
+                @info "TTS disabled - printing to terminal"
+                println("\n[Assistant]: $text\n")
             end
         catch e
             @warn "TTS failed: $e"
@@ -296,6 +310,16 @@ end
 
 function whisper_transcribe(api_key::String, pcm::Vector{UInt8})::String
     isempty(pcm) && return ""
+
+    # SECURITY: Gate external API calls behind environment variable
+    whisper_enabled = lowercase(get(ENV, "ITHERIS_ENABLE_WHISPER", "0")) in ["1", "true", "yes"]
+    isempty(api_key) && (whisper_enabled = false)
+
+    if !whisper_enabled
+        @info "Whisper disabled - returning empty string"
+        return ""
+    end
+
     tmp = tempname() * ".wav"
     try
         # Write minimal WAV

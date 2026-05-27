@@ -1,0 +1,65 @@
+# ITHERIS Local-Only Policy Configuration
+# Restricts all operations to localhost and prevents external network access
+
+network_policy:
+  mode: "local-only"
+  allowed_interfaces:
+    - "lo"
+    - "unix-socket"
+  blocked_interfaces:
+    - "eth0"
+    - "wlan0"
+    - "docker0"
+    - "any"
+  
+  # Network namespace isolation
+  network_namespace: "itheris-local"
+  
+  # Firewall rules for local-only mode
+  iptables_rules:
+    - "iptables -P INPUT DROP"
+    - "iptables -P FORWARD DROP"
+    - "iptables -P OUTPUT DROP"
+    - "iptables -A INPUT -i lo -j ACCEPT"
+    - "iptables -A OUTPUT -o lo -j ACCEPT"
+    - "iptables -A INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT"
+  
+local_bindings:
+  udp_bind_address: "127.0.0.1:9000"
+  http_bind_address: "127.0.0.1:8080"
+  socket_paths:
+    - "/run/itheris/itheris.sock"
+    - "/run/itheris/itheris_actions.sock"
+    - "/run/itheris/itheris_bridge.sock"
+    - "/run/itheris/itheris_sensor.sock"
+
+resource_limits:
+  # Memory limits to prevent OOM kills
+  memory_max: "2G"
+  memory_swap_max: "1G"
+  
+  # Process limits
+  limit_nofile: 65536
+  limit_nproc: 4096
+  
+  # CPU constraints (optional)
+  cpu_quota: 50%
+  
+  # OOM score adjustment (prevent OOM killer)
+  oom_score_adj: -500
+
+systemd_restrictions:
+  NoNewPrivileges: true
+  ProtectSystem: "strict"
+  ProtectHome: "read-only"
+  PrivateTmp: true
+  ProtectKernelTunables: true
+  ProtectControlGroups: true
+  ProtectKernelModules: true
+  
+verification:
+  # Commands to verify the policy is active
+  check_network_namespace: "ip netns exec itheris-local ip link show"
+  check_firewall: "iptables -L -n -v"
+  check_memory_limits: "systemctl show itheris-daemon --property=MemoryMax,MemorySwapMax"
+  check_socket_bindings: "ss -lxp | grep itheris"

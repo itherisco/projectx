@@ -31,6 +31,9 @@ module PortScanner
 
 using Sockets, Dates, JSON
 
+# ScopeValidator is loaded before this module in ClawRunner.
+# Use @eval to get access to Main.ScopeValidator functions
+
 export scan_target, scan_common_ports, scan_service_version, aggressive_scan
 export ScanResult, run_claw
 
@@ -82,7 +85,14 @@ end
 function scan_target(host::String, ports; timeout::Float64=2.0, max_concurrent::Int=50)
     results = ScanResult[]
     
-    # Resolve hostname
+    # Validate target scope before scanning
+    result = Main.ScopeValidator.validate_target(host)
+    if !result.allowed
+        @error "[PortScanner] Target blocked by scope validation: $(result.reason)"
+        return results
+    end
+    
+    # Resolve hostname (already validated)
     ip = try
         getaddrinfo(host)
     catch e
@@ -201,6 +211,13 @@ end
 Deep service version detection with protocol-specific probes.
 """
 function scan_service_version(host::String, port::Int; timeout::Float64=2.0)
+    # Validate target scope before scanning
+    result = validate_target(host)
+    if !result.allowed
+        @error "[PortScanner] Target blocked by scope validation: $(result.reason)"
+        return ""
+    end
+    
     try
         ip = getaddrinfo(host)
         sock = TCPSocket()

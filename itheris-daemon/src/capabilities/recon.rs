@@ -149,15 +149,16 @@ mod tests {
 
     #[test]
     fn test_deep_scan_discovers_more_ports() {
-        let quick = execute_scan("10.0.0.50", ScanType::Quick);
-        let deep = execute_scan("10.0.0.50", ScanType::Deep);
+        let test_target = std::env::var("ITHERIS_TEST_RECON_TARGET").unwrap_or_else(|_| "localhost".to_string());
+        let quick = execute_scan(&test_target, ScanType::Quick);
+        let deep = execute_scan(&test_target, ScanType::Deep);
         assert!(deep.open_ports.len() >= quick.open_ports.len());
     }
 
     #[test]
     fn test_stealth_flag() {
-        let stealth = execute_scan("localhost", ScanType::Stealth);
-        assert!(stealth.stealth);
+        let result = execute_scan("localhost", ScanType::Stealth);
+        assert!(result.stealth);
         let standard = execute_scan("localhost", ScanType::Standard);
         assert!(!standard.stealth);
     }

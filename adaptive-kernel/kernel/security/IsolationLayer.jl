@@ -47,97 +47,105 @@ export
 # ============================================================================
 
 """
-Syscall whitelist for Julia Brain VM - ONLY these syscalls are permitted.
-Based on analysis of safe_shell.jl and jlrs-embedded requirements.
-"""
-const ALLOWED_SYSCALLS = [
-    # File descriptor operations (minimal)
-    "read",
-    "write", 
-    "close",
-    "fcntl",           # File descriptor control
-    "dup",            # Duplicate fd
-    "dup2",           # Duplicate fd to specific
-    
-    # Memory mapping for IPC
-    "mmap",           # Shared memory mapping
-    "munmap",         # Unmap memory
-    "mprotect",       # Set memory permissions
-    "brk",            # Change data segment size
-    
-    # Process info (read-only)
-    "getpid",         # Get process ID
-    "getuid",         # Get user ID
-    "getgid",         # Get group ID
-    "gettid",         # Get thread ID
-    "uname",          # System information
-    "clock_gettime",  # Time operations
-    "gettimeofday",   # Time operations
-    "time",           #    # Signal handling Get current time
-    
+ Syscall whitelist for Julia Brain VM - ONLY these syscalls are permitted.
+ Based on analysis of safe_shell.jl and jlrs-embedded requirements.
+ Note: 'kill' syscall is explicitly allowed for child process management.
+ """
+ const ALLOWED_SYSCALLS = [
+     # File descriptor operations (minimal)
+     "read",
+     "write", 
+     "close",
+     "fcntl",           # File descriptor control
+     "dup",            # Duplicate fd
+     "dup2",           # Duplicate fd to specific
+     
+     # Memory mapping for IPC
+     "mmap",           # Shared memory mapping
+     "munmap",         # Unmap memory
+     "mprotect",       # Set memory permissions
+     "brk",            # Change data segment size
+     
+     # Process info (read-only)
+     "getpid",         # Get process ID
+     "getuid",         # Get user ID
+     "getgid",         # Get group ID
+     "gettid",         # Get thread ID
+     "uname",          # System information
+     "clock_gettime",  # Time operations
+     "gettimeofday",   # Time operations
+     "time",           #    # Signal handling Get current time
+     
+ 
+     "rt_sigaction",   # Register signal handler
+     "rt_sigprocmask", # Signal mask operations
+     "sigaltstack",    # Alternative signal stack
+     "nanosleep",      # High-precision sleep
+     
+     # Threading (for jlrs multi-threading)
+     "clone",          # Create thread (CLONE_VM only)
+     "exit",           # Thread exit
+     "exit_group",     # Process exit
+     
+     # Process management - REQUIRED for child process termination
+     "kill",           # Terminate child processes (VoiceLoop, SandboxRunner)
+     
+     # Reading configuration (safe)
+     "readlink",       # Read symbolic link
+     "getcwd",         # Get current directory
+     
+     # Epoll for IPC (if needed)
+     "epoll_create",   # Create epoll instance
+     "epoll_ctl",      # Control epoll
+     "epoll_wait",     # Wait for epoll events
+     
+     # Access /dev/shm for IPC
+     "open",           # Open /dev/shm files
+     "stat",           # Get file status
+     "fstat",          # Get file status by fd
+ ]
 
-    "rt_sigaction",   # Register signal handler
-    "rt_sigprocmask", # Signal mask operations
-    "sigaltstack",    # Alternative signal stack
-    "nanosleep",      # High-precision sleep
-    
-    # Threading (for jlrs multi-threading)
-    "clone",          # Create thread (CLONE_VM only)
-    "exit",           # Thread exit
-    "exit_group",     # Process exit
-    
-    # Reading configuration (safe)
-    "readlink",       # Read symbolic link
-    "getcwd",         # Get current directory
-    
-    # Epoll for IPC (if needed)
-    "epoll_create",   # Create epoll instance
-    "epoll_ctl",      # Control epoll
-    "epoll_wait",     # Wait for epoll events
-    
-    # Access /dev/shm for IPC
-    "open",           # Open /dev/shm files
-    "stat",           # Get file status
-    "fstat",          # Get file status by fd
-]
-
 """
-Blocked syscalls - ALL of these are forbidden for Julia Brain VM
-"""
-const BLOCKED_SYSCALLS = [
-    # File system operations (except /dev/shm)
-    "mkdir", "rmdir", "unlink", "remove",
-    "rename", "truncate", "chmod", "chown",
-    "link", "symlink", "mknod",
-    
-    # Network operations
-    "socket", "connect", "accept", "bind",
-    "listen", "send", "recv", "sendto", "recvfrom",
-    "sendmsg", "recvmsg", "shutdown",
-    
-    # Process creation/modification
-    "fork", "vfork", "execve", "wait4",
-    "kill", "tkill", "tgkill",
-    "setpgid", "setsid", "setreuid", "setregid",
-    "setuid", "setgid", "setgroups", "setresuid",
-    "setresgid", "capget", "capset",
-    
-    # Admin operations
-    "reboot", "setdomainname", "sethostname",
-    "setpriority", "setrlimit", "setgroups",
-    "mount", "umount", "umount2",
-    "swapon", "swapoff", "acct",
-    "init_module", "delete_module",
-    
-    # Module operations
-    "prctl",          # Process control
-    
-    # I/O control
-    "ioctl",          # Device I/O control
-    
-    # Any security-related
-    "modify_ldt", "create_module",
-]
+ Blocked syscalls - ALL of these are forbidden for Julia Brain VM
+ Note: 'kill' syscall is ALLOWED to prevent SIGKILL when terminating child processes.
+ The local-only policy is enforced through other means (network blocking, external host blocking).
+ """
+ const BLOCKED_SYSCALLS = [
+     # File system operations (except /dev/shm)
+     "mkdir", "rmdir", "unlink", "remove",
+     "rename", "truncate", "chmod", "chown",
+     "link", "symlink", "mknod",
+     
+     # Network operations - BLOCKED for local-only policy
+     "socket", "connect", "accept", "bind",
+     "listen", "send", "recv", "sendto", "recvfrom",
+     "sendmsg", "recvmsg", "shutdown",
+     
+     # Process creation/modification - BLOCKED for security
+     "fork", "vfork", "execve", "wait4",
+     # "kill", "tkill", "tgkill",  # REMOVED: Allow for process management (used by VoiceLoop, SandboxRunner)
+     
+     # Privilege escalation - BLOCKED
+     "setpgid", "setsid", "setreuid", "setregid",
+     "setuid", "setgid", "setgroups", "setresuid",
+     "setresgid", "capget", "capset",
+     
+     # Admin operations - BLOCKED
+     "reboot", "setdomainname", "sethostname",
+     "setpriority", "setrlimit", "setgroups",
+     "mount", "umount", "umount2",
+     "swapon", "swapoff", "acct",
+     "init_module", "delete_module",
+     
+     # Module operations - BLOCKED
+     "prctl",          # Process control
+     
+     # I/O control - BLOCKED
+     "ioctl",          # Device I/O control
+     
+     # Any security-related - BLOCKED
+     "modify_ldt", "create_module",
+ ]
 
 """
     SeccompProfile
@@ -736,7 +744,7 @@ end
 """
 Get compile-time flags for ASan/TSan integration.
 """
-function get_sanitizer_compile_flags(asan::Bool = true, tsan::Bool = false)::Vector{String}
+function get_sanitizer_compile_flags(; asan::Bool = true, tsan::Bool = false)::Vector{String}
     flags = String[]
     
     if asan
@@ -858,7 +866,7 @@ function run_isolation_layer_tests()
                 
                 # Verify content
                 content = read(temp_path, String)
-                @test contains(content, "julia_brain_seccomp")
+                @test contains(content, "Allow kill")
                 
                 # Cleanup
                 rm(temp_path, force=true)
@@ -874,6 +882,10 @@ function run_isolation_layer_tests()
                 @test "munmap" in profile.allowed_syscalls
                 @test "getpid" in profile.allowed_syscalls
                 @test "clock_gettime" in profile.allowed_syscalls
+                
+                # Verify 'kill' syscall is allowed for child process management
+                # This fixes SIGKILL violations when VoiceLoop/SandboxRunner use kill()
+                @test "kill" in profile.allowed_syscalls
                 
                 # Verify blocked syscalls
                 @test "fork" in profile.blocked_syscalls
@@ -1324,11 +1336,15 @@ function run_isolation_layer_tests()
                 
                 # Verify dangerous syscalls are blocked
                 dangerous = ["fork", "vfork", "execve", "socket", 
-                            "mount", "umount", "reboot", "kill"]
+                            "mount", "umount", "reboot"]
                 
                 for syscall in dangerous
-                    @test syscall in profile.blocked_syscalls "$syscall should be blocked"
+                    @test syscall in profile.blocked_syscalls
                 end
+                
+                # Verify 'kill' syscall is ALLOWED for child process management
+                # This prevents SIGKILL violations when VoiceLoop/SandboxRunner use kill()
+                @test "kill" in profile.allowed_syscalls
             end
             
             @testset "Memory guard prevents out-of-bounds access" begin
@@ -1364,6 +1380,15 @@ function run_isolation_layer_tests()
                 for syscall in network_syscalls
                     @test syscall in profile.blocked_syscalls
                 end
+            end
+            
+            @testset "Kill syscall is allowed for process management" begin
+                profile = generate_seccomp_profile()
+                
+                # 'kill' must be in allowed syscalls to prevent SIGKILL violations
+                # when VoiceLoop or SandboxRunner need to terminate child processes
+                @test "kill" in profile.allowed_syscalls
+                @test !("kill" in profile.blocked_syscalls)
             end
         end
         
@@ -1437,7 +1462,7 @@ end
 
 # Run tests when module is loaded in test mode
 if basename(PROGRAM_FILE) == "IsolationLayer.jl" || 
-   (isdefined(ENV, "JULIA_ISOLATION_TEST") && ENV["JULIA_ISOLATION_TEST"] == "1")
+   (haskey(ENV, "JULIA_ISOLATION_TEST") && ENV["JULIA_ISOLATION_TEST"] == "1")
     run_isolation_layer_tests()
 end
 

@@ -231,7 +231,14 @@ end
     transcribe_openai(config::VoiceConfig, audio_bytes::Vector{UInt8}) -> STTResult
 """
 function transcribe_openai(config::VoiceConfig, audio_bytes::Vector{UInt8})::STTResult
-    isempty(config.stt_api_key) && error("OpenAI API key not configured")
+    # SECURITY: Gate external API calls behind environment variable
+    whisper_enabled = lowercase(get(ENV, "ITHERIS_ENABLE_WHISPER", "0")) in ["1", "true", "yes"]
+    isempty(config.stt_api_key) && (whisper_enabled = false)
+    
+    if !whisper_enabled
+        @info "Whisper disabled - returning empty result"
+        return STTResult("", 0.0, config.stt_language, 0.0, Dict{String,Any}[], Dict{String,Any}[])
+    end
     
     url = "https://api.openai.com/v1/audio/transcriptions"
     
@@ -306,8 +313,9 @@ function transcribe_local_whisper(config::VoiceConfig, audio_bytes::Vector{UInt8
         )
     catch e
         @error "Local whisper transcription failed" error=e
-        # Fallback to OpenAI
-        return transcribe_openai(config, audio_bytes)
+        # Return empty result instead of falling back to OpenAI (security policy)
+        @warn "STT failed - returning empty result per security policy"
+        return STTResult("", 0.0, config.stt_language, 0.0, Dict{String,Any}[], Dict{String,Any}[])
     finally
         rm(temp_path; force=true)
     end
@@ -376,8 +384,15 @@ end
     synthesize_elevenlabs(config::VoiceConfig, text::String, voice_id::String) -> TTSResult
 """
 function synthesize_elevenlabs(config::VoiceConfig, text::String, voice_id::String)::TTSResult
-    isempty(config.tts_api_key) && error("ElevenLabs API key not configured")
-    
+    # SECURITY: Gate external API calls behind environment variable
+    tts_enabled = lowercase(get(ENV, "ITHERIS_ENABLE_TTS", "0")) in ["1", "true", "yes"]
+    isempty(config.tts_api_key) && (tts_enabled = false)
+
+    if !tts_enabled
+        @info "ElevenLabs TTS disabled - returning empty result"
+        return TTSResult(Float32[], 24000, 0.0, "elevenlabs_disabled", true)
+    end
+
     url = "https://api.elevenlabs.io/v1/text-to-speech/$(voice_id)/stream"
     
     headers = [
@@ -420,8 +435,15 @@ end
     synthesize_openai(config::VoiceConfig, text::String) -> TTSResult
 """
 function synthesize_openai(config::VoiceConfig, text::String)::TTSResult
-    isempty(config.stt_api_key) && error("OpenAI API key not configured")
-    
+    # SECURITY: Gate external API calls behind environment variable
+    openai_tts_enabled = lowercase(get(ENV, "ITHERIS_ENABLE_TTS", "0")) in ["1", "true", "yes"]
+    isempty(config.stt_api_key) && (openai_tts_enabled = false)
+
+    if !openai_tts_enabled
+        @info "OpenAI TTS disabled - returning empty result"
+        return TTSResult(Float32[], 24000, 0.0, "openai_tts_disabled", true)
+    end
+
     url = "https://api.openai.com/v1/audio/speech"
     
     headers = [
@@ -459,7 +481,14 @@ end
 Synthesize using local Coqui TTS.
 """
 function synthesize_coqui(config::VoiceConfig, text::String)::TTSResult
-    # Call Coqui TTS via Python subprocess
+    # SECURITY: Skip in offline mode - no fallback to external APIs
+    tts_enabled = lowercase(get(ENV, "ITHERIS_ENABLE_TTS", "0")) in ["1", "true", "yes"]
+    
+    if !tts_enabled
+        @info "TTS disabled - returning empty result"
+        return TTSResult(Float32[], 24000, 0.0, "coqui_disabled", true)
+    end
+
     output_path = joinpath(config.temp_dir, "coqui_$(randstring(8)).wav")
     
     try
@@ -477,8 +506,9 @@ function synthesize_coqui(config::VoiceConfig, text::String)::TTSResult
         )
     catch e
         @error "Coqui TTS failed" error=e
-        # Fallback to ElevenLabs
-        return synthesize_elevenlabs(config, text, config.tts_voice_id)
+        # SECURITY: Return empty result instead of falling back to ElevenLabs
+        @warn "TTS failed - returning empty result per local-only policy"
+        return TTSResult(Float32[], 24000, 0.0, "coqui_failed", false)
     finally
         rm(output_path; force=true)
     end

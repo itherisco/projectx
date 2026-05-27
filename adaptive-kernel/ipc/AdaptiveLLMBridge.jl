@@ -48,13 +48,15 @@ function is_available()::Bool
             catch
             end
         elseif backend == "ollama"
-            try
-                url = get(ENV, "ITHERIS_OLLAMA_URL", "http://localhost:11434")
-                response = HTTP.get("$url"; connect_timeout=2.0, read_timeout=2.0)
-                if response.status == 200
-                    return true
-                end
-            catch
+            # SECURITY: Check via socket file only, no HTTP call to prevent DNS connections
+            # that would violate local-only policy after bootstrap grace period
+            socket_path = get(ENV, "ITHERIS_OLLAMA_SOCKET", "")
+            if !isempty(socket_path) && isfile(socket_path)
+                return true
+            end
+            # Fallback: check if socket exists at default location
+            if isfile("/tmp/ollama.sock")
+                return true
             end
         elseif backend == "groq"
             api_key = get(ENV, "GROQ_API_KEY", "")
@@ -78,7 +80,12 @@ function query(prompt::String; system::String="", max_tokens::Int=256, temperatu
             elseif backend == "ollama"
                 return ollama_query(prompt; system, max_tokens, temperature)
             elseif backend == "groq"
-                return groq_query(prompt; system, max_tokens, temperature)
+                # SECURITY: groq backend disabled in local-only mode
+                if get(ENV, "ITHERIS_OFFLINE_MODE", "false") != "true" && get(ENV, "JULIA_OFFLINE", "false") != "true"
+                    return groq_query(prompt; system, max_tokens, temperature)
+                else
+                    continue # Skip groq in offline mode
+                end
             end
         catch e
             push!(errors, "$backend: $(typeof(e))")
@@ -100,7 +107,12 @@ function embed(text::String)::Vector{Float32}
             elseif backend == "ollama"
                 return ollama_embed(text)
             elseif backend == "groq"
-                return groq_embed(text)
+                # SECURITY: groq backend disabled in local-only mode
+                if get(ENV, "ITHERIS_OFFLINE_MODE", "false") != "true" && get(ENV, "JULIA_OFFLINE", "false") != "true"
+                    return groq_embed(text)
+                else
+                    continue # Skip groq in offline mode
+                end
             end
         catch e
             @warn "Embed backend $backend failed: $e"
@@ -134,13 +146,13 @@ function get_active_backend()::String
             catch
             end
         elseif backend == "ollama"
-            try
-                url = get(ENV, "ITHERIS_OLLAMA_URL", "http://localhost:11434")
-                response = HTTP.get("$url"; connect_timeout=2.0, read_timeout=2.0)
-                if response.status == 200
-                    return "ollama"
-                end
-            catch
+            # SECURITY: Check via socket file only, avoid HTTP calls that trigger DNS
+            socket_path = get(ENV, "ITHERIS_OLLAMA_SOCKET", "")
+            if !isempty(socket_path) && isfile(socket_path)
+                return "ollama"
+            end
+            if isfile("/tmp/ollama.sock")
+                return "ollama"
             end
         elseif backend == "groq"
             api_key = get(ENV, "GROQ_API_KEY", "")
@@ -300,6 +312,16 @@ function execute_safe_http_request(arguments::String)::String
     catch e
         return "Error: $e"
     end
+end
+
+# SECURITY: groq functions are no-ops in local-only mode - requires external API
+# These stubs prevent UndefinedFunction errors while blocking external network calls
+function groq_query(_prompt::String; _system::String="", _max_tokens::Int=256, _temperature::Float64=0.7)::String
+    return "LLM unavailable: Groq backend disabled in local-only mode"
+end
+
+function groq_embed(_text::String)::Vector{Float32}
+    return Float32[]
 end
 
 export query, speak, embed, is_available, get_active_backend, extract_capability_calls, format_perception, dispatch_capability

@@ -440,15 +440,22 @@ end
     analyze_gpt4v(config::VisionConfig, image::ImageCapture, prompt::String) -> VLMResult
 """
 function analyze_gpt4v(config::VisionConfig, image::ImageCapture, prompt::String)::VLMResult
-    isempty(config.vlm_api_key) && error("OpenAI API key not configured")
+    # SECURITY: Gate external API calls behind environment variable
+    vision_enabled = lowercase(get(ENV, "ITHERIS_ENABLE_VISION", "0")) in ["1", "true", "yes"]
+    isempty(config.vlm_api_key) && (vision_enabled = false)
     
+    if !vision_enabled
+        @info "Vision disabled - returning empty result"
+        return VLMResult("", String[], String[], 0.0, Dict(), 0.0, 0)
+    end
+
     url = "https://api.openai.com/v1/chat/completions"
-    
+
     headers = [
         "Authorization" => "Bearer $(config.vlm_api_key)",
         "Content-Type" => "application/json"
     ]
-    
+
     base64_image = encode_image_base64(image.data)
     
     body = JSON.json(Dict(
@@ -497,7 +504,8 @@ function analyze_gpt4v(config::VisionConfig, image::ImageCapture, prompt::String
         
     catch e
         @error "GPT-4V analysis failed" error=e
-        rethrow(e)
+        # Return empty result instead of rethrowing (security policy)
+        return VLMResult("", String[], String[], 0.0, Dict(), 0.0, 0)
     end
 end
 
@@ -505,8 +513,15 @@ end
     analyze_gpt4v_multi(config::VisionConfig, images::Vector{ImageCapture}, prompt::String) -> VLMResult
 """
 function analyze_gpt4v_multi(config::VisionConfig, images::Vector{ImageCapture}, prompt::String)::VLMResult
-    isempty(config.vlm_api_key) && error("OpenAI API key not configured")
+    # SECURITY: Gate external API calls behind environment variable
+    vision_enabled = lowercase(get(ENV, "ITHERIS_ENABLE_VISION", "0")) in ["1", "true", "yes"]
+    isempty(config.vlm_api_key) && (vision_enabled = false)
     
+    if !vision_enabled
+        @info "Vision disabled - returning empty result"
+        return VLMResult("", String[], String[], 0.0, Dict(), 0.0, 0)
+    end
+
     url = "https://api.openai.com/v1/chat/completions"
     headers = [
         "Authorization" => "Bearer $(config.vlm_api_key)",
@@ -559,7 +574,8 @@ function analyze_gpt4v_multi(config::VisionConfig, images::Vector{ImageCapture},
         
     catch e
         @error "GPT-4V multi-image analysis failed" error=e
-        rethrow(e)
+        # Return empty result instead of rethrowing (security policy)
+        return VLMResult("", String[], String[], 0.0, Dict(), 0.0, 0)
     end
 end
 
@@ -567,8 +583,15 @@ end
     analyze_claude(config::VisionConfig, image::ImageCapture, prompt::String) -> VLMResult
 """
 function analyze_claude(config::VisionConfig, image::ImageCapture, prompt::String)::VLMResult
-    isempty(config.vlm_api_key) && error("Anthropic API key not configured")
-    
+    # SECURITY: Gate external API calls behind environment variable
+    vision_enabled = lowercase(get(ENV, "ITHERIS_ENABLE_VISION", "0")) in ["1", "true", "yes"]
+    isempty(config.vlm_api_key) && (vision_enabled = false)
+
+    if !vision_enabled
+        @info "Claude vision disabled - returning empty result"
+        return VLMResult("", String[], String[], 0.0, Dict(), 0.0, 0)
+    end
+
     url = "https://api.anthropic.com/v1/messages"
     
     headers = [
@@ -626,7 +649,8 @@ function analyze_claude(config::VisionConfig, image::ImageCapture, prompt::Strin
         
     catch e
         @error "Claude vision analysis failed" error=e
-        rethrow(e)
+        # Return empty result instead of rethrowing (security policy)
+        return VLMResult("", String[], String[], 0.0, Dict("error" => string(e)), 0.0, 0)
     end
 end
 
@@ -689,12 +713,9 @@ print(response)
         
     catch e
         @error "Local VLM analysis failed" error=e
-        # Fallback to GPT-4V
-        if config.vlm_provider != gpt4_vision && !isempty(config.vlm_api_key)
-            @info "Falling back to GPT-4V"
-            return analyze_gpt4v(config, image, prompt)
-        end
-        rethrow(e)
+        # SECURITY: Return empty result instead of falling back to GPT-4V
+        @warn "VLM failed - returning empty result per local-only policy"
+        return VLMResult("", String[], String[], 0.0, Dict("error" => string(e)), 0.0, 0)
     finally
         rm(temp_path; force=true)
     end
@@ -885,8 +906,15 @@ end
     ocr_azure(config::VisionConfig, image::ImageCapture) -> OCRResult
 """
 function ocr_azure(config::VisionConfig, image::ImageCapture)::OCRResult
-    isempty(config.ocr_api_key) && error("Azure API key not configured")
-    
+    # SECURITY: Gate external API calls behind environment variable
+    ocr_enabled = lowercase(get(ENV, "ITHERIS_ENABLE_OCR", "0")) in ["1", "true", "yes"]
+    isempty(config.ocr_api_key) && (ocr_enabled = false)
+
+    if !ocr_enabled
+        @info "Azure OCR disabled - returning empty result"
+        return OCRResult("", Dict{String,Any}[], 0.0, config.ocr_language, 0.0)
+    end
+
     endpoint = get(ENV, "AZURE_VISION_ENDPOINT", "")
     isempty(endpoint) && error("AZURE_VISION_ENDPOINT not set")
     
@@ -932,7 +960,8 @@ function ocr_azure(config::VisionConfig, image::ImageCapture)::OCRResult
         
     catch e
         @error "Azure OCR failed" error=e
-        rethrow(e)
+        # Return empty result instead of rethrowing (security policy)
+        return OCRResult("", Dict{String,Any}[], 0.0, config.ocr_language, 0.0)
     end
 end
 
@@ -940,8 +969,15 @@ end
     ocr_google(config::VisionConfig, image::ImageCapture) -> OCRResult
 """
 function ocr_google(config::VisionConfig, image::ImageCapture)::OCRResult
-    isempty(config.ocr_api_key) && error("Google API key not configured")
-    
+    # SECURITY: Gate external API calls behind environment variable
+    ocr_enabled = lowercase(get(ENV, "ITHERIS_ENABLE_OCR", "0")) in ["1", "true", "yes"]
+    isempty(config.ocr_api_key) && (ocr_enabled = false)
+
+    if !ocr_enabled
+        @info "Google OCR disabled - returning empty result"
+        return OCRResult("", Dict{String,Any}[], 0.0, config.ocr_language, 0.0)
+    end
+
     url = "https://vision.googleapis.com/v1/images:annotate?key=$(config.ocr_api_key)"
     
     base64_image = encode_image_base64(image.data)
@@ -997,7 +1033,8 @@ function ocr_google(config::VisionConfig, image::ImageCapture)::OCRResult
         
     catch e
         @error "Google OCR failed" error=e
-        rethrow(e)
+        # Return empty result instead of rethrowing (security policy)
+        return OCRResult("", Dict{String,Any}[], 0.0, config.ocr_language, 0.0)
     end
 end
 

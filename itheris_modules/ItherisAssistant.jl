@@ -641,23 +641,34 @@ end
 # ─── Proactivity Loop ─────────────────────────────────────────────────────────
 
 function check_proactive!(proactive::ProactiveEngine,
-                           user_store::UserModelStore,
-                           session::VoiceSession,
-                           caps::AssistantCapabilities)
+                            user_store::UserModelStore,
+                            session::VoiceSession,
+                            caps::AssistantCapabilities)
     profile = get_profile_summary(user_store)
     !get_consent(user_store, :enable_proactivity) && return
 
-    # Fetch upcoming calendar events for scanner
-    upcoming = try
-        result = caps.calendar(Dict("action" => "list", "max_results" => 5))
-        result.success ? get(result.data, "events", []) : []
-    catch; [] end
+    # Check if external networking is disabled (offline mode or local-only policy)
+    # The Rust Warden enforces local-only after bootstrap; skip external calls if unavailable
+    offline_mode = lowercase(get(ENV, "ITHERIS_OFFLINE_MODE", "0")) in ["1", "true", "yes"]
 
-    unread = try
-        result = caps.gmail(Dict("action" => "list", "max_results" => 1,
-                                  "query"  => "is:unread"))
-        result.success ? get(result.data, "count", 0) : 0
-    catch; 0 end
+    upcoming = String[]
+    unread = 0
+
+    if offline_mode
+        @debug "Skipping proactive external API checks (offline mode enabled)"
+    else
+        # Fetch upcoming calendar events for scanner (only if network available)
+        upcoming = try
+            result = caps.calendar(Dict("action" => "list", "max_results" => 5))
+            result.success ? get(result.data, "events", []) : []
+        catch; [] end
+
+        unread = try
+            result = caps.gmail(Dict("action" => "list", "max_results" => 1,
+                                      "query"  => "is:unread"))
+            result.success ? get(result.data, "count", 0) : 0
+        catch; 0 end
+    end
 
     new_goals = scan_for_goals!(proactive, profile;
         upcoming_events = upcoming,

@@ -336,12 +336,31 @@ impl ConfigValidator {
             return;
         }
 
+        // Security: Only check external connectivity if explicitly enabled
+        // Default behavior: skip external checks to maintain local-only policy
+        let check_external = std::env::var("ITHERIS_CHECK_EXTERNAL_CONNECTIVITY")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
+
+        if !check_external {
+            // Skip external connectivity check by default (security policy)
+            return;
+        }
+
         // Check if we can resolve external hosts (basic connectivity)
-        let test_hosts = vec!["google.com", "cloudflare.com"];
+        // Hosts are configurable via environment variable
+        let test_hosts_str = std::env::var("ITHERIS_TEST_HOSTS")
+            .unwrap_or_else(|_| "127.0.0.1".to_string());
+        let test_hosts: Vec<&str> = test_hosts_str.split(',').collect();
         let mut any_reachable = false;
 
         for host in test_hosts {
-            if let Ok(_) = tokio::net::lookup_host(format!("{}:443", host)).await {
+            // Security: Only allow localhost by default
+            // If host is not localhost, skip per security policy
+            if host.trim() != "127.0.0.1" && host.trim() != "localhost" {
+                continue;
+            }
+            if let Ok(_) = tokio::net::lookup_host(format!("{}:443", host.trim())).await {
                 any_reachable = true;
                 break;
             }

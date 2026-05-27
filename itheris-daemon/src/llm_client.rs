@@ -99,7 +99,23 @@ pub struct LLMClient {
 
 impl LLMClient {
     /// Create new LLM client from environment
+    /// SECURITY: Only creates client if offline mode is disabled AND API key is present
     pub fn new() -> Option<Self> {
+        // SECURITY FIX: Check offline mode before allowing external LLM connections
+        let offline_mode = std::env::var("JULIA_OFFLINE")
+            .map(|v| v == "true" || v == "1")
+            .unwrap_or(false);
+        
+        let offline_transition = std::env::var("ITHERIS_OFFLINE_MODE")
+            .map(|v| v == "true" || v == "1")
+            .unwrap_or(false);
+        
+        // Block external LLM in offline mode - prevents SIGKILL violations
+        if offline_mode || offline_transition {
+            log::debug!("LLM client disabled: offline mode active");
+            return None;
+        }
+        
         let api_key = std::env::var("ITHERIS_GROQ_API_KEY").ok()?;
 
         let model = std::env::var("GROQ_MODEL").unwrap_or_else(|_| DEFAULT_MODEL.to_string());

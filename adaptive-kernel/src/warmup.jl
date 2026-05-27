@@ -72,7 +72,7 @@ SQLite.close(db)
 println("[Warmup] SQLite hot paths precompiled")
 
 # Socket and IPC patterns
-Sockets.tcp_connect("localhost", 12345)  # Will fail but precompiles the call
+Sockets.tcp_connect("127.0.0.1", 12345)  # Will fail but precompiles the call
 println("[Warmup] Socket patterns precompiled")
 
 # Statistical operations (used in metacognition)

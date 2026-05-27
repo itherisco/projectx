@@ -21,6 +21,7 @@ Environment=ITHERIS_BRIDGE_SOCKET_PATH=/run/itheris/itheris_bridge.sock
 Environment=ITHERIS_SENSOR_SOCKET_PATH=/run/itheris/itheris_sensor.sock
 Environment=ITHERIS_DATA_DIR=${HOME}/.itheris
 Environment=ITHERIS_LOG_DIR=${HOME}/.itheris/logs
+Environment=ITHERIS_LOCAL_ONLY=true
 
 # Binary verification
 ExecStartPre=/bin/bash -c 'cd ${HOME}/Documents/alpha/projectx && test -x itheris-daemon/target/release/itheris-daemon || exit 1'
@@ -32,6 +33,19 @@ ExecStart=${HOME}/Documents/alpha/projectx/itheris-daemon/target/release/itheris
 Restart=always
 RestartSec=10
 
+# CRITICAL: Memory limits to prevent OOM kills (root cause of SIGKILL)
+MemoryMax=2G
+MemorySwapMax=1G
+OOMScoreAdjust=-500
+
+# Resource limits
+LimitNOFILE=65536
+LimitNPROC=4096
+
+# Network isolation - only allow localhost
+IPAddressDeny=any
+IPAddressAllow=127.0.0.0/8
+
 # Security hardening - OS Integration Grade
 NoNewPrivileges=yes
 ProtectSystem=strict
@@ -41,11 +55,7 @@ ProtectKernelTunables=yes
 ProtectControlGroups=yes
 ProtectKernelModules=yes
 ReadOnlyPaths=/etc /usr
-ReadWritePaths=/run/itheris ${HOME}/.itheris ${HOME}/Documents/alpha/projectx
-
-# Resource limits
-LimitNOFILE=65536
-LimitNPROC=4096
+ReadWritePaths=/run/itheris ${HOME}/.itheris ${HOME}/Documents/alpha/projectx ${HOME}/.julia
 
 # Logging
 StandardOutput=journal

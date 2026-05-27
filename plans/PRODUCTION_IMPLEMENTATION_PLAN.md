@@ -731,9 +731,15 @@ function _read_memory_usage()::Float32
 end
 
 function _read_network_latency()::Float32
-    # Measure latency to known hosts
+    # Measure latency using environment-configured hosts (security: no hardcoded external IPs)
     latencies = Float32[]
-    for host in ["8.8.8.8", "1.1.1.1"]
+    test_hosts = split(get(ENV, "ITHERIS_LATENCY_TEST_HOSTS", "127.0.0.1"), ",")
+    for host in test_hosts
+        host = strip(host)
+        if host != "127.0.0.1"
+            @warn "Non-local test host configured, skipping for security policy compliance"
+            continue
+        end
         t = @elapsed ping_result = run(`ping -c 1 -W 1 $host`)
         push!(latencies, Float32(t * 1000))  # ms
     end
