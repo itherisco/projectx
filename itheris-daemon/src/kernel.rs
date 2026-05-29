@@ -1008,12 +1008,13 @@ pub extern "C" fn get_system_metrics(metric_type: u8) -> *mut std::os::raw::c_ch
     std::ffi::CString::new(json).unwrap_or_default().into_raw()
 }
 
+/// # Safety
+///
+/// `ptr` must have been allocated by `CString::into_raw`.
 #[no_mangle]
-pub extern "C" fn free_metrics_string(ptr: *mut std::os::raw::c_char) {
+pub unsafe extern "C" fn free_metrics_string(ptr: *mut std::os::raw::c_char) {
     if !ptr.is_null() {
-        unsafe {
-            let _ = std::ffi::CString::from_raw(ptr);
-        }
+        let _ = std::ffi::CString::from_raw(ptr);
     }
 }
 

@@ -51,6 +51,17 @@ using .InputSanitizer
 # RiskLevel enum for security classification
 @enum RiskLevel READ_ONLY LOW MEDIUM HIGH CRITICAL
 
+const ACTION_STRING_TO_IDX = Dict(
+    "analyze" => 1,
+    "optimize" => 2,
+    "protect" => 3,
+    "explore" => 4,
+    "monitor" => 1,
+    "alert" => 3,
+    "mitigate" => 4,
+    "log_status" => 3
+)
+
 # Export brain types and functions
 export
     # Types (imported from SharedTypes)
@@ -283,7 +294,56 @@ function learn_from_experience(
     reward::Float32,
     next_state::Vector{Float32}
 )::Bool
-    # Build experience dict for internal processing
+    if !brain.initialized
+        error("Brain not initialized. Call create_brain() first.")
+    end
+
+    # Try ITHERIS core first if available
+    if _HAVE_ITHERISCORE && brain.brain_core !== nothing
+        try
+            # METABOLIC OPTIMIZATION: Direct call to optimized ITHERISCore.learn!
+            # bypassing Dict creation and leveraging pre-allocated buffers.
+
+            # Reconstruct dummy thought for TD learning if not present in metadata
+            # In a full integration, the thought from infer_brain would be stored.
+            thought = brain.metadata.last_thought
+            if thought === nothing
+                # Fallback to dummy thought if none exists
+                thought = ITHERISCore.Thought(1, Float32[0.25, 0.25, 0.25, 0.25], 0.0f0, 0.5, zeros(Float32, 10), 0x0, brain.brain_core.cycle_count)
+            end
+
+            # Map action string to index using pre-allocated map
+            action_idx = get(ACTION_STRING_TO_IDX, action, 1)
+
+            # Wrap in specialized ITHERISCore.Thought if it was standard Thought
+            # Reusing the existing properties to avoid allocations where possible
+            probs = getproperty(thought, :probs)
+            val = getproperty(thought, :value)
+            conf = getproperty(thought, :confidence)
+
+            # Prediction size should match belief_state for safety
+            pred_size = length(brain.brain_core.belief_state)
+
+            ith_thought = ITHERISCore.Thought(
+                action_idx,
+                Float32.(probs),
+                Float32(val),
+                Float64(conf),
+                zeros(Float32, pred_size), # dummy prediction
+                0x0,
+                brain.brain_core.cycle_count
+            )
+
+            ITHERISCore.learn!(brain.brain_core, prev_state, next_state, ith_thought, reward, 0.0f0)
+            @info "Learned from experience via optimized ITHERISCore path"
+            return true
+        catch e
+            @warn "ITHERIS optimized learning failed: $e"
+            # Fall back to neural
+        end
+    end
+
+    # Build experience dict for internal processing (legacy path)
     experience = Dict{String, Any}(
         "state" => prev_state,
         "action" => action,
@@ -305,7 +365,7 @@ function learn_from_experience(brain::JarvisBrain, experience::Dict{String, Any}
     if _HAVE_ITHERISCORE && brain.brain_core !== nothing
         try
             ITHERISCore.learn!(brain.brain_core, experience)
-            @info "Learned from experience via ITHERISCore"
+            @info "Learned from experience via ITHERISCore (Dict path)"
             return true
         catch e
             @warn "ITHERIS learning failed: $e"

@@ -98,6 +98,9 @@ impl PluginManager {
         Self { loaded: vec![] }
     }
 
+    /// # Safety
+    ///
+    /// Loading dynamic libraries is inherently unsafe.
     pub unsafe fn load(
         &mut self,
         path: &str,

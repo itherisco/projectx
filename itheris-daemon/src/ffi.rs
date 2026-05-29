@@ -239,8 +239,11 @@ pub extern "C" fn kernel_ready() -> i32 {
 /// - -1 if not initialized
 /// - -2 if payload is too large
 /// - -3 on other error
+/// # Safety
+///
+/// The `payload` pointer must be valid for reading `payload_size` bytes.
 #[no_mangle]
-pub extern "C" fn send_message(msg_type: u8, payload: *const u8, payload_size: usize) -> i32 {
+pub unsafe extern "C" fn send_message(msg_type: u8, payload: *const u8, payload_size: usize) -> i32 {
     // Check initialization
     if !KERNEL_INITIALIZED.load(Ordering::Acquire) {
         log::error!("[FFI] Cannot send message: kernel not initialized");
@@ -309,8 +312,12 @@ pub extern "C" fn send_message(msg_type: u8, payload: *const u8, payload_size: u
 /// - 0 on success
 /// - -1 if no message available
 /// - -2 if buffer too small
+/// # Safety
+///
+/// `msg_type`, `payload`, and `actual_size` must be valid for writing.
+/// `payload` must have at least `max_payload_size` bytes available.
 #[no_mangle]
-pub extern "C" fn recv_message(
+pub unsafe extern "C" fn recv_message(
     msg_type: *mut u8,
     payload: *mut u8,
     max_payload_size: usize,
@@ -402,8 +409,11 @@ pub extern "C" fn send_message_nb(_msg_type: u8, payload: *const u8, payload_siz
 /// - 0 on success (message received)
 /// - -1 if no message available
 /// - -2 if buffer too small
+/// # Safety
+///
+/// `msg_type`, `payload`, and `actual_size` must be valid for writing.
 #[no_mangle]
-pub extern "C" fn recv_message_nb(
+pub unsafe extern "C" fn recv_message_nb(
     msg_type: *mut u8,
     payload: *mut u8,
     _max_payload_size: usize,
@@ -446,8 +456,11 @@ pub extern "C" fn free_translated_panic(ptr: *mut std::ffi::c_void) {
 ///
 /// Arguments:
 /// - message: Null-terminated error message string
+/// # Safety
+///
+/// `message` must be a valid null-terminated C string.
 #[no_mangle]
-pub extern "C" fn raise_julia_exception(message: *const std::ffi::c_char) {
+pub unsafe extern "C" fn raise_julia_exception(message: *const std::ffi::c_char) {
     if message.is_null() {
         return;
     }
@@ -481,8 +494,11 @@ pub extern "C" fn get_message_count() -> u32 {
 /// - path: Output buffer for path (must be at least 256 bytes)
 /// - size: Output for size
 /// - entries: Output for number of entries
+/// # Safety
+///
+/// `path` must be at least 256 bytes. `size` and `entries` must be valid for writing.
 #[no_mangle]
-pub extern "C" fn get_shm_info(path: *mut u8, size: *mut usize, entries: *mut usize) -> i32 {
+pub unsafe extern "C" fn get_shm_info(path: *mut u8, size: *mut usize, entries: *mut usize) -> i32 {
     if path.is_null() || size.is_null() || entries.is_null() {
         return -1;
     }
@@ -626,8 +642,11 @@ fn is_path_allowed(path: &str) -> bool {
 /// - -2 if path is not in allowlist
 /// - -3 if write operation failed
 /// - -4 if path traversal detected
+/// # Safety
+///
+/// `path_ptr` and `content_ptr` must be valid null-terminated C strings.
 #[no_mangle]
-pub extern "C" fn write_file(
+pub unsafe extern "C" fn write_file(
     path_ptr: *const std::ffi::c_char,
     content_ptr: *const std::ffi::c_char,
 ) -> i32 {
@@ -698,8 +717,11 @@ pub extern "C" fn write_file(
 /// - -1 if any pointer is null
 /// - -2 if path is not in allowlist
 /// - -3 if write operation failed
+/// # Safety
+///
+/// `path_ptr` and `content_ptr` must be valid null-terminated C strings.
 #[no_mangle]
-pub extern "C" fn append_file(
+pub unsafe extern "C" fn append_file(
     path_ptr: *const std::ffi::c_char,
     content_ptr: *const std::ffi::c_char,
 ) -> i32 {
@@ -793,8 +815,13 @@ const ALLOWED_CANONICAL_DIRS: &[&str] = &["/run/itheris", "/tmp/itheris", "/tmp/
 /// - -2 if output_buf is null
 /// - -3 if path does not exist or cannot be canonicalized
 /// - -4 if canonical path is outside allowed directories
+/// # Safety
+///
+/// `path_ptr` must be a valid null-terminated C string.
+/// `output_buf` must be at least 4096 bytes and valid for writing.
+/// `output_len` must be valid for writing.
 #[no_mangle]
-pub extern "C" fn canonicalize_path(
+pub unsafe extern "C" fn canonicalize_path(
     path_ptr: *const std::ffi::c_char,
     output_buf: *mut std::ffi::c_char,
     output_len: *mut usize,
@@ -896,8 +923,12 @@ pub enum CryptoError {
 /// - -1 if any pointer is null
 /// - -2 if private key is not 32 bytes
 /// - -4 on signing error
+/// # Safety
+///
+/// `private_key_ptr` must be 32 bytes. `message_ptr` must be valid for `message_len` bytes.
+/// `signature_out` must be 64 bytes.
 #[no_mangle]
-pub extern "C" fn sign_message(
+pub unsafe extern "C" fn sign_message(
     private_key_ptr: *const u8,
     message_ptr: *const u8,
     message_len: usize,
@@ -949,8 +980,12 @@ pub extern "C" fn sign_message(
 /// - -1 if any pointer is null
 /// - -2 if public key is not 32 bytes
 /// - -3 if signature is not 64 bytes
+/// # Safety
+///
+/// `public_key_ptr` must be 32 bytes. `message_ptr` must be valid for `message_len` bytes.
+/// `signature_ptr` must be 64 bytes.
 #[no_mangle]
-pub extern "C" fn verify_message(
+pub unsafe extern "C" fn verify_message(
     public_key_ptr: *const u8,
     message_ptr: *const u8,
     message_len: usize,
@@ -1013,8 +1048,12 @@ pub extern "C" fn verify_message(
 /// - -1 if output pointers are null
 /// - -2 if seed is provided but not 32 bytes
 /// - -6 on key generation error
+/// # Safety
+///
+/// `seed_ptr` (if not null) must be 32 bytes.
+/// `public_key_out` must be 32 bytes. `private_key_out` must be 64 bytes.
 #[no_mangle]
-pub extern "C" fn generate_keypair(
+pub unsafe extern "C" fn generate_keypair(
     seed_ptr: *const u8,
     public_key_out: *mut u8,
     private_key_out: *mut u8,
@@ -1081,8 +1120,11 @@ pub extern "C" fn generate_keypair(
 /// - 0 on success
 /// - -1 on error (buffer too small)
 /// - -2 if CSPRNG unavailable
+/// # Safety
+///
+/// `buf_out` must be valid for writing `n` bytes.
 #[no_mangle]
-pub extern "C" fn get_secure_random(buf_out: *mut u8, n: usize) -> i32 {
+pub unsafe extern "C" fn get_secure_random(buf_out: *mut u8, n: usize) -> i32 {
     use getrandom::getrandom;
 
     if n == 0 {
@@ -1187,8 +1229,11 @@ static BRICK_REGISTRY: Lazy<Mutex<HashMap<String, RegisteredBrick>>> =
 /// * -1 if brick_id is empty
 /// * -2 if device_type is empty
 /// * -3 if brick already registered
+/// # Safety
+///
+/// `brick_id` and `device_type` must be valid null-terminated C strings.
 #[no_mangle]
-pub extern "C" fn register_lego_brick(
+pub unsafe extern "C" fn register_lego_brick(
     brick_id: *const std::ffi::c_char,
     device_type: *const std::ffi::c_char,
 ) -> i32 {
@@ -1240,8 +1285,11 @@ pub extern "C" fn register_lego_brick(
 /// # Returns
 /// * 0 if brick not found
 /// * 1 if brick is found
+/// # Safety
+///
+/// `brick_id` must be a valid null-terminated C string.
 #[no_mangle]
-pub extern "C" fn lookup_lego_brick(brick_id: *const std::ffi::c_char) -> i32 {
+pub unsafe extern "C" fn lookup_lego_brick(brick_id: *const std::ffi::c_char) -> i32 {
     use std::ffi::CStr;
 
     if brick_id.is_null() {
@@ -1272,8 +1320,12 @@ pub extern "C" fn lookup_lego_brick(brick_id: *const std::ffi::c_char) -> i32 {
 /// * -1 if brick_id is null
 /// * -2 if brick not found
 /// * -3 if output buffer is null
+/// # Safety
+///
+/// `brick_id` must be a valid null-terminated C string.
+/// `device_type_out` must be at least 256 bytes and valid for writing.
 #[no_mangle]
-pub extern "C" fn get_brick_device_type(
+pub unsafe extern "C" fn get_brick_device_type(
     brick_id: *const std::ffi::c_char,
     device_type_out: *mut std::ffi::c_char,
 ) -> i32 {
@@ -1315,8 +1367,11 @@ pub extern "C" fn get_brick_device_type(
 /// * -1 if brick_id is null
 /// * -2 if capability is null
 /// * -3 if brick not found
+/// # Safety
+///
+/// `brick_id` and `capability` must be valid null-terminated C strings.
 #[no_mangle]
-pub extern "C" fn add_brick_capability(
+pub unsafe extern "C" fn add_brick_capability(
     brick_id: *const std::ffi::c_char,
     capability: *const std::ffi::c_char,
 ) -> i32 {
@@ -1351,8 +1406,11 @@ pub extern "C" fn add_brick_capability(
 /// * 0 on success
 /// * -1 if brick_id is null
 /// * -2 if brick not found
+/// # Safety
+///
+/// `brick_id` must be a valid null-terminated C string.
 #[no_mangle]
-pub extern "C" fn update_brick_last_seen(brick_id: *const std::ffi::c_char) -> i32 {
+pub unsafe extern "C" fn update_brick_last_seen(brick_id: *const std::ffi::c_char) -> i32 {
     use std::ffi::CStr;
 
     if brick_id.is_null() {
@@ -1382,8 +1440,11 @@ pub extern "C" fn update_brick_last_seen(brick_id: *const std::ffi::c_char) -> i
 /// * 0 on success
 /// * -1 if brick_id is null
 /// * -2 if brick not found
+/// # Safety
+///
+/// `brick_id` must be a valid null-terminated C string.
 #[no_mangle]
-pub extern "C" fn unregister_lego_brick(brick_id: *const std::ffi::c_char) -> i32 {
+pub unsafe extern "C" fn unregister_lego_brick(brick_id: *const std::ffi::c_char) -> i32 {
     use std::ffi::CStr;
 
     if brick_id.is_null() {
@@ -1531,8 +1592,11 @@ use crate::secure_confirmation;
 
 /// Initialize secrets manager with passphrase
 /// Returns 0 on success, -1 on error
+/// # Safety
+///
+/// `passphrase` must be a valid null-terminated C string.
 #[no_mangle]
-pub extern "C" fn secrets_init(passphrase: *const std::ffi::c_char) -> i32 {
+pub unsafe extern "C" fn secrets_init(passphrase: *const std::ffi::c_char) -> i32 {
     use std::ffi::CStr;
 
     if passphrase.is_null() {
@@ -1552,8 +1616,11 @@ pub extern "C" fn secrets_init(passphrase: *const std::ffi::c_char) -> i32 {
 
 /// Store a secret
 /// Returns 0 on success, -1 on error
+/// # Safety
+///
+/// `key` and `value` must be valid null-terminated C strings.
 #[no_mangle]
-pub extern "C" fn secrets_store(
+pub unsafe extern "C" fn secrets_store(
     key: *const std::ffi::c_char,
     value: *const std::ffi::c_char,
 ) -> i32 {
@@ -1577,8 +1644,11 @@ pub extern "C" fn secrets_store(
 }
 
 /// Get a secret (returns pointer to string, caller must free)
+/// # Safety
+///
+/// `key` must be a valid null-terminated C string.
 #[no_mangle]
-pub extern "C" fn secrets_get(key: *const std::ffi::c_char) -> *mut std::ffi::c_char {
+pub unsafe extern "C" fn secrets_get(key: *const std::ffi::c_char) -> *mut std::ffi::c_char {
     use std::ffi::{CStr, CString};
     use std::ptr;
 
@@ -1622,8 +1692,12 @@ pub extern "C" fn secrets_lock() {
 /// # Returns
 /// * Total output length (ciphertext_len + 12 nonce + 16 tag) on success
 /// * 0 on error
+/// # Safety
+///
+/// `key` must be `key_len` bytes. `plaintext` must be `plaintext_len` bytes.
+/// `ciphertext_out` and `nonce_out` must be valid for writing.
 #[no_mangle]
-pub extern "C" fn aes_gcm_encrypt(
+pub unsafe extern "C" fn aes_gcm_encrypt(
     key: *const u8,
     key_len: usize,
     plaintext: *const u8,
@@ -1690,8 +1764,12 @@ pub extern "C" fn aes_gcm_encrypt(
 /// # Returns
 /// * Plaintext length on success
 /// * 0 on error (authentication failure or other)
+/// # Safety
+///
+/// `key` must be `key_len` bytes. `nonce` must be 12 bytes.
+/// `ciphertext` must be `ciphertext_len` bytes. `plaintext_out` must be valid for writing.
 #[no_mangle]
-pub extern "C" fn aes_gcm_decrypt(
+pub unsafe extern "C" fn aes_gcm_decrypt(
     key: *const u8,
     key_len: usize,
     nonce: *const u8,
@@ -1747,8 +1825,11 @@ pub extern "C" fn aes_gcm_decrypt(
 // ============================================================================
 
 /// Initialize JWT auth
+/// # Safety
+///
+/// `secret` (if not null) must be a valid null-terminated C string.
 #[no_mangle]
-pub extern "C" fn jwt_init(enabled: i32, secret: *const std::ffi::c_char) -> i32 {
+pub unsafe extern "C" fn jwt_init(enabled: i32, secret: *const std::ffi::c_char) -> i32 {
     use std::ffi::CStr;
 
     let config = jwt_auth::AuthConfig {
@@ -1772,8 +1853,11 @@ pub extern "C" fn jwt_init(enabled: i32, secret: *const std::ffi::c_char) -> i32
 }
 
 /// Create JWT token
+/// # Safety
+///
+/// `subject` and `role` (if not null) must be valid null-terminated C strings.
 #[no_mangle]
-pub extern "C" fn jwt_create_token(
+pub unsafe extern "C" fn jwt_create_token(
     subject: *const std::ffi::c_char,
     role: *const std::ffi::c_char,
 ) -> *mut std::ffi::c_char {
@@ -1808,8 +1892,11 @@ pub extern "C" fn jwt_create_token(
 
 /// Validate JWT token
 /// Returns 1 if valid, 0 if invalid
+/// # Safety
+///
+/// `token` must be a valid null-terminated C string.
 #[no_mangle]
-pub extern "C" fn jwt_validate(token: *const std::ffi::c_char) -> i32 {
+pub unsafe extern "C" fn jwt_validate(token: *const std::ffi::c_char) -> i32 {
     use std::ffi::CStr;
 
     if token.is_null() {
@@ -1829,8 +1916,11 @@ pub extern "C" fn jwt_validate(token: *const std::ffi::c_char) -> i32 {
 // ============================================================================
 
 /// Initialize flow integrity gate
+/// # Safety
+///
+/// `secret` (if not null) must be 32 bytes.
 #[no_mangle]
-pub extern "C" fn flow_init(secret: *const u8) -> i32 {
+pub unsafe extern "C" fn flow_init(secret: *const u8) -> i32 {
     use aes_gcm::aead::OsRng;
 
     let mut key = [0u8; 32];
@@ -1850,8 +1940,11 @@ pub extern "C" fn flow_init(secret: *const u8) -> i32 {
 }
 
 /// Issue flow token
+/// # Safety
+///
+/// `capability` and `params` (if not null) must be valid null-terminated C strings.
 #[no_mangle]
-pub extern "C" fn flow_issue_token(
+pub unsafe extern "C" fn flow_issue_token(
     capability: *const std::ffi::c_char,
     params: *const std::ffi::c_char,
     risk_level: i32,
@@ -1893,8 +1986,11 @@ pub extern "C" fn flow_issue_token(
 
 /// Verify flow token
 /// Returns 1 if valid, 0 if invalid
+/// # Safety
+///
+/// `token_json`, `capability`, and `params` (if not null) must be valid null-terminated C strings.
 #[no_mangle]
-pub extern "C" fn flow_verify_token(
+pub unsafe extern "C" fn flow_verify_token(
     token_json: *const std::ffi::c_char,
     capability: *const std::ffi::c_char,
     params: *const std::ffi::c_char,
@@ -1942,8 +2038,11 @@ pub extern "C" fn risk_init() -> i32 {
 
 /// Classify action risk
 /// Returns risk level (0-4)
+/// # Safety
+///
+/// `capability` and `params` (if not null) must be valid null-terminated C strings.
 #[no_mangle]
-pub extern "C" fn risk_classify(
+pub unsafe extern "C" fn risk_classify(
     capability: *const std::ffi::c_char,
     params: *const std::ffi::c_char,
     priority: f64,
@@ -1977,8 +2076,11 @@ pub extern "C" fn risk_classify(
 // ============================================================================
 
 /// Initialize confirmation gate
+/// # Safety
+///
+/// `secret` (if not null) must be 32 bytes.
 #[no_mangle]
-pub extern "C" fn confirmation_init(secret: *const u8) -> i32 {
+pub unsafe extern "C" fn confirmation_init(secret: *const u8) -> i32 {
     use aes_gcm::aead::OsRng;
 
     let mut key = [0u8; 32];
@@ -1996,8 +2098,11 @@ pub extern "C" fn confirmation_init(secret: *const u8) -> i32 {
 }
 
 /// Request confirmation
+/// # Safety
+///
+/// `proposal_id`, `capability`, and `params` (if not null) must be valid null-terminated C strings.
 #[no_mangle]
-pub extern "C" fn confirmation_request(
+pub unsafe extern "C" fn confirmation_request(
     proposal_id: *const std::ffi::c_char,
     capability: *const std::ffi::c_char,
     params: *const std::ffi::c_char,
@@ -2049,8 +2154,11 @@ pub extern "C" fn confirmation_request(
 }
 
 /// Confirm action
+/// # Safety
+///
+/// `token` must be a valid null-terminated C string.
 #[no_mangle]
-pub extern "C" fn confirmation_confirm(token: *const std::ffi::c_char) -> i32 {
+pub unsafe extern "C" fn confirmation_confirm(token: *const std::ffi::c_char) -> i32 {
     use std::ffi::CStr;
 
     if token.is_null() {
@@ -2076,8 +2184,11 @@ pub extern "C" fn confirmation_confirm(token: *const std::ffi::c_char) -> i32 {
 // ============================================================================
 
 /// Execute safe shell command
+/// # Safety
+///
+/// `command` must be a valid null-terminated C string.
 #[no_mangle]
-pub extern "C" fn shell_execute(command: *const std::ffi::c_char) -> *mut std::ffi::c_char {
+pub unsafe extern "C" fn shell_execute(command: *const std::ffi::c_char) -> *mut std::ffi::c_char {
     use std::ffi::{CStr, CString};
     use std::ptr;
 
@@ -2118,8 +2229,11 @@ pub extern "C" fn http_init() -> i32 {
 }
 
 /// Add allowed domain
+/// # Safety
+///
+/// `domain` must be a valid null-terminated C string.
 #[no_mangle]
-pub extern "C" fn http_add_domain(domain: *const std::ffi::c_char) -> i32 {
+pub unsafe extern "C" fn http_add_domain(domain: *const std::ffi::c_char) -> i32 {
     use std::ffi::CStr;
 
     if domain.is_null() {
@@ -2149,8 +2263,11 @@ pub extern "C" fn http_add_domain(domain: *const std::ffi::c_char) -> i32 {
 ///
 /// Returns JSON string with response: {"success": bool, "status_code": u16, "body": String, "error": String}
 /// The caller is responsible for freeing the returned string.
+/// # Safety
+///
+/// `url` must be a valid null-terminated C string.
 #[no_mangle]
-pub extern "C" fn http_get(
+pub unsafe extern "C" fn http_get(
     url: *const std::ffi::c_char,
     _timeout_secs: u64,
 ) -> *mut std::ffi::c_char {
@@ -2203,8 +2320,11 @@ pub extern "C" fn http_get(
 /// - timeout_secs: Request timeout in seconds
 ///
 /// Returns JSON string with response.
+/// # Safety
+///
+/// `url` and `body` (if not null) must be valid null-terminated C strings.
 #[no_mangle]
-pub extern "C" fn http_post(
+pub unsafe extern "C" fn http_post(
     url: *const std::ffi::c_char,
     body: *const std::ffi::c_char,
     _timeout_secs: u64,
@@ -2262,8 +2382,11 @@ pub extern "C" fn http_post(
 /// Returns:
 /// - 1 if URL is allowed
 /// - 0 if URL is not allowed
+/// # Safety
+///
+/// `url` must be a valid null-terminated C string.
 #[no_mangle]
-pub extern "C" fn http_is_url_allowed(url: *const std::ffi::c_char) -> i32 {
+pub unsafe extern "C" fn http_is_url_allowed(url: *const std::ffi::c_char) -> i32 {
     use std::ffi::CStr;
 
     if url.is_null() {
@@ -2311,8 +2434,11 @@ pub extern "C" fn is_tpm_available_ffi() -> i32 {
 /// - 0 on success
 /// - -1 if buffer is null
 /// - -2 if buffer too small
+/// # Safety
+///
+/// `buf_out` must be valid for writing `max_len` bytes.
 #[no_mangle]
-pub extern "C" fn get_tpm_status_ffi(buf_out: *mut u8, max_len: usize) -> i32 {
+pub unsafe extern "C" fn get_tpm_status_ffi(buf_out: *mut u8, max_len: usize) -> i32 {
     if buf_out.is_null() {
         return -1;
     }
@@ -2342,8 +2468,11 @@ pub extern "C" fn get_tpm_status_ffi(buf_out: *mut u8, max_len: usize) -> i32 {
 /// - 0 on success
 /// - -1 if data is null
 /// - -2 if TPM operation failed
+/// # Safety
+///
+/// `data_ptr` must be valid for reading `data_len` bytes.
 #[no_mangle]
-pub extern "C" fn tpm_record_memory_seal_event(data_ptr: *const u8, data_len: usize) -> i32 {
+pub unsafe extern "C" fn tpm_record_memory_seal_event(data_ptr: *const u8, data_len: usize) -> i32 {
     if data_ptr.is_null() {
         return -1;
     }
