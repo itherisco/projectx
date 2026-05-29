@@ -249,10 +249,10 @@ end
 # CORE STRUCTURES (type-safe from consolidated_core.jl)
 # ============================================================================
 
-mutable struct NeuralLayer
+mutable struct NeuralLayer{F}
     W::Matrix{Float32}  # Using W/b naming convention
     b::Vector{Float32}
-    activation::Function
+    activation::F
 end
 
 mutable struct SelfModification
@@ -331,17 +331,23 @@ mutable struct Memory
     narrative::Vector{String}
 end
 
-mutable struct BrainCore
-    layers::Vector{NeuralLayer}
-    value_net::NeuralLayer
-    policy_net::NeuralLayer
-    predictor_net::NeuralLayer
+abstract type AbstractBrainCore end
+
+mutable struct BrainCore{L, V, P, PR} <: AbstractBrainCore
+    layers::L
+    value_net::V
+    policy_net::P
+    predictor_net::PR
     belief_state::Vector{Float32}
     context_state::Vector{Float32}
     latent_belief::Vector{Float32}
     last_hidden::Vector{Float32}
     last_h1::Vector{Float32}
     recurrence_buffer::Vector{Float32}
+    # Pre-allocated buffers for in-place forward pass
+    value_buffer::Vector{Float32}
+    policy_buffer::Vector{Float32}
+    predictor_buffer::Vector{Float32}
     belief_inertia::Float32
     memory::Memory
     self_model::SelfModel
@@ -387,7 +393,7 @@ end
 function initialize_brain(input_size::Int=10, hidden_size::Int=64,
                           learning_rate::Float32=0.01f0,
                           gamma::Float32=0.95f0,
-                          policy_temperature::Float32=1.5f0)::BrainCore
+                          policy_temperature::Float32=1.5f0)
     recurrence_input_size = input_size + hidden_size
 
     layer1 = NeuralLayer(
@@ -450,7 +456,7 @@ function initialize_brain(input_size::Int=10, hidden_size::Int=64,
     )
 
     return BrainCore(
-        [layer1, layer2],
+        (layer1, layer2),
         value_net,
         policy_net,
         predictor_net,
@@ -460,6 +466,9 @@ function initialize_brain(input_size::Int=10, hidden_size::Int=64,
         zeros(Float32, hidden_size),
         zeros(Float32, hidden_size),
         zeros(Float32, recurrence_input_size),
+        zeros(Float32, 1),
+        zeros(Float32, 4),
+        zeros(Float32, input_size),
         0.97f0,
         memory,
         self_model,
@@ -498,6 +507,12 @@ end
 function forward_pass(layer::NeuralLayer, input::Vector{Float32})::Vector{Float32}
     @assert size(layer.W, 2) == length(input) "Forward pass dimension mismatch: expected $(size(layer.W, 2)), got $(length(input))"
     return layer.activation.(layer.W * input .+ layer.b)
+end
+
+function forward_pass!(output::Vector{Float32}, layer::NeuralLayer, input::Vector{Float32})
+    mul!(output, layer.W, input)
+    output .+= layer.b
+    output .= layer.activation.(output)
 end
 
 # ============================================================================
@@ -548,27 +563,37 @@ end
 
 function infer(brain::BrainCore, perception::Dict{String, Any})::Thought
     encoded_input = encode_perception(perception)
+    return infer(brain, encoded_input, simple_hash(perception))
+end
+
+function infer(brain::BrainCore, encoded_input::Vector{Float32}, p_hash::UInt64)::Thought
     update_belief!(brain, encoded_input)
 
     input_size = length(brain.belief_state)
     brain.recurrence_buffer[1:input_size] .= encoded_input .- brain.belief_state
     brain.recurrence_buffer[input_size+1:end] .= brain.context_state
 
-    h1 = forward_pass(brain.layers[1], brain.recurrence_buffer)
-    brain.last_h1 .= h1
+    # h1 buffer reuse
+    forward_pass!(brain.last_h1, brain.layers[1], brain.recurrence_buffer)
+    h1 = brain.last_h1
 
     brain.context_state .= 0.8f0 .* brain.context_state .+ 0.2f0 .* h1
     brain.context_state .= clamp.(brain.context_state, -1f0, 1f0)
     brain.context_state ./= max(norm(brain.context_state), 1f0)
 
-    h2 = forward_pass(brain.layers[2], h1)
-    brain.last_hidden .= h2
+    forward_pass!(brain.last_hidden, brain.layers[2], h1)
+    h2 = brain.last_hidden
 
-    value = forward_pass(brain.value_net, h2)[1]
-    action_probs = forward_pass(brain.policy_net, h2)
+    forward_pass!(brain.value_buffer, brain.value_net, h2)
+    value = brain.value_buffer[1]
+
+    forward_pass!(brain.policy_buffer, brain.policy_net, h2)
+    action_probs = brain.policy_buffer
     action_probs = apply_obsession_bias!(brain, action_probs)
 
-    predicted_next_state = forward_pass(brain.predictor_net, h2)
+    forward_pass!(brain.predictor_buffer, brain.predictor_net, h2)
+    predicted_next_state = brain.predictor_buffer
+
     exploration_factor = brain.policy_temperature
     scaled = exp.(log.(action_probs .+ 1f-8) ./ exploration_factor)
     scaled ./= sum(scaled)
@@ -580,8 +605,8 @@ function infer(brain::BrainCore, perception::Dict{String, Any})::Thought
     brain.cycle_count += 1
 
     return Thought(
-        action_idx, action_probs, value, confidence,
-        predicted_next_state, simple_hash(perception), brain.cycle_count
+        action_idx, copy(action_probs), value, confidence,
+        copy(predicted_next_state), p_hash, brain.cycle_count
     )
 end
 
@@ -604,6 +629,13 @@ end
 
 function learn!(brain::BrainCore, perception::Dict{String, Any}, next_perception::Dict{String, Any},
                thought::Thought, reward::Float32, next_value::Float32)
+    encoded = encode_perception(perception)
+    next_encoded = encode_perception(next_perception)
+    return learn!(brain, encoded, next_encoded, thought, reward, next_value)
+end
+
+function learn!(brain::BrainCore, encoded::Vector{Float32}, next_encoded::Vector{Float32},
+               thought::Thought, reward::Float32, next_value::Float32)
     # Circuit Breaker Check: Skip learning if breaker is tripped
     if brain.gradient_tracker.is_tripped
         @warn "Gradient circuit breaker is TRIPPED - skipping learning cycle" 
@@ -611,16 +643,19 @@ function learn!(brain::BrainCore, perception::Dict{String, Any}, next_perception
         return
     end
     
-    encoded = encode_perception(perception)
     update_belief!(brain, encoded)
 
     input_size = length(brain.belief_state)
     brain.recurrence_buffer[1:input_size] .= encoded .- brain.belief_state
     brain.recurrence_buffer[input_size+1:end] .= brain.context_state
 
-    h1 = forward_pass(brain.layers[1], brain.recurrence_buffer)
-    h2 = forward_pass(brain.layers[2], h1)
-    current_value = forward_pass(brain.value_net, h2)[1]
+    forward_pass!(brain.last_h1, brain.layers[1], brain.recurrence_buffer)
+    h1 = brain.last_h1
+    forward_pass!(brain.last_hidden, brain.layers[2], h1)
+    h2 = brain.last_hidden
+
+    forward_pass!(brain.value_buffer, brain.value_net, h2)
+    current_value = brain.value_buffer[1]
 
     td_error = reward + brain.gamma * next_value - current_value
     
@@ -652,8 +687,8 @@ function learn!(brain::BrainCore, perception::Dict{String, Any}, next_perception
     end
 
     experience = Experience(
-        encode_perception(perception), encode_perception(next_perception),
-        action_idx, probs, thought.value, reward
+        copy(encoded), copy(next_encoded),
+        action_idx, copy(probs), thought.value, reward
     )
     push!(brain.memory.experiences, experience)
     length(brain.memory.experiences) > MAX_EXPERIENCES && popfirst!(brain.memory.experiences)
