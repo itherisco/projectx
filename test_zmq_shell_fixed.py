@@ -6,7 +6,7 @@ def test_command(cmd, session):
     """Test a single command with fresh socket"""
     context = zmq.Context()
     socket = context.socket(zmq.REQ)
-    socket.connect('tcp://localhost:5555')
+    socket.connect('tcp://localhost:5557')  # Rust daemon ZMQ chat port (Julia uses 5555/5556)
     socket.setsockopt(zmq.RCVTIMEO, 5000)
     socket.setsockopt(zmq.LINGER, 0)
     

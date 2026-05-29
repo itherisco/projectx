@@ -302,18 +302,52 @@ The following labels are used throughout this documentation:
 
 ## CLI Tools
 
-The project includes lightweight CLI clients for probing the brain's socket and SQLite memory:
+The project includes enhanced CLI clients for full system control and monitoring:
 
 ```bash
-# Shell client (zero-allocation probe)
-./cli_probe.sh
+# Unified CLI entry point (recommended)
+./itheris                       # Interactive mode
+./itheris --help                # Show all commands
 
-# Python client with interactive mode
-./cli_client.py --interactive    # Interactive session
-./cli_client.py --probe-sqlite   # Probe SQLite memory
-./cli_client.py --test           # Run test suite
-./cli_client.py -q threat_signature "CVE-2024-1234: Buffer overflow"
+# Legacy shell probe
+./cli_probe.sh                  # Zero-allocation socket probe
+./cli_probe.sh --help           # Probe options
+
+# Enhanced Python CLI with subcommands
+./cli_client.py sqlite           # Query SQLite memory database
+./cli_client.py status           # Show system status and metrics
+./cli_client.py chat             # Enter conversational mode
+./cli_client.py shell "ls -la"   # Execute shell command
+./cli_client.py threat signature "CVE-2024-1234"  # Threat analysis
+./cli_client.py approve Execute /bin/bash           # Request action approval
+./cli_client.py recon 192.168.1.0/24              # Reconnaissance scan
+./cli_client.py config list                          # List configuration
+./cli_client.py --test                              # Run test suite
 ```
+
+### CLI Commands
+
+| Command | Description |
+|---------|-------------|
+| `sqlite` | Query SQLite memory database statistics |
+| `status` | Display system health and consciousness metrics |
+| `chat` | Enter conversational interface with ITHERIS |
+| `shell <cmd>` | Execute shell command through Warden |
+| `threat <type> <desc>` | Run cyber threat analysis |
+| `approve <action> <target>` | Request kernel approval for action |
+| `recon <target>` | Execute reconnaissance scan |
+| `control` | Enter system control center |
+| `config <action>` | Manage CLI configuration |
+
+### Configuration
+
+Configuration is stored in `~/.itheris/config.json`:
+
+```bash
+./itheris config get socket_path    # Get current value
+./itheris config set log_level DEBUG  # Set configuration
+```
+
 
 ### Socket Architecture
 

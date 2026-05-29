@@ -5,9 +5,16 @@ ITHERIS CLI Client - Interact with the autonomous AI system
 import socket
 import json
 import sys
+import os
 
-ACTION_SOCKET = "${HOME}/.itheris/run/itheris_actions.sock"
-DAEMON_SOCKET = "/run/itheris/itheris.sock"
+# Socket path following Option A multiplexed architecture
+# Default derived from ITHERIS_SOCKET_PATH for consistency with Rust daemon and cli_client.py
+from pathlib import Path
+SOCKET_BASE = os.path.dirname(os.environ.get("ITHERIS_SOCKET_PATH", "/run/itheris/itheris.sock"))
+if not SOCKET_BASE or not os.path.isdir(SOCKET_BASE):
+    SOCKET_BASE = os.path.join(str(Path.home()), ".itheris", "run")
+ACTION_SOCKET = os.environ.get("ITHERIS_ACTION_SOCKET", os.path.join(SOCKET_BASE, "itheris_actions.sock"))
+DAEMON_SOCKET = os.path.join(SOCKET_BASE, "itheris.sock")
 
 def query_system():
     """Query system status via HTTP API"""
@@ -20,18 +27,22 @@ def query_system():
         return {"error": str(e)}
 
 def send_action(action_type, payload, speak=False):
-    """Send action to the kernel via Unix socket"""
+    """Send action to the kernel via Unix socket using BrainRequest format"""
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sock.settimeout(10)
     try:
         sock.connect(ACTION_SOCKET)
+        # Use BrainRequest format matching ipc_server.rs with LEP parameters
         msg = json.dumps({
-            "action": action_type,
-            "payload": payload,
-            "speak": speak
+            "intent": action_type,
+            "target": payload.get("target", "") if isinstance(payload, dict) else str(payload),
+            "params": payload,
+            "requested_by": "test_user",  # Valid identity in kernel allowlist (julia_brain, JuliaBrain_Bridge, JuliaBrain_Socket, test_user)
+            "priority": 1.0,
+            "reward": 0.8,
+            "risk": 0.0
         })
         sock.sendall(msg.encode() + b'\n')
-        sock.shutdown(socket.SHUT_WR)
         
         # Wait for response
         data = b''

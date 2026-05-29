@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# ITHERIS CLI - Unified entry point
+# Provides access to all CLI tools and modes
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CLI_CLIENT="${SCRIPT_DIR}/cli_client.py"
+CLI_PROBE="${SCRIPT_DIR}/cli_probe.sh"
+
+# Check for Python CLI
+if [[ ! -x "$CLI_CLIENT" ]]; then
+    echo "Error: CLI client not found at $CLI_CLIENT"
+    exit 1
+fi
+
+# Show banner
+echo ""
+echo "═══════════════════════════════════════════════════════════════"
+echo "  ITHERIS Brain CLI v1.9"
+echo "═══════════════════════════════════════════════════════════════"
+echo ""
+
+# Execute Python CLI with all arguments
+exec python3 "$CLI_CLIENT" "$@"
