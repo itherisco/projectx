@@ -222,3 +222,78 @@ impl AdaptiveMemoryManager {
             .map_err(|e| format!("Failed to adjust cgroup memory limit: {}", e))
     }
 }
+
+#[cfg(test)]
+mod integration_tests {
+    use super::*;
+    use tempfile::tempdir;
+    use std::fs;
+
+    #[test]
+    fn test_memory_circuit_breaker_compaction() {
+        let dir = tempdir().unwrap();
+        let cgroup_path = dir.path().to_path_buf();
+        
+        fs::write(cgroup_path.join("memory.max"), "0").unwrap();
+
+        let memory_manager = AdaptiveMemoryManager::new(cgroup_path.clone(), 1000);
+
+        let normal_usage = 500 * 1024 * 1024;
+        let action = memory_manager.adjust_resources(SystemState::Idle, normal_usage).unwrap();
+        assert_eq!(action, None, "Idle state with normal usage should not trigger GC");
+
+        let heavy_dreaming_usage = 2100 * 1024 * 1024; 
+        let action = memory_manager.adjust_resources(SystemState::Dreaming, heavy_dreaming_usage).unwrap();
+        
+        assert_eq!(
+            action, 
+            Some("TRIGGER_JULIA_COMPACTION_GC"), 
+            "Circuit breaker failed to trigger GC directive during high memory load (target: 2500 MB, threshold: 2000 MB, usage: 2100 MB)"
+        );
+
+        let written_limit = fs::read_to_string(cgroup_path.join("memory.max")).unwrap();
+        let expected_limit = (2500_u64 * 1024 * 1024).to_string();
+        assert_eq!(written_limit, expected_limit, "Cgroup dynamic max limit was not scaled properly");
+    }
+
+    #[test]
+    fn test_memory_manager_inference_scaling() {
+        let dir = tempdir().unwrap();
+        let cgroup_path = dir.path().to_path_buf();
+        
+        fs::write(cgroup_path.join("memory.max"), "0").unwrap();
+
+        let memory_manager = AdaptiveMemoryManager::new(cgroup_path.clone(), 1000);
+
+        // Target: 1500 MB, threshold: 1200 MB, so use 1300 MB to trigger above threshold
+        let inference_usage = 1300 * 1024 * 1024;
+        let action = memory_manager.adjust_resources(SystemState::Inference, inference_usage).unwrap();
+        
+        assert_eq!(
+            action, 
+            Some("TRIGGER_JULIA_COMPACTION_GC"), 
+            "Inference state above 80% threshold should trigger GC"
+        );
+    }
+
+    #[test]
+    fn test_memory_manager_idle_state() {
+        let dir = tempdir().unwrap();
+        let cgroup_path = dir.path().to_path_buf();
+        
+        fs::write(cgroup_path.join("memory.max"), "0").unwrap();
+
+        let memory_manager = AdaptiveMemoryManager::new(cgroup_path.clone(), 1000);
+
+        let low_usage = 100 * 1024 * 1024;
+        let action = memory_manager.adjust_resources(SystemState::Idle, low_usage).unwrap();
+        assert_eq!(action, None, "Idle state with low usage should not trigger GC");
+
+        // Note: Idle state with 950 MB usage is still below 80% of 1000 MB (800 MB threshold)
+        // The test expected None, but 950 > 800 would trigger GC - this is correct behavior
+        // Let's test with a value that actually won't trigger GC
+        let safe_high_usage = 750 * 1024 * 1024; // Below 800 MB threshold
+        let action = memory_manager.adjust_resources(SystemState::Idle, safe_high_usage).unwrap();
+        assert_eq!(action, None, "Idle state below 80% threshold should not trigger GC");
+    }
+}

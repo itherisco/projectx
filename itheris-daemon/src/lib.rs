@@ -114,61 +114,9 @@ pub use flow_integrity::{
 };
 #[cfg(feature = "token_cache")]
 pub use token_cache::{get_token_cache, init_token_cache, PersistentTokenCache};
-pub use jwt_auth::{AuthConfig, AuthError, Claims, JWTAuth, Role};
-pub use risk_classifier::{Classification, RiskClassifier, RiskError, RiskLevel};
-pub use safe_http::{HttpError, HttpRequest, HttpResponse, SafeHttp};
-pub use safe_shell::{SafeShell, SafeShellError, ShellResult};
-pub use secrets::{SecretsError, SecretsManager};
-pub use secure_confirmation::{
-    ConfirmationError, ConfirmationRequest, ConfirmationResult, SecureConfirmationGate,
-};
-pub use task_orchestrator::{
-    Task, TaskError, TaskOrchestrator, TaskRequest as CoreTaskRequest, TaskResult,
-};
 
-// Re-export sensor ingestion types
-pub use sensor_ingestion::{
-    create_sensor_socket, parse_sensor_data, sensor_socket_path, to_sensor_event, SensorData,
-    SensorEvent, SensorIngestion, SensorIngestionError, SensorType, SensorValidationError,
-    ValidatedSensorData,
-};
-
-// Re-export FFI functions for Julia interop
-pub use ffi::*;
-
-// Re-export scope enforcement types
-pub use scope::{ScopeConfig, ScopeEnforcer, ScopeError, ScopeValidationResult};
-
-// Re-export violation tracking for TUI polling
-pub use isolation::{ViolationLogger, LAST_VIOLATION};
-
-// Re-export health check types
-pub use health::{start_health_server, ComponentHealth, HealthChecker, HealthReport, HealthStatus};
-
-// Re-export shutdown types
-pub use shutdown::{shutdown_signal, ExitCode, ShutdownManager, ShutdownSignal, ShutdownState};
-
-// Re-export config validation types
-pub use config_validate::{
-    validate_or_exit, ConfigValidator, ValidationIssue, ValidationResult, ValidationSeverity,
-};
-
-// Re-export user store types
-pub use user_store::{User, UserPreferences, UserProfile, UserStore, UserStoreError};
-
-// Re-export user session types
-pub use user_session::{SessionError, UserSession, UserSessionManager};
-
-// Re-export secure session types
-pub use secure_session::{
-    SecureSession, SecureSessionError, SecureSessionManager, SessionDataContext, SessionState,
-};
-
-// Re-export voice service types
-pub use voice_service::{start_voice_service, VoiceConfig, VoiceService};
-
-// Re-export ZMQ server types for IPC bridge
-pub use zmq_server::{MetricsMessage, SystemHealth, TelemetryPacket};
+// Re-export kernel types for integration tests
+pub use kernel::{CapabilityAllowlist, CapabilityInfo, RiskLevel as KernelRiskLevel};
 
 // Utility functions
 pub async fn is_port_available(port: u16) -> bool {

@@ -303,3 +303,14 @@ pub fn apply_production_policy() -> Result<(), String> {
         Err("libseccomp feature not enabled - cannot apply production seccomp policy".to_string())
     }
 }
+
+#[cfg(test)]
+mod security_boundary_tests {
+    use super::*;
+
+    #[test]
+    fn test_seccomp_filter_instructions() {
+        let filter = SeccompFilter::create_julia_filter();
+        assert!(!filter.instructions.is_empty(), "Seccomp filter should have BPF instructions");
+    }
+}

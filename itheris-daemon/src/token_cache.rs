@@ -157,4 +157,49 @@ mod tests {
         let second = cache.check_and_register_token(signature).unwrap();
         assert!(!second);
     }
+
+    #[test]
+    fn test_warden_ipc_token_validation() {
+        let cache = PersistentTokenCache::new(&unique_cache_dir("warden_ipc"), 3600).unwrap();
+        let valid_signature = "sig_valid_8f3a9b1c";
+        
+        let is_valid = cache.check_and_register_token(valid_signature).unwrap();
+        assert!(is_valid, "First use of token should be accepted");
+
+        let is_valid_replay = cache.check_and_register_token(valid_signature).unwrap();
+        assert!(!is_valid_replay, "Replayed token MUST be rejected by the cache");
+    }
+
+    #[test]
+    fn test_ipc_malformed_json_rejection() {
+        let malformed_payload = r#"{ "intent": "sensory_input", "type": "voice", "data": "missing quote }"#;
+        let parse_result: Result<serde_json::Value, _> = serde_json::from_str(malformed_payload);
+        
+        assert!(parse_result.is_err(), "Daemon must safely reject malformed JSON frames");
+    }
+
+    #[test]
+    fn test_valid_json_parsing() {
+        let valid_payload = r#"{ "intent": "sensory_input", "type": "voice", "data": "test" }"#;
+        let parse_result: Result<serde_json::Value, _> = serde_json::from_str(valid_payload);
+        
+        assert!(parse_result.is_ok(), "Valid JSON should parse successfully");
+        let value = parse_result.unwrap();
+        assert_eq!(value["intent"], "sensory_input");
+        assert_eq!(value["type"], "voice");
+    }
+
+    #[test]
+    fn test_token_cache_persistence_across_instances() {
+        let dir = unique_cache_dir("persistent");
+        {
+            let cache = PersistentTokenCache::new(&dir, 3600).unwrap();
+            cache.check_and_register_token("persistent_sig_1").unwrap();
+            cache.check_and_register_token("persistent_sig_2").unwrap();
+        }
+        
+        let cache2 = PersistentTokenCache::new(&dir, 3600).unwrap();
+        assert!(cache2.contains_token("persistent_sig_1").unwrap(), "Token should persist across instances");
+        assert!(cache2.contains_token("persistent_sig_2").unwrap(), "Token should persist across instances");
+    }
 }

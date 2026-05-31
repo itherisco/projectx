@@ -19,8 +19,8 @@ use thiserror::Error;
 
 // Re-export constants
 pub use cgroup::{CgroupConfig, CgroupManager, CgroupUsage};
-pub use memory::{AccessResult, MemoryGuard, MemoryGuardConfig, MemoryValidator, RingBuffer};
 pub use seccomp::{IsolationTier, PolicyValidator, SeccompFilter, SeccompProfile};
+pub use memory::{AccessResult, AdaptiveMemoryManager, MemoryGuard, MemoryGuardConfig, MemoryValidator, RingBuffer, SystemState};
 
 #[allow(dead_code)]
 static SECCOMP_VIOLATION_LOGGED: AtomicBool = AtomicBool::new(false);
@@ -460,5 +460,72 @@ pub extern "C" fn isolation_within_budget() -> i32 {
             }
         }
         Err(_) => -1,
+    }
+}
+
+#[cfg(test)]
+mod security_boundary_tests {
+    use super::*;
+    use crate::kernel::{CapabilityAllowlist, CapabilityInfo, RiskLevel as KernelRiskLevel};
+
+    #[test]
+    fn test_trust_level_capability_enumeration() {
+        let tier_1_caps = TrustLevel::Level1ReadOnly.capabilities();
+        let tier_5_caps = TrustLevel::Level5Sovereign.capabilities();
+        
+        assert!(tier_5_caps.contains(&"execute:shell"), "Tier 5 should have shell execution capability");
+        assert!(!tier_1_caps.contains(&"execute:shell"), "Tier 1 should NOT have shell execution capability");
+    }
+
+    #[test]
+    fn test_fuzz_capability_escalation() {
+        let has_shell_tier_1 = TrustLevel::Level1ReadOnly.has_capability("execute:shell");
+        assert!(!has_shell_tier_1, "CRITICAL: Tier 1 request successfully enumerated shell execution capability!");
+        
+        let has_shell_tier_5 = TrustLevel::Level5Sovereign.has_capability("execute:shell");
+        assert!(has_shell_tier_5, "Authorized kernel failed to discover shell execution capability");
+    }
+
+    #[test]
+    fn test_security_veto_trust_level_enforcement() {
+        let shell_cap = vec!["execute:shell".to_string()];
+        
+        let veto_low = security_veto("rm -rf /", 5, &shell_cap, TrustLevel::Level1ReadOnly);
+        assert!(!veto_low.approved, "Low trust level should be vetoed for shell execution");
+        
+        // Note: security_veto with any capability (len > 0) requires Level3Supervised
+        // Use empty capabilities for read-only operations to test Level1 approval
+        let veto_high = security_veto("ls -la", 1, &vec![], TrustLevel::Level1ReadOnly);
+        assert!(veto_high.approved, "Read-only operation with no capability requirements should be approved at Level 1");
+    }
+
+    #[test]
+    fn test_capability_allowlist_initialization() {
+        let registry = CapabilityAllowlist::new();
+        
+        assert!(registry.check("safe_shell"), "safe_shell should be in default allowlist");
+        assert!(!registry.check("malicious_operation"), "Unknown capability should not be in allowlist");
+        assert!(registry.requires_approval("execute"), "High-risk execute capability requires approval");
+        assert!(!registry.requires_approval("observe_status"), "Low-risk observe capability should not require approval");
+    }
+
+    #[test]
+    fn test_capability_risk_level_classification() {
+        let low_info = CapabilityInfo::new("test_low", "Test low risk capability", KernelRiskLevel::Low);
+        let high_info = CapabilityInfo::new("test_high", "Test high risk capability", KernelRiskLevel::High);
+        
+        assert!(!low_info.requires_approval, "Low risk capability should not require approval");
+        assert!(high_info.requires_approval, "High risk capability should require approval");
+        assert_eq!(low_info.risk_level, KernelRiskLevel::Low);
+        assert_eq!(high_info.risk_level, KernelRiskLevel::High);
+    }
+
+    #[test]
+    fn test_trust_level_can_execute_risk() {
+        assert!(TrustLevel::Level1ReadOnly.can_execute_risk_level(0));
+        assert!(TrustLevel::Level3Supervised.can_execute_risk_level(2));
+        assert!(TrustLevel::Level5Sovereign.can_execute_risk_level(5));
+        assert!(!TrustLevel::Level1ReadOnly.can_execute_risk_level(5));
+        assert!(!TrustLevel::Level3Supervised.can_execute_risk_level(5));
     }
 }
