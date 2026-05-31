@@ -269,62 +269,79 @@ end
 # 4. MODERN ARCHITECTURE PRIMITIVES
 # ══════════════════════════════════════════════════════════════════════════════
 
-# RoPE (Rotary Position Embedding)
+# RoPE (Rotary Position Embedding) frequency cache
+const ROPE_CACHE = Dict{Tuple{Int, Float64, Int}, Tuple{Matrix{Float32}, Matrix{Float32}}}()
+const ROPE_LOCK = ReentrantLock()
+
 function _rope_frequencies(head_dim::Int, theta::Float64, max_len::Int=2048)
-    freqs = 1.0 ./ (theta .^ (0:2:head_dim-1) ./ head_dim)
-    t = reshape(0:max_len-1, :, 1)
-    angles = t * freqs'  # (max_len, head_dim/2)
-    return cos.(angles), sin.(angles)
+    key = (head_dim, theta, max_len)
+    lock(ROPE_LOCK) do
+        if haskey(ROPE_CACHE, key)
+            return ROPE_CACHE[key]
+        end
+
+        freqs = 1.0 ./ (theta .^ (0:2:head_dim-1) ./ head_dim)
+        t = reshape(0:max_len-1, :, 1)
+        angles = t * freqs'  # (max_len, head_dim/2)
+        res = (Matrix{Float32}(cos.(angles)), Matrix{Float32}(sin.(angles)))
+        ROPE_CACHE[key] = res
+        return res
+    end
 end
 
-function _apply_rope(x::AbstractArray, cos_θ::AbstractArray, sin_θ::AbstractArray, seq_pos::Int)
-    # x: (head_dim, seq_len, heads*batch)
+"""
+    _apply_rope(x, cos_θ, sin_θ, seq_pos)
+
+Metabolic Rotary Position Embedding.
+Uses interleaved pairing (2i-1, 2i) and split-half output layout
+to match original architectural logic while minimizing allocations via views.
+"""
+@views function _apply_rope(x::AbstractArray, cos_θ::AbstractArray, sin_θ::AbstractArray, seq_pos::Int)
     head_dim = size(x, 1)
+    half_dim = head_dim ÷ 2
+    S, B = size(x, 2), size(x, 3)
     
-    # Split into pairs
-    x1 = x[1:2:end, :, :]
-    x2 = x[2:2:end, :, :]
+    # Pre-allocate output to avoid multiple intermediate vcat/slicing copies
+    # Layout: [x1_rotated; x2_rotated] where x1/x2 are interleaved pairs
+    out = similar(x)
     
-    # Get angles for this position
-    cos_t = cos_θ[seq_pos:seq_pos, :]
-    sin_t = sin_θ[seq_pos:seq_pos, :]
-    
-    # Apply rotation
-    rotated1 = x1 .* cos_t' - x2 .* sin_t'
-    rotated2 = x1 .* sin_t' + x2 .* cos_t'
-    
-    # Interleave back
-    return vcat(rotated1, rotated2)
+    @inbounds for b in 1:B, h in 1:size(x, 2), i in 1:half_dim
+        # Original logic: pairs (2i-1, 2i)
+        v1, v2 = x[2i-1, h, b], x[2i, h, b]
+        c, s = cos_θ[seq_pos, i], sin_θ[seq_pos, i]
+
+        # Split-half output layout: first half gets v1 rotation, second half gets v2
+        out[i, h, b] = v1 * c - v2 * s
+        out[i + half_dim, h, b] = v1 * s + v2 * c
+    end
+    return out
 end
 
 # SwiGLU activation
-function _swiglu(x::AbstractArray)
+@views function _swiglu(x::AbstractArray)
     # SwiGLU(x) = swish(x) * gating(x)
     # where swish(x) = x * sigmoid(x)
-    x_swish = x .* sigmoid.(x)
-    return x_swish
+    return x .* sigmoid.(x)
 end
 
 # RMSNorm
-function _rms_norm(x::AbstractArray, scale::AbstractArray; eps::Float32=1.0f-6)
-    # x: (dim, ...), scale: (dim,)
-    dims = 1  # Normalize over first dimension
-    rms = sqrt.(mean(x .^ 2, dims=dims) .+ eps)
-    return x ./ rms .* reshape(scale, :, 1, 1)
+@views function _rms_norm(x::AbstractArray, scale::AbstractArray; eps::Float32=1.0f-6)
+    # Metabolic RMSNorm: uses mean(abs2, ...) to avoid temporary array for x.^2
+    rms = sqrt.(mean(abs2, x, dims=1) .+ eps)
+    return x .* (reshape(scale, :, 1, 1) ./ rms)
 end
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 5. GROUPED QUERY ATTENTION WITH ROPE
 # ══════════════════════════════════════════════════════════════════════════════
 
-function _gqa_attention(x::AbstractArray, ps_attn, config::SuperNanoConfig,
-                         kv_cache=nothing, cache_offset::Int=0)
+@views function _gqa_attention(x::AbstractArray, ps_attn, config::SuperNanoConfig,
+                         rope_freqs, kv_cache=nothing, cache_offset::Int=0)
     d, h, h_kv = config.embed_dim, config.num_heads, config.num_kv_heads
     head_dim = d ÷ h
     S, B = size(x, 2), size(x, 3)
     
-    # Precompute RoPE frequencies
-    cos_θ, sin_θ = _rope_frequencies(head_dim, config.rope_theta, config.max_seq_len)
+    cos_θ, sin_θ = rope_freqs
     
     # Projections
     q = ps_attn.q * reshape(x, d, S*B)  # (d, S*B)
@@ -336,7 +353,8 @@ function _gqa_attention(x::AbstractArray, ps_attn, config::SuperNanoConfig,
     k = reshape(k, head_dim, h_kv, S, B)        # (head_dim, h_kv, S, B)
     v = reshape(v, head_dim, h_kv, S, B)
     
-    # Apply RoPE to Q and K
+    # Apply RoPE to Q and K using pre-allocated logic and views
+    # Q and K are reshaped to (head_dim, num_heads, S, B)
     for pos in 1:S
         q[:, :, pos, :] = _apply_rope(q[:, :, pos, :], cos_θ, sin_θ, cache_offset + pos)
         k[:, :, pos, :] = _apply_rope(k[:, :, pos, :], cos_θ, sin_θ, cache_offset + pos)
@@ -386,7 +404,7 @@ end
 # 6. FEED-FORWARD WITH SWIGLU
 # ══════════════════════════════════════════════════════════════════════════════
 
-function _ffn_swiglu(x::AbstractArray, ps_ff, config::SuperNanoConfig)
+@views function _ffn_swiglu(x::AbstractArray, ps_ff, config::SuperNanoConfig)
     d, dff = config.embed_dim, config.embed_dim * config.ff_mult
     S, B = size(x, 2), size(x, 3)
     
@@ -408,7 +426,7 @@ function _ffn_swiglu(x::AbstractArray, ps_ff, config::SuperNanoConfig)
     return reshape(out, d, S, B)
 end
 
-function _ffn_standard(x::AbstractArray, ps_ff, config::SuperNanoConfig)
+@views function _ffn_standard(x::AbstractArray, ps_ff, config::SuperNanoConfig)
     d, dff = config.embed_dim, config.embed_dim * config.ff_mult
     S, B = size(x, 2), size(x, 3)
     
@@ -423,13 +441,13 @@ end
 # 7. TRANSFORMER BLOCK
 # ══════════════════════════════════════════════════════════════════════════════
 
-function _transformer_block(x::AbstractArray, ps_block, config::SuperNanoConfig,
-                            kv_cache=nothing, cache_offset::Int=0)
+@views function _transformer_block(x::AbstractArray, ps_block, config::SuperNanoConfig,
+                            rope_freqs, kv_cache=nothing, cache_offset::Int=0)
     # Pre-norm architecture
     normed = _rms_norm(x, ps_block.norm1)
     
     # Self-attention with optional KV cache
-    attn_out = _gqa_attention(normed, ps_block.attn, config, kv_cache, cache_offset)
+    attn_out = _gqa_attention(normed, ps_block.attn, config, rope_freqs, kv_cache, cache_offset)
     x = x .+ attn_out
     
     # FFN
@@ -448,15 +466,19 @@ end
 # 8. FULL FORWARD PASS
 # ══════════════════════════════════════════════════════════════════════════════
 
-function forward(token_ids::AbstractMatrix{<:Integer}, ps, config::SuperNanoConfig;
+@views function forward(token_ids::AbstractMatrix{<:Integer}, ps, config::SuperNanoConfig;
                   kv_cache=nothing, cache_offset::Int=0)
     d, S, B = config.embed_dim, size(token_ids, 1), size(token_ids, 2)
     
+    # Precompute RoPE frequencies once per forward pass
+    head_dim = d ÷ config.num_heads
+    rope_freqs = _rope_frequencies(head_dim, config.rope_theta, config.max_seq_len)
+
     # Embedding lookup: (vocab_size, d)' * onehot -> (d, S, B)
     x = reshape(ps.embed[:, vec(token_ids)], d, S, B)
     
     # Transformer blocks with optional KV caching
-    x = foldl((acc, blk) -> _transformer_block(acc, blk, config, kv_cache, cache_offset),
+    x = foldl((acc, blk) -> _transformer_block(acc, blk, config, rope_freqs, kv_cache, cache_offset),
               ps.blocks; init=x)
     
     # Final norm and LM head
@@ -494,7 +516,7 @@ function clear_cache(cache::KVCache)
     cache.cache_len = 0
 end
 
-function generate_cached(ps, config::SuperNanoConfig, prompt_tokens::Vector{Int};
+@views function generate_cached(ps, config::SuperNanoConfig, prompt_tokens::Vector{Int};
                          max_tokens::Int=128, temperature::Float32=0.8f0,
                          top_k::Int=50, top_p::Float32=0.9f0)
     
@@ -558,7 +580,7 @@ end
 # 10. HIGH-LEVEL GENERATION API
 # ══════════════════════════════════════════════════════════════════════════════
 
-function generate(ps, config::SuperNanoConfig, prompt::String;
+@views function generate(ps, config::SuperNanoConfig, prompt::String;
                   max_tokens::Int=128, temperature::Float32=0.8f0,
                   tokenizer::Union{Nothing, BPETokenizer.Tokenizer}=nothing)
     """
