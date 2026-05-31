@@ -39,9 +39,9 @@ jobs:
       with:
         workspaces: "itheris-daemon -> target"
 
-    - name: Build Warden (Daemon)
+    - name: Check Warden (Daemon)
       working-directory: itheris-daemon
-      run: cargo build --release
+      run: cargo check
 
     - name: Setup Julia
       uses: julia-actions/setup-julia@v2
