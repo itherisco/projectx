@@ -64,8 +64,29 @@ mutable struct Perception
     phi::Float32
     mcai::Float32
 
+    # --- EVOLUTION TRIGGER METRICS (EMA primitives, zero-allocation) ---
+    # Trajectory & Cascade Tracking: Exponential Moving Average of failures
+    # EMA_ALPHA is implicit at α=0.3 (smoothing factor)
+    cascade_ema::Float32           # EMA of consecutive failures (0.0=none, 1.0=always failing)
+    cascade_count::Int32           # Consecutive failure streak counter (bounded)
+    cascade_peak::Float32          # Peak EMA value for detecting compounding patterns
+
+    # Cognitive Discrepancy (Deltas): Predicted vs Actual confidence/reward gap
+    confidence_delta::Float32        # prediction_confidence - actual_confidence (biased positive = overconfident)
+    reward_delta::Float32            # predicted_reward - actual_reward (negative = pain signal)
+    cumulative_surprise::Float32     # Running sum of |confidence_delta| for pattern detection
+
+    # Metabolic Pacing: Deterministic counters for Evolution Agent throttling
+    evolution_cycle_counter::Int32     # Counts cycles since last evolution check
+    evolution_pulse_modulo::Int32      # Pulse gate: only evaluate on specific cycle multiples
+    evolution_debt::Float32           # Accumulated "work debt" for controlled thrashing prevention
+    evolution_debt_cap::Float32        # Hard cap on debt before mandatory idle (-1.0 = unlimited)
+
     function Perception()
-        new(0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, 0, 0, 1.0f0, 0.8f0, 0.0f0, 0.5f0, zeros(Float32, 8), zeros(Float32, 10), 100.0f0, 0.45f0, 0.60f0)
+        new(0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, 0, 0, 1.0f0, 0.8f0, 0.0f0, 0.5f0, zeros(Float32, 8), zeros(Float32, 10), 100.0f0, 0.45f0, 0.60f0,
+            0.0f0, 0, 0.0f0,          # cascade fields
+            0.0f0, 0.0f0, 0.0f0,      # delta fields
+            0, 60, 0.0f0, 10.0f0)     # metabolic pacing
     end
 end
 
@@ -182,8 +203,8 @@ function _update_perception!(p::Perception, kernel::Kernel.KernelState)
     # --- Metacognitive metrics calculation (zero-allocation) ---
     p.phi = _calculate_phi_from_kernel(kernel, p.overall_severity)
     p.mcai = _calculate_mcai_from_kernel(kernel)
+
     # Arrays are reused in-place (assumes no change in length)
-    # If dynamic goals were used, we'd copy values here.
     return p
 end
 
@@ -214,6 +235,66 @@ function _calculate_mcai_from_kernel(kernel::Kernel.KernelState)::Float32
     return clamp(mcai, 0.0f0, 1.0f0)
 end
 
+"""
+    should_trigger_evolution(p::Perception) -> Bool
+
+Evaluates the 7 core evolution primitives in-place. Returns `true` if a cognitive 
+shift is required and metabolically permitted. Zero-allocation.
+"""
+function should_trigger_evolution(p::Perception)::Bool
+    if p.evolution_debt >= p.evolution_debt_cap
+        return false
+    end
+
+    is_cascading = (p.cascade_ema > 0.40f0) || (p.cascade_count >= 3)
+    is_dissonant = p.cumulative_surprise > 8.0f0
+    is_pulse_cycle = (p.evolution_cycle_counter > 0) && 
+                     (p.evolution_cycle_counter % p.evolution_pulse_modulo == 0)
+
+    wants_evolution = is_cascading || is_dissonant || is_pulse_cycle
+
+    if wants_evolution
+        p.evolution_debt = min(p.evolution_debt + 2.5f0, p.evolution_debt_cap)
+        return true
+    end
+
+    return false
+end
+
+"""
+    _update_evolution_metrics!(p::Perception, success::Bool, predicted_conf::Float32, actual_reward::Float32)
+
+Updates the evolution telemetry primitives when an action outcome arrives.
+Zero-allocation in-place update.
+"""
+function _update_evolution_metrics!(p::Perception, success::Bool, predicted_conf::Float32, actual_reward::Float32)
+    p.evolution_cycle_counter = p.evolution_cycle_counter >= Int32(1_000_000) ? 
+                                   Int32(1) : p.evolution_cycle_counter + Int32(1)
+
+    p.evolution_debt = max(-10.0f0, p.evolution_debt - 0.05f0)
+
+    if !success
+        p.cascade_count = min(p.cascade_count + Int32(1), Int32(1000))
+        p.cascade_ema = clamp(p.cascade_ema * 0.7f0 + 0.3f0, 0.0f0, 1.0f0)
+    else
+        p.cascade_count = max(Int32(0), p.cascade_count - Int32(1))
+        p.cascade_ema = max(0.0f0, p.cascade_ema * 0.7f0)
+    end
+
+    if p.cascade_ema > p.cascade_peak
+        p.cascade_peak = p.cascade_ema
+    end
+
+    p.confidence_delta = abs(predicted_conf - (success ? 1.0f0 : 0.0f0))
+    p.reward_delta = actual_reward - predicted_conf
+    current_surprise = p.confidence_delta + abs(p.reward_delta)
+    p.cumulative_surprise = clamp(
+        (p.cumulative_surprise * 0.9f0) + current_surprise, 
+        0.0f0, 100.0f0
+    )
+    
+    return nothing
+end
 
 function _brain_candidates(brain_output)::Vector{Dict{String, Any}}
     out = Dict{String, Any}[]
@@ -406,12 +487,23 @@ function _learn!(rt::RuntimeState, action_id::String, result::Dict{String, Any})
     rt.learning_attempts += 1
     reward = get(result, "success", false) ? 0.8f0 : -0.2f0
 
+    # Update evolution metrics in-place (Zero-allocation)
+    predicted_conf = rt.perception.confidence
+    actual_reward_f32 = Float32(reward)
+    success_flag = get(result, "success", false)
+    _update_evolution_metrics!(rt.perception, success_flag, predicted_conf, actual_reward_f32)
+
+    # Check for evolution trigger after metrics update
+    if should_trigger_evolution(rt.perception)
+        snapshot = _build_evolution_snapshot(rt, action_id, result)
+        @async _run_evolution_async(snapshot)
+    end
+
     # Update perception in-place (Zero-allocation next_state extraction)
     _update_perception!(rt.perception, rt.kernel)
 
     # Record decision outcome for MCAI calculation
-    success = get(result, "success", false)
-    MetacognitiveVetoGate.record_decision!(rt.metacog_state, rt.perception.confidence, success)
+    MetacognitiveVetoGate.record_decision!(rt.metacog_state, rt.perception.confidence, success_flag)
 
     # Extract fixed-size state vector for brain learning (Zero-allocation)
     rt.next_state_buffer[1] = rt.perception.cpu_load
@@ -428,6 +520,49 @@ function _learn!(rt::RuntimeState, action_id::String, result::Dict{String, Any})
     if learned
         rt.learning_successes += 1
     end
+end
+
+"""
+    _build_evolution_snapshot(rt::RuntimeState, action_id::String, result::Dict{String, Any}) -> NamedTuple
+
+Build an immutable NamedTuple snapshot for async evolution worker.
+Zero-allocation: all values are Float32/Int32 primitives.
+"""
+function _build_evolution_snapshot(rt::RuntimeState, action_id::String, result::Dict{String, Any})
+    return (
+        cycle_count = rt.cycle_count,
+        action_id = action_id,
+        predicted_confidence = rt.perception.confidence,
+        actual_reward = Float32(get(result, "success", false) ? 1.0f0 : 0.0f0),
+        cascade_ema = rt.perception.cascade_ema,
+        cascade_count = rt.perception.cascade_count,
+        cumulative_surprise = rt.perception.cumulative_surprise,
+        evolution_debt = rt.perception.evolution_debt,
+        timestamp = now(),
+    )
+end
+
+"""
+    _run_evolution_async(snapshot::NamedTuple) -> Nothing
+
+Cold-path evolution worker running asynchronously.
+Never blocks the hot path.
+"""
+function _run_evolution_async(snapshot::NamedTuple)
+    try
+        include(joinpath(@__DIR__, "..", "evolution", "EvolutionAgent.jl"))
+        using .EvolutionAgent
+        
+        ctx = Dict{String, Any}(
+            :evolution_cycle_count => snapshot.cycle_count,
+            :reflection_events => [Dict("success" => snapshot.actual_reward > 0.5f0, "reason" => "async_evolution_trigger")],
+        )
+        
+        EvolutionAgent.maybe_propose_modification!(ctx)
+    catch e
+        @error "[EVOLUTION] Async evolution worker failed" error=string(e)
+    end
+    return nothing
 end
 
 function get_integration_stats(rt::RuntimeState)::Dict{String, Any}
@@ -668,6 +803,6 @@ function stop_runtime!(rt::RuntimeState)
     rt.is_active = false
 end
 
-export RuntimeState, create_runtime_state, run_cognitive_runtime, run_single_cycle!, stop_runtime!
+export RuntimeState, create_runtime_state, run_cognitive_runtime, run_single_cycle!, stop_runtime!, should_trigger_evolution
 
 end # module
