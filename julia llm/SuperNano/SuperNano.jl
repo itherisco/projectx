@@ -277,24 +277,26 @@ function _rope_frequencies(head_dim::Int, theta::Float64, max_len::Int=2048)
     return cos.(angles), sin.(angles)
 end
 
-function _apply_rope(x::AbstractArray, cos_θ::AbstractArray, sin_θ::AbstractArray, seq_pos::Int)
-    # x: (head_dim, seq_len, heads*batch)
+"""
+    _apply_rope!(x, cos_θ, sin_θ, seq_pos)
+
+Metabolic in-place Rotary Position Embedding.
+Eliminates heap churn by mutating the tensor directly.
+Preserves "split-half" layout for architectural weight compatibility.
+"""
+@views function _apply_rope!(x::AbstractArray, cos_θ::AbstractArray, sin_θ::AbstractArray, seq_pos::Int)
     head_dim = size(x, 1)
+    half_dim = head_dim ÷ 2
     
-    # Split into pairs
-    x1 = x[1:2:end, :, :]
-    x2 = x[2:2:end, :, :]
-    
-    # Get angles for this position
-    cos_t = cos_θ[seq_pos:seq_pos, :]
-    sin_t = sin_θ[seq_pos:seq_pos, :]
-    
-    # Apply rotation
-    rotated1 = x1 .* cos_t' - x2 .* sin_t'
-    rotated2 = x1 .* sin_t' + x2 .* cos_t'
-    
-    # Interleave back
-    return vcat(rotated1, rotated2)
+    @inbounds for b in 1:size(x, 3), h in 1:size(x, 2), i in 1:half_dim
+        # Split-half layout: x1 = x[1:half_dim], x2 = x[half_dim+1:end]
+        idx1, idx2 = i, i + half_dim
+        v1, v2 = x[idx1, h, b], x[idx2, h, b]
+        c, s = cos_θ[seq_pos, i], sin_θ[seq_pos, i]
+        x[idx1, h, b] = v1 * c - v2 * s
+        x[idx2, h, b] = v1 * s + v2 * c
+    end
+    return x
 end
 
 # SwiGLU activation
@@ -306,11 +308,11 @@ function _swiglu(x::AbstractArray)
 end
 
 # RMSNorm
-function _rms_norm(x::AbstractArray, scale::AbstractArray; eps::Float32=1.0f-6)
-    # x: (dim, ...), scale: (dim,)
-    dims = 1  # Normalize over first dimension
-    rms = sqrt.(mean(x .^ 2, dims=dims) .+ eps)
-    return x ./ rms .* reshape(scale, :, 1, 1)
+@views function _rms_norm(x::AbstractArray, scale::AbstractArray; eps::Float32=1.0f-6)
+    # Metabolic RMSNorm: uses mean(abs2, ...) to avoid temporary array for x.^2
+    # Reshapes scale to align with 3D tensor x (dim, S, B) for broadcasting
+    rms = sqrt.(mean(abs2, x, dims=1) .+ eps)
+    return x .* (reshape(scale, :, 1, 1) ./ rms)
 end
 
 # ══════════════════════════════════════════════════════════════════════════════
