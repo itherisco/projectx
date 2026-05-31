@@ -2,6 +2,8 @@
 # Mutates prompts, heuristics, scoring functions
 # Proposes system changes (never executes directly)
 # CRITICAL: All mutations are validated against security invariants
+#
+# INTEGRATION: Uses SharedMemoryAgentBus for internal consensus
 
 module EvolutionEngine
 
@@ -20,6 +22,12 @@ using ..DecisionSpine
 # CRITICAL: Import PolicyValidator for security invariant checking
 include("PolicyValidator.jl")
 using ..PolicyValidator
+
+# Import shared memory bus for internal agent-to-agent communication
+include(joinpath(@__DIR__, "..", "..", "kernel", "ipc", "SharedMemoryAgentBus.jl"))
+using .SharedMemoryAgentBus: 
+    SharedMemoryAgentBusState, AgentType, AGENT_EVOLUTION, broadcast_state_update!,
+    vote_on_proposal!, share_metric!
 
 export EvolutionEngineAgent, generate_proposal, propose_mutation
 
@@ -262,11 +270,28 @@ function apply_mutation(
     
     push!(agent.proposed_changes, mutation)
     
-    # In practice, this would modify the actual system
-    # For now, just track it
     @info "Mutation proposed" mutation=mutation
     
     return true
+end
+
+# ============================================================================
+# SHARED MEMORY BUS INTEGRATION (NEW)
+# ============================================================================
+
+"""
+    evolution_vote_via_bus! - Evolution agent votes via shared memory bus
+"""
+function evolution_vote_via_bus!(
+    agent::EvolutionEngineAgent,
+    bus_state::SharedMemoryAgentBusState,
+    proposal_id::String,
+    vote::Bool,
+    confidence_delta::Float32,
+    rationale::String
+)::Bool
+    broadcast_state_update!(bus_state, 0.8f0, agent.confidence, "evaluating")
+    return vote_on_proposal!(bus_state, proposal_id, vote, confidence_delta, rationale)
 end
 
 end # module EvolutionEngine

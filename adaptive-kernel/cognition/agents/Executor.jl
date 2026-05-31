@@ -1,6 +1,9 @@
 # cognition/agents/Executor.jl - Executor Agent
 # Converts approved decisions into Kernel-compliant actions
 # Zero planning, zero philosophy
+#
+# INTEGRATION: Uses SharedMemoryAgentBus for internal consensus
+#               Sends FINAL proposals to Warden via itheris_actions.sock
 
 module Executor
 
@@ -14,6 +17,12 @@ using ..CognitionTypes
 # Import spine
 include("../spine/DecisionSpine.jl")
 using ..DecisionSpine
+
+# Import shared memory bus for internal agent-to-agent communication
+include(joinpath(@__DIR__, "..", "..", "kernel", "ipc", "SharedMemoryAgentBus.jl"))
+using .SharedMemoryAgentBus: 
+    SharedMemoryAgentBusState, AgentType, AGENT_EXECUTOR, broadcast_state_update!,
+    propose_to_agents!, vote_on_proposal!
 
 export ExecutorAgent, generate_proposal, evaluate_decision
 
@@ -168,6 +177,42 @@ end
 # JSON helper (simplified)
 function json(d::Dict)::String
     return string(d)
+end
+
+# ============================================================================
+# SHARED MEMORY BUS INTEGRATION (NEW)
+# ============================================================================
+
+"""
+    generate_proposal_via_bus! - Generate proposal and send via shared memory bus
+    
+    This routes the proposal to the internal ring buffer for multi-agent consensus.
+    The final approved proposal will be sent to Warden via itheris_actions.sock.
+"""
+function generate_proposal_via_bus!(
+    agent::ExecutorAgent,
+    perception::Dict{String, Any},
+    memory::TacticalMemory,
+    bus_state::SharedMemoryAgentBusState
+)::Tuple{String, String}
+    # Generate internal proposal
+    agent_prop = generate_proposal(agent, perception, memory)
+    
+    # Broadcast state to other agents via shared memory
+    broadcast_state_update!(bus_state, 0.8f0, agent_prop.confidence, "proposing")
+    
+    # Propose action to other agents via shared memory (internal consensus)
+    proposal_id = propose_to_agents!(
+        bus_state,
+        agent_prop.decision,
+        agent_prop.confidence,
+        0.1f0,
+        0.8f0,
+        0.3f0,
+        agent_prop.reasoning
+    )
+    
+    return proposal_id, agent_prop.decision
 end
 
 end # module Executor

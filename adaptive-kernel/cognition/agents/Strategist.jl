@@ -1,5 +1,7 @@
 # cognition/agents/Strategist.jl - Strategist Agent
 # Long-horizon planning, identifies leverage, asymmetries, second-order effects
+#
+# INTEGRATION: Uses SharedMemoryAgentBus for internal consensus
 
 module Strategist
 
@@ -13,6 +15,12 @@ using ..CognitionTypes
 # Import spine
 include("../spine/DecisionSpine.jl")
 using ..DecisionSpine
+
+# Import shared memory bus for internal agent-to-agent communication
+include(joinpath(@__DIR__, "..", "..", "kernel", "ipc", "SharedMemoryAgentBus.jl"))
+using .SharedMemoryAgentBus: 
+    SharedMemoryAgentBusState, AgentType, AGENT_STRATEGIST, broadcast_state_update!,
+    vote_on_proposal!, share_metric!
 
 export StrategistAgent, generate_proposal, identify_leverage
 
@@ -225,7 +233,7 @@ function calculate_strategist_confidence(
 end
 
 """
-    update_leverage_discovery - Record newly discovered leverage
+    update_leverage_discovery! - Record newly discovered leverage
 """
 function update_leverage_discovery!(
     agent::StrategistAgent,
@@ -236,6 +244,38 @@ function update_leverage_discovery!(
             push!(agent.identified_leverage, leverage)
         end
     end
+end
+
+# ============================================================================
+# SHARED MEMORY BUS INTEGRATION (NEW)
+# ============================================================================
+
+"""
+    vote_on_consensus_via_bus! - Strategist casts vote via shared memory bus
+    
+    Votes on proposals internally without Warden involvement.
+"""
+function vote_on_consensus_via_bus!(
+    agent::StrategistAgent,
+    bus_state::SharedMemoryAgentBusState,
+    proposal_id::String,
+    vote::Bool,
+    confidence_delta::Float32,
+    rationale::String
+)::Bool
+    broadcast_state_update!(bus_state, 0.85f0, agent.confidence, "voting")
+    return vote_on_proposal!(bus_state, proposal_id, vote, confidence_delta, rationale)
+end
+
+"""
+    share_strategic_metrics! - Share leverage points via shared memory
+"""
+function share_strategic_metrics!(
+    agent::StrategistAgent,
+    bus_state::SharedMemoryAgentBusState,
+    leverage_count::Int
+)::Bool
+    return share_metric!(bus_state, "leverage_points", Float64(leverage_count))
 end
 
 end # module Strategist

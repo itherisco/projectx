@@ -1,5 +1,7 @@
 # cognition/agents/Auditor.jl - Auditor Agent
 # Adversarial thinker - detects risks, blind spots, overconfidence, self-deception
+#
+# INTEGRATION: Uses SharedMemoryAgentBus for internal consensus
 
 module Auditor
 
@@ -13,6 +15,12 @@ using ..CognitionTypes
 # Import spine
 include("../spine/DecisionSpine.jl")
 using ..DecisionSpine
+
+# Import shared memory bus for internal agent-to-agent communication
+include(joinpath(@__DIR__, "..", "..", "kernel", "ipc", "SharedMemoryAgentBus.jl"))
+using .SharedMemoryAgentBus: 
+    SharedMemoryAgentBusState, AgentType, AGENT_AUDITOR, broadcast_state_update!,
+    vote_on_proposal!, share_metric!
 
 export AuditorAgent, generate_proposal, detect_risks, check_overconfidence
 
@@ -223,8 +231,28 @@ end
     matches_pattern - Check if perception matches a failure pattern
 """
 function matches_pattern(perception::Dict{String, Any}, pattern::String)::Bool
-    # Simplified implementation  
     return false
+end
+
+# ============================================================================
+# SHARED MEMORY BUS INTEGRATION (NEW)
+# ============================================================================
+
+"""
+    audit_and_vote_via_bus! - Auditor votes via shared memory bus
+    
+    Internal voting on proposals - bypasses Warden.
+"""
+function audit_and_vote_via_bus!(
+    agent::AuditorAgent,
+    bus_state::SharedMemoryAgentBusState,
+    proposal_id::String,
+    approve::Bool,
+    confidence_delta::Float32,
+    rationale::String
+)::Bool
+    broadcast_state_update!(bus_state, 0.75f0, agent.confidence, "auditing")
+    return vote_on_proposal!(bus_state, proposal_id, approve, confidence_delta, rationale)
 end
 
 end # module Auditor

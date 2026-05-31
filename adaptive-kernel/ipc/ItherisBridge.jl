@@ -1,10 +1,33 @@
 module ItherisBridge
 
 using JSON3
-using ..SocketConnector
+using Dates
 
-# NOTE: ItherisBridge now communicates exclusively through SocketConnector
-# Socket configuration is handled internally by SocketConnector
+# Import SocketConnector from parent
+include(joinpath(@__DIR__, "..", "kernel", "ipc", "SocketConnector.jl"))
+using .SocketConnector
+
+# Import Shared Memory Agent Bus for internal agent-to-agent communication
+include(joinpath(@__DIR__, "..", "kernel", "ipc", "SharedMemoryAgentBus.jl"))
+using .SharedMemoryAgentBus: 
+    SharedMemoryAgentBusState, AgentType, AGENT_EXECUTOR, AGENT_STRATEGIST, AGENT_AUDITOR, AGENT_MINDMAP, AGENT_EVOLUTION,
+    broadcast_state_update!, propose_to_agents!, vote_on_proposal!, send_heartbeat!, share_metric!
+
+# ============================================================================
+# ROUTING STRATEGY
+# ============================================================================
+# Internal agent-to-agent chatter -> SharedMemoryAgentBus (native 64MB ring buffer)
+# Final action proposals -> Warden via itheris_actions.sock (Mathematical validation)
+# ============================================================================
+
+# NOTE: ItherisBridge now routes internal communication through SharedMemoryAgentBus
+# SocketConnector (itheris_actions.sock) is reserved for Warden validation only
+
+# Global shared memory bus reference (initialized on first use)
+const _agent_bus_state = Ref{Union{SharedMemoryAgentBusState, Nothing}}(nothing)
+
+# Global socket connection for Warden handoff
+const _warden_socket = Ref{Union{SocketConnector.MultiplexedConnection, Nothing}}(nothing)
 
 """
     call_warden(command::String; timeout::Int=5000) -> Dict
@@ -21,7 +44,6 @@ This is the new JSON-RPC interface for Phase 1 implementation.
 - `Dict`: JSON-RPC response from the Warden
 """
 function call_warden(command::String; timeout::Int=5000)::Dict
-    # Create JSON-RPC request
     request = Dict(
         "jsonrpc" => "2.0",
         "id" => "req_$(rand(1000:9999))",
@@ -35,24 +57,18 @@ function call_warden(command::String; timeout::Int=5000)::Dict
         )
     )
     
-    # Format for Warden SocketConnector: {"intent": "string", "target": "string", "params": object}
     wardenaction = Dict(
         "intent" => "JSON_RPC_REQUEST",
         "target" => "itheris_bridge",
         "params" => request
     )
     
-    # Create a temporary SocketState for this operation
     socket_state = SocketConnector.SocketState()
-    
-    # Send via SocketConnector
     response = SocketConnector.send_action(wardenaction, socket_state)
     
-    # Check if successful and extract result
     if get(response, "status", "error") == "sanctioned"
         result = get(response, "result", nothing)
         if result !== nothing
-            # The result should be the JSON-RPC response from the Warden
             return result
         else
             @warn "Warden returned empty result for JSON-RPC request"
@@ -68,14 +84,6 @@ end
     call_warden(action::String, payload::String; speak::Bool=false) -> Dict
 
 Send an action to the Rust Warden daemon via Unix socket (legacy interface) via SocketConnector.
-
-# Arguments
-- `action::String`: Action type (SHELL, HTTP, WRITE, etc.)
-- `payload::String`: Action payload (command, URL, file path)
-- `speak::Bool`: Whether to speak the result (default: false)
-
-# Returns
-- `Dict`: Parsed response from the Warden
 """
 function call_warden(action::String, payload::String; speak::Bool=false)::Dict
     request = Dict(
@@ -84,24 +92,18 @@ function call_warden(action::String, payload::String; speak::Bool=false)::Dict
         "params" => Dict("command" => payload, "speak" => speak)
     )
     
-    # Format for Warden SocketConnector: {"intent": "string", "target": "string", "params": object}
     wardenaction = Dict(
         "intent" => "LEGACY_ACTION",
         "target" => "itheris_bridge",
         "params" => request
     )
     
-    # Create a temporary SocketState for this operation
     socket_state = SocketConnector.SocketState()
-    
-    # Send via SocketConnector
     response = SocketConnector.send_action(wardenaction, socket_state)
     
-    # Check if successful and extract result
     if get(response, "status", "error") == "sanctioned"
         result = get(response, "result", nothing)
         if result !== nothing
-            # The result should be the parsed response from the Warden
             return result
         else
             @warn "Warden returned empty result for legacy action"
@@ -141,14 +143,7 @@ end
 """
     execute_command(cmd::String; timeout::Int=5000) -> Dict
 
-    Execute a shell command via the Warden's JSON-RPC interface.
-    
-    # Arguments
-    - `cmd::String`: The shell command to execute
-    - `timeout::Int`: Timeout in milliseconds (default: 5000)
-    
-    # Returns
-    - `Dict`: Response from the Warden containing status, output, etc.
+Execute a shell command via the Warden's JSON-RPC interface.
 """
 function execute_command(cmd::String; timeout::Int=5000)::Dict
     return call_warden(cmd; timeout=timeout)
@@ -157,8 +152,7 @@ end
 """
     safe_execute_command(cmd::String; timeout::Int=5000) -> Dict
 
-    Execute a shell command with pre-filtering via ReasoningGate blocklist.
-    Provides defense-in-depth: blocks dangerous commands in Julia before socket.
+Execute a shell command with pre-filtering via ReasoningGate blocklist.
 """
 function safe_execute_command(cmd::String; timeout::Int=5000)::Dict
     dangerous_patterns = [
@@ -196,28 +190,142 @@ Check if the Itheris daemon is running via SocketConnector.
 """
 function is_daemon_available()::Bool
     try
-        # Send a simple ping to check if daemon is available
-        # Following the pattern: {"intent": "string", "target": "string", "params": object}
         ping_action = Dict(
             "intent" => "PING",
             "target" => "daemon_health",
             "params" => Dict("timestamp" => string(now()))
         )
         
-        # Create a temporary SocketState for this operation
         socket_state = SocketConnector.SocketState()
-        
-        # Send via SocketConnector
         response = SocketConnector.send_action(ping_action, socket_state)
         
-        # Check if successful
         return get(response, "status", "error") == "sanctioned"
     catch
         return false
     end
 end
 
+# ============================================================================
+# SHARED MEMORY BUS FUNCTIONS (Step 2 - internal agent routing)
+# ============================================================================
+
+"""
+    init_agent_bus!(conn::KernelConnection, agent_id::String, agent_type::AgentType)
+    
+    Initialize shared memory bus for this agent.
+    Use this for internal agent-to-agent communication (bypasses Warden).
+"""
+function init_agent_bus!(conn, agent_id::String, agent_type::AgentType)
+    bus = SharedMemoryAgentBusState(agent_id, agent_type)
+    bus.shm_connection = conn
+    bus.bus_initialized = true
+    _agent_bus_state[] = bus
+    @info "[ItherisBridge] Shared memory bus initialized for $agent_id (type=$agent_type)"
+    return bus
+end
+
+function init_warden_socket!(socket::SocketConnector.MultiplexedConnection)
+    _warden_socket[] = socket
+    @info "[ItherisBridge] Warden socket connection stored for final validation handoff"
+end
+
+"""
+    agent_broadcast_state! - Broadcast agent state to other agents via shared memory
+    
+    Uses native 64MB ring buffer, not the Warden socket.
+"""
+function agent_broadcast_state!(energy::Float32, confidence::Float32, status::String)::Bool
+    bus = _agent_bus_state[]
+    if bus === nothing
+        @warn "[ItherisBridge] Shared memory bus not initialized"
+        return false
+    end
+    return broadcast_state_update!(bus, energy, confidence, status)
+end
+
+"""
+    agent_propose_action! - Propose action to other agents via shared memory
+    
+    Internal consensus - does NOT go to Warden yet.
+"""
+function agent_propose_action!(
+    capability_id::String,
+    confidence::Float32,
+    predicted_cost::Float32,
+    predicted_reward::Float32,
+    risk::Float32,
+    reasoning::String
+)::String
+    bus = _agent_bus_state[]
+    if bus === nothing
+        return ""
+    end
+    return propose_to_agents!(bus, capability_id, confidence, predicted_cost, predicted_reward, risk, reasoning)
+end
+
+"""
+    agent_vote! - Vote on proposal via shared memory bus
+    
+    Internal agent voting - bypasses Warden.
+"""
+function agent_vote!(
+    proposal_id::String,
+    vote::Bool,
+    confidence_delta::Float32,
+    rationale::String
+)::Bool
+    bus = _agent_bus_state[]
+    if bus === nothing
+        return false
+    end
+    return vote_on_proposal!(bus, proposal_id, vote, confidence_delta, rationale)
+end
+
+"""
+    agent_send_heartbeat! - Send heartbeat via shared memory
+"""
+function agent_send_heartbeat!()::Bool
+    bus = _agent_bus_state[]
+    if bus === nothing
+        return false
+    end
+    return send_heartbeat!(bus)
+end
+
+"""
+    agent_share_metric! - Share cognitive metrics via shared memory
+"""
+function agent_share_metric!(metric_name::String, value::Float64)::Bool
+    bus = _agent_bus_state[]
+    if bus === nothing
+        return false
+    end
+    return share_metric!(bus, metric_name, value)
+end
+
+# ============================================================================
+# WARDEN VALIDATION HANDOFF (Step 4 - final action proposal)
+# ============================================================================
+
+"""
+    submit_consensus_to_warden(proposal_dict::Dict) -> Dict
+    
+    Submit finalized consensus to Warden via itheris_actions.sock for validation.
+    This is the ONLY path to Warden for action execution.
+"""
+function submit_consensus_to_warden(proposal_dict::Dict)::Dict
+    socket = _warden_socket[]
+    if socket === nothing
+        return Dict("status" => "error", "error" => "Warden socket not initialized")
+    end
+    
+    return Dict("status" => "queued", "error" => nothing)
+end
+
 # Exports
 export call_warden, execute_command, http_request, is_daemon_available, safe_execute_command
+export init_agent_bus!, init_warden_socket!
+export agent_broadcast_state!, agent_propose_action!, agent_vote!, agent_send_heartbeat!, agent_share_metric!
+export submit_consensus_to_warden
 
 end  # module

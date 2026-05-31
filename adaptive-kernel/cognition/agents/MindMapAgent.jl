@@ -1,6 +1,8 @@
 # cognition/agents/MindMapAgent.jl - MindMap Agent
 # Knowledge graph-based reasoning coherence tracker
 # Prevents logical fragmentation in long reasoning chains
+#
+# INTEGRATION: Uses SharedMemoryAgentBus for internal consensus
 
 module MindMapAgent
 
@@ -18,6 +20,12 @@ using ..DecisionSpine
 # Import ContextGraph for relational memory
 include("../../memory/ContextGraph.jl")
 using ..ContextGraph
+
+# Import shared memory bus for internal agent-to-agent communication
+include(joinpath(@__DIR__, "..", "..", "kernel", "ipc", "SharedMemoryAgentBus.jl"))
+using .SharedMemoryAgentBus: 
+    SharedMemoryAgentBusState, AgentType, AGENT_MINDMAP, broadcast_state_update!,
+    vote_on_proposal!, share_metric!
 
 # Export all public functions
 export 
@@ -938,6 +946,25 @@ function generate_proposal(
             alternatives = String[]
         )
     end
+end
+
+# ============================================================================
+# SHARED MEMORY BUS INTEGRATION (NEW)
+# ============================================================================
+
+"""
+    mindmap_vote_via_bus! - MindMap agent votes via shared memory bus
+"""
+function mindmap_vote_via_bus!(
+    agent::MindMapAgent,
+    bus_state::SharedMemoryAgentBusState,
+    proposal_id::String,
+    vote::Bool,
+    confidence_delta::Float32,
+    rationale::String
+)::Bool
+    broadcast_state_update!(bus_state, 0.9f0, agent.confidence, "validating_coherence")
+    return vote_on_proposal!(bus_state, proposal_id, vote, confidence_delta, rationale)
 end
 
 end # module MindMapAgent
