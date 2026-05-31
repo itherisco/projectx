@@ -282,18 +282,19 @@ end
 
 Metabolic in-place Rotary Position Embedding.
 Eliminates heap churn by mutating the tensor directly.
-Standardizes layout to interleaved pairs for zero-allocation performance.
+Restored "split-half" layout for architectural weight compatibility.
 """
 @views function _apply_rope!(x::AbstractArray, cos_θ::AbstractArray, sin_θ::AbstractArray, seq_pos::Int)
     head_dim = size(x, 1)
     half_dim = head_dim ÷ 2
     
     @inbounds for b in 1:size(x, 3), h in 1:size(x, 2), i in 1:half_dim
-        idx1, idx2 = 2i-1, 2i
+        # Split-half layout: x1 = x[1:half_dim], x2 = x[half_dim+1:end]
+        idx1, idx2 = i, i + half_dim
         v1, v2 = x[idx1, h, b], x[idx2, h, b]
         c, s = cos_θ[seq_pos, i], sin_θ[seq_pos, i]
         x[idx1, h, b] = v1 * c - v2 * s
-        x[idx2, h, b]   = v1 * s + v2 * c
+        x[idx2, h, b] = v1 * s + v2 * c
     end
     return x
 end
@@ -308,8 +309,9 @@ end
 # RMSNorm
 @views function _rms_norm(x::AbstractArray, scale::AbstractArray; eps::Float32=1.0f-6)
     # Metabolic RMSNorm: uses mean(abs2, ...) to avoid temporary array for x.^2
+    # Reshapes scale to align with 3D tensor x (dim, S, B) for broadcasting
     rms = sqrt.(mean(abs2, x, dims=1) .+ eps)
-    return x .* (scale ./ rms)
+    return x .* (reshape(scale, :, 1, 1) ./ rms)
 end
 
 # ══════════════════════════════════════════════════════════════════════════════
