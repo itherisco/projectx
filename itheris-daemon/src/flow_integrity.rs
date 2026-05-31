@@ -28,6 +28,9 @@ use std::env;
 use std::sync::RwLock;
 use thiserror::Error;
 
+#[cfg(feature = "token_cache")]
+use crate::token_cache::get_token_cache;
+
 // HMAC type
 type HmacSha256 = Hmac<Sha256>;
 
@@ -420,9 +423,21 @@ impl FlowIntegrityGate {
         capability_id: &str,
         params: &str,
     ) -> (bool, String) {
+        // 0. Check persistent cache for replay across daemon restarts (Priority 2 - Security Hardening)
+        #[cfg(feature = "token_cache")]
+        {
+            if let Some(cache) = get_token_cache() {
+                if cache.contains_token(&token.token_id).unwrap_or(false) {
+                    // Token exists in persistent cache = already used, reject
+                    self.stats.tokens_rejected += 1;
+                    return (false, "Token replay detected (persistent)".to_string());
+                }
+            }
+        }
+
         let now = chrono::Utc::now().timestamp() as u64;
 
-        // 1. Check if already used
+        // 1. Check if already used (in-memory)
         if self.used_tokens.contains(&token.token_id) {
             self.stats.tokens_rejected += 1;
             self.stats.tokens_reused += 1;
@@ -475,6 +490,14 @@ impl FlowIntegrityGate {
         // 6. Mark as used (single-use enforcement)
         self.used_tokens.insert(token.token_id.clone());
         self.active_tokens.remove(&token.token_id);
+
+        // Register in persistent cache for cross-restart replay protection (Priority 2)
+        #[cfg(feature = "token_cache")]
+        {
+            if let Some(cache) = get_token_cache() {
+                let _ = cache.check_and_register_token(&token.token_id);
+            }
+        }
 
         self.stats.tokens_verified += 1;
 
@@ -674,6 +697,16 @@ pub fn verify_token_from_json(
         None => return (false, "Missing signature_hex".to_string()),
     };
 
+    // Check persistent cache for replay across daemon restarts (Priority 2 - Security Hardening)
+    #[cfg(feature = "token_cache")]
+    {
+        if let Some(cache) = get_token_cache() {
+            if cache.contains_token(&token_id).unwrap_or(false) {
+                return (false, "Token replay detected (persistent)".to_string());
+            }
+        }
+    }
+
     // Check expiration
     if expires_at < now {
         return (false, "Token expired".to_string());
@@ -720,6 +753,14 @@ pub fn verify_token_from_json(
             // Constant-time comparison
             if expected_sig.len() == signature.len() 
                 && constant_time_eq(expected_sig.as_bytes(), signature.as_bytes()) {
+                
+                // Register token in persistent cache for cross-restart replay protection (Priority 2)
+                #[cfg(feature = "token_cache")]
+                {
+                    if let Some(cache) = get_token_cache() {
+                        let _ = cache.check_and_register_token(&token_id);
+                    }
+                }
                 return (true, "OK".to_string());
             }
         }

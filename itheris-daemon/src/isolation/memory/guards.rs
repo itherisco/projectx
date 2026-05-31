@@ -1,6 +1,7 @@
 //! Memory boundary protection
 
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Memory access validation result
@@ -161,5 +162,63 @@ impl RingBuffer {
     pub fn available_to_read(&self) -> usize {
         self.write_pos.load(Ordering::SeqCst) as usize
             - self.read_pos.load(Ordering::SeqCst) as usize
+    }
+}
+
+// ============================================================================
+// ADAPTIVE MEMORY MANAGEMENT
+// ============================================================================
+
+/// System state for cognitive task profiling
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SystemState {
+    Idle,
+    Inference,
+    Dreaming,
+}
+
+impl Default for SystemState {
+    fn default() -> Self {
+        SystemState::Idle
+    }
+}
+
+/// Adaptive memory manager that dynamically adjusts cgroup limits and triggers compaction
+pub struct AdaptiveMemoryManager {
+    cgroup_path: PathBuf,
+    base_memory_limit: u64,
+}
+
+impl AdaptiveMemoryManager {
+    pub fn new(cgroup_path: PathBuf, base_limit_mb: u64) -> Self {
+        Self {
+            cgroup_path,
+            base_memory_limit: base_limit_mb * 1024 * 1024,
+        }
+    }
+
+    /// Dynamically shifts limits and checks if a compaction trigger is necessary
+    pub fn adjust_resources(&self, current_state: SystemState, current_usage: u64) -> Result<Option<&'static str>, String> {
+        let scale_factor = match current_state {
+            SystemState::Idle => 1.0,
+            SystemState::Inference => 1.5,
+            SystemState::Dreaming => 2.5,
+        };
+
+        let target_limit = (self.base_memory_limit as f64 * scale_factor) as u64;
+        self.update_cgroup_limit(target_limit)?;
+
+        let compaction_threshold = (target_limit as f64 * 0.80) as u64;
+        if current_usage > compaction_threshold {
+            return Ok(Some("TRIGGER_JULIA_COMPACTION_GC"));
+        }
+
+        Ok(None)
+    }
+
+    fn update_cgroup_limit(&self, bytes: u64) -> Result<(), String> {
+        let max_file = self.cgroup_path.join("memory.max");
+        std::fs::write(&max_file, bytes.to_string())
+            .map_err(|e| format!("Failed to adjust cgroup memory limit: {}", e))
     }
 }

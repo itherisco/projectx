@@ -157,6 +157,27 @@ pub async fn broadcast_memory_pressure(state: MemoryPressureState) {
     }
 }
 
+/// Trigger explicit GC compaction in the Julia kernel via IPC
+/// Uses the existing bridge socket to send a maintenance command
+pub async fn trigger_julia_compaction_gc() {
+    let msg = serde_json::json!({
+        "intent": "maintenance",
+        "type": "GC_COMPACT",
+        "timestamp": chrono::Utc::now().to_rfc3339(),
+        "params": {
+            "force": true
+        }
+    });
+
+    if let Ok(msg_str) = serde_json::to_string(&msg) {
+        let mut bridge = get_julia_bridge().lock().await;
+        if let Some(ref mut writer) = *bridge {
+            let _ = writer.write_all(format!("{}\n", msg_str).as_bytes()).await;
+            log::info!("📡 Sent GC_COMPACT trigger to Julia brain");
+        }
+    }
+}
+
 /// Memory telemetry monitor using sysinfo
 /// Periodically checks memory pressure and broadcasts to Julia when thresholds crossed
 pub async fn start_memory_telemetry() {

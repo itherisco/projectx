@@ -1,9 +1,11 @@
 //! Seccomp BPF filter builder for Julia JIT sandbox
 //!
 //! Implements the "Warden" JIT-capable sandbox with W^X enforcement.
+//! Productionizes seccomp with kernel verification and fail-closed security.
 
 use super::constants::*;
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 
 /// BPF instruction structure for seccomp
 #[repr(C)]
@@ -245,5 +247,59 @@ impl SeccompFilter {
             bytes.extend_from_slice(&inst.k.to_le_bytes());
         }
         bytes
+    }
+}
+
+/// Production-grade seccomp filter with kernel verification.
+/// 
+/// This function applies a default-deny filter that:
+/// 1. Verifies kernel seccomp support exists
+/// 2. Uses libseccomp for safe syscall filtering (if available)
+/// 3. Explicitly blocks dangerous syscalls (fork, execve, ptrace, etc.)
+/// 4. Whitelists only essential JIT/I/O primitives
+pub fn apply_production_policy() -> Result<(), String> {
+    if !Path::new("/proc/sys/kernel/seccomp").exists() {
+        return Err("CRITICAL: Kernel lacks Seccomp support. Security initialization failed.".to_string());
+    }
+
+    #[cfg(feature = "libseccomp")]
+    {
+        use libseccomp::*;
+
+        let mut filter = ScmpFilterContext::new_filter(ScmpAction::Trap)
+            .map_err(|e| format!("Failed to create seccomp filter: {}", e))?;
+
+        let allowed_syscalls = [
+            "read", "write", "close", "ioctl",
+            "mmap", "munmap", "mprotect", "brk",
+            "futex", "clone", "clock_gettime", "gettimeofday"
+        ];
+
+        for syscall in &allowed_syscalls {
+            if let Ok(id) = ScmpSyscall::from_name(syscall) {
+                if let Err(e) = filter.add_rule(ScmpAction::Allow, id) {
+                    return Err(format!("Failed to allow syscall {}: {}", syscall, e));
+                }
+            }
+        }
+
+        let blocked_syscalls = ["fork", "execve", "ptrace", "setuid", "setgid", "bpf"];
+        for syscall in &blocked_syscalls {
+            if let Ok(id) = ScmpSyscall::from_name(syscall) {
+                if let Err(e) = filter.add_rule(ScmpAction::Errno(libc::EPERM), id) {
+                    return Err(format!("Failed to block syscall {}: {}", syscall, e));
+                }
+            }
+        }
+
+        filter.load()
+            .map_err(|e| format!("Failed to load seccomp filter: {}", e))?;
+
+        Ok(())
+    }
+
+    #[cfg(not(feature = "libseccomp"))]
+    {
+        Err("libseccomp feature not enabled - cannot apply production seccomp policy".to_string())
     }
 }

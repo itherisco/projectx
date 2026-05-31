@@ -2,4 +2,4 @@
 
 mod guards;
 
-pub use guards::{AccessResult, MemoryGuard, MemoryGuardConfig, MemoryValidator, RingBuffer};
+pub use guards::{AccessResult, AdaptiveMemoryManager, MemoryGuard, MemoryGuardConfig, MemoryValidator, RingBuffer, SystemState};

@@ -50,6 +50,8 @@ pub mod emergency; // Emergency halt and seal mechanism (Phase 6)
 pub mod ffi; // FFI bridge for Julia interop
 pub mod file_reader; // File reading utility through kernel approval system
 pub mod flow_integrity;
+#[cfg(feature = "token_cache")]
+pub mod token_cache;
 pub mod grpc;
 pub mod hardware;
 pub mod health; // Health check system for production observability
@@ -110,6 +112,8 @@ pub use flow_integrity::{
     SignedResponse,
     SigningError,
 };
+#[cfg(feature = "token_cache")]
+pub use token_cache::{get_token_cache, init_token_cache, PersistentTokenCache};
 pub use jwt_auth::{AuthConfig, AuthError, Claims, JWTAuth, Role};
 pub use risk_classifier::{Classification, RiskClassifier, RiskError, RiskLevel};
 pub use safe_http::{HttpError, HttpRequest, HttpResponse, SafeHttp};

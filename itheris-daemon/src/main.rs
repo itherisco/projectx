@@ -509,6 +509,8 @@ pub struct ItherisDaemon {
     julia_last_spawn_attempt: Arc<RwLock<std::time::Instant>>,
     /// When Julia was spawned (used for network bootstrap grace period)
     julia_spawn_time: Arc<RwLock<Option<std::time::Instant>>>,
+    /// Julia process start time (field 21 in /proc/[pid]/stat) for PID recycling protection
+    julia_start_time: Arc<RwLock<Option<String>>>,
     /// Bootstrap grace period duration (seconds) - allow network during startup
     network_bootstrap_secs: u64,
     /// Circuit breaker for memory compaction to prevent compaction storms
@@ -532,11 +534,12 @@ impl ItherisDaemon {
             julia_spawn_retries: Arc::new(RwLock::new(0)),
             julia_last_spawn_attempt: Arc::new(RwLock::new(std::time::Instant::now())),
             julia_spawn_time: Arc::new(RwLock::new(None)),
-            network_bootstrap_secs: 120, // Extended grace period for Pkg.instantiate() and background tasks
+            julia_start_time: Arc::new(RwLock::new(None)),
+            network_bootstrap_secs: 120,
             compaction_circuit_breaker: Arc::new(CompactionCircuitBreaker::new(
-                120, // 120 second cooldown between compaction attempts
-                3,   // max 3 failures before opening circuit
-                300, // 5 minute timeout before half-open transition
+                120,
+                3,
+                300,
             )),
             policy_kill_triggered: Arc::new(AtomicBool::new(false)),
         }
@@ -974,6 +977,13 @@ impl ItherisDaemon {
 
         // Record spawn time for network bootstrap grace period
         *self.julia_spawn_time.write().await = Some(std::time::Instant::now());
+
+        // Record process start time (field 21 in /proc/[pid]/stat) for PID recycling protection
+        if let Some(start_time) = Self::capture_process_start_time(pid) {
+            *self.julia_start_time.write().await = Some(start_time);
+            info!("   ✓ Julia start time captured for PID recycling protection");
+        }
+
         info!(
             "   ⏱️  Network bootstrap grace period: {}s (Pkg.instantiate() allowed)",
             self.network_bootstrap_secs
@@ -994,6 +1004,69 @@ impl ItherisDaemon {
                 retries
             );
             *self.julia_spawn_retries.write().await = 0;
+        }
+    }
+
+    /// Capture process start time from /proc/[pid]/stat (field 21)
+    /// This is used to verify PID identity before SIGKILL to prevent PID recycling attacks
+    fn capture_process_start_time(pid: u32) -> Option<String> {
+        let stat_path = format!("/proc/{}/stat", pid);
+        std::fs::read_to_string(&stat_path)
+            .ok()?
+            .split_whitespace()
+            .nth(21)
+            .map(|s| s.to_string())
+    }
+
+    /// Verify PID identity before SIGKILL to prevent PID recycling attacks.
+    /// Used by network watchdog to confirm process identity via /proc/[pid]/stat.
+    fn verify_pid_identity(pid: u32, expected_start_time: &str, expected_comm: &str) -> bool {
+        let stat_path = format!("/proc/{}/stat", pid);
+
+        match std::fs::read_to_string(&stat_path) {
+            Ok(stat_content) => {
+                let parts: Vec<&str> = stat_content.split_whitespace().collect();
+
+                if parts.len() > 21 {
+                    let current_comm = parts[1];
+                    let current_start_time = parts[21];
+
+                    current_comm.contains(expected_comm) && current_start_time == expected_start_time
+                } else {
+                    false
+                }
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// Verify and kill a subprocess with PID recycling protection.
+    /// Reads /proc/[pid]/stat to verify start_time and executable name match.
+    fn verify_and_kill_subprocess(pid: u32, expected_start_time: &str, expected_comm: &str) -> Result<(), String> {
+        let stat_path = format!("/proc/{}/stat", pid);
+
+        let stat_content = std::fs::read_to_string(&stat_path)
+            .map_err(|e| format!("Failed to read process stat: {}", e))?;
+
+        let parts: Vec<&str> = stat_content.split_whitespace().collect();
+
+        if parts.len() <= 21 {
+            return Err("Process stat has unexpected format".to_string());
+        }
+
+        let current_comm = parts[1];
+        let current_start_time = parts[21];
+
+        if current_comm.contains(expected_comm) && current_start_time == expected_start_time {
+            let _ = std::process::Command::new("kill")
+                .args(["-9", &pid.to_string()])
+                .output();
+            Ok(())
+        } else {
+            Err(format!(
+                "PID recycled: expected process '{}' with start_time {}, found '{}' with start_time {}",
+                expected_comm, expected_start_time, current_comm, current_start_time
+            ))
         }
     }
 
@@ -1382,6 +1455,7 @@ impl ItherisDaemon {
         // Clone Arcs for spawned task (fixes lifetime issue)
         let julia_process_arc = self.julia_process.clone();
         let julia_spawn_time_arc = self.julia_spawn_time.clone();
+        let julia_start_time_arc = self.julia_start_time.clone();
         let bootstrap_secs = self.network_bootstrap_secs;
         let policy_kill_triggered_arc = self.policy_kill_triggered.clone();
 
@@ -1391,11 +1465,12 @@ impl ItherisDaemon {
             loop {
                 check_interval.tick().await;
 
-                // Get Julia brain PID and spawn time
-                let (pid, spawn_time) = {
+// Get Julia brain PID, spawn time, and start time for PID recycling protection
+                let (pid, spawn_time, start_time) = {
                     let julia_process = julia_process_arc.read().await;
                     let spawn_time = julia_spawn_time_arc.read().await;
-                    (julia_process.as_ref().map(|p| p.id()), *spawn_time)
+                    let start_time = julia_start_time_arc.read().await;
+                    (julia_process.as_ref().map(|p| p.id()), *spawn_time, start_time.clone())
                 };
 
                 if let Some(pid) = pid {
@@ -1429,16 +1504,15 @@ impl ItherisDaemon {
                                 // Skip header
                                 let parts: Vec<&str> = line.split_whitespace().collect();
                                 if parts.len() >= 4 {
-// Parse remote_address (parts[2]) - format: "0100007F:1234" (hex_ip:hex_port)
-                                      let remote_addr = parts[2];
-                                      let state_hex = parts[3]; // Connection state
+                                    let remote_addr = parts[2];
+                                    let state_hex = parts[3]; // Connection state
 
-                                      // Skip listening sockets (state 0x0A = 10 = LISTEN)
-                                      // These are not actual connections to block
-                                      let state = u8::from_str_radix(state_hex, 16).unwrap_or(0);
-                                      if state == 0x0A {
-                                          continue; // LISTEN state - not an outbound connection
-                                      }
+                                    // Skip listening sockets (state 0x0A = 10 = LISTEN)
+                                    // These are not actual connections to block
+                                    let state = u8::from_str_radix(state_hex, 16).unwrap_or(0);
+                                    if state == 0x0A {
+                                        continue; // LISTEN state - not an outbound connection
+                                    }
 
                                       let addr_parts: Vec<&str> = remote_addr.split(':').collect();
                                       if addr_parts.len() >= 2 {
@@ -1475,22 +1549,30 @@ let ip_bytes = ip_u32.to_le_bytes();
                                                  "   Issuing SIGKILL to enforce local-only policy"
                                              );
 
-                                            // SECURITY FIX: Validate PID belongs to Julia process before SIGKILL
-                                            // Check that /proc/[pid]/cmdline contains "julia" to prevent killing wrong process
-                                            let cmdline_path = format!("/proc/{}/cmdline", pid);
-                                            let is_julia = std::fs::read_to_string(&cmdline_path)
-                                                .map(|c| c.contains("julia"))
-                                                .unwrap_or(false);
+// SECURITY FIX: Validate PID belongs to Julia process before SIGKILL using start_time verification
+                                             // This prevents PID recycling attacks where a different process could be killed
+                                             let is_valid_pid = if let Some(ref expected_start_time) = start_time {
+                                                 Self::verify_pid_identity(pid, expected_start_time, "julia")
+                                             } else {
+                                                 // Fallback: cmdline check if start_time unavailable
+                                                 let cmdline_path = format!("/proc/{}/cmdline", pid);
+                                                 std::fs::read_to_string(&cmdline_path)
+                                                     .map(|c| c.contains("julia"))
+                                                     .unwrap_or(false)
+                                             };
 
-                                            if !is_julia {
-                                                error!("   WARNING: PID {} is not Julia, aborting SIGKILL", pid);
-                                                break;
-                                            }
+                                             if !is_valid_pid {
+                                                 error!(
+                                                     "   ⚠️ PID {} has been recycled - process identity mismatch, aborting SIGKILL for safety",
+                                                     pid
+                                                 );
+                                                 break;
+                                             }
 
 // Issue SIGKILL
-                                             unsafe {
-                                                 libc::kill(pid as i32, libc::SIGKILL);
-                                             }
+                                              unsafe {
+                                                  libc::kill(pid as i32, libc::SIGKILL);
+                                              }
 
                                              // CRITICAL: Mark this as a policy kill, not OOM
                                              policy_kill_triggered_arc.store(true, Ordering::SeqCst);

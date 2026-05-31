@@ -45,6 +45,9 @@ opentelemetry-otlp = { version = "0.30", optional = true, features = ["tonic"] }
 # Concurrent hash map for thread-safe session storage
 dashmap = "6.0"
 
+# Embedded KV store for persistent token cache
+sled = { version = "0.34", optional = true }
+
 # Cryptographic random number generation
 getrandom = "0.2"
 rand_core = "0.6"
@@ -129,6 +132,7 @@ tower-http = { version = "0.5", features = ["compression-full", "timeout"] }
 tokio-cron-scheduler = "0.13"
 
 # scallop = "0.2"  # For Linux seccomp (optional)
+libseccomp = { version = "0.1", optional = true }
 
 # URL encoding for search
 urlencoding = "2"
@@ -175,6 +179,7 @@ observability = [
 ]
 tpm = ["dep:tss-esapi"]
 mimalloc = ["dep:mimalloc"]
+token_cache = ["dep:sled"]
 
 [profile.dev]
 opt-level = 0

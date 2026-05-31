@@ -154,4 +154,18 @@ impl CgroupManager {
         let usage = self.config.get_usage()?;
         Ok(usage.memory_current < self.config.memory_max_bytes)
     }
+
+    /// Dynamically update the memory limit (used by AdaptiveMemoryManager)
+    pub fn update_memory_limit(&mut self, bytes: u64) -> IsolationResult<()> {
+        self.config.memory_max_bytes = bytes;
+        self.update_cgroup_limit(bytes)
+    }
+
+    /// Update cgroup memory.max file directly
+    pub fn update_cgroup_limit(&self, bytes: u64) -> IsolationResult<()> {
+        let max_file = self.config.cgroup_path().join("memory.max");
+        std::fs::write(&max_file, bytes.to_string()).map_err(|e| {
+            IsolationError::CgroupError(format!("Failed to adjust cgroup memory limit: {}", e))
+        })
+    }
 }

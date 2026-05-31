@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
 use std::io::{BufWriter, Write};
+use std::process::Child;
 use std::sync::Arc;
 use thiserror::Error;
 use tokio::sync::RwLock;
@@ -913,6 +914,69 @@ impl Default for ItherisDaemonKernel {
     fn default() -> Self {
         Self::new()
     }
+}
+
+// ============================================================================
+// CPU AFFINITY CONTROLS
+// ============================================================================
+
+/// Apply CPU affinity to a child process, binding it to specific cores.
+/// This eliminates context-switching latency and prevents OS scheduler migration
+/// of heavy Julia cognitive execution threads.
+pub fn apply_cpu_affinity(child: &Child, assigned_cores: &[usize]) -> Result<(), String> {
+    if assigned_cores.is_empty() {
+        return Err("No cores specified for affinity".to_string());
+    }
+
+    // Get available cores to determine CPU set size
+    let available_cores = core_affinity::get_core_ids()
+        .ok_or_else(|| "Failed to get available core IDs".to_string())?;
+
+    if assigned_cores.iter().any(|&c| c >= available_cores.len()) {
+        return Err(format!(
+            "Invalid core index (max available: {})",
+            available_cores.len() - 1
+        ));
+    }
+
+    // Build CPU set mask - use a sufficiently large buffer
+    // cpu_set_t uses a flexible array member, we need to allocate enough space
+    let mut cpuset_bytes: [u8; std::mem::size_of::<libc::cpu_set_t>()] = [0; std::mem::size_of::<libc::cpu_set_t>()];
+
+    // Calculate the word index and bit offset for each core
+    for &core in assigned_cores {
+        let word_idx = core / 64;
+        let bit_offset = core % 64;
+        let byte_offset = word_idx * 8; // 64-bit word = 8 bytes
+        if byte_offset + 8 <= cpuset_bytes.len() {
+            let word_ptr = cpuset_bytes[byte_offset..(byte_offset + 8)].as_mut_ptr() as *mut u64;
+            unsafe { *word_ptr |= 1u64 << bit_offset; }
+        }
+    }
+
+    // Apply affinity to the child process
+    let result = unsafe {
+        libc::sched_setaffinity(
+            child.id() as libc::pid_t,
+            cpuset_bytes.len(),
+            cpuset_bytes.as_ptr() as *const libc::cpu_set_t,
+        )
+    };
+
+    if result != 0 {
+        return Err(format!(
+            "sched_setaffinity failed for PID {}: {}",
+            child.id(),
+            std::io::Error::last_os_error()
+        ));
+    }
+
+    log::info!(
+        "🔒 CPU affinity applied to PID {}: cores {:?}",
+        child.id(),
+        assigned_cores
+    );
+    Ok(())
 }
 
 // ============================================================================
