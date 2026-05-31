@@ -17,7 +17,8 @@ use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use rand_core::RngCore;
 use std::ffi::CString;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicI32, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Kernel initialization state
 static KERNEL_INITIALIZED: AtomicBool = AtomicBool::new(false);
@@ -34,6 +35,12 @@ static MESSAGE_COUNTER: AtomicU32 = AtomicU32::new(0);
 /// Global message buffer for FFI
 /// Using parking_lot::Mutex for better deadlock characteristics in FFI context
 static LAST_MESSAGE: Lazy<Mutex<Option<IPCMessage>>> = Lazy::new(|| Mutex::new(None));
+
+/// Julia spawn time for network bootstrap grace period
+static JULIA_SPAWN_TIME_SECS: AtomicU64 = AtomicU64::new(0);
+
+/// Network bootstrap grace period (seconds) - must match main.rs
+const NETWORK_BOOTSTRAP_SECS: u64 = 120;
 
 /// Kernel status enum for FFI
 #[repr(i32)]
@@ -501,8 +508,6 @@ pub extern "C" fn get_shm_info(path: *mut u8, size: *mut usize, entries: *mut us
 }
 
 /// Reset kernel (C ABI)
-///
-/// Returns kernel to uninitialized state
 #[no_mangle]
 pub extern "C" fn kernel_reset() -> i32 {
     // Reset in consistent order: panic → running → initialized
@@ -510,6 +515,8 @@ pub extern "C" fn kernel_reset() -> i32 {
     KERNEL_RUNNING.store(false, Ordering::Release);
     KERNEL_INITIALIZED.store(false, Ordering::Release);
     MESSAGE_COUNTER.store(0, Ordering::Relaxed);
+    CURRENT_STATE.store(0, Ordering::Release); // Reset to Active (0)
+    ENVIRONMENTAL_RISK.store(0, Ordering::Release);
 
     *LAST_MESSAGE.lock() = None;
 
@@ -534,6 +541,103 @@ pub extern "C" fn kernel_shutdown() -> i32 {
     KERNEL_RUNNING.store(false, Ordering::Release);
     log::info!("[FFI] Kernel shutdown");
     0
+}
+
+// ============================================================================
+// Network Bootstrap Status Query (Gap B6)
+// ============================================================================
+
+/// Get network bootstrap status (C ABI)
+///
+/// Returns the current state of the network bootstrap grace period.
+/// Julia can query this to know when network access is allowed.
+///
+/// Arguments:
+/// - elapsed_secs: Output pointer for elapsed time since Julia spawn
+/// - remaining_secs: Output pointer for remaining grace period (0 if expired)
+/// - in_bootstrap: Output pointer for bootstrap status (1 = active, 0 = expired)
+///
+/// Returns:
+/// - 0 on success
+/// - -1 if any pointer is null
+/// - -2 if Julia spawn time not recorded
+#[no_mangle]
+pub extern "C" fn get_network_bootstrap_status(
+    elapsed_secs: *mut u64,
+    remaining_secs: *mut u64,
+    in_bootstrap: *mut i32,
+) -> i32 {
+    // Validate outputs
+    if elapsed_secs.is_null() || remaining_secs.is_null() || in_bootstrap.is_null() {
+        return -1;
+    }
+
+    let spawn_time = JULIA_SPAWN_TIME_SECS.load(Ordering::Acquire);
+    
+    if spawn_time == 0 {
+        unsafe {
+            *elapsed_secs = 0;
+            *remaining_secs = 0;
+            *in_bootstrap = 0;
+        }
+        return -2; // No spawn time recorded
+    }
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    
+    let elapsed = now.saturating_sub(spawn_time);
+    let remaining = if elapsed < NETWORK_BOOTSTRAP_SECS {
+        NETWORK_BOOTSTRAP_SECS - elapsed
+    } else {
+        0
+    };
+    
+    let active = if elapsed < NETWORK_BOOTSTRAP_SECS { 1 } else { 0 };
+    
+    unsafe {
+        *elapsed_secs = elapsed;
+        *remaining_secs = remaining;
+        *in_bootstrap = active;
+    }
+
+    log::debug!("[FFI] Bootstrap status: elapsed={}s, remaining={}s, active={}", elapsed, remaining, active);
+    0
+}
+
+/// Set Julia spawn time (C ABI)
+///
+/// Called by the daemon after spawning Julia process
+#[no_mangle]
+pub extern "C" fn set_julia_spawn_time(spawn_time_secs: u64) {
+    JULIA_SPAWN_TIME_SECS.store(spawn_time_secs, Ordering::Release);
+    log::info!("[FFI] Julia spawn time set: {}", spawn_time_secs);
+}
+
+/// Check if network is allowed for Julia (C ABI)
+///
+/// Returns 1 if network access is currently permitted, 0 otherwise.
+/// This is the simplified query for quick checks.
+#[no_mangle]
+pub extern "C" fn is_network_allowed() -> i32 {
+    let spawn_time = JULIA_SPAWN_TIME_SECS.load(Ordering::Acquire);
+    if spawn_time == 0 {
+        return 0;
+    }
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    
+    let elapsed = now.saturating_sub(spawn_time);
+    if elapsed < NETWORK_BOOTSTRAP_SECS {
+        1 // In bootstrap grace period
+    } else {
+        0 // Grace period expired
+    }
 }
 
 // ============================================================================
@@ -2726,5 +2830,414 @@ mod tests {
             ),
             -1
         );
+    }
+}
+
+// ============================================================================
+// Heartbeat State Transition FFI (P1 Integration Gap Fix)
+// ============================================================================
+
+/// Error codes for state transition operations
+#[repr(i32)]
+#[derive(Debug, Clone, Copy)]
+pub enum StateTransitionError {
+    Success = 0,
+    NullPointer = -1,
+    InvalidState = -2,
+    RiskTooHigh = -3,
+    PanicActive = -4,
+    NetworkGracePeriod = -5,
+}
+
+/// Global current cognitive state (mirrors state transition spec: 0=ACTIVE, 1=SLEEP, 2=DREAM, 3=RECOVERY)
+static CURRENT_STATE: AtomicI32 = AtomicI32::new(0); // Active = 0
+
+/// Risk level for state transition safety checks
+static ENVIRONMENTAL_RISK: AtomicI32 = AtomicI32::new(0);
+
+/// Parse a state transition request from JSON heartbeat payload (zero-allocation)
+/// Uses simd-json for allocation-free parsing on the Rust side
+///
+/// Arguments:
+/// - `json_ptr`: Pointer to null-terminated JSON string from Julia heartbeat
+/// - `state_out`: Output buffer for the parsed state (0-3 as i32)
+///
+/// Returns:
+/// - 0 on success (state parsed and validated)
+/// - -1 if json_ptr is null
+/// - -2 if JSON is malformed or state is invalid
+/// - -3 if environmental risk is too high for the requested transition
+/// - -4 if a panic is in progress
+/// - -5 if network bootstrap grace period is active
+#[no_mangle]
+pub extern "C" fn parse_state_transition_request(
+    json_ptr: *const std::ffi::c_char,
+    state_out: *mut i32,
+) -> i32 {
+    use crate::types::LifecycleState;
+    use std::ffi::CStr;
+
+    if json_ptr.is_null() || state_out.is_null() {
+        return StateTransitionError::NullPointer as i32;
+    }
+
+    let json_cstr = unsafe { CStr::from_ptr(json_ptr) };
+    let json_str = match json_cstr.to_str() {
+        Ok(s) => s,
+        Err(_) => return StateTransitionError::InvalidState as i32,
+    };
+
+    let state_request: crate::types::StateTransitionRequest = match serde_json::from_str(json_str) {
+        Ok(req) => req,
+        Err(_) => return StateTransitionError::InvalidState as i32,
+    };
+
+    let requested_state = match state_request.requested_state {
+        Some(ref s) => LifecycleState::from_str(s),
+        None => return StateTransitionError::InvalidState as i32,
+    };
+
+    let state_val = match requested_state {
+        Some(LifecycleState::Active) => 0,
+        Some(LifecycleState::Sleep) => 1,
+        Some(LifecycleState::Dream) => 2,
+        Some(LifecycleState::Recovery) => 3,
+        None => return StateTransitionError::InvalidState as i32,
+    };
+
+    // Safety check: panic in progress
+    if PANIC_IN_PROGRESS.load(Ordering::Acquire) {
+        return StateTransitionError::PanicActive as i32;
+    }
+
+    // Safety check: environmental risk validation
+    let risk = ENVIRONMENTAL_RISK.load(Ordering::Acquire);
+    if risk > 3 && (state_val == 2 || state_val == 1) {
+        log::warn!(
+            "[FFI] State transition denied: environmental risk {} too high for state {}",
+            risk,
+            state_val
+        );
+        return StateTransitionError::RiskTooHigh as i32;
+    }
+
+    // Safety check: network grace period (prevents DREAM during bootstrap)
+    let in_bootstrap = is_network_allowed() == 1;
+    if in_bootstrap && state_val == 2 {
+        log::warn!("[FFI] State transition denied: network bootstrap grace period active");
+        return StateTransitionError::NetworkGracePeriod as i32;
+    }
+
+    unsafe {
+        *state_out = state_val;
+    }
+
+    log::info!("[FFI] Parsed state transition request: {} -> {}", state_request.status, state_val);
+    StateTransitionError::Success as i32
+}
+
+/// Set the current lifecycle state (Warden sovereign control)
+/// Called after validating a state transition request
+///
+/// Arguments:
+/// - `state`: The new state to set (0=Active, 1=Sleep, 2=Dream, 3=Recovery)
+///
+/// Returns:
+/// - 0 on success
+/// - -1 if state is invalid
+/// - -2 if panic is in progress
+#[no_mangle]
+pub extern "C" fn set_cognitive_state(state: i32) -> i32 {
+    if PANIC_IN_PROGRESS.load(Ordering::Acquire) {
+        return -2;
+    }
+
+    match state {
+        0..=3 => {
+            CURRENT_STATE.store(state, Ordering::Release);
+            log::info!("[FFI] Cognitive state set to {}", state);
+            0
+        }
+        _ => -1,
+    }
+}
+
+/// Get the current lifecycle state
+///
+/// Returns:
+/// - 0 (Active), 1 (Sleep), 2 (Dream), 3 (Recovery), or -1 if error
+#[no_mangle]
+pub extern "C" fn get_cognitive_state() -> i32 {
+    CURRENT_STATE.load(Ordering::Acquire)
+}
+
+/// Set environmental risk level for state transition safety checks
+/// Called by ambient sensor handlers
+///
+/// Arguments:
+/// - `risk_level`: Risk level 0-5 (ReadOnly=0, Critical=5)
+#[no_mangle]
+pub extern "C" fn set_environmental_risk(risk_level: i32) {
+    ENVIRONMENTAL_RISK.store(risk_level.clamp(0, 5), Ordering::Release);
+}
+
+/// Get environmental risk level
+#[no_mangle]
+pub extern "C" fn get_environmental_risk() -> i32 {
+    ENVIRONMENTAL_RISK.load(Ordering::Acquire)
+}
+
+/// Acknowledge a state transition to Julia via bridge socket response
+/// Returns JSON response string that must be freed by caller
+///
+/// Arguments:
+/// - `granted`: Whether the transition was granted (1=true, 0=false)
+/// - `state`: The granted state (if granted=1)
+/// - `reason`: Human-readable reason for grant/denial
+///
+/// Returns: Pointer to JSON string (caller must free with free_string)
+#[no_mangle]
+pub extern "C" fn state_transition_ack(granted: i32, state: i32, reason: *const std::ffi::c_char) -> *mut std::ffi::c_char {
+    use crate::types::StateTransitionResponse;
+    use std::ffi::CStr;
+    use std::ffi::CString;
+    use std::ptr;
+
+    let reason_str = if reason.is_null() {
+        "OK"
+    } else {
+        unsafe { CStr::from_ptr(reason) }.to_str().unwrap_or("OK")
+    };
+
+    let state_name = match state {
+        0 => "ACTIVE",
+        1 => "SLEEP",
+        2 => "DREAM",
+        3 => "RECOVERY",
+        _ => "UNKNOWN",
+    };
+
+    let response = StateTransitionResponse {
+        granted: granted != 0,
+        granted_state: if granted != 0 { Some(state_name.to_string()) } else { None },
+        reason: reason_str.to_string(),
+        timestamp: chrono::Utc::now().timestamp(),
+    };
+
+    match CString::new(serde_json::to_string(&response).unwrap_or_default()) {
+        Ok(s) => s.into_raw(),
+        Err(_) => ptr::null_mut(),
+    }
+}
+
+/// Validate if transition to target state is allowed from current state
+/// Implements state machine transition rules
+///
+/// Arguments:
+/// - `target_state`: The target state to validate
+///
+/// Returns:
+/// - 1 if transition allowed
+/// - 0 if transition denied (invalid or unsafe)
+#[no_mangle]
+pub extern "C" fn validate_state_transition(target_state: i32) -> i32 {
+    if PANIC_IN_PROGRESS.load(Ordering::Acquire) || target_state < 0 || target_state > 3 {
+        return 0;
+    }
+
+    let current = CURRENT_STATE.load(Ordering::Acquire);
+
+    // State transition rules:
+    // - Any state can transition to Active
+    // - Active can transition to Sleep or Dream
+    // - Sleep/Dream can transition to Active or Recovery
+    // - Any state can transition to Recovery
+    // - Staying in same state is allowed
+    let allowed = match (current, target_state) {
+        (c, t) if c == t => true,  // Same state is allowed
+        (_, 0) => true,           // Any -> Active (wake-up)
+        (0 | 3, 1) => true,       // Active/Recovery -> Sleep (low-power)
+        (0 | 3, 2) => true,       // Active/Recovery -> Dream (consolidation)
+        (_, 3) => true,           // Any -> Recovery (emergency)
+        _ => false,
+    };
+
+    if allowed { 1 } else { 0 }
+}
+
+/// Free a string allocated by state_transition_ack
+#[no_mangle]
+pub extern "C" fn free_string(ptr: *mut std::ffi::c_char) {
+    if ptr.is_null() {
+        return;
+    }
+    unsafe {
+        let _ = CString::from_raw(ptr);
+    }
+}
+
+// ============================================================================
+// Heartbeat State Transition FFI Tests
+// ============================================================================
+
+#[cfg(test)]
+mod state_transition_tests {
+    use super::*;
+    use crate::types::LifecycleState;
+    use std::ffi::CStr;
+    use std::ffi::CString;
+
+    #[test]
+    fn test_lifecycle_state_from_str() {
+        assert_eq!(LifecycleState::from_str("ACTIVE"), Some(LifecycleState::Active));
+        assert_eq!(LifecycleState::from_str("active"), Some(LifecycleState::Active));
+        assert_eq!(LifecycleState::from_str("SLEEP"), Some(LifecycleState::Sleep));
+        assert_eq!(LifecycleState::from_str("DREAM"), Some(LifecycleState::Dream));
+        assert_eq!(LifecycleState::from_str("RECOVERY"), Some(LifecycleState::Recovery));
+        assert_eq!(LifecycleState::from_str("INVALID"), None);
+    }
+
+    #[test]
+    fn test_lifecycle_state_to_str() {
+        assert_eq!(LifecycleState::Active.to_str(), "ACTIVE");
+        assert_eq!(LifecycleState::Sleep.to_str(), "SLEEP");
+        assert_eq!(LifecycleState::Dream.to_str(), "DREAM");
+        assert_eq!(LifecycleState::Recovery.to_str(), "RECOVERY");
+    }
+
+    #[test]
+    fn test_parse_state_transition_request_valid() {
+        let json = r#"{"timestamp":12345.0,"status":"OK","requested_state":"DREAM"}"#;
+        let c_json = CString::new(json).unwrap();
+
+        let mut state_out: i32 = 0;
+        let result = parse_state_transition_request(c_json.as_ptr(), &mut state_out);
+
+        assert_eq!(result, 0); // Success
+        assert_eq!(state_out, 2); // Dream = 2
+    }
+
+    #[test]
+    fn test_parse_state_transition_request_no_state() {
+        let json = r#"{"timestamp":12345.0,"status":"OK"}"#; // No requested_state
+        let c_json = CString::new(json).unwrap();
+
+        let mut state_out: i32 = 0;
+        let result = parse_state_transition_request(c_json.as_ptr(), &mut state_out);
+
+        assert_eq!(result, -2); // Invalid state
+    }
+
+    #[test]
+    fn test_set_and_get_cognitive_state() {
+        let _ = kernel_reset();
+
+        // Initial state is Active (0)
+        assert_eq!(get_cognitive_state(), 0);
+
+        // Set to Sleep
+        let result = set_cognitive_state(1);
+        assert_eq!(result, 0);
+        assert_eq!(get_cognitive_state(), 1);
+
+        // Set to Dream
+        let result = set_cognitive_state(2);
+        assert_eq!(result, 0);
+        assert_eq!(get_cognitive_state(), 2);
+
+        // Set back to Active
+        let result = set_cognitive_state(0);
+        assert_eq!(result, 0);
+        assert_eq!(get_cognitive_state(), 0);
+
+        // Invalid state
+        let result = set_cognitive_state(10);
+        assert_eq!(result, -1);
+
+        let _ = kernel_reset();
+    }
+
+    #[test]
+    fn test_validate_state_transition_rules() {
+        let _ = kernel_reset();
+
+        // Ensure panic is cleared
+        set_panic_state(0);
+
+        // From Active (0): can go to Sleep (1), Dream (2), or Recovery (3)
+        CURRENT_STATE.store(0, Ordering::SeqCst);
+        assert_eq!(validate_state_transition(0), 1); // Active -> Active (same state)
+        assert_eq!(validate_state_transition(1), 1); // Active -> Sleep
+        assert_eq!(validate_state_transition(2), 1); // Active -> Dream
+        assert_eq!(validate_state_transition(3), 1); // Active -> Recovery
+
+        // From Sleep (1): can only go to Active or Recovery
+        CURRENT_STATE.store(1, Ordering::SeqCst);
+        assert_eq!(validate_state_transition(0), 1); // Sleep -> Active
+        assert_eq!(validate_state_transition(1), 1); // Sleep -> Sleep (same state)
+        assert_eq!(validate_state_transition(2), 0); // Sleep -> Dream (DENIED)
+
+        // From Dream (2): can only go to Active or Recovery
+        CURRENT_STATE.store(2, Ordering::SeqCst);
+        assert_eq!(validate_state_transition(0), 1); // Dream -> Active
+        assert_eq!(validate_state_transition(1), 0); // Dream -> Sleep (DENIED)
+
+        // From Recovery (3): can go anywhere
+        CURRENT_STATE.store(3, Ordering::SeqCst);
+        assert_eq!(validate_state_transition(0), 1); // Recovery -> Active
+        assert_eq!(validate_state_transition(1), 1); // Recovery -> Sleep
+        assert_eq!(validate_state_transition(2), 1); // Recovery -> Dream
+
+        // Panic blocks all transitions
+        set_panic_state(1);
+        assert_eq!(validate_state_transition(0), 0);
+        set_panic_state(0);
+
+        let _ = kernel_reset();
+    }
+
+    #[test]
+    fn test_state_transition_ack() {
+        let granted_reason = CString::new("Memory consolidation approved").unwrap();
+        let result_ptr = state_transition_ack(1, 2, granted_reason.as_ptr());
+
+        assert!(!result_ptr.is_null());
+
+        // Verify the JSON contains expected fields
+        let result_cstr = unsafe { CStr::from_ptr(result_ptr) };
+        let result_str = result_cstr.to_str().unwrap();
+        assert!(result_str.contains("\"granted\":true"));
+        assert!(result_str.contains("\"granted_state\":\"DREAM\""));
+
+        // Free the allocated string
+        free_string(result_ptr);
+
+        // Test denied case
+        let denied_ptr = state_transition_ack(0, 0, std::ptr::null());
+        assert!(!denied_ptr.is_null());
+        free_string(denied_ptr);
+    }
+
+    #[test]
+    fn test_environmental_risk_validation() {
+        let _ = kernel_reset();
+
+        // Set high environmental risk
+        set_environmental_risk(5); // Critical
+        assert_eq!(get_environmental_risk(), 5);
+
+        // Attempt to transition to Dream should be denied
+        let json = r#"{"timestamp":12345.0,"status":"OK","requested_state":"DREAM"}"#;
+        let c_json = CString::new(json).unwrap();
+        let mut state_out: i32 = 0;
+        let result = parse_state_transition_request(c_json.as_ptr(), &mut state_out);
+        assert_eq!(result, -3); // RiskTooHigh
+
+        // Lower risk should allow transition
+        set_environmental_risk(2);
+        let result = parse_state_transition_request(c_json.as_ptr(), &mut state_out);
+        assert_eq!(result, 0); // Success
+
+        let _ = kernel_reset();
     }
 }

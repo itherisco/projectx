@@ -271,6 +271,60 @@ impl IpcMessage {
 
 static SEQUENCE_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+// ============================================================================
+// Heartbeat State Transition Types (P1 Integration Gap Fix)
+// ============================================================================
+
+/// Lifecycle state transition request from Julia cognitive core
+/// Mirrors: heartbeat payload with requested_state field
+/// Permitted states: 0=ACTIVE, 1=SLEEP, 2=DREAM, 3=RECOVERY
+#[derive(Clone, Serialize, Deserialize, Debug)]
+pub struct StateTransitionRequest {
+    pub timestamp: f64,
+    pub status: String,
+    pub requested_state: Option<String>,
+}
+
+/// State transition response from Warden to Julia
+#[derive(Clone, Serialize, Deserialize, Debug)]
+pub struct StateTransitionResponse {
+    pub granted: bool,
+    pub granted_state: Option<String>,
+    pub reason: String,
+    pub timestamp: i64,
+}
+
+/// Cognitive lifecycle states (mirrors CognitiveMode from warden.rs)
+#[repr(i32)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
+pub enum LifecycleState {
+    Active = 0,
+    Sleep = 1,
+    Dream = 2,
+    Recovery = 3,
+}
+
+impl LifecycleState {
+    pub fn from_str(s: &str) -> Option<Self> {
+        match s.to_uppercase().as_str() {
+            "ACTIVE" => Some(LifecycleState::Active),
+            "SLEEP" => Some(LifecycleState::Sleep),
+            "DREAM" => Some(LifecycleState::Dream),
+            "RECOVERY" => Some(LifecycleState::Recovery),
+            _ => None,
+        }
+    }
+
+    pub fn to_str(self) -> &'static str {
+        match self {
+            LifecycleState::Active => "ACTIVE",
+            LifecycleState::Sleep => "SLEEP",
+            LifecycleState::Dream => "DREAM",
+            LifecycleState::Recovery => "RECOVERY",
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

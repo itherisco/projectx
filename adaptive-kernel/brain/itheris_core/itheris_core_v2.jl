@@ -43,23 +43,33 @@ const WEIGHT_DECAY_RATE = 1f-4
 mutable struct CircularBuffer{T}
     data::Vector{T}
     head::Int
+    tail::Int
     count::Int
     max_size::Int
 end
 
 CircularBuffer{T}(size::Int) where T =
-    CircularBuffer{T}(Vector{T}(undef, size), 1, 0, size)
+    CircularBuffer{T}(Vector{T}(undef, size), 1, 1, 0, size)
 
 function push_cb!(cb::CircularBuffer, x)
     cb.data[cb.head] = x
-    cb.head = (cb.head % cb.max_size) + 1
-    cb.count = min(cb.count + 1, cb.max_size)
+    cb.head = mod1(cb.head + 1, cb.max_size)
+    if cb.count < cb.max_size
+        cb.count += 1
+    else
+        cb.tail = mod1(cb.tail + 1, cb.max_size)
+    end
 end
 
 function get_batch(cb::CircularBuffer, n::Int)
     n = min(n, cb.count)
-    start_idx = cb.head - n
-    indices = mod.((start_idx:(cb.head-1)) .- 1, cb.max_size) .+ 1
+    if n == 0
+        return cb.data[1:0]
+    end
+    # head points to next write position (1-indexed)
+    # tail points to oldest element
+    # Use mod1 for 1-based indexing to get elements from oldest to newest
+    indices = [mod1(cb.tail + i - 1, cb.max_size) for i in 1:n]
     return cb.data[indices]
 end
 
@@ -757,6 +767,13 @@ function learn!(brain::BrainCore, exp_dict::Dict{String, Any})
     learn!(brain, [experience_obj])
 
     @info "🧠 [LEARNING] Successfully routed Dict payload to ITHERISCore Experience batch."
+end
+
+# Fallback method for unrecognized learn! signatures (test compatibility)
+function learn!(brain::BrainCore, args...; kwargs...)
+    arg_types = typeof.(args)
+    error("learn! method not found for argument types: $arg_types. " *
+          "Expected: (Thought, Dict, Dict, Thought, Float32, Float32) or (Vector{Experience}) or (Dict{String, Any})")
 end
 
 # ============================================================================

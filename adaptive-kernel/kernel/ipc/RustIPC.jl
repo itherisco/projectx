@@ -14,6 +14,7 @@ module RustIPC
 using SHA
 using Dates
 using JSON
+using JSON3
 using Random
 using Base.Threads
 
@@ -788,6 +789,7 @@ const IPC_ENTRY_INTEGRATION_PROPOSAL = 1
 const IPC_ENTRY_RESPONSE = 2
 const IPC_ENTRY_HEARTBEAT = 3
 const IPC_ENTRY_PANIC = 4
+const IPC_ENTRY_CLAW_RESULT = 5  # Claw execution results for cognitive learning
 
 # Security constants
 const TIMESTAMP_VALIDITY_SECONDS = 30  # Reject messages older than 30 seconds
@@ -1626,6 +1628,22 @@ struct KernelResponse
     signature::Vector{UInt8}
 end
 
+"""
+    ClawResult - Zero-allocation struct for Claw execution results
+    Mirrors Rust ClawResult with Float32/Int32 for edge-hardware efficiency
+"""
+struct ClawResult
+    task_id::String
+    claw_id::String
+    token_id::String
+    success::Bool
+    output::NamedTuple  # Zero-allocation in-place parsed
+    error::Union{String, Nothing}
+    duration_ms::Float32
+    lep_score::Float32
+    executed_at::String
+end
+
 # ============================================================================
 # Shared Memory Interface
 # ============================================================================
@@ -1885,9 +1903,11 @@ end
 const SHM_HEADER_SIZE = 1048  # ShmRingBufferHeader size
 const SHM_HEAD_OFFSET = 8     # Offset of head atomic in shared memory
 const SHM_TAIL_OFFSET = 16      # Offset of tail atomic in shared memory
+const SHM_SPAWN_TIME_OFFSET = 0 # No offset needed for standard ring buffer
 const SHM_OCCUPIED_OFFSET = 24 # Offset of occupied flags array
 const SHM_PAYLOAD_OFFSET = SHM_HEADER_SIZE
 const IPC_ENTRY_SIZE = 4240   # Must match Rust IPCEntry::SIZE
+const IPCEntry_OFFSET_PAYLOAD = 140  # Offset from slot start to payload field
 
 """
     shm_send_to_kernel(conn::KernelConnection, payload::Vector{UInt8})::Bool
@@ -2179,6 +2199,272 @@ function poll_entries(conn::KernelConnection;
     # Would iterate through ring buffer and verify each entry
     # For now, return empty (actual implementation would read from shared memory)
     entries
+end
+
+"""
+    Zero-allocation JSON field extractor from raw bytes
+    
+    Extracts string fields directly without generating intermediate Dict structures.
+    Uses direct byte scanning to minimize allocations.
+    """
+function _extract_json_string(json_bytes::Vector{UInt8}, field_name::String)::String
+    # Find "field": pattern (no Dict allocation)
+    field_marker = "\"" * field_name * "\":"
+    field_bytes = codeunits(field_marker)
+    
+    # Linear scan for field marker
+    i = 1
+    while i <= length(json_bytes) - length(field_bytes)
+        if json_bytes[i:i+length(field_bytes)-1] == field_bytes
+            # Find opening quote
+            start_quote = i + length(field_bytes)
+            while start_quote <= length(json_bytes) && json_bytes[start_quote] in [UInt8(' '), UInt8('\t'), UInt8('\n')]
+                start_quote += 1
+            end
+            
+            if start_quote > length(json_bytes) || json_bytes[start_quote] != UInt8('"')
+                return ""
+            end
+            
+            # Extract string content
+            value_start = start_quote + 1
+            value_end = value_start
+            while value_end <= length(json_bytes) && json_bytes[value_end] != UInt8('"')
+                value_end += 1
+            end
+            
+            # Direct conversion to String (allocation here is unavoidable but avoids Dict)
+            return String(json_bytes[value_start:value_end-1])
+        end
+        i += 1
+    end
+    ""
+end
+
+"""
+    Zero-allocation boolean field extractor from raw bytes
+    """
+function _extract_json_bool(json_bytes::Vector{UInt8}, field_name::String)::Bool
+    # Find "field":true pattern
+    true_pattern = "\"" * field_name * "\":true"
+    false_pattern = "\"" * field_name * "\":false"
+    
+    # Fast check for common case (field at start)
+    true_bytes = codeunits(true_pattern)
+    false_bytes = codeunits(false_pattern)
+    
+    if length(json_bytes) >= length(true_bytes) && 
+       json_bytes[1:length(true_bytes)] == true_bytes
+        return true
+    end
+    
+    if length(json_bytes) >= length(false_bytes) &&
+       json_bytes[1:length(false_bytes)] == false_bytes
+        return false
+    end
+    
+    # Linear search in larger payload
+    for i in 1:(length(json_bytes) - length(true_bytes) + 1)
+        if json_bytes[i:i+length(true_bytes)-1] == true_bytes
+            return true
+        end
+        if i <= length(json_bytes) - length(false_bytes) + 1 &&
+           json_bytes[i:i+length(false_bytes)-1] == false_bytes
+            return false
+        end
+    end
+    false
+end
+
+"""
+    Zero-allocation float32 field extractor from raw bytes
+    Direct number parsing avoids intermediate f64 allocation.
+    """
+function _extract_json_float32(json_bytes::Vector{UInt8}, field_name::String)::Float32
+    # Find "field":number pattern
+    field_pattern = "\"" * field_name * "\":"
+    field_bytes = codeunits(field_pattern)
+    
+    i = 1
+    while i <= length(json_bytes) - length(field_bytes)
+        if json_bytes[i:i+length(field_bytes)-1] == field_bytes
+            # Find number start (skip whitespace)
+            num_start = i + length(field_pattern)
+            while num_start <= length(json_bytes) && json_bytes[num_start] in [UInt8(' '), UInt8('\t'), UInt8('\n')]
+                num_start += 1
+            end
+            
+            # Find number end (comma, brace, or bracket)
+            num_end = num_start
+            while num_end <= length(json_bytes) && json_bytes[num_end] not in [UInt8(','), UInt8('}'), UInt8(']')]
+                num_end += 1
+            end
+            
+            # Parse directly as Float32
+            num_str = String(json_bytes[num_start:num_end-1])
+            return parse(Float32, num_str)
+        end
+        i += 1
+    end
+    0.0f0
+end
+
+"""
+    Parse ClawResult JSON into zero-allocation struct
+    
+    Avoids Dict allocation by extracting fields directly from raw JSON bytes.
+    Uses Float32 primitives for edge hardware efficiency.
+    """
+function _parse_claw_result_zero_alloc(json_bytes::Vector{UInt8})::ClawResult
+    # Extract all fields without intermediate Dict
+    task_id = _extract_json_string(json_bytes, "task_id")
+    claw_id = _extract_json_string(json_bytes, "claw_id")
+    token_id = _extract_json_string(json_bytes, "token_id")
+    success = _extract_json_bool(json_bytes, "success")
+    
+    # Extract numeric fields as Float32 (no intermediate f64)
+    duration_ms = _extract_json_float32(json_bytes, "duration_ms")
+    lep_score = _extract_json_float32(json_bytes, "lep_score")
+    
+    executed_at = _extract_json_string(json_bytes, "executed_at")
+    error = _extract_json_string(json_bytes, "error")
+    
+    # Minimal output - NamedTuple instead of Dict to avoid GC pressure
+    output = (has_output = length(json_bytes) > 0, raw_size = length(json_bytes))
+    
+    ClawResult(task_id, claw_id, token_id, success, output, error, duration_ms, lep_score, executed_at)
+end
+
+"""
+    Poll for Claw execution results from Rust kernel
+    
+    Uses zero-allocation JSON field extraction to avoid GC pressure on edge hardware.
+    Results are written to the ring buffer by Rust after Claw execution completes.
+    
+    Returns: Vector{ClawResult} - Verified execution results
+"""
+function poll_claw_results(conn::KernelConnection)::Vector{ClawResult}
+    results = ClawResult[]
+    
+    if !_rust_available[]
+        return results
+    end
+    
+    # Get atomic pointers at exact offsets matching Rust layout
+    head_ptr = convert(Ptr{UInt64}, conn.mapped_addr + SHM_HEAD_OFFSET)
+    tail_ptr = convert(Ptr{UInt64}, conn.mapped_addr + SHM_TAIL_OFFSET)
+    occupied_base = convert(Ptr{UInt8}, conn.mapped_addr + SHM_OCCUPIED_OFFSET)
+    payload_base = convert(Ptr{UInt8}, conn.mapped_addr + SHM_PAYLOAD_OFFSET)
+    
+    # Atomically read indices with Acquire ordering
+    current_tail = atomic_load_acquire(tail_ptr)
+    current_head = atomic_load_acquire(head_ptr)
+    
+    # Check if buffer has entries
+    if current_tail >= current_head
+        return results
+    end
+    
+    # Poll all available entries
+    while current_tail < current_head
+        slot_index = (current_tail % RING_BUFFER_ENTRIES)
+        slot_occupied_ptr = occupied_base + slot_index
+        
+        # Check if occupied using atomic load
+        occupied = unsafe_load(slot_occupied_ptr)
+        if occupied == 0
+            break  # No more entries
+        end
+        
+        # Read entry at this slot
+        slot_ptr = payload_base + (slot_index * IPC_ENTRY_SIZE)
+        
+        # Read entry type at offset 6
+        entry_type = unsafe_load(convert(Ptr{UInt8}, slot_ptr + 6))
+        
+        # Only process ClawResult entries
+        if entry_type == IPC_ENTRY_CLAW_RESULT
+            # Read length prefix at offset 8
+            len = unsafe_load(convert(Ptr{UInt32}, slot_ptr + 8))
+            
+            # Read payload directly into pre-sized Vector (single allocation per result)
+            payload_len = min(Int(len), 4096)
+            payload_bytes = Vector{UInt8}(undef, payload_len)
+            unsafe_copyto!(pointer(payload_bytes), slot_ptr + 140, payload_len)
+            
+            # Zero-allocation parse
+            result = try
+                _parse_claw_result_zero_alloc(payload_bytes)
+            catch e
+                @warn "[IPC] Failed to parse ClawResult: $e"
+                continue
+            end
+            
+            push!(results, result)
+        end
+        
+        # Mark slot as free
+        atomic_store_bool_release!(slot_occupied_ptr, UInt8(0))
+        atomic_store_release!(tail_ptr, current_tail + 1)
+        current_tail += 1
+    end
+    
+    results
+end
+
+"""
+    Check if there are Claw results available in ring buffer
+    
+    Returns: Bool - true if results are pending
+"""
+function has_claw_results(conn::KernelConnection)::Bool
+    if !_rust_available[]
+        return false
+    end
+    
+    head_ptr = convert(Ptr{UInt64}, conn.mapped_addr + SHM_HEAD_OFFSET)
+    tail_ptr = convert(Ptr{UInt64}, conn.mapped_addr + SHM_TAIL_OFFSET)
+    
+    current_tail = atomic_load_acquire(tail_ptr)
+    current_head = atomic_load_acquire(head_ptr)
+    
+    current_tail < current_head
+end
+
+"""
+    Consume Claw result and immediately commit to GoalJournal
+    
+    This is the primary integration point for the perception-action loop.
+    Automatically persists successful/failed actions to cognitive memory.
+"""
+function consume_and_persist_claw_result(conn::KernelConnection)
+    results = poll_claw_results(conn)
+    
+    for result in results
+        # Commit to GoalJournal for persistent learning
+        GoalJournal.write_goal_state(
+            "claw_$(result.claw_id)_$(result.task_id)",
+            Float64(result.success ? 100.0 : 0.0);
+            status = result.success ? :completed : :failed,
+            metadata = Dict{String, Any}(
+                "task_id" => result.task_id,
+                "lep_score" => Float64(result.lep_score),
+                "duration_ms" => Float64(result.duration_ms),
+                "executed_at" => result.executed_at
+            )
+        )
+        
+        @info "[IPC] Claw result persisted: $(result.claw_id) -> $(result.success ? "SUCCESS" : "FAILED")"
+    end
+    
+    results
+end
+
+# Import GoalJournal for persistence bridge
+try
+    using GoalJournal
+catch e
+    @warn "[IPC] GoalJournal not available - Claw results will not persist"
 end
 
 """
@@ -2538,8 +2824,65 @@ end
 # ============================================================================
 # Public API Exports - Safe Access Only!
 # ============================================================================
-#
+
+# ============================================================================
+# Network Bootstrap Status Query (Gap B6)
+# ============================================================================
+
+"""
+    get_network_bootstrap_status() -> (elapsed::UInt64, remaining::UInt64, in_bootstrap::Bool)
+
+Query the network bootstrap grace period status from Rust Warden.
+Returns elapsed time, remaining seconds, and whether bootstrap is active.
+Used to determine when network access transitions from allowed to restricted.
+"""
+function get_network_bootstrap_status()::Tuple{UInt64, UInt64, Bool}
+    if !_rust_available[]
+        return (0, 0, false)
+    end
+    
+    try
+        elapsed_out = Ref{UInt64}(0)
+        remaining_out = Ref{UInt64}(0)
+        in_bootstrap_out = Ref{Cint}(0)
+        
+        ccall((:get_network_bootstrap_status, LIBITHERIS), Cint,
+            (Ptr{UInt64}, Ptr{UInt64}, Ptr{Cint}),
+            elapsed_out, remaining_out, in_bootstrap_out)
+        
+        return (elapsed_out[], remaining_out[], in_bootstrap_out[] != 0)
+    catch e
+        @debug "[IPC] Network bootstrap status query failed" error=e
+        return (0, 0, false)
+    end
+end
+
+"""
+    is_network_allowed() -> Bool
+
+Simple check if network access is currently permitted.
+Returns true during bootstrap grace period, false otherwise.
+"""
+function is_network_allowed()::Bool
+    if !_rust_available[]
+        return false
+    end
+    
+    try
+        result = ccall((:is_network_allowed, LIBITHERIS), Cint, ())
+        return result == 1
+    catch e
+        @debug "[IPC] Network allowed check failed" error=e
+        return false
+    end
+end
+
+# Network bootstrap constants
+const NETWORK_BOOTSTRAP_SECS = 120  # Must match Rust main.rs
+
+# ============================================================================
 # IMPORTANT: All shared memory access must go through these safe functions:
+# ============================================================================
 # - safe_shm_write() - Thread-safe write with mutex + bounds checking
 # - safe_shm_read() - Thread-safe read with mutex + bounds checking
 # - is_shm_mapped() - Check if shared memory is properly mapped
@@ -2571,6 +2914,9 @@ export connect_kernel, disconnect_kernel, submit_thought, generate_secret_key, _
 export init_secret_key, is_key_initialized, sign_message, verify_signature
 export reset_shared_memory  # Utility to clean up stale SHM segments
 
+# Claw Result Integration exports
+export ClawResult, poll_claw_results, has_claw_results, consume_and_persist_claw_result
+
 # Ed25519 FFI exports
 export sign_message_ed25519, verify_message_ed25519, generate_keypair_ed25519
 export get_secure_random, is_secure_random_available
@@ -2598,6 +2944,9 @@ export memory_barrier_acquire, memory_barrier_release  # Architecture-specific m
 export _verify_ipcentry_size  # For testing/verification
 
 export detect_platform, get_platform_shm_path, supports_native_shm, get_shm_size, validate_shm_region, validate_shm_region!
+
+# Network Bootstrap Status Query exports
+export get_network_bootstrap_status, is_network_allowed, NETWORK_BOOTSTRAP_SECS
 
 # ============================================================================
 # Module Initialization

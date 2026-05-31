@@ -165,7 +165,7 @@ pub struct TaskRequest {
     pub context: serde_json::Value,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct ClawResult {
     pub task_id: String,
     pub claw_id: String,
@@ -450,6 +450,21 @@ impl Orchestrator {
             result.success,
             result.lep_score,
         );
+
+        // Step 8: Notify Julia of Claw result via shared memory
+        // This closes the perception-action loop for cognitive learning
+        let result_json = serde_json::to_string(&result).map_err(|e| {
+            log::warn!("Failed to serialize ClawResult for IPC: {}", e);
+            format!("ClawResult serialization failed: {}", e)
+        })?;
+
+        // Call FFI to write result to shared memory ring buffer
+        let result_cstr = std::ffi::CString::new(result_json.as_str())
+            .map_err(|e| format!("CString conversion failed: {}", e))?;
+
+        crate::shared_memory::shm_notify_claw_result(result_cstr.as_ptr());
+
+        log::info!("[IPC] Claw result routed to Julia via shared memory");
 
         Ok(result)
     }
