@@ -116,6 +116,7 @@ function convert_jarvis_proposal_to_integration(
     risk_float = proposal.risk isa Float32 ? proposal.risk : _cached_parse_risk_string(string(proposal.risk))
     return IntegrationActionProposal(
         proposal.capability_id,
+        proposal.priority,                  # REQUIRED LEP METRIC
         proposal.confidence,
         proposal.predicted_cost,
         proposal.predicted_reward,
@@ -136,6 +137,7 @@ function convert_jarvis_proposal_to_integration(
     end
     
     capability_id = getfield(proposal, :capability_id)
+    priority = hasfield(typeof(proposal), :priority) ? Float32(proposal.priority) : 0.5f0
     confidence = Float32(proposal.confidence)
     predicted_cost = Float32(proposal.predicted_cost)
     predicted_reward = Float32(proposal.predicted_reward)
@@ -144,7 +146,7 @@ function convert_jarvis_proposal_to_integration(
     impact = hasfield(typeof(proposal), :impact_estimate) ? Float32(proposal.impact_estimate) : 0.5f0
     
     return IntegrationActionProposal(
-        capability_id, confidence, predicted_cost, predicted_reward, risk_float;
+        capability_id, priority, confidence, predicted_cost, predicted_reward, risk_float;
         reasoning=reasoning, impact=impact
     )
 end
@@ -172,6 +174,7 @@ function convert_shared_proposal_to_integration(
     risk_float = proposal.risk isa Float32 ? proposal.risk : _cached_parse_risk_string(string(proposal.risk))
     return IntegrationActionProposal(
         proposal.capability_id,
+        proposal.priority,                  # REQUIRED LEP METRIC
         proposal.confidence,
         proposal.predicted_cost,
         proposal.predicted_reward,
@@ -184,8 +187,10 @@ function convert_shared_proposal_to_integration(
     proposal::Any
 )::IntegrationActionProposal
     risk_float = proposal.risk isa String ? _cached_parse_risk_string(proposal.risk) : Float32(proposal.risk)
+    priority = hasfield(typeof(proposal), :priority) ? Float32(proposal.priority) : 0.5f0
     return IntegrationActionProposal(
         proposal.capability_id,
+        priority,                         # REQUIRED LEP METRIC
         proposal.confidence,
         proposal.predicted_cost,
         proposal.predicted_reward,
@@ -252,6 +257,7 @@ function convert_from_integration(
 )::SharedTypes.ActionProposal
     return SharedTypes.ActionProposal(
         proposal.capability_id,
+        proposal.priority,              # REQUIRED LEP METRIC
         proposal.confidence,
         proposal.predicted_cost,
         proposal.predicted_reward,

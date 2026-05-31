@@ -32,6 +32,7 @@ export ActionProposal, Goal, GoalState, Thought, ReflectionEvent, IntentVector, 
 """
 struct ActionProposal
     capability_id::String
+    priority::Float32       # REQUIRED LEP METRIC: hierarchical importance of the goal
     confidence::Float32
     predicted_cost::Float32
     predicted_reward::Float32
@@ -41,6 +42,7 @@ struct ActionProposal
     # Inner constructor with validation - SECURITY FIX for Vulnerability #1 & #2
     function ActionProposal(
         cap_id::String,
+        priority::Float32,       # REQUIRED LEP METRIC
         confidence::Float32,
         cost::Float32,
         reward::Float32,
@@ -48,6 +50,7 @@ struct ActionProposal
         reasoning::String
     )
         # Validate Float32 fields
+        _validate_float32_bounds(priority, "priority", 0.0f0, 1.0f0)
         _validate_float32_bounds(confidence, "confidence", 0.0f0, 1.0f0)
         _validate_float32_bounds(cost, "predicted_cost", 0.0f0, Inf32)
         _validate_float32_bounds(reward, "predicted_reward", 0.0f0, 1.0f0)
@@ -56,8 +59,8 @@ struct ActionProposal
         if risk isa Float32
             _validate_float32_bounds(risk, "risk", 0.0f0, 1.0f0)
         end
-        
-        new(cap_id, confidence, cost, reward, risk, reasoning)
+
+        new(cap_id, priority, confidence, cost, reward, risk, reasoning)
     end
 end
 
@@ -122,8 +125,32 @@ function get_risk_value(proposal::ActionProposal)::Float32
     end
 end
 
-# Constructor for backward compatibility (Julia auto-generates positional constructor)
-# Removed redundant recursive constructor that caused StackOverflow
+# Constructor for backward compatibility - accepts legacy 6-arg signature
+# Maps legacy args: (cap_id, confidence, cost, reward, risk, reasoning) 
+# to new signature: (cap_id, priority, confidence, cost, reward, risk, reasoning)
+function ActionProposal(
+    cap_id::String,
+    confidence::Float32,
+    cost::Float32,
+    reward::Float32,
+    risk::Union{Float32, String},
+    reasoning::String
+)
+    return ActionProposal(cap_id, 0.5f0, confidence, cost, reward, risk, reasoning)
+end
+
+# Constructor with explicit priority keyword (for explicit LEP metric setting)
+function ActionProposal(
+    cap_id::String,
+    confidence::Float32,
+    cost::Float32,
+    reward::Float32,
+    risk::Union{Float32, String},
+    reasoning::String,
+    priority::Float32 = 0.5f0
+)
+    return ActionProposal(cap_id, priority, confidence, cost, reward, risk, reasoning)
+end
 
 # ============================================================================
 # Goal - Represents an objective for the kernel (IMMUTABLE - Phase 3)
@@ -401,6 +428,7 @@ end
 struct IntegrationActionProposal
     id::UUID
     capability_id::String
+    priority::Float32        # REQUIRED LEP METRIC: hierarchical importance
     confidence::Float32
     predicted_cost::Float32
     predicted_reward::Float32
@@ -414,6 +442,7 @@ end
 # Constructor with auto-generated UUID and validation
 function IntegrationActionProposal(
     capability_id::String,
+    priority::Float32,        # REQUIRED LEP METRIC
     confidence::Float32,
     cost::Float32,
     reward::Float32,
@@ -423,6 +452,7 @@ function IntegrationActionProposal(
     domain::IPCDomain = ACTION_DOMAIN  # Default to action domain
 )::IntegrationActionProposal
     # Validate all Float32 fields - SECURITY FIX for Vulnerability #1 & #2
+    _validate_float32_bounds(priority, "priority", 0.0f0, 1.0f0)
     _validate_float32_bounds(confidence, "confidence", 0.0f0, 1.0f0)
     _validate_float32_bounds(cost, "predicted_cost", 0.0f0, Inf32)
     _validate_float32_bounds(reward, "predicted_reward", 0.0f0, 1.0f0)
@@ -432,6 +462,7 @@ function IntegrationActionProposal(
     return IntegrationActionProposal(
         uuid4(),
         capability_id,
+        priority,
         confidence,
         cost,
         reward,
@@ -442,6 +473,21 @@ function IntegrationActionProposal(
         domain
     )
 end
+
+# Backward compatibility: constructor without priority (defaults to 0.5f0)
+IntegrationActionProposal(
+    capability_id::String,
+    confidence::Float32,
+    cost::Float32,
+    reward::Float32,
+    risk::Float32;
+    reasoning::String = "",
+    impact::Float32 = 0.5f0,
+    domain::IPCDomain = ACTION_DOMAIN
+) = IntegrationActionProposal(
+    capability_id, 0.5f0, confidence, cost, reward, risk;
+    reasoning = reasoning, impact = impact, domain = domain
+)
 
 """
     IntegrationObservation - Typed observation for integration (replaces Dict{String, Any})

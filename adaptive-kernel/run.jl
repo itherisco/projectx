@@ -291,8 +291,8 @@ safe_include("SharedTypes", "src/SharedTypes/types.jl")
 # 2. COGNITIVE MODULES
 safe_include("Kernel", "kernel/Kernel.jl")
 safe_include("PolicyChecker", "security/PolicyChecker.jl")
-# safe_include("ConsciousnessMetrics", "cognition/consciousness/ConsciousnessMetrics.jl")
-# safe_include("ConsciousnessTelemetry", "cognition/consciousness/ConsciousnessTelemetry.jl")
+safe_include("ConsciousnessMetrics", "cognition/consciousness/ConsciousnessMetrics.jl")
+safe_include("ConsciousnessTelemetry", "cognition/consciousness/ConsciousnessTelemetry.jl")
 safe_include("SovereignReasoning", "kernel/ipc/SovereignReasoning.jl")
 safe_include("ChatProtocol", "kernel/ipc/ChatProtocol.jl")
 safe_include("MetacognitiveVetoGate", "kernel/metacognition/MetacognitiveVetoGate.jl")
@@ -441,14 +441,14 @@ using .LocalLLMBridge
 using .LocalInferenceEngine
 using .Kernel
 using .PolicyChecker
+using .ConsciousnessMetrics
+using .ConsciousnessTelemetry
 using .LinguisticInterface
 using .MissionDecomposer
 using .MetacognitiveVetoGate
 using .SuperNanoEngine
 using .OnlineLearning
 using .GoalExecutor
-# using .ConsciousnessMetrics
-# using .ConsciousnessTelemetry
 # using .IoTBridge  # Disabled
 # using .PerceptionStream  # Disabled
 using .CognitiveRuntime
@@ -489,9 +489,6 @@ function integrated_main()
     ))
     ctx = CognitiveContext(kernel)
     println("[DEBUG] Kernel initialized")
-    
-    # Initialize Metacognitive Veto Gate state
-    metacog_state = MetacognitiveVetoGate.MetacognitiveState()
     
     # Initialize SuperNano Engine if in supernano mode
     execution_mode = get(ENV, "ITHERIS_EXECUTION_MODE", "supernano")
@@ -787,6 +784,11 @@ try
     println("[Daemon] Entering main loop...")
     println("[Daemon] Press Ctrl+C to stop\n")
 
+    # Initialize consciousness metrics and telemetry for broadcast
+    consciousness_metrics, context_tracker = ConsciousnessMetrics.create_default_metrics()
+    sovereign_telemetry = ConsciousnessTelemetry.SovereignTelemetry()
+    ConsciousnessTelemetry.start_sovereign_telemetry!(sovereign_telemetry, consciousness_metrics, context_tracker)
+
     exit_code = 0
     try
         while !SHUTDOWN_FLAG[]
@@ -803,17 +805,25 @@ try
 
             # 2. TELEMETRY / HEARTBEAT (Metabolic IPC Optimization)
             try
-                # Re-use the existing request_buffer from runtime_state to avoid allocations
-                take!(runtime_state.request_buffer)
-                JSON3.write(runtime_state.request_buffer, (
-                    intent = "heartbeat",
-                    target = "warden",
-                    requested_by = "julia_heartbeat",
-                    params = (cycle = ctx.cycle_count, status = "nominal")
-                ))
-                SocketConnector.send_raw_action(take!(runtime_state.request_buffer), socket_state)
+                # Update consciousness metrics with current perception state
+                if consciousness_metrics !== nothing && runtime_state.perception !== nothing
+                    # Use NamedTuple for zero-allocation telemetry broadcast
+                    take!(runtime_state.request_buffer)
+                    JSON3.write(runtime_state.request_buffer, (
+                        intent = "consciousness_telemetry",
+                        target = "warden",
+                        requested_by = "julia_brain",
+                        params = (
+                            phi = runtime_state.perception.phi,
+                            mcai = runtime_state.perception.mcai,
+                            cycle = ctx.cycle_count,
+                            status = "nominal"
+                        )
+                    ))
+                    SocketConnector.send_raw_action(take!(runtime_state.request_buffer), socket_state)
+                end
             catch e
-                @debug "Heartbeat failed - warden might be busy" error=e
+                @debug "Telemetry broadcast failed - warden might be busy" error=e
             end
 
             # Metabolic Governor: Dynamic memory check and throttling

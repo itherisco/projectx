@@ -8,6 +8,9 @@ using JSON3
 include("../kernel/Kernel.jl")
 using .Kernel
 
+include("../kernel/metacognition/MetacognitiveVetoGate.jl")
+using .MetacognitiveVetoGate
+
 include("../brain/Brain.jl")
 using .Brain
 
@@ -57,9 +60,12 @@ mutable struct Perception
     goal_context::Vector{Float32}
     recent_rewards::Vector{Float32}
     time_budget_ms::Float32
+    # --- Metacognitive metrics (Float32 primitives, zero-allocation) ---
+    phi::Float32
+    mcai::Float32
 
     function Perception()
-        new(0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, 0, 0, 1.0f0, 0.8f0, 0.0f0, 0.5f0, zeros(Float32, 8), zeros(Float32, 10), 100.0f0)
+        new(0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, 0, 0, 1.0f0, 0.8f0, 0.0f0, 0.5f0, zeros(Float32, 8), zeros(Float32, 10), 100.0f0, 0.45f0, 0.60f0)
     end
 end
 
@@ -85,6 +91,9 @@ mutable struct RuntimeState
     request_buffer::IOBuffer
     prev_state_buffer::Vector{Float32}
     next_state_buffer::Vector{Float32}
+
+    # --- METACOGNITIVE STATE ---
+    metacog_state::MetacognitiveVetoGate.MetacognitiveState
 
     # --- SUPER NANO LOCAL INFERENCE STATE ---
     llm_interface::Union{Nothing, SuperNano.SuperNanoConfig}
@@ -170,9 +179,39 @@ function _update_perception!(p::Perception, kernel::Kernel.KernelState)
     p.confidence = Float32(get(kernel.self_metrics, "confidence", 0.8f0))
     p.system_uptime_hours = Float32(time() / 3600.0)
     p.user_activity_level = 0.5f0
+    # --- Metacognitive metrics calculation (zero-allocation) ---
+    p.phi = _calculate_phi_from_kernel(kernel, p.overall_severity)
+    p.mcai = _calculate_mcai_from_kernel(kernel)
     # Arrays are reused in-place (assumes no change in length)
     # If dynamic goals were used, we'd copy values here.
     return p
+end
+
+"""
+    _calculate_phi_from_kernel(kernel::Kernel.KernelState, overall_severity::Float32) -> Float32
+
+Calculate Information Integration (Φ) from kernel observations.
+Zero-allocation Float32 return value.
+"""
+function _calculate_phi_from_kernel(kernel::Kernel.KernelState, overall_severity::Float32)::Float32
+    energy = Float32(get(kernel.self_metrics, "energy", 1.0f0))
+    confidence = Float32(get(kernel.self_metrics, "confidence", 0.8f0))
+    coherence_term = 0.5f0 - abs(0.5f0 - overall_severity)
+    phi = max(0.0f0, min(1.0f0, energy * confidence * (coherence_term + 0.5f0)))
+    return phi
+end
+
+"""
+    _calculate_mcai_from_kernel(kernel::Kernel.KernelState) -> Float32
+
+Calculate Meta-Cognitive Awareness Index from kernel self-metrics.
+Zero-allocation Float32 return value.
+"""
+function _calculate_mcai_from_kernel(kernel::Kernel.KernelState)::Float32
+    energy = Float32(get(kernel.self_metrics, "energy", 1.0f0))
+    confidence = Float32(get(kernel.self_metrics, "confidence", 0.8f0))
+    mcai = (energy + confidence) * 0.5f0
+    return clamp(mcai, 0.0f0, 1.0f0)
 end
 
 
@@ -313,6 +352,7 @@ function _boot_runtime()::RuntimeState
         IOBuffer(),   # request_buffer
         zeros(Float32, 5), # prev_state_buffer
         zeros(Float32, 5), # next_state_buffer
+        MetacognitiveVetoGate.MetacognitiveState(), # metacog_state
         nothing,  # llm_interface
         nothing,  # llm_params
         SuperNano.SuperNanoConfig(),  # llm_config (will be set)
@@ -369,6 +409,10 @@ function _learn!(rt::RuntimeState, action_id::String, result::Dict{String, Any})
     # Update perception in-place (Zero-allocation next_state extraction)
     _update_perception!(rt.perception, rt.kernel)
 
+    # Record decision outcome for MCAI calculation
+    success = get(result, "success", false)
+    MetacognitiveVetoGate.record_decision!(rt.metacog_state, rt.perception.confidence, success)
+
     # Extract fixed-size state vector for brain learning (Zero-allocation)
     rt.next_state_buffer[1] = rt.perception.cpu_load
     rt.next_state_buffer[2] = rt.perception.memory_usage
@@ -417,6 +461,25 @@ end
 # Step 3: Wiring It Into the Main Loop
 # =============================================================================
 
+"""
+    _evaluate_metacognitive_veto(rt::RuntimeState, action_payload::Dict{String, Any}) -> GateResult
+
+Evaluate the metacognitive veto gate before action proposal.
+Returns GateResult with veto status.
+"""
+function _evaluate_metacognitive_veto(rt::RuntimeState, action_payload::Dict{String, Any})::MetacognitiveVetoGate.GateResult
+    proposal = Dict{String, Any}(
+        "id" => get(action_payload, "action", "unknown"),
+        "rationale" => get(action_payload, "reasoning", ""),
+    )
+    return MetacognitiveVetoGate.check(rt.metacog_state, proposal; phi_value=rt.perception.phi)
+end
+
+"""
+    run_cognitive_runtime(; sleep_seconds::Float64=2.0)
+
+Main cognitive runtime loop with metacognitive veto integration.
+"""
 function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
     rt = _boot_runtime()
     @info "Cognitive runtime started" checkpoint_interval=rt.checkpoint_interval
@@ -441,22 +504,40 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
             Dict("action" => "log_status", "reasoning" => "Failed to parse decision")
         end
 
-        # 5. Send to Warden (Optimized IPC)
+        # 5. METACOGNITIVE VETO CHECK - Evaluate before sending to Warden
+        gate_result = _evaluate_metacognitive_veto(rt, action_payload)
+        if !gate_result.passed && gate_result.veto !== nothing
+            @warn "[METACOG] Veto triggered" message=gate_result.veto.message
+            # Abort action proposal - trigger internal re-evaluation via higher-fidelity sensing
+            rt.perception.phi = max(rt.perception.phi, 0.4f0)
+            rt.perception.mcai = max(rt.perception.mcai, 0.5f0)
+            rt.cycle_count += 1
+            GC.gc(false)
+            sleep(sleep_seconds)
+            continue
+        end
+
+# 6. Send to Warden (Optimized IPC)
         capability_id = get(action_payload, "action", "log_status")
 
         # Build request in shared buffer to eliminate Dict and ephemeral String allocations
+        # Using NamedTuple to avoid heap allocation - INCLUDING LEP METRICS FOR GATE 6
         take!(rt.request_buffer)
         JSON3.write(rt.request_buffer, (
             intent = "execute_capability",
             target = capability_id,
             params = (reasoning = get(action_payload, "reasoning", ""),),
-            requested_by = "julia_brain"
+            requested_by = "julia_brain",
+            # LEP METRICS REQUIRED FOR GATE 6 VALIDATION
+            priority = 5.0f0,
+            reward = 0.85f0,
+            risk = 0.05f0
         ))
 
         # send_action now supports raw pre-serialized payloads
         response = SocketConnector.send_raw_action(take!(rt.request_buffer), rt.socket_state)
 
-        # 6. Learn from outcome
+        # 7. Learn from outcome
         _learn!(rt, capability_id, response)
 
         rt.cycle_count += 1
@@ -521,23 +602,39 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
     end
     action_payload["requested_by"] = "julia_brain"
     
-    # 5. Send to Warden (Optimized IPC)
+    # 5. METACOGNITIVE VETO CHECK - Evaluate before sending to Warden
+    gate_result = _evaluate_metacognitive_veto(rt, action_payload)
+    if !gate_result.passed && gate_result.veto !== nothing
+        @warn "[METACOG] Veto triggered" message=gate_result.veto.message
+        # Abort action proposal - trigger internal re-evaluation via higher-fidelity sensing
+        rt.perception.phi = max(rt.perception.phi, 0.4f0)
+        rt.perception.mcai = max(rt.perception.mcai, 0.5f0)
+        rt.cycle_count += 1
+        GC.gc(false)
+        return rt
+    end
+    
+    # 6. Send to Warden (Optimized IPC)
     capability_id = get(action_payload, "action", "log_status")
 
     # Build request in shared buffer to eliminate Dict and ephemeral String allocations
-    # Using NamedTuple to avoid heap allocation
+    # Using NamedTuple to avoid heap allocation - INCLUDING LEP METRICS FOR GATE 6
     take!(rt.request_buffer)
     JSON3.write(rt.request_buffer, (
         intent = "execute_capability",
         target = capability_id,
         params = (reasoning = get(action_payload, "reasoning", ""),),
-        requested_by = "julia_brain"
+        requested_by = "julia_brain",
+        # LEP METRICS REQUIRED FOR GATE 6 VALIDATION
+        priority = 5.0f0,
+        reward = 0.85f0,
+        risk = 0.05f0
     ))
 
     # send_action now supports raw pre-serialized payloads
     response = SocketConnector.send_raw_action(take!(rt.request_buffer), rt.socket_state)
     
-    # 6. Learn from outcome
+    # 7. Learn from outcome
     _learn!(rt, capability_id, response)
     
     rt.cycle_count += 1

@@ -337,8 +337,10 @@ function dispatch_to_warden(conn::MultiplexedConnection, proposal::IntegrationAc
         "intent" => "execute_capability",
         "target" => proposal.capability_id,
         "params" => Dict("reasoning" => proposal.reasoning),
+        "priority" => proposal.priority,      # REQUIRED LEP METRIC
+        "reward" => proposal.predicted_reward, # REQUIRED LEP METRIC
+        "risk" => proposal.risk,              # REQUIRED LEP METRIC
         "confidence" => proposal.confidence,
-        "risk" => proposal.risk,
         "requested_by" => "julia_multiplexed"
     ))
     
@@ -828,6 +830,9 @@ function send_action(action::Dict{String, Any}, socket_state::SocketState)::Dict
             "intent" => string(get(action, "intent", "execute_capability")),
             "target" => string(get(action, "target", "")),
             "params" => get(action, "params", Dict{String, Any}()),
+            "priority" => Float32(get(action, "priority", 0.5f0)),      # REQUIRED LEP METRIC
+            "reward" => Float32(get(action, "reward", 0.5f0)),          # REQUIRED LEP METRIC
+            "risk" => Float32(get(action, "risk", 0.3f0)),              # REQUIRED LEP METRIC
             "requested_by" => get(action, "requested_by", "julia_brain"),
         )
         if haskey(action, "flow_token") && get(action, "flow_token", nothing) !== nothing

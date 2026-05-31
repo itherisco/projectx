@@ -1,4 +1,4 @@
-raw"""
+"""
 # ConsciousnessMetrics.jl
 
 Module for quantifying consciousness-like properties in the ITHERIS + JARVIS cognitive architecture.
@@ -24,7 +24,7 @@ Module for quantifying consciousness-like properties in the ITHERIS + JARVIS cog
 ## References
 - Integrated Information Theory (IIT): Tononi, G. (2004)
 - Global Workspace Theory: Baars, B. J. (1997)
-raw"""
+"""
 module ConsciousnessMetrics
 
 using Dates
@@ -37,10 +37,12 @@ using Statistics
 # ============================================================================
 # CORE DATA STRUCTURES
 # ============================================================================
+# CORE DATA STRUCTURES
+# ============================================================================
 
-raw"""
+"""
     ConsciousnessSnapshot - Complete consciousness state at a point in time
-raw"""
+"""
 struct ConsciousnessSnapshot
     timestamp::DateTime
     cycle_number::Int64
@@ -103,9 +105,9 @@ struct ConsciousnessSnapshot
     end
 end
 
-raw"""
+"""
     ConsciousnessMetricsState - Collector and aggregator for consciousness metrics
-raw"""
+"""
 mutable struct ConsciousnessMetricsState
     # Configuration
     history_size::Int              # Number of snapshots to retain
@@ -149,9 +151,9 @@ mutable struct ConsciousnessMetricsState
     end
 end
 
-raw"""
+"""
     ContextTracker - Tracks consciousness-relevant context across turns
-raw"""
+"""
 mutable struct ContextTracker
     # Conversation-level tracking
     conversation_id::String
@@ -195,7 +197,7 @@ end
 # CATEGORY 1: INFORMATION INTEGRATION MEASUREMENT
 # ============================================================================
 
-raw"""
+"""
     calculate_phi(proposals, decision) -> Float32
 
 Approximation of Integrated Information Theory's Phi metric.
@@ -212,7 +214,7 @@ Range: [0.0, 1.0]
 - Φ 0.2-0.5: Moderate integration (normal operation)
 - Φ 0.5-0.8: High integration (rich internal coordination)
 - Φ > 0.8: Very high integration (optimal consciousness-like state)
-raw"""
+"""
 function calculate_phi(
     proposals::Vector{<:Any},
     decision_cycle::Any
@@ -261,7 +263,7 @@ function calculate_phi(
     return clamp(phi, 0.0f0, 1.0f0)
 end
 
-raw"""
+"""
     calculate_gws(modules_active, total_modules, attention_coverage, wm_integration) -> Float32
 
 Global Workspace Score - Measures information sharing across cognitive modules.
@@ -274,7 +276,7 @@ Formula: GWS = (M/N) × A × W
 - W: working memory integration ratio
 
 Range: [0.0, 1.0]
-raw"""
+"""
 function calculate_gws(
     modules_active::Int,
     total_modules::Int=9,
@@ -291,7 +293,7 @@ function calculate_gws(
     return clamp(gws, 0.0f0, 1.0f0)
 end
 
-raw"""
+"""
     calculate_ife(decision_cycle) -> Float32
 
 Information Flow Entropy - Measures diversity and unpredictability of information flow.
@@ -299,7 +301,7 @@ Information Flow Entropy - Measures diversity and unpredictability of informatio
 Formula: IFE = -Σᵢ p(i) × log(p(i))
 
 Range: [0.0, ~2.0] (natural log scale)
-raw"""
+"""
 function calculate_ife(decision_cycle::Any)::Float32
     eps_val = eps(Float32)
     
@@ -346,7 +348,7 @@ end
 # CATEGORY 2: INTERNAL WORLD-STATE CONSISTENCY
 # ============================================================================
 
-raw"""
+"""
     calculate_wmc(world_model, outcome) -> Float32
 
 World Model Coherence - Measures consistency between predicted and actual outcomes.
@@ -354,7 +356,7 @@ World Model Coherence - Measures consistency between predicted and actual outcom
 Formula: WMC = 1 - (Σ |predicted - actual| / N) / uncertainty_range
 
 Range: [0.0, 1.0]
-raw"""
+"""
 function calculate_wmc(
     world_model::Any,
     outcome::Any
@@ -388,7 +390,7 @@ function calculate_wmc(
     return clamp(wmc, 0.0f0, 1.0f0)
 end
 
-raw"""
+"""
     calculate_bci(beliefs) -> Float32
 
 Belief Consistency Index - Measures temporal consistency of beliefs across multi-turn contexts.
@@ -396,7 +398,7 @@ Belief Consistency Index - Measures temporal consistency of beliefs across multi
 Formula: BCI = 1 - (contradictions / total_beliefs)
 
 Range: [0.0, 1.0]
-raw"""
+"""
 function calculate_bci(beliefs::Vector{<:Dict})::Float32
     if isempty(beliefs)
         return 0.5f0
@@ -426,7 +428,7 @@ function calculate_bci(beliefs::Vector{<:Dict})::Float32
     return clamp(bci, 0.0f0, 1.0f0)
 end
 
-raw"""
+"""
     calculate_sma(self_model) -> Float32
 
 Self-Model Accuracy - How accurately the AI predicts its own behavior and capabilities.
@@ -434,7 +436,7 @@ Self-Model Accuracy - How accurately the AI predicts its own behavior and capabi
 Formula: SMA = 1 - |predicted_capability - actual_performance|
 
 Range: [0.0, 1.0]
-raw"""
+"""
 function calculate_sma(self_model::Any)::Float32
     if self_model === nothing
         return 0.5f0
@@ -469,7 +471,7 @@ end
 # CATEGORY 3: SELF-MODEL ACCURACY METRICS
 # ============================================================================
 
-raw"""
+"""
     calculate_ccs(self_model) -> Float32
 
 Confidence Calibration Score - Measures how well confidence levels match actual outcomes.
@@ -477,7 +479,7 @@ Confidence Calibration Score - Measures how well confidence levels match actual 
 Formula: CCS = 1 - (Σ |confidence_i - outcome_i| / N)
 
 Range: [0.0, 1.0]
-raw"""
+"""
 function calculate_ccs(self_model::Any)::Float32
     if self_model === nothing
         return 0.5f0
@@ -510,7 +512,7 @@ function calculate_ccs(self_model::Any)::Float32
     return clamp(ccs, 0.0f0, 1.0f0)
 end
 
-raw"""
+"""
     calculate_kba(self_model) -> Float32
 
 Knowledge Boundary Accuracy - Measures how well the AI knows what it doesn't know.
@@ -518,7 +520,7 @@ Knowledge Boundary Accuracy - Measures how well the AI knows what it doesn't kno
 Formula: KBA = (true_positives + true_negatives) / total_queries
 
 Range: [0.0, 1.0]
-raw"""
+"""
 function calculate_kba(self_model::Any)::Float32
     if self_model === nothing
         return 0.5f0
@@ -548,7 +550,7 @@ function calculate_kba(self_model::Any)::Float32
     return clamp(kba, 0.0f0, 1.0f0)
 end
 
-raw"""
+"""
     calculate_mcai(self_model, kba, ccs) -> Float32
 
 Meta-Cognitive Awareness Index - Overall measure of AI's awareness of its own cognitive processes.
@@ -558,7 +560,7 @@ Formula: MCAI = (KBA × 0.3) + (CCS × 0.3) + (uncertainty_estimate × 0.4)
 Note: Uncertainty estimate is inverted (high estimate = low awareness)
 
 Range: [0.0, 1.0]
-raw"""
+"""
 function calculate_mcai(
     self_model::Any,
     kba::Float32=0.5f0,
@@ -580,7 +582,7 @@ end
 # CATEGORY 4: MULTI-TURN CONTEXT METRICS
 # ============================================================================
 
-raw"""
+"""
     calculate_cdi(context_tracker, working_memory) -> Float32
 
 Contextual Depth Index - Measures how deeply the system maintains and integrates information.
@@ -592,7 +594,7 @@ Formula: CDI = (C + W + B) / 3
 - B: belief_accumulation = new_beliefs / decay_rate
 
 Range: [0.0, 1.0]
-raw"""
+"""
 function calculate_cdi(
     context_tracker::ContextTracker,
     working_memory::Any
@@ -626,7 +628,7 @@ function calculate_cdi(
     return clamp(cdi, 0.0f0, 1.0f0)
 end
 
-raw"""
+"""
     calculate_tcs(context_tracker) -> Float32
 
 Temporal Consistency Score - Measures consistency of decisions and beliefs over time.
@@ -634,7 +636,7 @@ Temporal Consistency Score - Measures consistency of decisions and beliefs over 
 Formula: TCS = 1 - variance(decision_embedding_space) / max_variance
 
 Range: [0.0, 1.0]
-raw"""
+"""
 function calculate_tcs(context_tracker::ContextTracker)::Float32
     eps_val = eps(Float32)
     
@@ -652,11 +654,11 @@ function calculate_tcs(context_tracker::ContextTracker)::Float32
     return clamp(tcs, 0.0f0, 1.0f0)
 end
 
-raw"""
+"""
     calculate_belief_strength(belief, age_cycles, reinforcement_count) -> Float32
 
 Temporal decay model for beliefs in context window.
-raw"""
+"""
 function calculate_belief_strength(
     belief::Dict{Symbol, Any},
     age_cycles::Int,
@@ -675,11 +677,11 @@ end
 # MAIN UPDATE FUNCTION
 # ============================================================================
 
-raw"""
+"""
     update_metrics!(metrics, context_tracker)
 
 Calculate all 11 metrics and return a snapshot.
-raw"""
+"""
 function update_metrics!(
     metrics::ConsciousnessMetricsState,
     context_tracker::ContextTracker
@@ -775,11 +777,11 @@ end
 # TELEMETRY EXPORT
 # ============================================================================
 
-raw"""
+"""
     to_json(snapshot::ConsciousnessSnapshot) -> String
 
 Export snapshot to JSON format for telemetry.
-raw"""
+"""
 function to_json(snapshot::ConsciousnessSnapshot)::String
     data = Dict(
         "timestamp" => string(snapshot.timestamp),
@@ -809,11 +811,11 @@ function to_json(snapshot::ConsciousnessSnapshot)::String
     return JSON.json(data)
 end
 
-raw"""
+"""
     to_json(metrics::ConsciousnessMetricsState) -> String
 
 Export full metrics state to JSON.
-raw"""
+"""
 function to_json(metrics::ConsciousnessMetricsState)::String
     if metrics.current_snapshot === nothing
         return "{}"
@@ -829,11 +831,11 @@ function to_json(metrics::ConsciousnessMetricsState)::String
     return JSON.json(data)
 end
 
-raw"""
+"""
     export_to_file(metrics::ConsciousnessMetricsState, filepath::String)
 
 Export metrics to JSON file.
-raw"""
+"""
 function export_to_file(metrics::ConsciousnessMetricsState, filepath::String)
     json_str = to_json(metrics)
     open(filepath, "w") do f
@@ -845,11 +847,11 @@ end
 # CONTEXT TRACKING
 # ============================================================================
 
-raw"""
+"""
     add_belief!(context_tracker::ContextTracker, belief::Dict{Symbol, Any})
 
 Add a new belief to the context tracker.
-raw"""
+"""
 function add_belief!(context_tracker::ContextTracker, belief::Dict{Symbol, Any})
     push!(context_tracker.belief_history, belief)
     
@@ -861,11 +863,11 @@ function add_belief!(context_tracker::ContextTracker, belief::Dict{Symbol, Any})
     end
 end
 
-raw"""
+"""
     add_decision_embedding!(context_tracker::ContextTracker, embedding::Float32)
 
 Add a decision embedding for temporal consistency tracking.
-raw"""
+"""
 function add_decision_embedding!(context_tracker::ContextTracker, embedding::Float32)
     push!(context_tracker.decision_embedding_history, embedding)
     
@@ -877,20 +879,20 @@ function add_decision_embedding!(context_tracker::ContextTracker, embedding::Flo
     end
 end
 
-raw"""
+"""
     increment_turn!(context_tracker::ContextTracker)
 
 Increment the conversation turn counter.
-raw"""
+"""
 function increment_turn!(context_tracker::ContextTracker)
     context_tracker.turn_count += 1
 end
 
-raw"""
+"""
     record_context_retention!(context_tracker::ContextTracker, retention_rate::Float32)
 
 Record context retention for CDI calculation.
-raw"""
+"""
 function record_context_retention!(context_tracker::ContextTracker, retention_rate::Float32)
     push!(context_tracker.context_retention_history, retention_rate)
     
@@ -900,11 +902,11 @@ function record_context_retention!(context_tracker::ContextTracker, retention_ra
     end
 end
 
-raw"""
+"""
     record_working_memory_reuse!(context_tracker::ContextTracker, reused_count::Int)
 
 Record working memory reuse for CDI calculation.
-raw"""
+"""
 function record_working_memory_reuse!(context_tracker::ContextTracker, reused_count::Int)
     push!(context_tracker.working_memory_reuse_history, reused_count)
     
@@ -918,11 +920,11 @@ end
 # UTILITY FUNCTIONS
 # ============================================================================
 
-raw"""
+"""
     get_metric_status(metric_name::Symbol, value::Float32) -> Symbol
 
 Get metric status based on thresholds.
-raw"""
+"""
 function get_metric_status(metric_name::Symbol, value::Float32)::Symbol
     thresholds = Dict(
         :phi => (0.2, 0.4, 0.6, 0.8),
@@ -953,11 +955,11 @@ function get_metric_status(metric_name::Symbol, value::Float32)::Symbol
     end
 end
 
-raw"""
+"""
     get_status_color(status::Symbol) -> String
 
 Get color for metric status.
-raw"""
+"""
 function get_status_color(status::Symbol)::String
     colors = Dict(
         :critical => "#ff4444",   # Red
@@ -971,11 +973,11 @@ function get_status_color(status::Symbol)::String
     return get(colors, status, "#888888")
 end
 
-raw"""
+"""
     get_summary_stats(metrics::ConsciousnessMetricsState) -> Dict
 
 Get summary statistics across all metrics.
-raw"""
+"""
 function get_summary_stats(metrics::ConsciousnessMetricsState)::Dict
     if isempty(metrics.snapshots)
         return Dict()
@@ -1003,19 +1005,19 @@ end
 # INITIALIZATION
 # ============================================================================
 
-raw"""
+"""
     create_default_metrics(;kwargs...) -> Tuple{ConsciousnessMetrics, ContextTracker}
 
 Create default metrics collector and context tracker.
-raw"""
+"""
 function create_default_metrics(;
     history_size::Int=1000,
     calculation_interval::Int=1,
     json_export_enabled::Bool=true,
     websocket_enabled::Bool=false
-)::Tuple{ConsciousnessMetrics, ContextTracker}
+)::Tuple{ConsciousnessMetricsState, ContextTracker}
     
-    metrics = ConsciousnessMetrics(
+    metrics = ConsciousnessMetricsState(
         history_size=history_size,
         calculation_interval=calculation_interval,
         json_export_enabled=json_export_enabled,
@@ -1031,7 +1033,7 @@ function create_default_metrics(;
 end
 
 # Export public API
-    export ConsciousnessSnapshot, ConsciousnessMetricsState, ContextTracker, calculate_phi, calculate_gws, calculate_ife, calculate_wmc, calculate_bci, calculate_sma, calculate_ccs, calculate_kba, calculate_mcai, calculate_cdi, calculate_tcs, calculate_belief_strength, update_metrics!, to_json, export_to_file, add_belief!, add_decision_embedding!, increment_turn!, record_context_retention!, record_working_memory_reuse!, get_metric_status, get_status_color, get_summary_stats, create_default_metrics
+export ConsciousnessSnapshot, ConsciousnessMetricsState, ContextTracker, calculate_phi, calculate_gws, calculate_ife, calculate_wmc, calculate_bci, calculate_sma, calculate_ccs, calculate_kba, calculate_mcai, calculate_cdi, calculate_tcs, calculate_belief_strength, update_metrics!, to_json, export_to_file, add_belief!, add_decision_embedding!, increment_turn!, record_context_retention!, record_working_memory_reuse!, get_metric_status, get_status_color, get_summary_stats, create_default_metrics
 # Category 1: Information Integration
 # Category 2: World-State Consistency
 # Category 3: Self-Model Metrics
