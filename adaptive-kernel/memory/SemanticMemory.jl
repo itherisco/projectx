@@ -155,6 +155,116 @@ function to_dict(snapshot::CognitiveSnapshot)::Dict{String, Any}
 end
 
 # ============================================================================
+# RAG INTEGRATION - Vector-based Retrieval
+# ============================================================================
+
+"""
+    encode_text_simple(text::String)::Vector{Float32}
+
+Simple text encoding for RAG without external model dependencies.
+Uses basic hashing to create a deterministic 12D embedding.
+"""
+function encode_text_simple(text::String)::Vector{Float32}
+    # Create a deterministic hash-based embedding
+    # In production, this would use a real embedding model
+    code_units = codeunits(text)
+    embedding = zeros(Float32, 12)
+    
+    for (i, cu) in enumerate(code_units)
+        # Distribute hash across dimensions
+        idx = (i % 12) + 1
+        embedding[idx] += Float32(cu % 100) / 100.0f0
+        # Also add to next dimension for continuity
+        idx2 = ((i + cu) % 12) + 1
+        embedding[idx2] += Float32((cu * 7) % 100) / 100.0f0
+    end
+    
+    # Normalize
+    norm_emb = embedding ./ (norm(embedding) + 1e-10)
+    return norm_emb
+end
+
+"""
+    add_semantic_memory!(store::SemanticMemoryStore, content::String, tags::Vector{String}=String[])::Bool
+
+Add a semantic memory entry to the vector store for RAG retrieval.
+"""
+function add_semantic_memory!(store::SemanticMemoryStore, content::String, tags::Vector{String}=String[])::Bool
+    if store.vector_store === nothing
+        @warn "Vector store not initialized"
+        return false
+    end
+    
+    embedding = encode_text_simple(content)
+    metadata = Dict{String, Any}(
+        "content" => content,
+        "tags" => tags,
+        "type" => "semantic_memory",
+        "added_at" => string(now())
+    )
+    
+    try
+        VectorMemory.add_memory!(store.vector_store, content, embedding, metadata)
+        return true
+    catch e
+        @error "Failed to add semantic memory" error=e
+        return false
+    end
+end
+
+"""
+    retrieve_similar(store::SemanticMemoryStore, query::String; k::Int=5)::Vector{Dict{String, Any}}
+
+Retrieve semantically similar memories using RAG.
+Returns top-k matching memories with similarity scores.
+"""
+function retrieve_similar(store::SemanticMemoryStore, query::String; k::Int=5)::Vector{Dict{String, Any}}
+    if store.vector_store === nothing
+        return Dict{String, Any}[]
+    end
+    
+    query_embedding = encode_text_simple(query)
+    
+    try
+        results = VectorMemory.search(store.vector_store, query_embedding, k)
+        return [Dict(
+            "content" => r.entry.content,
+            "similarity" => Float64(r.score),
+            "metadata" => r.entry.metadata
+        ) for r in results]
+    catch e
+        @error "RAG retrieval failed" error=e
+        return Dict{String, Any}[]
+    end
+end
+
+"""
+    rag_query(store::SemanticMemoryStore, query::String; top_k::Int=5, min_similarity::Float64=0.1)::String
+
+Perform a RAG query and return formatted context for LLM consumption.
+"""
+function rag_query(store::SemanticMemoryStore, query::String; top_k::Int=5, min_similarity::Float64=0.1)::String
+    results = retrieve_similar(store, query; k=top_k)
+    
+    # Filter by minimum similarity
+    filtered = filter(r -> r["similarity"] >= min_similarity, results)
+    
+    if isempty(filtered)
+        return ""
+    end
+    
+    # Format as context
+    context_lines = String[]
+    for r in filtered
+        sim_pct = round(r["similarity"] * 100, digits=1)
+        content = r["content"]
+        push!(context_lines, "[$sim_pct]% $content")
+    end
+    
+    return "Context from semantic memory:" * join(context_lines, "\n")
+end
+
+# ============================================================================
 # LATENT EMBEDDING - 12D Compressed Representation
 # ============================================================================
 
@@ -362,57 +472,71 @@ function prioritize_memories(
 end
 
 # ============================================================================
-# SEMANTIC MEMORY STORE - Multi-Tiered Memory System
-# ============================================================================
-
-"""
-    SemanticMemoryStore - Multi-tiered memory with episodic and semantic stores
-    
-    Tier 1: Raw episodic buffer (from MemoryStore)
-    Tier 2: Compressed latent embeddings (this module)
-    Tier 3: Consolidated semantic facts (decontextualized)
-"""
-mutable struct SemanticMemoryStore
-    # Configuration
-    config::MemoryCompressionConfig
-    
-    # Tier 1: Raw episodic buffer
-    episodes::Vector{CognitiveSnapshot}
-    
-    # Tier 2: Latent embeddings (compressed)
-    latent_embeddings::Vector{LatentEmbedding}
-    
-    # Tier 3: Semantic facts (decontextualized)
-    semantic_facts::Vector{Dict{String, Any}}
-    
-    # VAE for compression
-    vae::CompressionVAE
-    
-    # Prioritizer
-    prioritizer::MemoryPrioritizer
-    
-    # Metadata
-    last_consolidation::DateTime
-    total_compressions::Int
-    average_reconstruction_error::Float32
-    
-    function SemanticMemoryStore(config::MemoryCompressionConfig = MemoryCompressionConfig())
-        vae = create_compression_vae(config)
-        prioritizer = MemoryPrioritizer(config)
-        
-        new(
-            config,
-            CognitiveSnapshot[],
-            LatentEmbedding[],
-            Dict{String, Any}[],
-            vae,
-            prioritizer,
-            now(),
-            0,
-            0.0f0
-        )
-    end
-end
+ # SEMANTIC MEMORY STORE - Multi-Tiered Memory System
+ # ============================================================================
+ 
+ """
+     SemanticMemoryStore - Multi-tiered memory with episodic and semantic stores
+ 
+     Tier 1: Raw episodic buffer (from MemoryStore)
+     Tier 2: Compressed latent embeddings (this module)
+     Tier 3: Consolidated semantic facts (decontextualized)
+     Tier 4: Vector memory for RAG retrieval (integrated with VectorMemory)
+ """
+ mutable struct SemanticMemoryStore
+     # Configuration
+     config::MemoryCompressionConfig
+     
+     # Tier 1: Raw episodic buffer
+     episodes::Vector{CognitiveSnapshot}
+     
+     # Tier 2: Latent embeddings (compressed)
+     latent_embeddings::Vector{LatentEmbedding}
+     
+     # Tier 3: Semantic facts (decontextualized)
+     semantic_facts::Vector{Dict{String, Any}}
+     
+     # Tier 4: Vector memory for RAG (integrated)
+     vector_store::Union{VectorIndex, Nothing}
+     
+     # VAE for compression
+     vae::CompressionVAE
+     
+     # Prioritizer
+     prioritizer::MemoryPrioritizer
+     
+     # Metadata
+     last_consolidation::DateTime
+     total_compressions::Int
+     average_reconstruction_error::Float32
+     
+     function SemanticMemoryStore(config::MemoryCompressionConfig = MemoryCompressionConfig())
+         vae = create_compression_vae(config)
+         prioritizer = MemoryPrioritizer(config)
+         
+         # Initialize vector store for RAG
+         vector_store = try
+             include(joinpath(@__DIR__, "..", "ipc", "VectorMemory.jl"))
+             VectorMemory.VectorIndex(12, joinpath(@__DIR__, "..", "..", "cache", "vector_memory"))
+         catch
+             @warn "VectorMemory not available, RAG retrieval disabled"
+             nothing
+         end
+         
+         new(
+             config,
+             CognitiveSnapshot[],
+             LatentEmbedding[],
+             Dict{String, Any}[],
+             vector_store,
+             vae,
+             prioritizer,
+             now(),
+             0,
+             0.0f0
+         )
+     end
+ end
 
 """
     add_episode! - Add a cognitive snapshot to the episodic buffer
@@ -812,6 +936,11 @@ export
     load_from_tombstone,
     save_to_consolidated,
     get_memory_footprint,
-    recall
+    recall,
+    # RAG integration
+    encode_text_simple,
+    add_semantic_memory!,
+    retrieve_similar,
+    rag_query
 
 end # module

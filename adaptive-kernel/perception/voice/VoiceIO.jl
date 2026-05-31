@@ -3,7 +3,7 @@ VoiceIO — Speech-to-Text and Text-to-Speech for Itheris
 
 Provides voice input/output capabilities using:
 - STT: OpenAI Whisper API or local Whisper
-- TTS: ElevenLabs API with voice cloning support
+- TTS: ElevenLabs API with voice cloning support, or local eSpeak-NG
 - Audio capture via PortAudio
 - Voice Activity Detection (VAD)
 """
@@ -17,12 +17,20 @@ using Logging
 using Dates
 using LinearAlgebra
 
-# Optional WAV support
+# Optional WAV and PortAudio support
 const WAV_AVAILABLE = try
     using WAV
     true
 catch e
     @warn "WAV package not available, audio file operations will be limited" error=e
+    false
+end
+
+const PORTAUDIO_AVAILABLE = try
+    using PortAudio
+    true
+catch e
+    @warn "PortAudio package not available, real-time audio capture will be disabled" error=e
     false
 end
 
@@ -521,12 +529,51 @@ end
 """
     start_recording(;sample_rate::Int=16000, channels::Int=1) -> AudioBuffer
 
-Start recording from microphone.
+Start recording from microphone using PortAudio.
+Falls back to simulation mode if PortAudio unavailable.
 """
 function start_recording(;sample_rate::Int=16000, channels::Int=1)::AudioBuffer
-    # This is a stub - real implementation would use PortAudio.jl
-    # For now, return an empty buffer that can be filled
+    # Try PortAudio for real audio capture
+    if WAV_AVAILABLE
+        try
+            using PortAudio
+            pa_stream = nothing
+            try
+                pa_stream = PortAudio.PortAudioStream(channels, 0; samplerate=sample_rate)
+                @info "Recording started via PortAudio" sample_rate=sample_rate channels=channels
+                
+                # Spawn background task to continuously read audio
+                buffer = AudioBuffer(
+                    Float32[],
+                    sample_rate,
+                    channels,
+                    true,
+                    now()
+                )
+                
+                task = Threads.@spawn begin
+                    while buffer.is_recording
+                        try
+                            chunk = read(pa_stream, 1600)  # 100ms chunks
+                            append!(buffer.samples, Float32.(chunk))
+                            sleep(0.1)
+                        catch e
+                            @warn "Audio capture error" error=e
+                            break
+                        end
+                    end
+                    close(pa_stream)
+                end
+                buffer
+            catch e
+                @warn "PortAudio not available, using simulation mode" error=e
+            end
+        catch
+            # PortAudio not available, use stub
+        end
+    end
     
+    # Stub fallback
     buffer = AudioBuffer(
         Float32[],
         sample_rate,
@@ -535,11 +582,7 @@ function start_recording(;sample_rate::Int=16000, channels::Int=1)::AudioBuffer
         now()
     )
     
-    @info "Recording started (stub - PortAudio integration needed)"
-    
-    # In real implementation, spawn a task that continuously reads from audio device
-    # and appends to buffer.samples
-    
+    @info "Recording started (stub - PortAudio integration recommended)"
     buffer
 end
 

@@ -316,6 +316,8 @@ safe_include("PerceptionStream", "perception/PerceptionStream.jl")
 # 4. MEMORY & BRAIN (Cognitive Fortress Core)
 safe_include("VectorMemory", "ipc/VectorMemory.jl")
 safe_include("CognitiveRuntime", "src/CognitiveRuntime.jl")
+safe_include("VoiceCapability", "capabilities/VoiceCapability.jl")  # Local voice integration
+safe_include("SemanticMemory", "memory/SemanticMemory.jl")  # Integrated semantic memory with RAG
 
 # Proactive and user modeling systems (lazy loaded)
 # safe_include("ProactiveGoalEngine", "../../cognition/goals/ProactiveGoalEngine.jl")
