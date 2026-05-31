@@ -277,53 +277,52 @@ function _rope_frequencies(head_dim::Int, theta::Float64, max_len::Int=2048)
     return cos.(angles), sin.(angles)
 end
 
-function _apply_rope(x::AbstractArray, cos_θ::AbstractArray, sin_θ::AbstractArray, seq_pos::Int)
-    # x: (head_dim, seq_len, heads*batch)
+"""
+    _apply_rope!(x, cos_θ, sin_θ, seq_pos)
+
+Metabolic in-place Rotary Position Embedding.
+Eliminates heap churn by mutating the tensor directly.
+Standardizes layout to interleaved pairs for zero-allocation performance.
+"""
+@views function _apply_rope!(x::AbstractArray, cos_θ::AbstractArray, sin_θ::AbstractArray, seq_pos::Int)
     head_dim = size(x, 1)
+    half_dim = head_dim ÷ 2
     
-    # Split into pairs
-    x1 = x[1:2:end, :, :]
-    x2 = x[2:2:end, :, :]
-    
-    # Get angles for this position
-    cos_t = cos_θ[seq_pos:seq_pos, :]
-    sin_t = sin_θ[seq_pos:seq_pos, :]
-    
-    # Apply rotation
-    rotated1 = x1 .* cos_t' - x2 .* sin_t'
-    rotated2 = x1 .* sin_t' + x2 .* cos_t'
-    
-    # Interleave back
-    return vcat(rotated1, rotated2)
+    @inbounds for b in 1:size(x, 3), h in 1:size(x, 2), i in 1:half_dim
+        idx1, idx2 = 2i-1, 2i
+        v1, v2 = x[idx1, h, b], x[idx2, h, b]
+        c, s = cos_θ[seq_pos, i], sin_θ[seq_pos, i]
+        x[idx1, h, b] = v1 * c - v2 * s
+        x[idx2, h, b]   = v1 * s + v2 * c
+    end
+    return x
 end
 
 # SwiGLU activation
-function _swiglu(x::AbstractArray)
+@views function _swiglu(x::AbstractArray)
     # SwiGLU(x) = swish(x) * gating(x)
     # where swish(x) = x * sigmoid(x)
-    x_swish = x .* sigmoid.(x)
-    return x_swish
+    return x .* sigmoid.(x)
 end
 
 # RMSNorm
-function _rms_norm(x::AbstractArray, scale::AbstractArray; eps::Float32=1.0f-6)
-    # x: (dim, ...), scale: (dim,)
-    dims = 1  # Normalize over first dimension
-    rms = sqrt.(mean(x .^ 2, dims=dims) .+ eps)
-    return x ./ rms .* reshape(scale, :, 1, 1)
+@views function _rms_norm(x::AbstractArray, scale::AbstractArray; eps::Float32=1.0f-6)
+    # Metabolic RMSNorm: uses mean(abs2, ...) to avoid temporary array for x.^2
+    rms = sqrt.(mean(abs2, x, dims=1) .+ eps)
+    return x .* (scale ./ rms)
 end
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 5. GROUPED QUERY ATTENTION WITH ROPE
 # ══════════════════════════════════════════════════════════════════════════════
 
-function _gqa_attention(x::AbstractArray, ps_attn, config::SuperNanoConfig,
+@views function _gqa_attention(x::AbstractArray, ps_attn, config::SuperNanoConfig,
                          kv_cache=nothing, cache_offset::Int=0)
     d, h, h_kv = config.embed_dim, config.num_heads, config.num_kv_heads
     head_dim = d ÷ h
     S, B = size(x, 2), size(x, 3)
     
-    # Precompute RoPE frequencies
+    # Precompute RoPE frequencies (Metabolic TODO: cache these in model state)
     cos_θ, sin_θ = _rope_frequencies(head_dim, config.rope_theta, config.max_seq_len)
     
     # Projections
@@ -336,10 +335,10 @@ function _gqa_attention(x::AbstractArray, ps_attn, config::SuperNanoConfig,
     k = reshape(k, head_dim, h_kv, S, B)        # (head_dim, h_kv, S, B)
     v = reshape(v, head_dim, h_kv, S, B)
     
-    # Apply RoPE to Q and K
+    # Apply RoPE to Q and K in-place using views
     for pos in 1:S
-        q[:, :, pos, :] = _apply_rope(q[:, :, pos, :], cos_θ, sin_θ, cache_offset + pos)
-        k[:, :, pos, :] = _apply_rope(k[:, :, pos, :], cos_θ, sin_θ, cache_offset + pos)
+        _apply_rope!(view(q, :, :, pos, :), cos_θ, sin_θ, cache_offset + pos)
+        _apply_rope!(view(k, :, :, pos, :), cos_θ, sin_θ, cache_offset + pos)
     end
     
     # Expand K, V to match Q heads (GQA: repeat KV heads)
@@ -386,7 +385,7 @@ end
 # 6. FEED-FORWARD WITH SWIGLU
 # ══════════════════════════════════════════════════════════════════════════════
 
-function _ffn_swiglu(x::AbstractArray, ps_ff, config::SuperNanoConfig)
+@views function _ffn_swiglu(x::AbstractArray, ps_ff, config::SuperNanoConfig)
     d, dff = config.embed_dim, config.embed_dim * config.ff_mult
     S, B = size(x, 2), size(x, 3)
     
@@ -408,7 +407,7 @@ function _ffn_swiglu(x::AbstractArray, ps_ff, config::SuperNanoConfig)
     return reshape(out, d, S, B)
 end
 
-function _ffn_standard(x::AbstractArray, ps_ff, config::SuperNanoConfig)
+@views function _ffn_standard(x::AbstractArray, ps_ff, config::SuperNanoConfig)
     d, dff = config.embed_dim, config.embed_dim * config.ff_mult
     S, B = size(x, 2), size(x, 3)
     
@@ -423,7 +422,7 @@ end
 # 7. TRANSFORMER BLOCK
 # ══════════════════════════════════════════════════════════════════════════════
 
-function _transformer_block(x::AbstractArray, ps_block, config::SuperNanoConfig,
+@views function _transformer_block(x::AbstractArray, ps_block, config::SuperNanoConfig,
                             kv_cache=nothing, cache_offset::Int=0)
     # Pre-norm architecture
     normed = _rms_norm(x, ps_block.norm1)
@@ -448,7 +447,7 @@ end
 # 8. FULL FORWARD PASS
 # ══════════════════════════════════════════════════════════════════════════════
 
-function forward(token_ids::AbstractMatrix{<:Integer}, ps, config::SuperNanoConfig;
+@views function forward(token_ids::AbstractMatrix{<:Integer}, ps, config::SuperNanoConfig;
                   kv_cache=nothing, cache_offset::Int=0)
     d, S, B = config.embed_dim, size(token_ids, 1), size(token_ids, 2)
     
@@ -494,7 +493,7 @@ function clear_cache(cache::KVCache)
     cache.cache_len = 0
 end
 
-function generate_cached(ps, config::SuperNanoConfig, prompt_tokens::Vector{Int};
+@views function generate_cached(ps, config::SuperNanoConfig, prompt_tokens::Vector{Int};
                          max_tokens::Int=128, temperature::Float32=0.8f0,
                          top_k::Int=50, top_p::Float32=0.9f0)
     
@@ -558,7 +557,7 @@ end
 # 10. HIGH-LEVEL GENERATION API
 # ══════════════════════════════════════════════════════════════════════════════
 
-function generate(ps, config::SuperNanoConfig, prompt::String;
+@views function generate(ps, config::SuperNanoConfig, prompt::String;
                   max_tokens::Int=128, temperature::Float32=0.8f0,
                   tokenizer::Union{Nothing, BPETokenizer.Tokenizer}=nothing)
     """
