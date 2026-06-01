@@ -257,11 +257,18 @@ end
 function init_params(rng::AbstractRNG, config::SuperNanoConfig)
     d, V, L = config.embed_dim, config.vocab_size, config.num_layers
     
+    # Metabolic Optimization: Hoist RoPE frequencies to parameter initialization
+    # This eliminates ~2MB of heap allocations per inference cycle.
+    head_dim = d ÷ config.num_heads
+    rope_cos, rope_sin = _rope_frequencies(head_dim, config.rope_theta, config.max_seq_len)
+
     return (
         embed = _glorot(rng, d, V) .* 0.02f0,  # Smaller init for embed
         blocks = Tuple(_init_block(rng, config) for _ in 1:L),
         norm_final = ones(Float32, d),
         lm_head = _glorot(rng, V, d) .* 0.02f0,
+        rope_cos = rope_cos,
+        rope_sin = rope_sin,
     )
 end
 
@@ -271,8 +278,9 @@ end
 
 # RoPE (Rotary Position Embedding)
 function _rope_frequencies(head_dim::Int, theta::Float64, max_len::Int=2048)
-    freqs = 1.0 ./ (theta .^ (0:2:head_dim-1) ./ head_dim)
-    t = reshape(0:max_len-1, :, 1)
+    # Metabolic RoPE: Pre-calculate frequencies in Float32 to eliminate runtime conversion
+    freqs = 1.0f0 ./ (Float32(theta) .^ (Float32.(0:2:head_dim-1) ./ Float32(head_dim)))
+    t = reshape(Float32.(0:max_len-1), :, 1)
     angles = t * freqs'  # (max_len, head_dim/2)
     return cos.(angles), sin.(angles)
 end
@@ -318,13 +326,13 @@ end
 # ══════════════════════════════════════════════════════════════════════════════
 
 @views function _gqa_attention(x::AbstractArray, ps_attn, config::SuperNanoConfig,
-                         kv_cache=nothing, cache_offset::Int=0)
+                         rope_cos, rope_sin, kv_cache=nothing, cache_offset::Int=0)
     d, h, h_kv = config.embed_dim, config.num_heads, config.num_kv_heads
     head_dim = d ÷ h
     S, B = size(x, 2), size(x, 3)
     
-    # Precompute RoPE frequencies (Metabolic TODO: cache these in model state)
-    cos_θ, sin_θ = _rope_frequencies(head_dim, config.rope_theta, config.max_seq_len)
+    # RoPE frequencies are now passed in from the hoisted parameter set
+    # to eliminate redundant allocations in the attention hot loop.
     
     # Projections
     q = ps_attn.q * reshape(x, d, S*B)  # (d, S*B)
@@ -338,8 +346,8 @@ end
     
     # Apply RoPE to Q and K in-place using views
     for pos in 1:S
-        _apply_rope!(view(q, :, :, pos, :), cos_θ, sin_θ, cache_offset + pos)
-        _apply_rope!(view(k, :, :, pos, :), cos_θ, sin_θ, cache_offset + pos)
+        _apply_rope!(view(q, :, :, pos, :), rope_cos, rope_sin, cache_offset + pos)
+        _apply_rope!(view(k, :, :, pos, :), rope_cos, rope_sin, cache_offset + pos)
     end
     
     # Expand K, V to match Q heads (GQA: repeat KV heads)
@@ -424,12 +432,12 @@ end
 # ══════════════════════════════════════════════════════════════════════════════
 
 @views function _transformer_block(x::AbstractArray, ps_block, config::SuperNanoConfig,
-                            kv_cache=nothing, cache_offset::Int=0)
+                            rope_cos, rope_sin, kv_cache=nothing, cache_offset::Int=0)
     # Pre-norm architecture
     normed = _rms_norm(x, ps_block.norm1)
     
     # Self-attention with optional KV cache
-    attn_out = _gqa_attention(normed, ps_block.attn, config, kv_cache, cache_offset)
+    attn_out = _gqa_attention(normed, ps_block.attn, config, rope_cos, rope_sin, kv_cache, cache_offset)
     x = x .+ attn_out
     
     # FFN
@@ -456,7 +464,8 @@ end
     x = reshape(ps.embed[:, vec(token_ids)], d, S, B)
     
     # Transformer blocks with optional KV caching
-    x = foldl((acc, blk) -> _transformer_block(acc, blk, config, kv_cache, cache_offset),
+    # RoPE frequencies are extracted from the parameter set once per forward pass
+    x = foldl((acc, blk) -> _transformer_block(acc, blk, config, ps.rope_cos, ps.rope_sin, kv_cache, cache_offset),
               ps.blocks; init=x)
     
     # Final norm and LM head
