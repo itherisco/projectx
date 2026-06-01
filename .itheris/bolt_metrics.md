@@ -83,3 +83,5 @@
     - eliminated ephemeral `Dict` allocations in the reinforcement learning loop.
 
 ## 2026-05-28 - [Parametric Neural Architecture] Learning: Dynamic dispatch on activation functions in Julia (using `Function` type) was causing significant hidden allocations and preventing SIMD optimizations. Action: Use parametric types `NeuralLayer{F}` to allow the compiler to inline specific activation functions.
+
+## 2026-05-30 - [Zero-Allocation RoPE Frequencies] Learning: Redundant calls to transcendental functions (sin/cos) and matrix allocations in the RoPE hot loop were wasting ~2MB per inference cycle. Action: Hoist RoPE frequency pre-calculation to model initialization and pass pre-allocated buffers through the transformer stack.
