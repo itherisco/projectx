@@ -606,13 +606,13 @@ mod tests {
 /// Execute a safe HTTP GET request with strict domain whitelisting
 /// This function provides secure external data fetching for the Julia Cortex
 pub fn strict_fetch(url: &str) -> Result<String, String> {
-    use reqwest::blocking::Client;
-    use std::time::Duration;
+    
+    
 
     // Zero-Trust Whitelist - EMPTY by default for local-only enforcement
     // Network access for external domains should use ScopeEnforcer::safe_get() with scope.toml
     // This prevents the warden from accidentally allowing connections blocked in scope.toml
-    let allowed_domains: [&str; 0] = [];
+    let _allowed_domains: [&str; 0] = [];
 
     // Parse URL and check exact hostname match to prevent subdomain spoofing
     let parsed_url = match url.parse::<url::Url>() {

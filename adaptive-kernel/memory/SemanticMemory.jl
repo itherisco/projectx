@@ -39,15 +39,9 @@ using Logging
 using Parameters
 using JSON
 
-# Try to import Flux for neural networks
-const FLUX_AVAILABLE = try
-    using Flux
-    using Flux: Chain, Dense, LayerNorm, sigma
-    true
-catch e
-    @warn "Flux not available, using fallback implementation"
-    false
-end
+using Flux
+using Flux: Chain, Dense, relu, sigmoid
+const FLUX_AVAILABLE = true
 
 # ============================================================================
 # CONFIGURATION

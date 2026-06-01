@@ -34,7 +34,7 @@ use std::time::{Duration, Instant};
 use thiserror::Error;
 
 #[cfg(not(feature = "observability"))]
-use log::{debug, error, info, warn};
+use log::warn;
 #[cfg(feature = "observability")]
 use tracing::{debug, error, info, warn};
 

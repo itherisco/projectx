@@ -551,14 +551,17 @@ Never blocks the hot path.
 function _run_evolution_async(snapshot::NamedTuple)
     try
         include(joinpath(@__DIR__, "..", "evolution", "EvolutionAgent.jl"))
-        using .EvolutionAgent
+        # EvolutionAgent is loaded as a module - access it directly
         
         ctx = Dict{String, Any}(
             :evolution_cycle_count => snapshot.cycle_count,
             :reflection_events => [Dict("success" => snapshot.actual_reward > 0.5f0, "reason" => "async_evolution_trigger")],
         )
         
-        EvolutionAgent.maybe_propose_modification!(ctx)
+        # Call the function - EvolutionAgent should be accessible now
+        if isdefined(Main, :EvolutionAgent)
+            EvolutionAgent.maybe_propose_modification!(ctx)
+        end
     catch e
         @error "[EVOLUTION] Async evolution worker failed" error=string(e)
     end
@@ -597,12 +600,12 @@ end
 # =============================================================================
 
 """
-    _evaluate_metacognitive_veto(rt::RuntimeState, action_payload::Dict{String, Any}) -> GateResult
+    _evaluate_metacognitive_veto(rt::RuntimeState, action_payload::Dict{String}) -> GateResult
 
 Evaluate the metacognitive veto gate before action proposal.
 Returns GateResult with veto status.
 """
-function _evaluate_metacognitive_veto(rt::RuntimeState, action_payload::Dict{String, Any})::MetacognitiveVetoGate.GateResult
+function _evaluate_metacognitive_veto(rt::RuntimeState, action_payload::Dict{String})::MetacognitiveVetoGate.GateResult
     proposal = Dict{String, Any}(
         "id" => get(action_payload, "action", "unknown"),
         "rationale" => get(action_payload, "reasoning", ""),

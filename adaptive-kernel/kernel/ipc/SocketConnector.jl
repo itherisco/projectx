@@ -26,6 +26,14 @@ using .SharedTypes: IPCDomain, ACTION_DOMAIN, BRIDGE_DOMAIN, SENSOR_DOMAIN, Inte
 include(joinpath(@__DIR__, "..", "..", "cognition", "learning", "OnlineLearning.jl"))
 using .OnlineLearning: query_past_mistakes, log_outcome
 
+# Import SQLiteMemory for Hippocampus persistence
+include(joinpath(@__DIR__, "..", "..", "persistence", "SQLiteMemory.jl"))
+using .SQLiteMemory
+
+# Import OneiricWardenIntegration for dream cycle functionality
+include(joinpath(@__DIR__, "..", "..", "cognition", "oneiric", "OneiricWardenIntegration.jl"))
+using .OneiricWardenIntegration: create_oneiric_warden_state, oneiric_dream_cycle, Synapse
+
 # Aliases for backward compatibility
 const DOMAIN_ACTION = ACTION_DOMAIN
 const DOMAIN_BRIDGE = BRIDGE_DOMAIN
@@ -41,24 +49,46 @@ const DOMAIN_SENSOR = SENSOR_DOMAIN
 #          => ACTIONS=/run/itheris/itheris_actions.sock
 
 # Base directory derived from ITHERIS_SOCKET_PATH environment variable
-# Canonical default: /run/itheris per SOP for system-wide IPC (FHS compliant)
+# Fallback chain: env var -> ~/.itheris/run (user-writable) -> /run/itheris (system path)
 const SOCKET_BASE_DIR = let
+    # 1. Try ITHERIS_SOCKET_PATH environment variable first
     path = get(ENV, "ITHERIS_SOCKET_PATH", "")
-    if isempty(path) || isempty(strip(path))
-        # Validate: don't use empty path - canonical default is /run/itheris per SOP
-        @debug "ITHERIS_SOCKET_PATH not set or empty, using canonical default: /run/itheris"
-        "/run/itheris"
-    else
-        # Extract directory from the socket path using splitdir
-        # splitdir returns (dir, file), so [1] is the directory
-        # Validate we get a proper directory, not empty
+    if !isempty(path) && !isempty(strip(path))
         extracted_dir = splitdir(path)[1]
-        if isempty(extracted_dir) || extracted_dir == path
-            @debug "Invalid ITHERIS_SOCKET_PATH format, using canonical default: /run/itheris"
-            "/run/itheris"
-        else
+        if !isempty(extracted_dir) && extracted_dir != path
+            @debug "Using ITHERIS_SOCKET_PATH directory: $extracted_dir"
             extracted_dir
+        else
+            @debug "Invalid ITHERIS_SOCKET_PATH format, trying user-writable fallback"
+            extracted_dir = nothing
         end
+    else
+        @debug "ITHERIS_SOCKET_PATH not set or empty, trying user-writable fallback"
+        extracted_dir = nothing
+    end
+
+    # 2. Try user-writable path ~/.itheris/run if env var not available
+    if extracted_dir === nothing
+        user_dir = joinpath(homedir(), ".itheris", "run")
+        try
+            # Attempt to create if doesn't exist
+            if !isdir(user_dir)
+                mkpath(user_dir)
+            end
+            # Verify we can write to it
+            if isdir(user_dir)
+                @debug "Using user-writable path: $user_dir"
+                user_dir
+            else
+                @debug "User-writable path unavailable, falling back to system path"
+                "/run/itheris"
+            end
+        catch e
+            @debug "Could not create user-writable path: $e, falling back to system path"
+            "/run/itheris"
+        end
+    else
+        extracted_dir
     end
 end
 
@@ -654,7 +684,7 @@ function connect_with_retry(socket_path; max_retries=5)
     attempt = 0
     while attempt < max_retries
         try
-            return connect(socket_path)
+            return Sockets.connect(socket_path)
         catch e
             attempt += 1
             wait_time = 2^attempt
@@ -1111,40 +1141,40 @@ function handle_dream_cycle_command(params::Dict; socket_state::SocketState=Sock
             enable_monitoring=false  # Disable Warden monitoring for isolated benchmark
         )
         
-        # Check Hippocampus availability
-        memory_available = false
-        try
-            db_path = SQLiteMemory.DEFAULT_DB_PATH
-            if isfile(db_path)
-                memory_available = true
-                @info "Hippocampus database available" path=db_path
-            else
-                @warn "Hippocampus not found - using empty memory set"
-            end
-        catch e
-            @warn "Could not check Hippocampus" error=e
-        end
-        
-        # Build synapses from Hippocampus experiences
-        synapses = Synapse[]
-        if memory_available
-            try
-                experiences = SQLiteMemory.getRecentExperiences(batch_size)
-                for exp in experiences
-                    # Convert experience to synthetic synapse weight
-                    # Successful experiences get higher weight, failures lower
-                    weight = exp.success ? 0.8 : 0.2
-                    push!(synapses, Synapse(1, 2, weight))
-                end
-                println("[DREAM] Using $(length(synapses)) synapses from Hippocampus")
-            catch e
-                @warn "Failed to load experiences from Hippocampus" error=e
-            end
-        end
-        
-        # Execute dream cycle with fail-safe GC wrap
-        GC.gc()  # Clean slate before starting
-        result = oneiric_dream_cycle(state;
+# Check Hippocampus availability
+         memory_available = false
+         try
+             db_path = DEFAULT_DB_PATH
+             if isfile(db_path)
+                 memory_available = true
+                 @info "Hippocampus database available" path=db_path
+             else
+                 @warn "Hippocampus not found - using empty memory set"
+             end
+         catch e
+             @warn "Could not check Hippocampus" error=e
+         end
+         
+         # Build synapses from Hippocampus experiences
+         synapses = Synapse[]
+         if memory_available
+             try
+                 experiences = getRecentExperiences(batch_size)
+                 for exp in experiences
+                     # Convert experience to synthetic synapse weight
+                     # Successful experiences get higher weight, failures lower
+                     weight = exp.success ? 0.8 : 0.2
+                     push!(synapses, Synapse(1, 2, weight))
+                 end
+                 println("[DREAM] Using $(length(synapses)) synapses from Hippocampus")
+             catch e
+                 @warn "Failed to load experiences from Hippocampus" error=e
+             end
+         end
+         
+         # Execute dream cycle with fail-safe GC wrap
+         GC.gc()  # Clean slate before starting
+         result = oneiric_dream_cycle(state;
             metabolic_energy=0.15,
             synapses=synapses
         )
@@ -1221,7 +1251,7 @@ function listen_to_daemon(socket_path::String=SOCKET_PATH_ACTIONS; max_retries::
 
         if issocket(socket_path)
             try
-                conn = connect(socket_path)
+                conn = Sockets.connect(socket_path)
                 @info "[IPC] Connection established successfully."
                 return conn
             catch e

@@ -118,6 +118,14 @@ pub use token_cache::{get_token_cache, init_token_cache, PersistentTokenCache};
 // Re-export kernel types for integration tests
 pub use kernel::{CapabilityAllowlist, CapabilityInfo, RiskLevel as KernelRiskLevel};
 
+// Re-export user authentication types
+pub use user_store::{User, UserPreferences, UserStore, UserProfile};
+pub use jwt_auth::JWTAuth;
+pub use user_session::UserSessionManager;
+
+// Re-export voice service function
+pub use voice_service::start_voice_service;
+
 // Utility functions
 pub async fn is_port_available(port: u16) -> bool {
     match tokio::net::TcpListener::bind(format!("127.0.0.1:{}", port)).await {

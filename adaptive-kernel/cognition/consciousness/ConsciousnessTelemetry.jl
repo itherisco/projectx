@@ -12,7 +12,7 @@ module ConsciousnessTelemetry
 using JSON
 using Dates
 using Main.SocketConnector
-using Main.ConsciousnessMetrics: ConsciousnessMetrics, ConsciousnessMetricsState, ConsciousnessSnapshot, ContextTracker, update_metrics!, export_to_file
+using Main.ConsciousnessMetrics: ConsciousnessMetricsState, ConsciousnessSnapshot, ContextTracker, update_metrics!, export_to_file
 
 # ============================================================================
 # TYPES

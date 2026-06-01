@@ -3,7 +3,7 @@ using JSON
 
 sock_path = get(ENV, "ITHERIS_SOCKET_PATH", "/run/itheris/itheris.sock")
 if ispath(sock_path)
-    socket = connect(sock_path)
+    socket = Sockets.connect(sock_path)
     heartbeat_msg = JSON.json(Dict(
         "intent" => "heartbeat",
         "target" => "warden",

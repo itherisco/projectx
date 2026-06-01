@@ -459,7 +459,7 @@ using .CognitiveRuntime
 mutable struct CognitiveContext
     cycle_count::Int
     trust_level::Symbol
-    consciousness_metrics
+    consciousness_metrics::Union{ConsciousnessMetrics.ConsciousnessMetricsState, Nothing}
     kernel_state::Union{Kernel.KernelState, Nothing}
     sensory_buffer::Union{PerceptionStream.SensoryRingBuffer, Nothing}
     world_ctx::Dict{Symbol,Any}

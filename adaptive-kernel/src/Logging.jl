@@ -64,4 +64,6 @@ recon_log(message::String, metadata::Dict=Dict()) = log_event("recon", message, 
 memory_log(message::String, metadata::Dict=Dict()) = log_event("memory", message, metadata)
 policy_log(message::String, metadata::Dict=Dict()) = log_event("policy", message, metadata)
 
+export log_event, autonomy_log, recon_log, memory_log, policy_log
+
 end  # module ItherisLogging

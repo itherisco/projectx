@@ -374,29 +374,35 @@ try
     @info "[SYSTEM] SocketConnector loaded successfully."
 
     include(joinpath(@__DIR__, "..", "persistence", "SQLiteMemory.jl"))
+    using .SQLiteMemory
+
+    include(joinpath(@__DIR__, "..", "cognition", "oneiric", "OneiricWardenIntegration.jl"))
+    using .OneiricWardenIntegration
+
+    @info "[SYSTEM] SQLiteMemory and OneiricWardenIntegration loaded successfully."
 
 # ==============================================================================
 # Phase 5: Dream-State Initialization
 # ==============================================================================
 
     println("[PHASE2] Initializing Hippocampus...")
-    mkpath(dirname(SocketConnector.SQLiteMemory.DEFAULT_DB_PATH))
-    SocketConnector.SQLiteMemory.init_memory_db()
+    mkpath(dirname(SQLiteMemory.DEFAULT_DB_PATH))
+    SQLiteMemory.init_memory_db()
 
     println("[PHASE2] Creating Oneiric state...")
-    state = SocketConnector.OneiricWardenIntegration.create_oneiric_warden_state(;
+    state = OneiricWardenIntegration.create_oneiric_warden_state(;
         activation_threshold=0.20,
         max_operations_per_day=50,
         enable_monitoring=false
     )
 
-    synapses = SocketConnector.OneiricWardenIntegration.Synapse[]
+    synapses = OneiricWardenIntegration.Synapse[]
     current_batch = ItherisConfig.BATCH_SIZE
     try
-        experiences = SocketConnector.SQLiteMemory.getRecentExperiences(current_batch)
+        experiences = SQLiteMemory.getRecentExperiences(current_batch)
         for exp in experiences
             weight = exp.success ? 0.8 : 0.2
-            push!(synapses, SocketConnector.OneiricWardenIntegration.Synapse(1, 2, weight))
+            push!(synapses, OneiricWardenIntegration.Synapse(1, 2, weight))
         end
         println("[PHASE2] Loaded $(length(synapses)) experiences from Hippocampus")
     catch e
@@ -416,7 +422,7 @@ try
 
     println("[PHASE2] Starting dream cycle...")
     @profile begin
-        result = SocketConnector.OneiricWardenIntegration.oneiric_dream_cycle(state; metabolic_energy=0.15, synapses=synapses)
+        result = OneiricWardenIntegration.oneiric_dream_cycle(state; metabolic_energy=0.15, synapses=synapses)
     end
     GC.gc()
 

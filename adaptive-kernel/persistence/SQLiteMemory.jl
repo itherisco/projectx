@@ -492,6 +492,20 @@ function ingest_threat_pattern!(db::SQLite.DB, pattern::String, weight::Float32)
 end
 
 """
+    deleteExperience(id::Int)
+
+Delete an experience with the given ID from the database.
+Returns the number of rows affected (0 or 1).
+"""
+function deleteExperience(id::Int; db_path::String=DEFAULT_DB_PATH)
+    db = init_memory_db(db_path)
+    
+    DBI.execute(db, "DELETE FROM experiences WHERE id = ?", (id,))
+    
+    return SQLite.changes(db)
+end
+
+"""
     findLearnings(pattern_query::String; min_confidence::Float64=0.3, limit::Int=5)
 
 Find learned patterns matching a query.
@@ -859,6 +873,7 @@ export
     Learning,
     init_memory_db,
     saveExperience,
+    deleteExperience,
     recallExperiences,
     getRecentExperiences,
     getAllExperiences,

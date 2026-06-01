@@ -1,6 +1,7 @@
 module NanoLLMBridge
 
 using ..SocketConnector
+using Sockets
 
 const DEFAULT_SOCKET_PATH = "/tmp/nanoLLM.sock"
 const VOCAB_SIZE = 256
@@ -19,7 +20,7 @@ function _connect()
     if !isfile(socket_path)
         error("NanoLLM socket not found: $socket_path. Run 'julia serve.jl' first.")
     end
-    return connect(socket_path)
+    return Sockets.connect(socket_path)
 end
 
 function infer(token_ids::Vector{Int32})::Vector{Float32}

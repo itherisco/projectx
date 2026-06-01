@@ -110,17 +110,17 @@ function validate_native_ipc()
         return false
     end
     
-    # Validate atomic index alignment
+# Validate atomic index alignment
     alignment_result = validate_ring_buffer_alignment()
     if !alignment_result[1]
         println("\n[WARN] Atomic index alignment: $(alignment_result[2])")
     else
         println("\n[PASS] Atomic index alignment validated")
     end
-    
+
     println("\n[PASS] Native Mode IPC validation successful!")
     println("="^60)
-    
+
     # Set default permissions to normal
     set_ipc_permissions(:normal)
     

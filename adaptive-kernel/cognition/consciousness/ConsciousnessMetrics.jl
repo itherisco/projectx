@@ -131,7 +131,7 @@ mutable struct ConsciousnessMetricsState
     websocket_enabled::Bool
     websocket_clients::Vector{Any}
     
-    function ConsciousnessMetrics(;
+    function ConsciousnessMetricsState(;
         history_size::Int=1000,
         calculation_interval::Int=1,
         json_export_enabled::Bool=true,
@@ -778,6 +778,13 @@ end
 # ============================================================================
 
 """
+    to_json(string_repr::String) -> String
+
+Identity function to resolve method ambiguity for JSON serialization.
+"""
+to_json(s::String) = s
+
+"""
     to_json(snapshot::ConsciousnessSnapshot) -> String
 
 Export snapshot to JSON format for telemetry.
@@ -1006,8 +1013,8 @@ end
 # ============================================================================
 
 """
-    create_default_metrics(;kwargs...) -> Tuple{ConsciousnessMetrics, ContextTracker}
-
+    create_default_metrics(;kwargs...) -> Tuple{ConsciousnessMetricsState, ContextTracker}
+    
 Create default metrics collector and context tracker.
 """
 function create_default_metrics(;

@@ -2319,7 +2319,7 @@ async fn start_http_server(
 
     async fn api_system_processes(
         Query(query): Query<ProcessQuery>,
-        State(state): State<DaemonState>,
+        State(_state): State<DaemonState>,
     ) -> Json<serde_json::Value> {
         use std::process::Command;
 

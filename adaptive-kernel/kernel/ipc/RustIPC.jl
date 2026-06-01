@@ -18,6 +18,7 @@ using JSON3
 using Random
 using Base.Threads
 
+
 # ============================================================================
 # Cross-Process Atomic Operations (LLVM Intrinsics)
 # ============================================================================
@@ -1659,7 +1660,7 @@ function connect_kernel()::KernelConnection
                    SHM_PATH, 0x02, 0o600)  # mode ignored when not creating
     
     if shm_fd < 0
-        err = Libc.errno()
+        err = Base.Libc.errno()
         if err == 2  # ENOENT - shared memory not found
             error("[IPC] Shared memory not found at $SHM_PATH - is the Rust daemon running?")
         elseif err == 22  # EINVAL - stale or corrupted segment
@@ -1675,7 +1676,7 @@ function connect_kernel()::KernelConnection
                   C_NULL, SHM_SIZE, 3, 1, shm_fd, 0)
     
     if mapped == C_NULL
-        error("Failed to map shared memory: $(Libc.errno())")
+        error("Failed to map shared memory: $(Base.Libc.errno())")
     end
     
     # Log security confirmation

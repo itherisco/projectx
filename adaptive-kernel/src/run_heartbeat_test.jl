@@ -28,7 +28,7 @@ try
         
         if ispath(sock_path)
             try
-                socket = connect(sock_path)
+                socket = Sockets.connect(sock_path)
                 global cycle_count
                 global julia_energy
                 heartbeat_msg = JSON.json(Dict(

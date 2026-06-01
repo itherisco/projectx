@@ -9,7 +9,6 @@
 //!   - Telemetry is broadcast to all connected Julia clients via channel
 
 use std::path::PathBuf;
-use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::broadcast;
@@ -35,7 +34,7 @@ pub fn send_sensor_telemetry(message: &str) {
 
 /// Handle a client connection - broadcast telemetry to all clients
 async fn handle_sensor_client(stream: UnixStream) {
-    let (reader, mut writer) = tokio::io::split(stream);
+    let (_reader, mut writer) = tokio::io::split(stream);
     let mut broadcast_rx = get_sensor_broadcast().subscribe();
 
     // Initial connection message - JSON format for consistency

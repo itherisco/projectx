@@ -32,7 +32,7 @@ include(joinpath(@__DIR__, "ipc", "RustIPC.jl"))
 # Exclude ThoughtCycle to avoid conflict with SharedTypes.ThoughtCycle
 using .RustIPC: init_kernel_connection, KernelConnection, KernelResponse, submit_thought, health_check
 # Also re-export validation functions for external use
-using .RustIPC: validate_ring_buffer_alignment, set_ipc_permissions
+using .RustIPC: validate_ring_buffer_alignment, set_ipc_permissions, detect_platform, supports_native_shm, get_platform_shm_path, get_shm_size, validate_shm_region
 
 # Import SovereignReasoning for LLM reasoning via Unix Domain Socket
 include(joinpath(@__DIR__, "ipc", "SovereignReasoning.jl"))
@@ -309,8 +309,8 @@ SystemObserver, collect_real_observation, observe, get_history, get_average_metr
         # Module 3: NeuralFirewall (Gap 88 to 100)
         FirewallState, DriftEvent, record_and_check!, get_alert_level, get_recent_drift_events,
         reset_baseline!, get_firewall_summary, assert_brain_integrity!,
-        # RustIPC validation functions for IPC setup
-        validate_ring_buffer_alignment, set_ipc_permissions,
+# RustIPC validation functions for IPC setup
+         validate_ring_buffer_alignment, set_ipc_permissions, detect_platform, supports_native_shm, get_platform_shm_path, get_shm_size, validate_shm_region,
         # Persistence module exports (re-exported for harness access)
         init_persistence, save_event, load_events, verify_event_chain, get_last_state
 

@@ -78,7 +78,7 @@ impl MemoryGuard {
 
 /// Memory validator factory
 impl MemoryGuard {
-    pub fn validator(&self) -> MemoryValidator {
+    pub fn validator(&self) -> MemoryValidator<'_> {
         MemoryValidator::new(self)
     }
 }

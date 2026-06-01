@@ -19,14 +19,11 @@ using .SharedTypes: BrainHealth, BrainInput, BrainOutput, BrainConfig, Thought
 const ALLOWED_HOSTS = r"^(localhost|127\.0\.0\.1|::1|0\.0\.0\.0)$"
 
 # Try to import ITHERISCore for advanced capabilities
-const _HAVE_ITHERISCORE = try
-    include(joinpath(@__DIR__, "..", "brain", "itheris_core", "itheris_core_v2.jl"))
-    using .ITHERISCore
-    true
-catch
-    @warn "ITHERISCore v2 not available - using neural fallback"
-    false
-end
+# Note: Include and using must be at top level in Julia (cannot be in try/catch)
+include(joinpath(@__DIR__, "..", "brain", "itheris_core", "itheris_core_v2.jl"))
+using .ITHERISCore
+
+const _HAVE_ITHERISCORE = true
 
 # Define the brain core type based on availability
 if _HAVE_ITHERISCORE
