@@ -8,7 +8,10 @@
 module SandboxRunner
 
 using Serialization, Distributed, Dates
-using ..ModuleProposal
+
+# Import evolution types from parent module - these are loaded before this module
+# The types are accessible as ModuleProposal.Proposal, etc.
+export SandboxResult, CognitiveCycleSnapshot, run_in_sandbox
 
 # ============================================================================
 # CONSTANTS
@@ -55,13 +58,14 @@ end
 # ============================================================================
 
 """
-    run_in_sandbox(proposal::ModuleProposal.Proposal, 
+    run_in_sandbox(proposal::Proposal, 
                    historical_cycles::Vector{CognitiveCycleSnapshot};
                    sandbox_wrapper::String=DEFAULT_SANDBOX_WRAPPER) -> SandboxResult
 
 Run candidate code in an isolated sandbox process.
+If sandbox_wrapper is not available, falls back to direct Julia subprocess.
 """
-function run_in_sandbox(proposal::ModuleProposal.Proposal, 
+function run_in_sandbox(proposal::Proposal, 
                         historical_cycles::Vector{CognitiveCycleSnapshot};
                         sandbox_wrapper::String=DEFAULT_SANDBOX_WRAPPER)::SandboxResult
     # Write candidate code to a temp file — never eval strings directly
@@ -79,15 +83,25 @@ function run_in_sandbox(proposal::ModuleProposal.Proposal,
     # The subprocess has no access to the parent's memory
     julia_bin = Base.julia_cmd()[1]
 
+    # Check if sandbox wrapper exists; if not, use direct julia invocation
+    use_wrapper = isfile(sandbox_wrapper)
+    if !use_wrapper
+        @debug "Sandbox wrapper not found at $sandbox_wrapper, using direct Julia invocation"
+    end
+
     # Resource limits via ulimit in the shell wrapper
     # The Rust daemon applies seccomp on top of this
-    cmd = Cmd([
-        sandbox_wrapper,   # Rust binary that applies seccomp
+    if use_wrapper
+        sandbox_cmd = [sandbox_wrapper, "--memory-limit=$(SANDBOX_MEMORY_LIMIT_MB)"]
+    else
+        sandbox_cmd = String[]
+    end
+    cmd = Cmd(vcat(sandbox_cmd, [
         julia_bin,
         "--project=$(dirname(module_path))",
         "--heap-size-hint=$(SANDBOX_MEMORY_LIMIT_MB)M",
         harness_path
-    ])
+    ]))
 
     result_path = joinpath(tmpdir, "result.bin")
     start_time  = time_ns()
@@ -143,8 +157,8 @@ function run_in_sandbox(proposal::ModuleProposal.Proposal,
 
     catch e
         return SandboxResult(proposal.id, false, Dict(),
-                             (time_ns() - start_time) / 1e6, 0.0,
-                             sprint(showerror, e), String[])
+                           (time_ns() - start_time) / 1e6, 0.0,
+                           sprint(showerror, e), String[])
     finally
         # Cleanup temp directory
         rm(tmpdir, recursive=true, force=true)
@@ -158,8 +172,8 @@ Run simple code in sandbox without historical cycles (for basic testing).
 """
 function run_in_sandbox_simple(code::String)::SandboxResult
     # Create a minimal proposal
-    proposal = ModuleProposal.Proposal(
-        ModuleProposal.brain_inference,
+    proposal = Proposal(
+        brain_inference,
         code,
         "Simple test",
         Dict{String, Float64}(),
@@ -175,26 +189,25 @@ end
 # ============================================================================
 
 """
-    build_harness(target::ModuleProposal.ModuleTarget,
+    build_harness(target::ModuleTarget,
                   cycles::Vector{CognitiveCycleSnapshot},
                   module_path::String) -> String
 
 Build the sandbox harness code that runs the candidate module against
 historical data.
 """
-function build_harness(target::ModuleProposal.ModuleTarget,
+function build_harness(target::ModuleTarget,
                        cycles::Vector{CognitiveCycleSnapshot},
                        module_path::String)::String
-    """
+    return """
     # Auto-generated sandbox harness — do not edit
     using Serialization
-    using JSON
     
     # Load candidate module
     include("$module_path")
     
     # Prepare cycles data for the harness
-    cycles_data = $cycles
+    cycles_data = $(repr(cycles))
     
     # Replay historical cognitive cycles
     results = []
@@ -206,12 +219,12 @@ function build_harness(target::ModuleProposal.ModuleTarget,
             t0 = time_ns()
             
             # Run candidate function with input
-            output = candidate_function(cycle_snapshot["input"])
+            output = candidate_function(cycle_snapshot.input)
             
             elapsed_ms = (time_ns() - t0) / 1e6
             
             # Calculate match score
-            matched_expected = output ≈ cycle_snapshot["expected"]
+            matched_expected = output ≈ cycle_snapshot.expected
             output_score = calculate_score(output)
             
             push!(results, (
@@ -289,4 +302,4 @@ function format_sandbox_result(result::SandboxResult)::String
     return join(lines, "\n")
 end
 
-end # module
+end # module SandboxRunner

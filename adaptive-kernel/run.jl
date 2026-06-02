@@ -105,18 +105,17 @@ end
 
 install_signal_handlers()
 
+# Set offline mode BEFORE loading Pkg to prevent manifest writes during activation
+# This prevents IOError on read-only filesystem for manifest_usage.toml.pid
+ENV["JULIA_OFFLINE"] = "true"
+
 # Activate project environment FIRST before loading any packages
 using Pkg
-# NOTE: Using global v1.12 environment (dependency resolution issues with local project)
 Pkg.activate(".")
 @info "Activated local project environment"
 
 # Skip Pkg.instantiate() in offline mode to prevent network calls
-if get(ENV, "JULIA_OFFLINE", "false") != "true"
-    Pkg.instantiate()
-else
-    @info "[Offline Mode] Skipping Pkg.instantiate() - network disabled"
-end
+@info "[Offline Mode] Skipping Pkg.instantiate() - network disabled"
 
 using Dates, Sockets, Logging
 using JSON, JSON3

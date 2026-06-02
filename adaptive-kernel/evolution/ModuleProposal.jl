@@ -9,6 +9,9 @@ module ModuleProposal
 
 using Dates, SHA, UUIDs
 
+export ModuleTarget, Proposal, brain_inference, world_model_updater, goal_generator,
+       attention_scorer, reflection_logic, sleep_consolidation, causal_network_updater, validate_proposal
+
 # ============================================================================
 # TYPES
 # ============================================================================
@@ -166,4 +169,4 @@ function dict_to_proposal(d::Dict)::Proposal
     )
 end
 
-end # module
+end # module ModuleProposal

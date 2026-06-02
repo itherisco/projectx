@@ -3,7 +3,7 @@
 probe_brain_zmq.py - ITHERIS ZMQ Bridge Validation Probe
 Tests bi-directional communication with the Julia Brain via ZMQ chat interface.
 
-Uses ZMQ PAIR socket to connect to the Sovereign Console chat endpoint.
+Uses ZMQ DEALER socket to connect to the ZMQBridge DEALER endpoint.
 Requires: pip install pyzmq
 """
 
@@ -12,8 +12,14 @@ import json
 import sys
 import time
 import argparse
+import uuid
+import os
 
-def send_chat_probe(host="127.0.0.1", port=5555, message="Hello from probe"):
+# Default ports match ZMQBridge.jl defaults (5555/5556) and GUI defaults (5557/5558)
+ZMQ_CHAT_PORT = int(os.environ.get("ITHERIS_ZMQ_CHAT_PORT", "5555"))
+ZMQ_METRICS_PORT = int(os.environ.get("ITHERIS_ZMQ_METRICS_PORT", "5556"))
+
+def send_chat_probe(host="127.0.0.1", port=ZMQ_CHAT_PORT, message="Hello from probe"):
     """
     Send a chat message to the ZMQBridge and wait for response.
     
@@ -21,8 +27,11 @@ def send_chat_probe(host="127.0.0.1", port=5555, message="Hello from probe"):
     Returns: dict with status, response_content, latency_ms
     """
     ctx = zmq.Context()
-    socket = ctx.socket(zmq.PAIR)
+    socket = ctx.socket(zmq.DEALER)
     socket.setsockopt(zmq.RCVTIMEO, 10000)  # 10s timeout
+    socket.setsockopt(zmq.SNDTIMEO, 5000)   # 5s send timeout
+    socket.setsockopt(zmq.CONFLATE, 1)      # Only keep latest message
+    socket.setsockopt(zmq.IDENTITY, f"probe_{uuid.uuid4().hex[:8]}".encode())
     
     addr = f"tcp://{host}:{port}"
     try:
@@ -42,19 +51,34 @@ def send_chat_probe(host="127.0.0.1", port=5555, message="Hello from probe"):
         "timestamp": time.time()
     }
     
+    time.sleep(0.1)  # Brief wait for connection
+    
     start = time.time()
     try:
+        # Send using send_string like the GUI does
         socket.send_json(payload)
-        response = socket.recv_json()
-        latency = (time.time() - start) * 1000
-        print(f"PROBE_SUCCESS: latency_ms={latency:.3f}")
-        print(f"RESPONSE={json.dumps(response)}")
-        return True, response
+        
+        # Poll for response
+        poller = zmq.Poller()
+        poller.register(socket, zmq.POLLIN)
+        
+        socks = dict(poller.poll(10000))
+        if socket in socks and socks[socket] == zmq.POLLIN:
+            response = socket.recv_json()
+            latency = (time.time() - start) * 1000
+            print(f"PROBE_SUCCESS: latency_ms={latency:.3f}")
+            print(f"RESPONSE={json.dumps(response)}")
+            return True, response
+        else:
+            print("ERROR: No response ready (polling timeout)", file=sys.stderr)
+            return False, None
     except zmq.Again:
         print("ERROR: Timeout waiting for ZMQ response", file=sys.stderr)
         return False, None
     except Exception as e:
         print(f"ERROR: ZMQ communication failed: {e}", file=sys.stderr)
+        import traceback
+        traceback.print_exc()
         return False, None
     finally:
         socket.close()

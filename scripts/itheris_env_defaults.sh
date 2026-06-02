@@ -54,6 +54,11 @@ export JULIA_CPU_THREADS="${JULIA_CPU_THREADS:-1}"
 # Soft memory cap; reduced to prevent high memory usage
 export JULIA_MEMORY_LIMIT="${JULIA_MEMORY_LIMIT:-4GiB}"
 
+# Raw Julia binary path for Warden - prevents read-only filesystem sandbox crash
+# This overrides the generic "julia" command with the full versioned path
+export ITHERIS_JULIA_BIN="${ITHERIS_JULIA_BIN:-/home/badra/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/bin/julia}"
+export JULIA_PATH="${JULIA_PATH:-${ITHERIS_JULIA_BIN}}"
+
 # Memory monitoring thresholds
 export ITHERIS_SWAP_THRESHOLD="${ITHERIS_SWAP_THRESHOLD:-80}"
 

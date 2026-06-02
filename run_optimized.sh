@@ -38,6 +38,13 @@ if [ -z "${JARVIS_KERNEL_SECRET:-}" ]; then
     export JARVIS_KERNEL_SECRET=$(openssl rand -hex 32)
 fi
 
+if [ -z "${JARVIS_EVENT_LOG_KEY:-}" ]; then
+    echo "⚠ WARNING: JARVIS_EVENT_LOG_KEY not set"
+    echo "⚠ Generating ephemeral key for this session"
+    echo "⚠ For production, set JARVIS_EVENT_LOG_KEY in .env (32-byte base64)"
+    export JARVIS_EVENT_LOG_KEY=$(openssl rand -base64 32 2>/dev/null || echo "fallback_$(date +%s)_$$")
+fi
+
 if [ -z "${JARVIS_FLOW_INTEGRITY_SECRET:-}" ]; then
     echo "⚠ WARNING: JARVIS_FLOW_INTEGRITY_SECRET not set"
     echo "⚠ Generating ephemeral secret for this session"

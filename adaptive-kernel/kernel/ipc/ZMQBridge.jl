@@ -5,6 +5,14 @@ using ZMQ, JSON3, Dates, UUIDs
 using Main.ChatProtocol
 using Main.SovereignReasoning
 
+# Include CognitiveRuntime for trade outcome processing
+const _has_cognitive_runtime = try
+    using Main.CognitiveRuntime
+    true
+catch
+    false
+end
+
 const _has_consciousness_telemetry = try
     using Main.ConsciousnessTelemetry
     true
@@ -125,7 +133,7 @@ end
 
 function Bridge(;socket_opts::Dict{Symbol,Any}=Dict{Symbol,Any}())
     ctx = ZMQ.Context()
-    router    = ZMQ.Socket(ctx, ZMQ.DEALER)
+    router    = ZMQ.Socket(ctx, ZMQ.DEALER)  # DEALER for async bidirectional communication
     publisher = ZMQ.Socket(ctx, ZMQ.PUB)
     
     chat_socket_opts = Dict{Symbol,Any}(get(socket_opts, :chat, Dict{Symbol,Any}()))
@@ -238,6 +246,13 @@ function start!(bridge::Bridge, cognitive_ctx)
     bridge.running = true
     @info "ZMQ bridge online" chat=chat_port metrics=metrics_port
     
+    # Set recv timeout to allow regular loop checks
+    try
+        ZMQ.setsockopt(bridge.router, Int, 18)  # ZMQ_RCVTIMEO = 18
+    catch e
+        @debug "Could not set socket timeout" error=e
+    end
+    
     Threads.@spawn begin
         while bridge.running && !bridge.shutdown_requested[]
             try
@@ -253,7 +268,13 @@ function start!(bridge::Bridge, cognitive_ctx)
                     break
                 end
                 
-                raw = ZMQ.recv(bridge.router)
+                # Try non-blocking receive
+                raw = try
+                    ZMQ.recv(bridge.router)
+                catch
+                    # Timeout or no data - loop continues
+                    continue
+                end
                 validate_message_size(Vector{UInt8}(raw))
                 
                 bridge.metrics.messages_received[] += 1
@@ -345,7 +366,36 @@ function handle_message!(bridge::Bridge, msg::ChatProtocol.ChatMessage,
              (get(d, :proposal_id, ""), get(d, :approved, false)))
         return
     end
-    
+
+    if msg.type == ChatProtocol.trade_message
+        if cognitive_ctx !== nothing && hasproperty(cognitive_ctx, :perception)
+            trade_data = JSON3.read(msg.content)
+            success = get(trade_data, :success, false)
+            predicted_conf = Float32(get(trade_data, :predicted_confidence, 0.5))
+            actual_reward = Float32(get(trade_data, :actual_reward, 0.0))
+            
+            CognitiveRuntime._update_evolution_metrics!(
+                cognitive_ctx.perception, 
+                success, 
+                predicted_conf, 
+                actual_reward
+            )
+            
+            @info "[ZMQ] Trade outcome processed" 
+                success=success 
+                predicted_conf=predicted_conf 
+                actual_reward=actual_reward
+                cascade_ema=cognitive_ctx.perception.cascade_ema
+                cumulative_surprise=cognitive_ctx.perception.cumulative_surprise
+            
+            # Check if evolution should trigger
+            if CognitiveRuntime.should_trigger_evolution(cognitive_ctx.perception)
+                @warn "[ZMQ] Evolution trigger fired from trade outcome"
+            end
+        end
+        return
+    end
+
     content = "Processing your request through the cognitive cycle..."
     kernel_decision = "STOPPED"
     trust_level = cognitive_ctx !== nothing && hasproperty(cognitive_ctx, :trust_level) ?
@@ -424,6 +474,8 @@ function send_reply!(bridge::Bridge, message_id::String, payload::String)
     
     validate_message_size(Vector{UInt8}(payload))
     
+    # ROUTER socket sends multipart: [routing_id][empty_delim][payload]
+    # We send just the payload since we're using DEALER pattern (no explicit routing)
     ZMQ.send(bridge.router, payload)
     bridge.metrics.messages_sent[] += 1
     bridge.metrics.bytes_sent[] += sizeof(payload)

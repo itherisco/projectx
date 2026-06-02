@@ -212,7 +212,7 @@ end
 """
 function create_brain(
     config::BrainConfig=BrainConfig();
-    input_size::Int=12,
+    input_size::Int=10,
     hidden_size::Int=128
 )::JarvisBrain
     brain = JarvisBrain(config)

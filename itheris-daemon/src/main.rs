@@ -206,6 +206,7 @@ impl Default for DaemonConfig {
         let adaptive_kernel_path = std::env::var("ITHERIS_KERNEL_PATH").unwrap_or_else(|_| {
             // Check if running from project root or from itheris-daemon directory
             // Resolve to absolute path to ensure Julia finds Project.toml
+            // CRITICAL FIX: Verify run.jl exists, not just the directory
             let cwd = match std::env::current_dir() {
                 Ok(path) => path,
                 Err(e) => {
@@ -213,8 +214,15 @@ impl Default for DaemonConfig {
                     std::path::PathBuf::from(".")
                 }
             };
-            if std::path::Path::new("./adaptive-kernel").exists() {
-                cwd.join("adaptive-kernel").to_string_lossy().to_string()
+            // Helper to check if a path contains run.jl (the canonical entry point)
+            let has_entry_point = |p: &std::path::PathBuf| -> bool {
+                p.join("run.jl").exists()
+            };
+            // Check ./adaptive-kernel first (but verify it has the entry point)
+            let local_path = cwd.join("adaptive-kernel");
+            if has_entry_point(&local_path) {
+                info!("Using adaptive-kernel at: {}", local_path.display());
+                local_path.to_string_lossy().to_string()
             } else if std::path::Path::new("../adaptive-kernel").exists() {
                 match cwd.join("../adaptive-kernel").canonicalize() {
                     Ok(resolved) => {
@@ -261,9 +269,19 @@ impl Default for DaemonConfig {
         DaemonConfig {
             julia_path: std::env::var("JULIA_PATH")
                 .unwrap_or_else(|_| {
-                    dirs::home_dir()
-                        .map(|h| h.join(".juliaup/bin/julia").to_string_lossy().to_string())
-                        .unwrap_or_else(|| "/usr/local/bin/julia".to_string())
+                    // Prefer ITHERIS_JULIA_BIN for raw path, avoiding generic "julia" which fails on read-only FS
+                    std::env::var("ITHERIS_JULIA_BIN").unwrap_or_else(|_| {
+                        // Fallback paths in order of preference
+                        let home = dirs::home_dir().unwrap_or_else(|| std::path::PathBuf::from("/"));
+                        // Check specific Juliaup versioned path
+                        let juliaup_versioned = home.join(".julia/juliaup/julia-1.12.6+0.x64.linux.gnu/bin/julia");
+                        if juliaup_versioned.exists() {
+                            juliaup_versioned.to_string_lossy().to_string()
+                        } else {
+                            // Generic fallback
+                            home.join(".juliaup/bin/julia").to_string_lossy().to_string()
+                        }
+                    })
                 }),
             adaptive_kernel_path,
             health_check_interval_secs: 30,
@@ -812,9 +830,25 @@ impl ItherisDaemon {
 
         // C4 Pre-Flight Check: Verify the file actually exists before attempting to spawn
         if !std::path::Path::new(&canonical_run_path).exists() {
-            debug!(
-                "Julia Cortex entry point not found at: {}",
-                canonical_run_path
+            // Enhanced diagnostics: list what we found vs expected
+            let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+            let local_path = cwd.join("adaptive-kernel");
+            let parent_path = cwd.join("../adaptive-kernel");
+            let mut diagnostics = Vec::new();
+            diagnostics.push(format!("  Current directory: {}", cwd.display()));
+            diagnostics.push(format!("  Expected run.jl at: {}", canonical_run_path));
+            diagnostics.push(format!("  Local adaptive-kernel exists: {} (run.jl: {})", 
+                local_path.exists(), local_path.join("run.jl").exists()));
+            if parent_path.exists() {
+                let canon = parent_path.canonicalize().unwrap_or(parent_path.clone());
+                diagnostics.push(format!("  Parent adaptive-kernel exists: {} (run.jl: {})", 
+                    parent_path.exists(), canon.join("run.jl").exists()));
+            }
+
+            error!(
+                "Julia Cortex entry point not found at: {}\nDiagnostics:\n{}",
+                canonical_run_path,
+                diagnostics.join("\n")
             );
             return Err(format!(
                 "CRITICAL STARTUP FAILURE (C4): Julia Cortex entry point not found. \
@@ -896,6 +930,7 @@ impl ItherisDaemon {
             .env("JULIA_NUM_THREADS", "1") // Prevent context-switching overhead
             .env("JULIA_NUM_GC_THREADS", "1") // Force single-threaded GC to avoid gc-stock.c crash on memory pressure
             .env("JULIA_GC_HEAP_SIZE_HINT", &gc_hint) // Conservative GC triggers for 4GB RAM
+            .env("JULIA_OFFLINE", "true") // Prevent Pkg from writing to manifest log files
             .env("ITHERIS_DAEMON_MODE", "true") // Signal to Julia that it's daemon-managed
             .env("ITHERIS_EXECUTION_MODE", config_read.get_execution_mode())
             // Pass SuperNano config from config to Julia
@@ -915,6 +950,18 @@ impl ItherisDaemon {
                 "ITHERIS_SOCKET_PATH",
                 &std::env::var("ITHERIS_SOCKET_PATH")
                     .unwrap_or_else(|_| "/run/itheris/itheris.sock".to_string()),
+            )
+            // Pass event log encryption key to Julia for persistent encrypted storage
+            .env(
+                "JARVIS_EVENT_LOG_KEY",
+                &std::env::var("JARVIS_EVENT_LOG_KEY")
+                    .unwrap_or_else(|_| "".to_string()),
+            )
+            // Pass flow integrity secret to Julia
+            .env(
+                "JARVIS_FLOW_INTEGRITY_SECRET",
+                &std::env::var("JARVIS_FLOW_INTEGRITY_SECRET")
+                    .unwrap_or_else(|_| "".to_string()),
             )
             // NOTE: --project enabled to use project environment for dependency resolution
             .arg("--project=".to_string() + &canonical_kernel_path) // Use canonical absolute path

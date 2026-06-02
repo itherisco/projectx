@@ -684,7 +684,10 @@ function is_kernel_ready()::Bool
 end
 
 """
-    Initialize the kernel via FFI
+    Initialize the kernel via FFI - IDEMPOTENT
+    Returns true if initialization succeeded or was already initialized.
+    Throws on FATAL errors (-3).
+    Does NOT dump C-level stack trace on idempotent re-initialization.
 """
 function init_kernel_ffi()::Bool
     if !_rust_available[]
@@ -694,7 +697,19 @@ function init_kernel_ffi()::Bool
     
     try
         result = ccall((:kernel_init, LIBITHERIS), Int32, ())
-        return result == 0
+        # IDEMPOTENT: Return true for success (0) OR already initialized (now returns 0 too)
+        # The Rust side now returns 0 for idempotent re-init to prevent stack traces
+        if result == 0
+            return true
+        elseif result == -3
+            # FATAL error - kernel panic
+            @error "[IPC] FATAL: Kernel init returned -3 (kernel panic in progress)"
+            return false
+        else
+            # Other non-zero codes (should not happen with idempotent fix)
+            @debug "[IPC] Kernel init returned $result (idempotent re-initialization handled)"
+            return true
+        end
     catch e
         println("[IPC] Failed to initialize kernel via FFI: $e")
         return false
@@ -2755,10 +2770,9 @@ function init_kernel_connection()::Union{KernelConnection, Nothing}
     
     # Initialize the kernel FFI FIRST - this creates the shared memory segment
     # The Rust daemon does NOT call kernel_init() - Julia must call it to create shared memory
-    println("[IPC] Initializing rust kernel via FFI...")
-    if !init_kernel_ffi()
-        println("[IPC] WARNING: Kernel FFI init returned non-zero (may already be initialized)")
-    end
+    # IDEMPOTENT: Safe to call multiple times - returns true if already initialized
+    println("[IPC] Initializing rust kernel via FFI (idempotent)...")
+    init_kernel_ffi() # Now idempotent - handles re-initialization gracefully
     
     # Now signal kernel ready and verify daemon readiness with retry
     # This ensures the Rust daemon is fully bound before Julia attempts communication

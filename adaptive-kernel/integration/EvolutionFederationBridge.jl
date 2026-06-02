@@ -47,9 +47,7 @@ const HAS_SANDBOX_RUNNER = isdefined(@__MODULE__, :SandboxRunner)
 
 if !HAS_MODULE_PROPOSAL
     try
-        include(joinpath(@__DIR__, "..", "evolution", "ModuleProposal.jl"))
-        using ..ModuleProposal
-        @info "EvolutionFederationBridge: ModuleProposal loaded"
+        using Main: ModuleProposal
     catch e
         @warn "EvolutionFederationBridge: ModuleProposal not available (standalone mode)" error=e
     end
@@ -57,8 +55,7 @@ end
 
 if !HAS_SAFETY_VERIFIER
     try
-        include(joinpath(@__DIR__, "..", "evolution", "SafetyVerifier.jl"))
-        using ..SafetyVerifier
+        using Main: SafetyVerifier
     catch e
         @warn "EvolutionFederationBridge: SafetyVerifier not available" error=e
     end
@@ -66,8 +63,8 @@ end
 
 if !HAS_SANDBOX_RUNNER
     try
-        include(joinpath(@__DIR__, "..", "evolution", "SandboxRunner.jl"))
-        using ..SandboxRunner
+        using Main: SandboxRunner
+        @info "EvolutionFederationBridge: SandboxRunner loaded"
     catch e
         @warn "EvolutionFederationBridge: SandboxRunner not available" error=e
     end
@@ -77,8 +74,8 @@ end
 const HAS_FEDERATION = isdefined(@__MODULE__, :FederatedIntelligence)
 if !HAS_FEDERATION
     try
+        # Load FederatedIntelligence at Main scope for standalone mode
         include(joinpath(@__DIR__, "..", "cognition", "oneiric", "FederatedIntelligence.jl"))
-        using ..FederatedIntelligence
         @info "EvolutionFederationBridge: FederatedIntelligence module loaded"
     catch e
         @warn "EvolutionFederationBridge: FederatedIntelligence not available" error=e
@@ -314,7 +311,7 @@ function share_proposal_to_federation(proposal::Any, bridge_state::EvolutionFede
     # Step 1: Safety verification
     @info "EvolutionFederationBridge: Preparing proposal for federation" 
         id=proposal.id
-        target=proposal.target_module
+        target=proposal.target  # Fixed: was target_module
     
     # Verify proposal is valid (if ModuleProposal available)
     if HAS_MODULE_PROPOSAL && isdefined(@__MODULE__, :ModuleProposal)
@@ -442,7 +439,7 @@ function _serialize_proposal(proposal::FederatedProposal)::String
     # Include proposal code only if available
     if proposal.proposal !== nothing
         data["proposal"] = Dict(
-            "target_module" => string(proposal.proposal.target_module),
+            "target_module" => string(proposal.proposal.target),
             "code_preview" => proposal.proposal.code[1:min(200, length(proposal.proposal.code))],
             "expected_improvement" => proposal.proposal.expected_improvement
         )
@@ -717,7 +714,7 @@ function aggregate_peer_evolution_metrics(bridge_state::EvolutionFederationState
             
             # Track by target module
             if proposal.proposal !== nothing
-                target = string(proposal.proposal.target_module)
+target = string(proposal.proposal.target)  # Fixed: was target_module
                 metrics.target_module_distribution[target] = 
                     get(metrics.target_module_distribution, target, 0) + 1
             end
@@ -805,7 +802,7 @@ function collect_collective_patterns(bridge_state::EvolutionFederationState)::Ve
             continue
         end
         
-        target = string(proposal.proposal.target_module)
+        target = string(proposal.proposal.target)
         
         if !haskey(patterns, target)
             patterns[target] = Dict(

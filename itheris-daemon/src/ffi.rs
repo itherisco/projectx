@@ -60,14 +60,16 @@ pub enum KernelStatus {
 /// insecure operations.
 ///
 /// Returns:
-/// - 0 on success
-/// - -1 if already initialized
+/// - 0 on success (including idempotent re-initialization)
 /// - -3 on FATAL error (kernel panic - Julia MUST halt)
 #[no_mangle]
 pub extern "C" fn kernel_init() -> i32 {
+    // IDEMPOTENT: If already initialized, return success (0) instead of error (-1)
+    // This handles soft restarts where Julia may call init multiple times
+    // and prevents C-level stack traces when the shared library persists state
     if KERNEL_INITIALIZED.load(Ordering::Acquire) {
-        log::warn!("[FFI] Kernel already initialized");
-        return -1;
+        log::info!("[FFI] Kernel already initialized - returning success for idempotent init");
+        return 0;
     }
 
     // Initialize shared memory

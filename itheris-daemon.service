@@ -23,6 +23,13 @@ Environment=ITHERIS_DATA_DIR=${HOME}/.itheris
 Environment=ITHERIS_LOG_DIR=${HOME}/.itheris/logs
 Environment=ITHERIS_LOCAL_ONLY=true
 
+# Security: Event log encryption key (32-byte base64 for AES-256)
+# This key persists across restarts for encrypted event log storage
+Environment=JARVIS_EVENT_LOG_KEY=XcSvK1p0aWEWMg52Xk4FEqFR0x7tAaTCSj+EsBtuNWs=
+
+# Security secrets for kernel initialization
+Environment=JARVIS_FLOW_INTEGRITY_SECRET=a1b2c3d4e5f6789012345678901234567890abcdef1234567890abcdef123456
+
 # Binary verification
 ExecStartPre=/bin/bash -c 'cd ${HOME}/Documents/alpha/projectx && test -x itheris-daemon/target/release/itheris-daemon || exit 1'
 

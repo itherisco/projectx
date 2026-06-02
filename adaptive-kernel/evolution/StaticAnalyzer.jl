@@ -6,7 +6,10 @@
 
 module StaticAnalyzer
 
-using ..ModuleProposal
+# Import ModuleProposal for Proposal type
+using .ModuleProposal
+
+export AnalysisResult, analyze
 
 # ============================================================================
 # TYPES
@@ -57,18 +60,18 @@ const WARNING_PATTERNS = [
 # ============================================================================
 
 """
-    analyze(proposal::ModuleProposal.Proposal) -> AnalysisResult
+    analyze(proposal::Proposal) -> AnalysisResult
 
 Run static analysis on a proposal. This catches dangerous patterns
 before the code is even loaded into a sandbox.
 """
-function analyze(proposal::ModuleProposal.Proposal)::AnalysisResult
+function analyze(proposal::Proposal)::AnalysisResult
     code = proposal.candidate_code
     violations = String[]
     warnings   = String[]
 
     # Check forbidden targets by name
-    for forbidden in ModuleProposal.FORBIDDEN_TARGETS
+    for forbidden in FORBIDDEN_TARGETS
         if occursin(string(forbidden), code)
             push!(violations, "References forbidden symbol: $forbidden")
         end
@@ -110,8 +113,8 @@ Static analysis directly on code string (for testing).
 """
 function analyze_code(code::String)::AnalysisResult
     # Create a minimal proposal for analysis
-    proposal = ModuleProposal.Proposal(
-        ModuleProposal.brain_inference,
+    proposal = Proposal(
+        brain_inference,
         code,
         "Analysis",
         Dict{String, Float64}(),
@@ -166,4 +169,4 @@ function is_complexity_acceptable(result::AnalysisResult; max_complexity::Float6
     return result.complexity_score <= max_complexity
 end
 
-end # module
+end # module StaticAnalyzer

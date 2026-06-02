@@ -138,6 +138,11 @@ setup_environment() {
         log_warn "⚠ Generated ephemeral JARVIS_KERNEL_SECRET"
     fi
     
+    if [ -z "${JARVIS_EVENT_LOG_KEY:-}" ]; then
+        export JARVIS_EVENT_LOG_KEY=$(openssl rand -base64 32 2>/dev/null || echo "fallback-key-$$")
+        log_warn "⚠ Generated ephemeral JARVIS_EVENT_LOG_KEY"
+    fi
+    
     log_info "Environment configured:"
     log_debug "  ITHERIS_SOCKET_PATH=${ITHERIS_SOCKET_PATH}"
     log_debug "  ITHERIS_SHM_PATH=${ITHERIS_SHM_PATH}"
@@ -272,6 +277,7 @@ Environment Variables:
   ITHERIS_SHM_PATH         Path to shared memory
   JULIA_NUM_THREADS        Number of Julia threads
   JARVIS_FLOW_INTEGRITY_SECRET  Flow integrity secret
+  JARVIS_EVENT_LOG_KEY      Event log encryption key (32-byte base64)
 
 Examples:
   $(basename "$0")                      # Start Julia Brain

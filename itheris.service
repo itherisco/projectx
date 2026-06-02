@@ -27,6 +27,10 @@ Environment=ITHERIS_RUNTIME_DIR=/run/itheris
 # CRITICAL: Local-only network enforcement
 Environment=ITHERIS_LOCAL_ONLY=true
 
+# Security: Event log encryption key (32-byte base64 for AES-256)
+# This key persists across restarts for encrypted event log storage
+Environment=JARVIS_EVENT_LOG_KEY=XcSvK1p0aWEWMg52Xk4FEqFR0x7tAaTCSj+EsBtuNWs=
+
 # Runtime directory for IPC
 RuntimeDirectory=itheris
 RuntimeDirectoryMode=0750

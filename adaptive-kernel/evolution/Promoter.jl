@@ -7,8 +7,12 @@
 module Promoter
 
 using Dates
-using ..ModuleProposal
-using ..PromotionGate
+
+# Import evolution types - these are required dependencies
+using .ModuleProposal
+using .PromotionGate
+
+export PromotionResult, LiveModule, promote!, rollback!, is_in_shadow_period, get_remaining_shadow_time
 
 # ============================================================================
 # CONSTANTS
@@ -28,7 +32,7 @@ Represents a module currently running in production.
 """
 struct LiveModule
     id::String
-    target::ModuleProposal.ModuleTarget
+    target::ModuleTarget
     source_path::String
     promoted_at::DateTime
     shadow_until::DateTime              # 48h shadow period
@@ -65,15 +69,15 @@ end
 # ============================================================================
 
 """
-    promote!(proposal::ModuleProposal.Proposal,
+    promote!(proposal::Proposal,
              target_path::String;
              verify_checksum::Bool=true) -> PromotionResult
 
-Promote a approved module to production with shadow period.
+Promote an approved module to production with shadow period.
 """
-function promote!(proposal::ModuleProposal.Proposal,
-                 target_path::String;
-                 verify_checksum::Bool=true)::PromotionResult
+function promote!(proposal::Proposal,
+                  target_path::String;
+                  verify_checksum::Bool=true)::PromotionResult
 
     try
         # Create archive path for current module
@@ -104,7 +108,7 @@ function promote!(proposal::ModuleProposal.Proposal,
 
         # Atomic move to target
         mv(temp_path, target_path; force=true)
-        
+
         # Calculate shadow period
         shadow_until = now() + Dates.Hour(SHADOW_PERIOD_HOURS)
 
@@ -120,9 +124,9 @@ function promote!(proposal::ModuleProposal.Proposal,
         )
 
         @info "Module promoted successfully" 
-              target=proposal.target
-              id=proposal.id
-              shadow_until=shadow_until
+            target=proposal.target
+            id=proposal.id
+            shadow_until=shadow_until
 
         return PromotionResult(
             true,
@@ -142,7 +146,7 @@ end
 
 """
     promote_with_approval(approval::PromotionGate.ApprovalRequest,
-                         target_path::String) -> PromotionResult
+                          target_path::String) -> PromotionResult
 
 Promote a module that has already received human approval.
 """
@@ -162,7 +166,7 @@ end
 Rollback to the previous module version.
 """
 function rollback!(live_module::LiveModule;
-                   force::Bool=false)::RollbackResult
+                    force::Bool=false)::RollbackResult
 
     try
         # Check if we're still in shadow period
@@ -190,8 +194,8 @@ function rollback!(live_module::LiveModule;
         cp(live_module.predecessor_path, live_module.source_path; force=true)
 
         @info "Module rolled back successfully" 
-              target=live_module.target
-              restored=live_module.predecessor_path
+            target=live_module.target
+            restored=live_module.predecessor_path
 
         return RollbackResult(
             true,
@@ -297,15 +301,15 @@ List all archived versions for a module.
 function list_archived_versions(target_path::String)::Vector{String}
     dir_path = dirname(target_path)
     base_name = basename(target_path)
-    
+
     versions = String[]
-    
+
     for f in readdir(dir_path)
         if startswith(f, base_name * ARCHIVE_SUFFIX) && endswith(f, ".bak")
             push!(versions, f)
         end
     end
-    
+
     return sort(versions)
 end
 
@@ -335,7 +339,4 @@ function format_rollback_result(result::RollbackResult)::String
     end
 end
 
-# Helper for SHA256
-using SHA
-
-end # module
+end # module Promoter

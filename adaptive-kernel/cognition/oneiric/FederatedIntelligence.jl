@@ -26,6 +26,11 @@ using LinearAlgebra
 using Logging
 using Random
 using SHA
+using Parameters  # For @with_kw macro
+
+# ============================================================================
+# DEPENDENCY IMPORTS
+# ============================================================================
 
 # Try to import JSON, provide fallback if unavailable
 HAS_JSON = false
@@ -36,18 +41,10 @@ catch e
     global HAS_JSON = false
 end
 
-# ============================================================================
-# DEPENDENCY IMPORTS
-# ============================================================================
-
-# Import cognitive types
-include(joinpath(@__DIR__, "..", "types.jl"))
-using ..CognitionTypes
-
 # Import RustIPC for Warden communication
 try
     include(joinpath(@__DIR__, "..", "..", "kernel", "ipc", "RustIPC.jl"))
-    using ..RustIPC
+    using .RustIPC
     const HAS_RUST_IPC = true
 catch e
     @warn "RustIPC not available: $e"
@@ -57,7 +54,7 @@ end
 # Import crypto module
 try
     include(joinpath(@__DIR__, "..", "..", "kernel", "security", "Crypto.jl"))
-    using ..Crypto
+    using .Crypto
     const HAS_CRYPTO = true
 catch e
     @warn "Crypto not available: $e"
@@ -74,7 +71,6 @@ export
     
     # State
     FederatedState,
-    FederationPhase,
     
     # Latent compression
     compress_to_latent,
@@ -177,18 +173,9 @@ end
 # ============================================================================
 
 """
-    FederationPhase - Current phase in the federated learning cycle
+    FederationPhase - Current phase in the federated learning cycle (alias for Symbol)
 """
-@enum FederationPhase begin
-    :idle
-    :local_training      # Local brain performs hippocampal replay
-    :broadcast           # Export latent embeddings to peers
-    :aggregation         # Receive and combine peer updates
-    :conflict_resolution # Pareto front optimization
-    :integration         # Apply aggregated update locally
-    :validation          # LEP veto validation
-    :complete
-end
+const FederationPhase = Symbol  # Phase tracked as Symbol for flexibility
 
 """
     LatentEmbedding - Compressed neural representation

@@ -17,15 +17,26 @@ using Dates, SHA, Serialization, UUIDs
 
 # Include required evolution modules (in dependency order)
 include(joinpath(@__DIR__, "ModuleProposal.jl"))
-using ..ModuleProposal
 include(joinpath(@__DIR__, "PromotionGate.jl"))
-using ..PromotionGate
 include(joinpath(@__DIR__, "StaticAnalyzer.jl"))
-using ..StaticAnalyzer
 include(joinpath(@__DIR__, "SandboxRunner.jl"))
-using ..SandboxRunner
 include(joinpath(@__DIR__, "Promoter.jl"))
-using ..Promoter
+
+# Import sibling modules - use relative imports for submodule access
+using .ModuleProposal
+using .PromotionGate
+using .StaticAnalyzer
+using .SandboxRunner
+using .Promoter
+
+# Check for federation bridge availability at module load time
+const HAS_FEDERATION_BRIDGE = try
+    include(joinpath(@__DIR__, "..", "integration", "EvolutionFederationBridge.jl"))
+    isdefined(Main, :EvolutionFederationBridge) || isdefined(@__MODULE__, :EvolutionFederationBridge)
+catch e
+    @warn "EvolutionAgent: Federation bridge not available, will use local only" error=e
+    false
+end
 
 export maybe_propose_modification!, request_human_approval
 
@@ -456,12 +467,9 @@ This version:
 4. Integrates peer-validated improvements
 """
 function maybe_propose_modification!(ctx::Dict, bridge_state::EvolutionFederationState)
-    # Import bridge module
-    try
-        include(joinpath(@__DIR__, "..", "integration", "EvolutionFederationBridge.jl"))
-        using ..EvolutionFederationBridge
-    catch e
-        @warn "EvolutionAgent: Federation bridge not available, falling back to local only" error=e
+    # Check if federation bridge is available (loaded at module init time)
+    if !HAS_FEDERATION_BRIDGE
+        @warn "EvolutionAgent: Federation bridge not available, falling back to local only"
         return maybe_propose_modification!(ctx)
     end
     
@@ -556,11 +564,8 @@ This enhanced version:
 4. Integrates peer feedback before promotion
 """
 function try_propose_federated_fix(ctx::Dict, target::Symbol, recent_events::Vector{Dict},
-                                    bridge_state::EvolutionFederationState,
-                                    collective_patterns::Vector{Dict{String, Any}})
-    # Import bridge module
-    using ..EvolutionFederationBridge
-    
+                                     bridge_state::EvolutionFederationState,
+                                     collective_patterns::Vector{Dict{String, Any}})
     # 1. Generate code using collective patterns
     candidate_code = generate_federated_candidate_code(target, recent_events, ctx, collective_patterns)
     

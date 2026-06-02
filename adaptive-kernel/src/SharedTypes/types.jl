@@ -139,19 +139,6 @@ function ActionProposal(
     return ActionProposal(cap_id, 0.5f0, confidence, cost, reward, risk, reasoning)
 end
 
-# Constructor with explicit priority keyword (for explicit LEP metric setting)
-function ActionProposal(
-    cap_id::String,
-    confidence::Float32,
-    cost::Float32,
-    reward::Float32,
-    risk::Union{Float32, String},
-    reasoning::String,
-    priority::Float32 = 0.5f0
-)
-    return ActionProposal(cap_id, priority, confidence, cost, reward, risk, reasoning)
-end
-
 # ============================================================================
 # Goal - Represents an objective for the kernel (IMMUTABLE - Phase 3)
 # ============================================================================

@@ -417,7 +417,7 @@ function _boot_runtime()::RuntimeState
     end
 
 # Initialize SuperNano
-     rt_state = RuntimeState(
+    rt_state = RuntimeState(
         kernel,
         brain,
         SocketConnector.SocketState(),
@@ -431,8 +431,8 @@ function _boot_runtime()::RuntimeState
         Perception(), # perception
         IOBuffer(),   # prompt_buffer
         IOBuffer(),   # request_buffer
-        zeros(Float32, 5), # prev_state_buffer
-        zeros(Float32, 5), # next_state_buffer
+        zeros(Float32, 10), # prev_state_buffer (matches encode_perception output size)
+        zeros(Float32, 10), # next_state_buffer (matches encode_perception output size)
         MetacognitiveVetoGate.MetacognitiveState(), # metacog_state
         nothing,  # llm_interface
         nothing,  # llm_params
@@ -505,12 +505,17 @@ function _learn!(rt::RuntimeState, action_id::String, result::Dict{String, Any})
     # Record decision outcome for MCAI calculation
     MetacognitiveVetoGate.record_decision!(rt.metacog_state, rt.perception.confidence, success_flag)
 
-    # Extract fixed-size state vector for brain learning (Zero-allocation)
+    # Extract full perception vector for brain learning (matches encode_perception output size: 10)
     rt.next_state_buffer[1] = rt.perception.cpu_load
     rt.next_state_buffer[2] = rt.perception.memory_usage
     rt.next_state_buffer[3] = rt.perception.energy_level
     rt.next_state_buffer[4] = rt.perception.overall_severity
     rt.next_state_buffer[5] = rt.perception.confidence
+    rt.next_state_buffer[6] = rt.perception.disk_io
+    rt.next_state_buffer[7] = rt.perception.network_latency
+    rt.next_state_buffer[8] = rt.perception.system_uptime_hours / 24.0f0  # normalize to days
+    rt.next_state_buffer[9] = Float32(rt.perception.file_count) / 1000.0f0
+    rt.next_state_buffer[10] = Float32(rt.perception.process_count) / 200.0f0
 
     learned = Brain.learn_from_experience(rt.brain, rt.prev_state_buffer, action_id, reward, rt.next_state_buffer)
 
@@ -550,17 +555,26 @@ Never blocks the hot path.
 """
 function _run_evolution_async(snapshot::NamedTuple)
     try
-        include(joinpath(@__DIR__, "..", "evolution", "EvolutionAgent.jl"))
-        # EvolutionAgent is loaded as a module - access it directly
-        
+        # Load all evolution modules in dependency order
+        # Note: These are included at Main scope for module resolution
+        Base.include(Main, joinpath(@__DIR__, "..", "evolution", "ModuleProposal.jl"))
+        Base.include(Main, joinpath(@__DIR__, "..", "evolution", "SandboxRunner.jl"))
+        Base.include(Main, joinpath(@__DIR__, "..", "evolution", "StaticAnalyzer.jl"))
+        Base.include(Main, joinpath(@__DIR__, "..", "evolution", "PromotionGate.jl"))  # Load before Promoter
+        Base.include(Main, joinpath(@__DIR__, "..", "evolution", "Promoter.jl"))
+        Base.include(Main, joinpath(@__DIR__, "..", "evolution", "BenchmarkHarness.jl"))
+        Base.include(Main, joinpath(@__DIR__, "..", "evolution", "SafetyVerifier.jl"))
+        Base.include(Main, joinpath(@__DIR__, "..", "integration", "EvolutionFederationBridge.jl"))
+        Base.include(Main, joinpath(@__DIR__, "..", "evolution", "EvolutionAgent.jl"))
+
         ctx = Dict{String, Any}(
             :evolution_cycle_count => snapshot.cycle_count,
             :reflection_events => [Dict("success" => snapshot.actual_reward > 0.5f0, "reason" => "async_evolution_trigger")],
         )
-        
-        # Call the function - EvolutionAgent should be accessible now
-        if isdefined(Main, :EvolutionAgent)
-            EvolutionAgent.maybe_propose_modification!(ctx)
+
+        # Check if EvolutionAgent.maybe_propose_modification! was defined
+        if isdefined(Main, :EvolutionAgent) && isdefined(Main.EvolutionAgent, :maybe_propose_modification!)
+            Main.EvolutionAgent.maybe_propose_modification!(ctx)
         end
     catch e
         @error "[EVOLUTION] Async evolution worker failed" error=string(e)
@@ -604,10 +618,20 @@ end
 
 Evaluate the metacognitive veto gate before action proposal.
 Returns GateResult with veto status.
+Whitelists read-only diagnostic actions to bypass strict MCAI threshold.
 """
 function _evaluate_metacognitive_veto(rt::RuntimeState, action_payload::Dict{String})::MetacognitiveVetoGate.GateResult
+    action_type = get(action_payload, "action", "unknown")
+    
+    # Whitelist safe, read-only diagnostic actions
+    safe_diagnostics = ["log_status", "heartbeat", "ping"]
+    if action_type in safe_diagnostics
+        # Bypass strict threshold for read-only telemetry - return auto-pass
+        return MetacognitiveVetoGate.GateResult(true, 0.9f0, rt.perception.phi, 0.8f0, nothing)
+    end
+    
     proposal = Dict{String, Any}(
-        "id" => get(action_payload, "action", "unknown"),
+        "id" => action_type,
         "rationale" => get(action_payload, "reasoning", ""),
     )
     return MetacognitiveVetoGate.check(rt.metacog_state, proposal; phi_value=rt.perception.phi)

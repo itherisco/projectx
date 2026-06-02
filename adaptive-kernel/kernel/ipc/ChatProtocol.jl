@@ -7,7 +7,7 @@ using JSON3, Dates, UUIDs
 # external integrations. It delegates to parse_inbound for consistency.
 export parse_input
 
-@enum InboundType chat_message=0 approval_response=1 ping=2 config_update=3 attention_ping=4
+@enum InboundType chat_message=0 approval_response=1 ping=2 config_update=3 attention_ping=4 trade_message=5
 
 # Map string to InboundType for parsing
 const INBOUND_TYPE_MAP = Dict(
@@ -15,7 +15,9 @@ const INBOUND_TYPE_MAP = Dict(
     "approval_response" => approval_response,
     "ping" => ping,
     "config_update" => config_update,
-    "attention_ping" => attention_ping
+    "attention_ping" => attention_ping,
+    "trade_message" => trade_message,
+    "trade_outcome" => trade_message,
 )
 
 struct ChatMessage

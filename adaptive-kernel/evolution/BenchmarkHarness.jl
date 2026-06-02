@@ -10,6 +10,8 @@ using Statistics
 using ..ModuleProposal
 using ..SandboxRunner
 
+export BenchmarkReport, run_benchmark, run_benchmark_simple, format_benchmark_report, is_benchmark_acceptable
+
 # ============================================================================
 # TYPES
 # ============================================================================
@@ -47,15 +49,15 @@ end
 # ============================================================================
 
 """
-    run_benchmark(proposal::ModuleProposal.Proposal,
-                 sandbox_result::SandboxRunner.SandboxResult,
-                 historical_cycles::Vector{SandboxRunner.CognitiveCycleSnapshot}) -> BenchmarkReport
+    run_benchmark(proposal::Proposal,
+                  sandbox_result::SandboxResult,
+                  historical_cycles::Vector{CognitiveCycleSnapshot}) -> BenchmarkReport
 
 Run benchmark comparing candidate against baseline using historical data.
 """
-function run_benchmark(proposal::ModuleProposal.Proposal,
-                      sandbox_result::SandboxRunner.SandboxResult,
-                      historical_cycles::Vector{SandboxRunner.CognitiveCycleSnapshot})::BenchmarkReport
+function run_benchmark(proposal::Proposal,
+                     sandbox_result::SandboxResult,
+                     historical_cycles::Vector{CognitiveCycleSnapshot})::BenchmarkReport
 
     # Extract results from sandbox
     if !sandbox_result.succeeded
@@ -120,11 +122,11 @@ function run_benchmark(proposal::ModuleProposal.Proposal,
 end
 
 """
-    run_benchmark_simple(proposal::ModuleProposal.Proposal) -> BenchmarkReport
+    run_benchmark_simple(proposal::Proposal) -> BenchmarkReport
 
 Run a simplified benchmark without historical data.
 """
-function run_benchmark_simple(proposal::ModuleProposal.Proposal)::BenchmarkReport
+function run_benchmark_simple(proposal::Proposal)::BenchmarkReport
     return BenchmarkReport(
         proposal_id           = proposal.id,
         n_cycles_tested       = 0,
@@ -237,4 +239,4 @@ function is_benchmark_acceptable(report::BenchmarkReport;
     return (true, "Benchmark acceptable")
 end
 
-end # module
+end # module BenchmarkHarness

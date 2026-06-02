@@ -193,6 +193,14 @@ check_prerequisites() {
 setup_environment() {
     print_header "Setting Up Environment"
     
+    # Load .env file if it exists (contains JARVIS_EVENT_LOG_KEY, etc.)
+    if [ -f "${PROJECT_ROOT}/.env" ]; then
+        set -a  # automatically export all variables
+        source "${PROJECT_ROOT}/.env"
+        set +a
+        log_info "Loaded environment from .env"
+    fi
+    
     # Create required directories
     mkdir -p "${PROJECT_ROOT}/assets"
     mkdir -p "${PROJECT_ROOT}/legos"
@@ -203,6 +211,17 @@ setup_environment() {
     # Generate or use provided environment variables
     if [ -z "${JARVIS_FLOW_INTEGRITY_SECRET:-}" ]; then
         export JARVIS_FLOW_INTEGRITY_SECRET="itheris_demo_key_$(date +%s)"
+    fi
+    
+    # Generate JARVIS_EVENT_LOG_KEY if not set (for development)
+    if [ -z "${JARVIS_EVENT_LOG_KEY:-}" ]; then
+        if command -v openssl &> /dev/null; then
+            export JARVIS_EVENT_LOG_KEY="$(openssl rand -base64 32 2>/dev/null || echo "fallback_$(date +%s)_$$")"
+        else
+            # Fallback: generate deterministic key from other secrets
+            export JARVIS_EVENT_LOG_KEY="$(echo -n "${JARVIS_FLOW_INTEGRITY_SECRET:-default}" | base64 | head -c 44)"
+        fi
+        log_warn "JARVIS_EVENT_LOG_KEY not set - using ephemeral key for this session"
     fi
     
     if [ -z "${ITHERIS_IPC_SECRET_KEY:-}" ]; then
@@ -242,6 +261,7 @@ setup_environment() {
     
     log_info "Environment variables configured:"
     echo "   JARVIS_FLOW_INTEGRITY_SECRET=${JARVIS_FLOW_INTEGRITY_SECRET:0:20}..."
+    echo "   JARVIS_EVENT_LOG_KEY=${JARVIS_EVENT_LOG_KEY:0:20}..."
     echo "   ITHERIS_IPC_SECRET_KEY=${ITHERIS_IPC_SECRET_KEY:0:20}..."
     echo "   ITHERIS_SOCKET_PATH=${ITHERIS_SOCKET_PATH}"
     echo "   ITHERIS_ACTIONS_SOCKET_PATH=${ITHERIS_ACTIONS_SOCKET_PATH}"

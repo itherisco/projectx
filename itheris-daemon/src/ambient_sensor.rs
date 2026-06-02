@@ -125,6 +125,7 @@ impl<T: TelemetryWriter> AmbientSensorManager<T> {
             if snapshot.is_significant_change(&last_snapshot.as_ref()) {
                 let payload = serde_json::json!({
                     "intent": "ambient_perception",
+                    "target": "workspace_telemetry",
                     "payload": &snapshot
                 })
                 .to_string();

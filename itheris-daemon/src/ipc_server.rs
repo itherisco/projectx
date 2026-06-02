@@ -143,6 +143,7 @@ pub async fn broadcast_memory_pressure(state: MemoryPressureState) {
 
     let msg = serde_json::json!({
         "intent": "system_event",
+        "target": "memory_pressure",
         "type": "MEMORY_PRESSURE",
         "state": state_str,
         "timestamp": chrono::Utc::now().to_rfc3339()
@@ -162,7 +163,7 @@ pub async fn broadcast_memory_pressure(state: MemoryPressureState) {
 pub async fn trigger_julia_compaction_gc() {
     let msg = serde_json::json!({
         "intent": "maintenance",
-        "type": "GC_COMPACT",
+        "target": "gc_compact",
         "timestamp": chrono::Utc::now().to_rfc3339(),
         "params": {
             "force": true
@@ -302,6 +303,7 @@ fn intent_to_action_type(intent: &str, target: &str) -> Option<ActionType> {
     match intent.to_lowercase().as_str() {
         "heartbeat" => None,
         "training_telemetry" => Some(ActionType::ModifyState),
+        "system_event" => Some(ActionType::ModifyState), // Memory pressure events
         "execute_capability" | "execute" => Some(ActionType::Execute),
         "write_file" | "write" => Some(ActionType::WriteFile),
         "read_file" | "read" => Some(ActionType::ReadFile),
@@ -309,7 +311,7 @@ fn intent_to_action_type(intent: &str, target: &str) -> Option<ActionType> {
         "fetch_data" => Some(ActionType::NetworkRequest),
         "spawn_process" | "spawn" => Some(ActionType::SpawnProcess),
         "query_external" | "query" | "query_status" => Some(ActionType::QueryExternal),
-        "user_message" | "perception_update" => Some(ActionType::ModifyState),
+        "user_message" | "perception_update" | "ambient_perception" => Some(ActionType::ModifyState),
         "maintenance" => Some(ActionType::ModifyState),
         _ => match target.to_lowercase().as_str() {
             "nmap" | "shell" | "bash" | "command" => Some(ActionType::Execute),
@@ -446,6 +448,12 @@ async fn handle_connection(stream: UnixStream, kernel: Arc<ItherisDaemonKernel>)
                             Ok(Ok(0)) => break,
                             Ok(Ok(_)) => {
                                 let trimmed = line.trim();
+                                
+                                // Skip empty or whitespace-only lines (common during connection setup/teardown)
+                                if trimmed.is_empty() {
+                                    continue;
+                                }
+                                
                                 if let Ok(request) = serde_json::from_str::<BrainRequest>(trimmed) {
                                     TOTAL_REQUESTS.fetch_add(1, Ordering::Relaxed);
 
@@ -481,6 +489,12 @@ async fn handle_connection(stream: UnixStream, kernel: Arc<ItherisDaemonKernel>)
                                                 if let Ok(Ok(n)) = timeout(READ_TIMEOUT, reader.read_line(&mut line)).await {
                                                     if n == 0 { break; }
                                                     let trimmed = line.trim();
+                                                    
+                                                    // Skip empty or whitespace-only lines
+                                                    if trimmed.is_empty() {
+                                                        continue;
+                                                    }
+                                                    
                                                     if let Ok(request) = serde_json::from_str::<BrainRequest>(trimmed) {
                                                         TOTAL_REQUESTS.fetch_add(1, Ordering::Relaxed);
                                                         let start = Instant::now();
@@ -539,6 +553,10 @@ let elapsed = start.elapsed();
                                         log::info!("IPC latency: {}ms", elapsed.as_millis());
                                     }
                                 } else {
+                                    // Skip empty lines silently - they're common during connection lifecycle
+                                    if trimmed.is_empty() {
+                                        continue;
+                                    }
                                     // Provide helpful diagnostic for protocol format errors
                                     log::error!("Malformed JSON message received: {}. Expected BrainRequest format with 'intent' and 'target' fields.", trimmed);
                                     let error_response = WardenResponse::error("Malformed JSON message - expected BrainRequest format with intent/target fields");

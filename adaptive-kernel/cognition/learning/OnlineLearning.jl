@@ -21,7 +21,7 @@ using DBInterface
 
 # Singleton database connection for episodic memory
 const _MEMORY_DB_LOCK = ReentrantLock()
-const _MEMORY_DB_PATH = get(ENV, "ITHERIS_MEMORY_DB", abspath(joinpath(@__DIR__, "..", "..", "..", "persistence", "episodic_memory.sqlite")))
+const _MEMORY_DB_PATH = get(ENV, "ITHERIS_MEMORY_DB", joinpath(homedir(), ".itheris", "data", "itheris_memory.db"))
 const _MEMORY_DB_REF = Ref{Union{SQLite.DB, Nothing}}(nothing)
 # Track consecutive corruptions to detect persistent filesystem issues
 const _CONSECUTIVE_CORRUPTION_COUNT = Ref{Int}(0)
@@ -2273,14 +2273,21 @@ function get_memory_db()::SQLite.DB
         if !needs_reset
             # Check integrity of cached connection
             try
-                # Use DBInterface.execute for proper row iteration
-                # SQLite.execute().collect() returns incorrect fill(100) instead of parsed rows
-                integrity_ok = true
-                for row in DBInterface.execute(_MEMORY_DB_REF[], "PRAGMA integrity_check;")
-                    if hasproperty(row, :integrity_check) && row.integrity_check != "ok"
-                        integrity_ok = false
+                # Use SQLite.execute directly for integrity check
+                # This returns the actual string values from SQLite
+                result_rows = SQLite.execute(_MEMORY_DB_REF[], "PRAGMA integrity_check;")
+                integrity_ok = false
+                for row in result_rows
+                    # row is a NamedTuple, get all values
+                    for v in values(row)
+                        if v == "ok"
+                            integrity_ok = true
+                            break
+                        end
                     end
-                    break
+                    if integrity_ok
+                        break
+                    end
                 end
                 if !integrity_ok
                     needs_reset = true
@@ -2338,7 +2345,7 @@ function get_memory_db()::SQLite.DB
             for ext in [".wal", ".shm"]
                 path = _MEMORY_DB_PATH * ext
                 if isfile(path)
-                    rm(path, force=true)
+rm(path, force=true)
                 end
             end
             
@@ -2350,18 +2357,15 @@ function get_memory_db()::SQLite.DB
             # Check database integrity
             integrity_ok = true
             try
-                # Use DBInterface.execute for proper row iteration
-                # SQLite.execute().collect() returns incorrect fill(100) instead of parsed rows
-                for row in DBInterface.execute(db, "PRAGMA integrity_check;")
-                    if hasproperty(row, :integrity_check)
-                        detail_val = row.integrity_check
-                        if detail_val != "ok"
+                # Use SQLite.execute directly for integrity check
+                result_rows = SQLite.execute(db, "PRAGMA integrity_check;")
+                for row in result_rows
+                    # row is a NamedTuple, get all values
+                    for v in values(row)
+                        if v != "ok"
                             integrity_ok = false
-                            @error "Database corruption detected" detail=detail_val
+                            @error "Database corruption detected" detail=v
                         end
-                    else
-                        integrity_ok = false
-                        @error "Database integrity check returned unexpected format" 
                     end
                     break
                 end

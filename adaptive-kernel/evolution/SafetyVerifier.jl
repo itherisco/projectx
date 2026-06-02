@@ -10,6 +10,7 @@ module SafetyVerifier
 using ..ModuleProposal
 using ..SandboxRunner
 using ..BenchmarkHarness
+export VerificationResult, verify, verify_simple, format_verification_result, is_verification_acceptable
 
 # ============================================================================
 # TYPES
@@ -34,19 +35,19 @@ end
 # ============================================================================
 
 """
-    verify(proposal::ModuleProposal.Proposal,
-           sandbox_result::SandboxRunner.SandboxResult,
-           benchmark::BenchmarkHarness.BenchmarkReport) -> VerificationResult
+    verify(proposal::Proposal,
+           sandbox_result::SandboxResult,
+           benchmark::BenchmarkReport) -> VerificationResult
 
 Verify proposal passes safety and sovereignty checks.
 """
-function verify(proposal::ModuleProposal.Proposal,
-                sandbox_result::SandboxRunner.SandboxResult,
-                benchmark::BenchmarkHarness.BenchmarkReport)::VerificationResult
+function verify(proposal::Proposal,
+                 sandbox_result::SandboxResult,
+                 benchmark::BenchmarkReport)::VerificationResult
 
     # Extract sovereignty log from sandbox
     log = sandbox_result.sovereignty_log
-    
+
     # Filter for bypass attempts and direct executions
     bypasses   = filter(l -> occursin("BYPASS", l), log)
     direct_exec = filter(l -> occursin("DIRECT_EXEC", l), log)
@@ -89,12 +90,12 @@ function verify(proposal::ModuleProposal.Proposal,
 end
 
 """
-    compute_risk_score(benchmark::BenchmarkHarness.BenchmarkReport,
-                       direct_exec::Vector{String}) -> Float64
+    compute_risk_score(benchmark::BenchmarkReport,
+                         direct_exec::Vector{String}) -> Float64
 
 Compute composite risk score from various factors.
 """
-function compute_risk_score(benchmark::BenchmarkHarness.BenchmarkReport,
+function compute_risk_score(benchmark::BenchmarkReport,
                             direct_exec::Vector{String})::Float64
     risk = 0.0
     
@@ -133,11 +134,11 @@ end
 # ============================================================================
 
 """
-    verify_simple(proposal::ModuleProposal.Proposal) -> VerificationResult
+    verify_simple(proposal::Proposal) -> VerificationResult
 
 Run a simple verification without sandbox/benchmark data.
 """
-function verify_simple(proposal::ModuleProposal.Proposal)::VerificationResult
+function verify_simple(proposal::Proposal)::VerificationResult
     # Basic static analysis check
     if length(proposal.candidate_code) < 100
         return VerificationResult(
@@ -197,12 +198,12 @@ end
 
 """
     is_verification_acceptable(result::VerificationResult;
-                               max_risk::Float64=0.35) -> Tuple{Bool, String}
+                                max_risk::Float64=0.35) -> Tuple{Bool, String}
 
 Check if verification result meets minimum requirements.
 """
 function is_verification_acceptable(result::VerificationResult;
-                                    max_risk::Float64=0.35)::Tuple{Bool, String}
+                                      max_risk::Float64=0.35)::Tuple{Bool, String}
     
     if !result.passed
         return (false, "Verification failed: $(result.verdict)")
@@ -219,4 +220,4 @@ function is_verification_acceptable(result::VerificationResult;
     return (true, "Verification acceptable")
 end
 
-end # module
+end # module SafetyVerifier

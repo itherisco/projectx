@@ -37,7 +37,7 @@ async fn handle_sensor_client(stream: UnixStream) {
     let (_reader, mut writer) = tokio::io::split(stream);
     let mut broadcast_rx = get_sensor_broadcast().subscribe();
 
-    // Initial connection message - JSON format for consistency
+    // Initial connection message - telemetry format (outbound to Julia client)
     let _ = writer.write_all(b"{\"type\":\"handshake\",\"status\":\"connected\"}\n").await;
 
     loop {
@@ -53,10 +53,10 @@ async fn handle_sensor_client(stream: UnixStream) {
                     Err(_) => break,
                 }
             }
-            // Timeout to prevent hanging forever
-            _ = tokio::time::sleep(std::time::Duration::from_secs(30)) => {
-                // Send keepalive ping - JSON format for consistency
-                let _ = writer.write_all(b"{\"type\":\"keepalive\",\"status\":\"ping\"}\n").await;
+// Timeout to prevent hanging forever
+           _ = tokio::time::sleep(std::time::Duration::from_secs(30)) => {
+               // Send keepalive ping - telemetry format (outbound to Julia client)
+               let _ = writer.write_all(b"{\"type\":\"keepalive\",\"status\":\"ping\"}\n").await;
             }
         }
     }
