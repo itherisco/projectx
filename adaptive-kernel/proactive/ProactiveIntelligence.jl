@@ -18,23 +18,30 @@ using LinearAlgebra
 using SQLite
 using JSON
 using Logging
+using Base.Threads
+
+# Alias DBInterface for database operations
+const DBI = SQLite.DBInterface
+
+# Import PatternDetector symbols (loaded before ProactiveIntelligence in Proactive.jl)
+import ..PatternDetector: HIGH_CONFIDENCE, VERIFIED_CONFIDENCE, PatternConfidence, get_identified_patterns
 
 export
     # Types
     ProactiveConfig, BehaviorPattern, UserHabit, Suggestion,
-    PatternAnalyzer, PreferenceModel,
+    PatternAnalyzer, PreferenceModel, EventSubscriber,
     # Pattern analysis
-    analyze_behavior, detect_patterns, find_routines,
+    analyze_behavior, detect_anomalies, explain_anomaly,
     # Preference learning
-    learn_preferences, update_preference_model, predict_preference,
+    learn_preferences, predict_preference,
     # Suggestions
     generate_suggestions, score_suggestion, apply_suggestion_feedback,
     # Habits
-    track_habit, get_habits, habit_strength, habit_consistency,
-    # Anomaly detection
-    detect_anomalies, explain_anomaly,
+    track_habit, get_habits, habit_strength,
     # Proactive triggers
-    check_triggers, register_trigger, unregister_trigger
+    check_triggers, register_trigger, unregister_trigger,
+    # Event Subscriber Daemon
+    assess_metabolic_budget, scan_recent_telemetry, run_subscriber_daemon!
 
 # ============================================================================
 # CONFIGURATION
@@ -625,7 +632,7 @@ end
 # ============================================================================
 
 function detect_anomalies(analyzer::PatternAnalyzer, user_id::UUID,
-                         recent_actions::Vector{Dict{String,Any}})::Vector{Dict{String,Any}}
+                          recent_actions::Vector{Dict{String,Any}})::Vector{Dict{String,Any}}
     
     !analyzer.config.enable_anomaly_detection && return Dict{String,Any}[]
     
@@ -662,6 +669,17 @@ function detect_anomalies(analyzer::PatternAnalyzer, user_id::UUID,
     end
     
     anomalies
+end
+
+function explain_anomaly(analyzer::PatternAnalyzer, anomaly::Dict{String,Any})::String
+    anomaly_type = get(anomaly, "type", "unknown")
+    if anomaly_type == "unusual_timing"
+        return "Action performed at unusual time based on historical patterns."
+    elseif anomaly_type == "error_pattern"
+        return "Error detected in telemetry stream."
+    else
+        return "Anomaly detected: $anomaly_type"
+    end
 end
 
 # ============================================================================
@@ -735,8 +753,8 @@ function learn_preferences(analyzer::PatternAnalyzer, user_id::UUID,
 end
 
 function predict_preference(analyzer::PatternAnalyzer, user_id::UUID,
-                           category::String, choices::Vector{String},
-                           context::Dict{String,Any}=Dict{String,Any}())::String
+                            category::String, choices::Vector{String},
+                            context::Dict{String,Any}=Dict{String,Any}())::String
     
     model = get(analyzer.preference_models, user_id, nothing)
     model === nothing && return choices[rand(1:length(choices))]
@@ -777,6 +795,176 @@ function predict_preference(analyzer::PatternAnalyzer, user_id::UUID,
     end
     
     best
+end
+
+# ============================================================================
+# EVENT SUBSCRIBER DAEMON
+# ============================================================================
+
+"""
+    EventSubscriber - Daemon for autonomous goal injection based on telemetry
+"""
+mutable struct EventSubscriber
+    interval_seconds::Float64
+    is_running::Bool
+    anomaly_threshold::Float64
+    last_scan::Union{DateTime,Nothing}
+end
+
+function EventSubscriber(interval_seconds::Float64=5.0)
+    EventSubscriber(interval_seconds, false, 0.7, nothing)
+end
+
+"""
+    assess_metabolic_budget() -> Float64
+
+Calculate available metabolic budget based on system memory pressure.
+Returns a value between 0.0 (critical) and 1.0 (healthy).
+"""
+function assess_metabolic_budget()::Float64
+    free_mem = Sys.free_memory()
+    total_mem = Sys.total_memory()
+    memory_ratio = free_mem / total_mem
+    
+    if memory_ratio < 0.1
+        return 0.1
+    elseif memory_ratio < 0.2
+        return 0.3
+    elseif memory_ratio < 0.3
+        return 0.6
+    else
+        return 0.9
+    end
+end
+
+"""
+    scan_recent_telemetry(db::SQLite.DB, pattern_detector::Any) -> Vector{Dict{String,Any}}
+
+Scan both ephemeral and stratified memory for anomalies and patterns.
+Queries memory_ephemeral (experiences) for real-time anomalies and
+memory_stratified for long-term trends.
+"""
+function scan_recent_telemetry(db::SQLite.DB, pattern_detector::Any)::Vector{Dict{String,Any}}
+    anomalies = Dict{String,Any}[]
+    
+    # Query experiences table for recent entries (ephemeral memory scan)
+    try
+        recent_threshold = Int(round(time())) - 3600  # Last hour
+        results = DBI.execute(db, """
+            SELECT id, timestamp, intent, raw_context 
+            FROM experiences 
+            WHERE timestamp > ? 
+            ORDER BY timestamp DESC 
+            LIMIT 100
+        """, (recent_threshold,))
+        
+        for row in results
+            # Detect anomalies in telemetry stream
+            intent = row.intent
+            context = row.raw_context
+            
+            # Simple anomaly detection: repeated failures or unusual patterns
+            if occursin("error", lowercase(intent)) || occursin("fail", lowercase(context))
+                push!(anomalies, Dict(
+                    "type" => "error_pattern",
+                    "id" => row.id,
+                    "timestamp" => row.timestamp,
+                    "intent" => intent,
+                    "context" => context,
+                    "severity" => "warning"
+                ))
+            end
+        end
+    catch e
+        @warn "[SCAN] Failed to scan experiences table" error=e
+    end
+    
+    # Query memory_stratified for long-term trends
+    try
+        trend_results = DBI.execute(db, """
+            SELECT id, time_start, compressed_summary, retention_score
+            FROM memory_stratified 
+            ORDER BY time_start DESC 
+            LIMIT 10
+        """)
+        
+        for row in trend_results
+            if row.retention_score < 0.3
+                push!(anomalies, Dict(
+                    "type" => "memory_degradation",
+                    "id" => row.id,
+                    "time_start" => row.time_start,
+                    "summary" => row.compressed_summary,
+                    "retention_score" => row.retention_score,
+                    "severity" => "info"
+                ))
+            end
+        end
+    catch e
+        @warn "[SCAN] Failed to scan stratified memory" error=e
+    end
+    
+    anomalies
+end
+
+"""
+    run_subscriber_daemon!(subscriber::EventSubscriber, db::SQLite.DB, 
+                         goal_queue::Vector{Dict{String,Any}}, 
+                         pattern_detector::Any)
+
+Asynchronous daemon that runs autonomous goal injection based on metabolic budget.
+Spawns goals into the queue when budget conditions are met.
+"""
+function run_subscriber_daemon!(subscriber::EventSubscriber, db::SQLite.DB,
+                              goal_queue::Vector{Dict{String,Any}}, 
+                              pattern_detector::Any)
+    subscriber.is_running = true
+    subscriber.last_scan = now()
+    
+    while subscriber.is_running
+        try
+            # Check metabolic budget before scanning
+            budget = assess_metabolic_budget()
+            
+            if budget >= subscriber.anomaly_threshold
+                # Scan for anomalies and inject goals
+                anomalies = scan_recent_telemetry(db, pattern_detector)
+                
+                if !isempty(anomalies)
+                    goal = Dict{String,Any}(
+                        "type" => "investigate_anomalies",
+                        "data" => anomalies,
+                        "priority" => length(anomalies) > 5 ? "high" : "normal",
+                        "timestamp" => string(now())
+                    )
+                    push!(goal_queue, goal)
+                    @info "[SUBSCRIBER] Anomaly goal injected" count=length(anomalies)
+                end
+                
+                # Check for pattern reminders
+                if !isempty(pattern_detector.patterns)
+                    patterns = get_identified_patterns(pattern_detector)
+                    active_patterns = filter(p -> p.confidence in [HIGH_CONFIDENCE, VERIFIED_CONFIDENCE], patterns)
+                    if !isempty(active_patterns)
+                        for pattern in active_patterns
+                            goal = Dict{String,Any}(
+                                "type" => "pattern_reminder",
+                                "data" => Dict("pattern_id" => string(pattern.id), "description" => pattern.description),
+                                "priority" => "low",
+                                "timestamp" => string(now())
+                            )
+                            push!(goal_queue, goal)
+                        end
+                    end
+                end
+            end
+        catch e
+            @warn "[SUBSCRIBER] Daemon error during scan" error=e
+        end
+        
+        sleep(subscriber.interval_seconds)
+        subscriber.last_scan = now()
+    end
 end
 
 end # module ProactiveIntelligence

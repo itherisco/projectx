@@ -2,6 +2,18 @@
 # Generates predictive assistance based on user patterns
 # Part of Proactive module
 
+module PredictiveAssistant
+
+using Dates
+using UUIDs
+using Statistics
+using Base.Threads
+
+# Import types from PatternDetector (loaded before this module)
+import ..PatternDetector: PatternConfidence, VERIFIED_CONFIDENCE, HIGH_CONFIDENCE, MEDIUM_CONFIDENCE, LOW_CONFIDENCE
+import ..PatternDetector: TEMPORAL_ACCESS, PREFERENCE_SIGNAL, SEQUENTIAL_WORKFLOW
+import ..PatternDetector: PatternDetectorState, UserPattern, get_identified_patterns
+
 # ============================================================================
 # PREDICTION TYPES
 # ============================================================================
@@ -70,14 +82,16 @@ mutable struct PredictiveSuggestion
     suggested_actions::Vector{String}
     auto_prepare::Bool
     created_at::DateTime
-    
-    PredictiveSuggestion(pred_id::UUID, msg::String; auto_prepare::Bool=false) = new(
+    context::Dict{String, Any}
+
+    PredictiveSuggestion(pred_id::UUID, msg::String; auto_prepare::Bool=false, context::Dict{String, Any}=Dict{String, Any}()) = new(
         uuid4(),
         pred_id,
         msg,
         String[],
         auto_prepare,
-        now()
+        now(),
+        context
     )
 end
 
@@ -360,3 +374,5 @@ function export_predictions(as::AssistantState)::Dict{String, Any}
         )
     end
 end
+
+end # module PredictiveAssistant

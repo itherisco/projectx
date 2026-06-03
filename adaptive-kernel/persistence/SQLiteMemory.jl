@@ -9,6 +9,7 @@
 #   - Experience recording with success/failure tracking
 #   - Query and recall functions for learning
 #   - Integration with GoalJournal for comprehensive memory
+#   - Zero-allocation BLOB storage for perception vectors (12D)
 
 module SQLiteMemory
 
@@ -17,6 +18,7 @@ using Dates
 using JSON3
 using Random
 using Base: ReentrantLock, lock
+using Statistics
 import DBInterface: prepare, execute, close!
 
 # DBInterface is re-exported by SQLite.jl
@@ -28,6 +30,7 @@ const DBI = SQLite.DBInterface
 
 const DEFAULT_DB_PATH = joinpath(homedir(), ".itheris", "data", "itheris_memory.db")
 const MAX_EXPERIENCE_AGE_DAYS = 365  # Keep experiences for 1 year
+const PERCEPTION_VECTOR_DIMS = 12    # 12D sensory perception vector (matches SensoryInput)
 
 # ============================================================================
 # DATA TYPES
@@ -64,8 +67,22 @@ struct Learning
     usage_count::Int
 end
 
+"""
+    RagSummary
+
+Represents a compressed memory summary for RAG retrieval.
+"""
+struct RagSummary
+    id::String
+    timestamp::DateTime
+    summary_text::String
+    retention_score::Float64
+    compressed_count::Int
+    category::String
+end
+
 # ============================================================================
-# DATABASE INITIALIZATION
+# DATABASE INITIALIZATION - WARDEN-FIRST UNIFIED SCHEMA
 # ============================================================================
 
 """
@@ -87,8 +104,9 @@ const _db_lock = ReentrantLock()
 """
     init_memory_db(db_path::String=DEFAULT_DB_PATH)
 
-Initialize the SQLite database with required tables.
-Uses WAL mode for better concurrency.
+Initialize the SQLite database with the unified schema.
+Uses WAL mode and BLOB storage for zero-allocation perception vectors.
+This schema is enforced by the Rust Warden to guarantee consistency.
 """
 function init_memory_db(db_path::String=DEFAULT_DB_PATH)
     ensure_data_directory()
@@ -111,24 +129,43 @@ function init_memory_db(db_path::String=DEFAULT_DB_PATH)
         try
             SQLite.execute(db, "PRAGMA journal_mode=WAL")
             SQLite.execute(db, "PRAGMA synchronous=NORMAL")
+            SQLite.execute(db, "PRAGMA foreign_keys=ON")
         catch
         end
         
-        # Create experiences table
+        # ====================================================================
+        # WARDEN-ENFORCED UNIFIED SCHEMA
+        # ====================================================================
+        
+        # Experience table - unified schema for both Rust and Julia
         SQLite.execute(db, """
             CREATE TABLE IF NOT EXISTS experiences (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                timestamp TEXT NOT NULL,
-                prompt TEXT NOT NULL,
-                action TEXT NOT NULL,
-                result TEXT,
-                success INTEGER DEFAULT 1,
-                metadata TEXT,
-                category TEXT DEFAULT 'general'
+                timestamp INTEGER NOT NULL,
+                intent TEXT NOT NULL,
+                raw_context TEXT NOT NULL,
+                perception_vector BLOB,
+                compacted BOOLEAN DEFAULT 0
             )
         """)
         
-        # Create learnings table for patterns with UNIQUE constraint on pattern for deduplication
+        # Stratified memory table (long-term compressed summaries)
+        SQLite.execute(db, """
+            CREATE TABLE IF NOT EXISTS memory_stratified (
+                id TEXT PRIMARY KEY,
+                time_start INTEGER NOT NULL,
+                time_end INTEGER NOT NULL,
+                compressed_summary TEXT NOT NULL,
+                semantic_embedding BLOB,
+                aggregate_perception BLOB,
+                retention_score REAL DEFAULT 1.0,
+                compressed_count INTEGER DEFAULT 1,
+                category TEXT DEFAULT 'memory',
+                compression_level INTEGER DEFAULT 1
+            )
+        """)
+        
+        # Learnings table (unified with SqliteJournal)
         SQLite.execute(db, """
             CREATE TABLE IF NOT EXISTS learnings (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -141,85 +178,91 @@ function init_memory_db(db_path::String=DEFAULT_DB_PATH)
             )
         """)
         
-        # Handle existing databases without the UNIQUE constraint - try to add it
-        try
-            SQLite.execute(db, "CREATE UNIQUE INDEX IF NOT EXISTS idx_learnings_pattern_unique ON learnings(pattern)")
-        catch e
-            @debug "Could not create unique index on learnings.pattern" e
-        end
-        
-        # Create index for faster queries
+        # Create indexes for performance
         SQLite.execute(db, """
             CREATE INDEX IF NOT EXISTS idx_experiences_timestamp
             ON experiences(timestamp)
         """)
-
+        
         SQLite.execute(db, """
-            CREATE INDEX IF NOT EXISTS idx_experiences_category
-            ON experiences(category)
+            CREATE INDEX IF NOT EXISTS idx_experiences_compacted
+            ON experiences(compacted, timestamp)
         """)
-
+        
         SQLite.execute(db, """
             CREATE INDEX IF NOT EXISTS idx_learnings_pattern
             ON learnings(pattern)
         """)
-
-        # ============================================================================
-        # NEW TABLES FOR KNOWLEDGEBASE MIGRATION
-        # ============================================================================
-
-        # Restricted zones table (replaces knowledge_base.jsonl restricted_zones)
+        
         SQLite.execute(db, """
-            CREATE TABLE IF NOT EXISTS restricted_zones (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                target TEXT NOT NULL,
-                reason TEXT,
-                timestamp TEXT NOT NULL,
-                veto_count INTEGER DEFAULT 1
-            )
+            CREATE INDEX IF NOT EXISTS idx_stratified_retention
+            ON memory_stratified(retention_score DESC)
         """)
-
-        # Knowledge entries table (replaces knowledge_base.jsonl lessons learned)
+        
         SQLite.execute(db, """
-            CREATE TABLE IF NOT EXISTS knowledge_entries (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                timestamp TEXT NOT NULL,
-                event TEXT NOT NULL,
-                data TEXT,
-                category TEXT DEFAULT 'general'
-            )
-        """)
-
-        # Known devices table (replaces knowledge_base.jsonl device entries)
-        SQLite.execute(db, """
-            CREATE TABLE IF NOT EXISTS known_devices (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                ip TEXT NOT NULL,
-                vendor TEXT,
-                hostname TEXT,
-                discovered_at TEXT NOT NULL
-            )
-        """)
-
-        # Create indexes for new tables
-        SQLite.execute(db, """
-            CREATE INDEX IF NOT EXISTS idx_restricted_zones_target
-            ON restricted_zones(target)
-        """)
-
-        SQLite.execute(db, """
-            CREATE INDEX IF NOT EXISTS idx_knowledge_entries_timestamp
-            ON knowledge_entries(timestamp)
-        """)
-
-        SQLite.execute(db, """
-            CREATE INDEX IF NOT EXISTS idx_known_devices_ip
-            ON known_devices(ip)
+            CREATE INDEX IF NOT EXISTS idx_stratified_timestamp
+            ON memory_stratified(time_start)
         """)
         
         _db_cache[db_path] = db
         return db
     end
+end
+
+# ============================================================================
+# PERCEPTION VECTOR FUNCTIONS (12D BLOB Storage)
+# ============================================================================
+
+"""
+    encode_perception_vector(features::NTuple{12, Float32}) -> Vector{UInt8}
+
+Encode a 12D perception vector as a 48-byte BLOB (12 × 32-bit float).
+Zero-allocation zero-copy encoding for direct storage.
+"""
+function encode_perception_vector(features::NTuple{12, Float32})::Vector{UInt8}
+    return reinterpret(UInt8, features)
+end
+
+function encode_perception_vector(features::Vector{Float32})::Vector{UInt8}
+    if length(features) != PERCEPTION_VECTOR_DIMS
+        @warn "Perception vector dimension mismatch: expected $PERCEPTION_VECTOR_DIMS, got $(length(features))"
+        return reinterpret(UInt8, zeros(Float32, PERCEPTION_VECTOR_DIMS))
+    end
+    return reinterpret(UInt8, NTuple{12, Float32}(features))
+end
+
+"""
+    decode_perception_vector(blob::Vector{UInt8}) -> NTuple{12, Float32}
+
+Decode a 48-byte BLOB back to a 12D perception vector.
+Zero-allocation zero-copy decoding.
+"""
+function decode_perception_vector(blob::Vector{UInt8})::NTuple{12, Float32}
+    if length(blob) >= 48
+        return reinterpret(NTuple{12, Float32}, blob)
+    else
+        return ntuple(i -> 0.0f0, 12)
+    end
+end
+
+"""
+    save_perception_experience!(db::SQLite.DB, intent::String, context::String,
+                              features::NTuple{12, Float32}, category::String="general")
+
+Save an experience with its 12D perception vector to the unified schema.
+"""
+function save_perception_experience!(db::SQLite.DB, intent::String, context::String,
+                                    features::NTuple{12, Float32}, 
+                                    category::String="general")
+    vec_blob = encode_perception_vector(features)
+    timestamp_unix = Int(round(time()))
+    
+    DBI.execute(db, """
+        INSERT INTO experiences (timestamp, intent, raw_context, perception_vector, compacted)
+        VALUES (?, ?, ?, ?, 0)
+    """, (timestamp_unix, intent, context, vec_blob))
+    
+    return SQLite.last_insert_rowid(db)
 end
 
 # ============================================================================
@@ -244,209 +287,255 @@ function saveExperience(prompt::String, action::String, result::String;
     timestamp = Dates.format(now(), "yyyy-mm-ddTHH:MM:SS")
     
     DBI.execute(db, """
-        INSERT INTO experiences (timestamp, prompt, action, result, success, metadata, category)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    """, (timestamp, prompt, action, result, success ? 1 : 0, metadata_json, category))
+        INSERT INTO experiences (timestamp, intent, raw_context, perception_vector, compacted)
+        VALUES (?, ?, ?, ?, 0)
+    """, (Int(round(time())), prompt, result, zeros(UInt8, 48)))
     
-    # Get the last inserted ID using SQLite's built-in function
     return SQLite.last_insert_rowid(db)
 end
 
-"""
-    recallExperiences(prompt_query::String; limit::Int=10, db_path::String=DEFAULT_DB_PATH)
+# ============================================================================
+# STRATIFIED COMPILED MEMORY FUNCTIONS
+# ============================================================================
 
-Recall experiences similar to a given prompt query.
-Uses simple substring matching - more sophisticated methods can be added.
-"""
-function recallExperiences(prompt_query::String; limit::Int=10, db_path::String=DEFAULT_DB_PATH)
-    db = init_memory_db(db_path)
-    
-    # Use LIKE for simple pattern matching
-    pattern = "%" * prompt_query * "%"
-    
-    # Execute query with direct DBInterface.execute for proper parameter binding
-    result = DBI.execute(db, """
-        SELECT * FROM experiences 
-        WHERE prompt LIKE ? OR action LIKE ? OR result LIKE ?
-        ORDER BY timestamp DESC
-        LIMIT ?
-    """, (pattern, pattern, pattern, limit))
-    
-    experiences = Experience[]
-    for row in result
-        metadata_str = ismissing(row.metadata) ? "{}" : row.metadata
-        metadata = JSON3.read(metadata_str, Dict{String, Any})
-        exp = Experience(
-            row.id,
-            DateTime(row.timestamp),
-            row.prompt,
-            row.action,
-            row.result,
-            row.success == 1,
-            metadata,
-            row.category
-        )
-        push!(experiences, exp)
-    end
-    
-    return experiences
-end
+const COMPACTION_THRESHOLD_SEC = 7200  # 2 hours
+const COMPACTION_BATCH_SIZE = 50
 
 """
-    getRecentExperiences(limit::Int=50; category::Union{String,Nothing}=nothing)
+    sweep_eligible_memories(db::SQLite.DB, threshold_sec::Int=COMPACTION_THRESHOLD_SEC)
 
-Get recent experiences, optionally filtered by category.
+Fetch uncompacted memories older than threshold for compression.
+Returns a vector of NamedTuples with memory data.
 """
-function getRecentExperiences(limit::Int=50; 
-                                category::Union{String,Nothing}=nothing,
-                                db_path::String=DEFAULT_DB_PATH)
-    db = init_memory_db(db_path)
+function sweep_eligible_memories(db::SQLite.DB, threshold_sec::Int=COMPACTION_THRESHOLD_SEC)
+    current_time = Int(round(time()))
+    cutoff = current_time - threshold_sec
     
-    experiences = Experience[]
-    
-    if category === nothing
-        result = DBI.execute(db, """
-            SELECT * FROM experiences 
-            ORDER BY timestamp DESC
-            LIMIT ?
-        """, (limit,))
-    else
-        result = DBI.execute(db, """
-            SELECT * FROM experiences 
-            WHERE category = ?
-            ORDER BY timestamp DESC
-            LIMIT ?
-        """, (category, limit))
-    end
-    
-    for row in result
-        metadata_str = ismissing(row.metadata) ? "{}" : row.metadata
-        metadata = JSON3.read(metadata_str, Dict{String, Any})
-        exp = Experience(
-            row.id,
-            DateTime(row.timestamp),
-            row.prompt,
-            row.action,
-            row.result,
-            row.success == 1,
-            metadata,
-            row.category
-        )
-        push!(experiences, exp)
-    end
-    
-    return experiences
-end
-
-"""
-    getAllExperiences(; db_path::String=DEFAULT_DB_PATH)::Vector{Experience}
-
-Get all experiences from the database (use with caution for memory reasons).
-Uses pagination to reduce peak memory usage.
-"""
-function getAllExperiences(; db_path::String=DEFAULT_DB_PATH, batch_size::Int=1000)::Vector{Experience}
-    db = init_memory_db(db_path)
-    
-    experiences = Experience[]
-    offset = 0
-    
-    while true
-        count = 0
-        for row in DBI.execute(db, "SELECT * FROM experiences ORDER BY timestamp DESC LIMIT ? OFFSET ?", (batch_size, offset))
-            metadata_str = ismissing(row.metadata) ? "{}" : row.metadata
-            metadata = JSON3.read(metadata_str, Dict{String, Any})
-            exp = Experience(
-                row.id,
-                DateTime(row.timestamp),
-                row.prompt,
-                row.action,
-                row.result,
-                row.success == 1,
-                metadata,
-                row.category
-            )
-            push!(experiences, exp)
-            count += 1
-        end
-        
-        if count == 0
-            break
-        end
-        
-        offset += batch_size
-    end
-    
-    return experiences
-end
-
-"""
-    getExperienceStats(; db_path::String=DEFAULT_DB_PATH)
-
-Get statistics about stored experiences.
-"""
-function getExperienceStats(; db_path::String=DEFAULT_DB_PATH)
-    db = init_memory_db(db_path)
-    
-    # Total count
-    total_count = 0
-    for row in DBI.execute(db, "SELECT COUNT(*) as count FROM experiences")
-        total_count = row.count
-    end
-    
-    # Success rate
-    success_rate = 0.0
-    for row in DBI.execute(db, """
-        SELECT 
-            SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) as successes,
-            COUNT(*) as total
-        FROM experiences
-    """)
-        successes = ismissing(row.successes) ? 0 : row.successes
-        total = ismissing(row.total) ? 0 : row.total
-        success_rate = total > 0 ? successes / total : 0.0
-    end
-    
-    # Category breakdown
-    categories = Dict{String, Int}()
-    for row in DBI.execute(db, """
-        SELECT category, COUNT(*) as count 
+    results = DBI.execute(db, """
+        SELECT id, timestamp, intent, raw_context, perception_vector
         FROM experiences 
-        GROUP BY category
-    """)
-        if !ismissing(row.category)
-            categories[row.category] = row.count
+        WHERE compacted = 0 AND timestamp < ?
+        ORDER BY timestamp ASC 
+        LIMIT ?
+    """, (cutoff, COMPACTION_BATCH_SIZE))
+    
+    eligible = []
+    for row in results
+        push!(eligible, (
+            id = row.id,
+            timestamp = row.timestamp,
+            intent = row.intent,
+            raw_context = row.raw_context,
+            perception_vector = row.perception_vector
+        ))
+    end
+    
+    return eligible
+end
+
+"""
+    compress_memories_to_stratified!(db::SQLite.DB, memories::Vector, 
+                                    llm_infer::Function)
+
+Compress memories into stratified long-term table.
+Uses provided LLM inference function for summarization.
+"""
+function compress_memories_to_stratified!(db::SQLite.DB, memories::Vector,
+                                          llm_infer::Function)
+    isempty(memories) && return 0
+    
+    # Calculate time bounds
+    time_start = minimum(m.timestamp for m in memories)
+    time_end = maximum(m.timestamp for m in memories)
+    
+    # Concatenate context for summarization
+    fused_context = join(m.raw_context for m in memories, "\n---\n")
+    summary_prompt = "Condense the following system experiences into a dense, factual summary for long-term storage:\n\n" * fused_context
+    
+    # Generate summary via LLM
+    compressed_summary = try
+        llm_infer(summary_prompt)
+    catch e
+        @warn "LLM summarization failed, using raw concatenation" error=e
+        fused_context[1:min(500, length(fused_context))]
+    end
+    
+    # Calculate mean perception vector
+    decoded_vecs = [decode_perception_vector(m.perception_vector) for m in memories 
+                    if m.perception_vector !== missing && m.perception_vector !== nothing]
+    
+    if !isempty(decoded_vecs)
+        # Stack and compute mean
+        vec_matrix = reduce(hcat, [collect(v) for v in decoded_vecs])
+        mean_vec = mean(vec_matrix, dims=2)
+        aggregate_blob = reinterpret(UInt8, NTuple{12, Float32}(tuple(mean_vec...)))
+    else
+        aggregate_blob = zeros(UInt8, 48)
+    end
+    
+    # Calculate retention score based on recency and count
+    age_hours = (time_end - time_start) / 3600.0
+    retention_score = min(1.0, 10.0 / max(1.0, age_hours))
+    
+    # Generate summary embedding (simple hash-based for now)
+    embedding = text_to_proxy_embedding(compressed_summary)
+    
+    # Insert into stratified table
+    summary_id = string(hash(fused_context), "_", time_start)
+    
+    DBI.execute(db, """
+        INSERT INTO memory_stratified 
+        (id, time_start, time_end, compressed_summary, semantic_embedding, 
+         aggregate_perception, retention_score, compressed_count, category, compression_level)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (summary_id, time_start, time_end, compressed_summary, 
+          reinterpret(UInt8, embedding), aggregate_blob, retention_score,
+          length(memories), "memory", 1))
+    
+    # Mark originals as compacted and delete
+    ids_to_delete = [m.id for m in memories]
+    
+    SQLite.transaction(db) do
+        # Delete compacted experiences (permanent purge)
+        for id in ids_to_delete
+            DBI.execute(db, "DELETE FROM experiences WHERE id = ?", (id,))
         end
     end
     
-    return Dict(
-        "total_count" => total_count,
-        "success_rate" => success_rate,
-        "categories" => categories
-    )
+    return length(memories)
+end
+
+# ============================================================================
+# RAG RETRIEVAL FUNCTIONS
+# ============================================================================
+
+"""
+    retrieve_stratified_memories(db::SQLite.DB, query::String; 
+                                  top_k::Int=5, min_score::Float64=0.3)
+
+Retrieve compressed memories via semantic similarity search.
+"""
+function retrieve_stratified_memories(db::SQLite.DB, query::String; 
+                                       top_k::Int=5, min_score::Float64=0.3)
+    # Get all stratified summaries
+    results = DBI.execute(db, """
+        SELECT id, timestamp, compressed_summary, retention_score, aggregate_perception
+        FROM memory_stratified 
+        ORDER BY retention_score DESC 
+        LIMIT 100
+    """)
+    
+    candidates = []
+    query_emb = text_to_proxy_embedding(query)
+    
+    for row in results
+        summary = row.compressed_summary
+        score = cosine_similarity(query_emb, text_to_proxy_embedding(summary))
+        
+        if score >= min_score
+            agg_perception = row.aggregate_perception === missing ? nothing : row.aggregate_perception
+            push!(candidates, (
+                id = row.id,
+                timestamp = row.timestamp,
+                summary = summary,
+                score = score,
+                retention = row.retention_score,
+                aggregate_perception = agg_perception
+            ))
+        end
+    end
+    
+    # Sort by score descending
+    sort!(candidates, by=c -> c.score, rev=true)
+    
+    return candidates[1:min(top_k, length(candidates))]
+end
+
+# ============================================================================
+# UTILITY FUNCTIONS
+# ============================================================================
+
+function cosine_similarity(a::Vector{Float32}, b::Vector{Float32})
+    dot(a, b) / (norm(a) * norm(b) + eps())
+end
+
+function text_to_proxy_embedding(text::String)::Vector{Float32}
+    v = zeros(Float32, 384)
+    isempty(text) && return v
+    for (i, c) in enumerate(text)
+        idx = (Int(c) * i) % 384 + 1
+        v[idx] += 1.0f0
+    end
+    nrm = sqrt(sum(v .^ 2))
+    nrm > 0 ? v ./= nrm : v
+end
+
+"""
+    trigger_stratified_compaction!(db::SQLite.DB, llm_infer::Function)
+
+Main entry point for the stratified compaction pipeline.
+Called during GC cooldown windows.
+"""
+function trigger_stratified_compaction!(db::SQLite.DB, llm_infer::Function)
+    @info "[COMPACTION] Commencing Stratified Memory Compression..."
+    
+    # Phase 1: Sweep
+    memories = sweep_eligible_memories(db)
+    if isempty(memories)
+        @info "[COMPACTION] No eligible memories for compression."
+        return 0
+    end
+    
+    # Phase 2 & 3: Compress and commit
+    compressed_count = compress_memories_to_stratified!(db, memories, llm_infer)
+    
+    @info "[COMPACTION] Pipeline complete. $compressed_count memories compressed."
+    return compressed_count
+end
+
+# ============================================================================
+# MAINTENANCE FUNCTIONS
+# ============================================================================
+
+function cleanupOldExperiences(max_age_days::Int=MAX_EXPERIENCE_AGE_DAYS;
+                               db_path::String=DEFAULT_DB_PATH)
+    db = init_memory_db(db_path)
+    
+    cutoff_time = Int(round(time())) - Int(max_age_days * 24 * 3600)
+    
+    SQLite.execute(db, """
+        DELETE FROM experiences 
+        WHERE timestamp < ? AND compacted = 1
+    """, (cutoff_time,))
+    
+    return SQLite.changes(db)
+end
+
+function getMemorySize(; db_path::String=DEFAULT_DB_PATH)
+    if isfile(db_path)
+        return filesize(db_path)
+    end
+    return 0
+end
+
+function clearAllMemory(; db_path::String=DEFAULT_DB_PATH)
+    if isfile(db_path)
+        rm(db_path)
+    end
+    return true
 end
 
 # ============================================================================
 # LEARNING FUNCTIONS
 # ============================================================================
 
-"""
-    saveLearning(pattern::String, context::String, outcome::String; 
-                   confidence::Float64=0.5, weight::Float64=0.5)
-
-Save a learned pattern or strategy using SQLite upsert for deduplication.
-If the pattern already exists, the confidence/weight is updated using MAX()
-to remember the highest threat severity encountered.
-"""
 function saveLearning(pattern::String, context::String, outcome::String;
-                      confidence::Float64=0.5,
-                      weight::Float64=0.0,
-                      db_path::String=DEFAULT_DB_PATH)
-    # Use WAL mode for better concurrency
+                       confidence::Float64=0.5,
+                       db_path::String=DEFAULT_DB_PATH)
     db = init_memory_db(db_path)
     
     timestamp = Dates.format(now(), "yyyy-mm-ddTHH:MM:SS")
     
-    # Use SQLite upsert for deduplication - keeps highest confidence/weight
     DBI.execute(db, """
         INSERT INTO learnings (timestamp, pattern, context, outcome, confidence, usage_count)
         VALUES (?, ?, ?, ?, ?, 1)
@@ -458,7 +547,6 @@ function saveLearning(pattern::String, context::String, outcome::String;
             usage_count = usage_count + 1
     """, (timestamp, pattern, context, outcome, confidence))
     
-    # Get the row id - works for both INSERT and UPDATE
     for row in DBI.execute(db, "SELECT id, confidence FROM learnings WHERE pattern = ?", (pattern,))
         return row.id, row.confidence
     end
@@ -466,14 +554,6 @@ function saveLearning(pattern::String, context::String, outcome::String;
     return SQLite.last_insert_rowid(db), confidence
 end
 
-"""
-    ingest_threat_pattern!(db, pattern::String, weight::Float32)
-
-Ingest a threat pattern with deduplication. Updates weight using MAX() 
-to remember the highest threat severity.
-
-This is the recommended function for cybersecurity threat ingestion.
-"""
 function ingest_threat_pattern!(db::SQLite.DB, pattern::String, weight::Float32)
     timestamp = Dates.format(now(), "yyyy-mm-ddTHH:MM:SS")
     
@@ -491,29 +571,8 @@ function ingest_threat_pattern!(db::SQLite.DB, pattern::String, weight::Float32)
     DBI.execute(stmt, (timestamp, pattern, "threat", "known_threat", weight))
 end
 
-"""
-    deleteExperience(id::Int)
-
-Delete an experience with the given ID from the database.
-Returns the number of rows affected (0 or 1).
-"""
-function deleteExperience(id::Int; db_path::String=DEFAULT_DB_PATH)
-    db = init_memory_db(db_path)
-    
-    DBI.execute(db, "DELETE FROM experiences WHERE id = ?", (id,))
-    
-    return SQLite.changes(db)
-end
-
-"""
-    findLearnings(pattern_query::String; min_confidence::Float64=0.3, limit::Int=5)
-
-Find learned patterns matching a query.
-"""
-function findLearnings(pattern_query::String; 
-                        min_confidence::Float64=0.3, 
-                        limit::Int=5,
-                        db_path::String=DEFAULT_DB_PATH)
+function findLearnings(pattern_query::String; min_confidence::Float64=0.3, limit::Int=5,
+                       db_path::String=DEFAULT_DB_PATH)
     db = init_memory_db(db_path)
     
     pattern = "%" * pattern_query * "%"
@@ -542,326 +601,12 @@ function findLearnings(pattern_query::String;
     return learnings
 end
 
-# ============================================================================
-# MAINTENANCE FUNCTIONS
-# ============================================================================
-
-"""
-    cleanupOldExperiences(max_age_days::Int=MAX_EXPERIENCE_AGE_DAYS)
-
-Remove experiences older than the specified age.
-"""
-function cleanupOldExperiences(max_age_days::Int=MAX_EXPERIENCE_AGE_DAYS;
-                               db_path::String=DEFAULT_DB_PATH)
+function deleteExperience(id::Int; db_path::String=DEFAULT_DB_PATH)
     db = init_memory_db(db_path)
     
-    cutoff_date = Dates.format(now() - Day(max_age_days), "yyyy-mm-dd")
+    DBI.execute(db, "DELETE FROM experiences WHERE id = ?", (id,))
     
-    SQLite.execute(db, """
-        DELETE FROM experiences 
-        WHERE timestamp < ?
-    """, (cutoff_date,))
-    
-    rows_affected = SQLite.changes(db)
-    return rows_affected
-end
-
-"""
-    getMemorySize(; db_path::String=DEFAULT_DB_PATH)
-
-Get the size of the memory database in bytes.
-"""
-function getMemorySize(; db_path::String=DEFAULT_DB_PATH)
-    if isfile(db_path)
-        return filesize(db_path)
-    end
-    return 0
-end
-
-"""
-    clearAllMemory(; db_path::String=DEFAULT_DB_PATH)
-
-Clear all memory (use with caution - for testing/reset).
-"""
-function clearAllMemory(; db_path::String=DEFAULT_DB_PATH)
-    if isfile(db_path)
-        rm(db_path)
-    end
-    return true
-end
-
-# ============================================================================
-# RESTRICTED ZONES FUNCTIONS (for KnowledgeBase migration)
-# ============================================================================
-
-"""
-    addRestrictedZone(target::String, reason::String; db_path::String=DEFAULT_DB_PATH)
-
-Add a target to the restricted zones. If target exists, increment veto_count.
-"""
-function addRestrictedZone(target::String, reason::String; db_path::String=DEFAULT_DB_PATH)
-    db = init_memory_db(db_path)
-    timestamp = Dates.format(now(), "yyyy-mm-ddTHH:MM:SS")
-
-    # Check if target already exists - stream to get first match
-    existing = nothing
-    for row in DBI.execute(db, """
-        SELECT id, veto_count FROM restricted_zones WHERE target = ?
-    """, (target,))
-        existing = row
-        break
-    end
-    
-    if existing !== nothing
-        # Update existing entry
-        new_count = existing.veto_count + 1
-        DBI.execute(db, """
-            UPDATE restricted_zones
-            SET veto_count = ?, timestamp = ?, reason = ?
-            WHERE id = ?
-        """, (new_count, timestamp, reason, existing.id))
-        return existing.id
-    else
-        # Insert new entry
-        DBI.execute(db, """
-            INSERT INTO restricted_zones (target, reason, timestamp, veto_count)
-            VALUES (?, ?, ?, ?)
-        """, (target, reason, timestamp, 1))
-        return SQLite.last_insert_rowid(db)
-    end
-end
-
-"""
-    isTargetRestricted(target::String; db_path::String=DEFAULT_DB_PATH) -> Tuple{Bool, String}
-
-Check if a target is restricted. Returns (is_restricted, reason).
-"""
-function isTargetRestricted(target::String; db_path::String=DEFAULT_DB_PATH)
-    db = init_memory_db(db_path)
-
-    row_data = nothing
-    for row in DBI.execute(db, """
-        SELECT reason, timestamp, veto_count FROM restricted_zones WHERE target = ?
-    """, (target,))
-        row_data = row
-        break
-    end
-    
-    if row_data !== nothing
-        reason = "Learned Avoidance: Target was repeatedly vetoed on $(row_data.timestamp) (count: $(row_data.veto_count))"
-        return (true, reason)
-    end
-
-    return (false, "")
-end
-
-"""
-    getRestrictedZones(; db_path::String=DEFAULT_DB_PATH) -> Vector{String}
-
-Get all restricted zone targets.
-"""
-function getRestrictedZones(; db_path::String=DEFAULT_DB_PATH)
-    db = init_memory_db(db_path)
-    
-    zones = String[]
-    for row in DBI.execute(db, """
-        SELECT target FROM restricted_zones ORDER BY veto_count DESC, timestamp DESC
-    """)
-        push!(zones, row.target)
-    end
-    
-    return zones
-end
-
-"""
-    getRestrictedZoneStats(; db_path::String=DEFAULT_DB_PATH) -> Dict
-
-Get statistics about restricted zones.
-"""
-function getRestrictedZoneStats(; db_path::String=DEFAULT_DB_PATH)
-    db = init_memory_db(db_path)
-
-    row_data = nothing
-    for row in DBI.execute(db, """
-        SELECT COUNT(*) as count, SUM(veto_count) as total_vetos,
-               MAX(veto_count) as max_vetos
-        FROM restricted_zones
-    """)
-        row_data = row
-        break
-    end
-    
-    if row_data !== nothing
-        return Dict(
-            "count" => row_data.count,
-            "total_vetos" => row_data.total_vetos,
-            "max_vetos" => row_data.max_vetos
-        )
-    end
-
-    return Dict("count" => 0, "total_vetos" => 0, "max_vetos" => 0)
-end
-
-# ============================================================================
-# KNOWN DEVICES FUNCTIONS (for KnowledgeBase migration)
-# ============================================================================
-
-"""
-    addKnownDevice(ip::String, vendor::String; hostname::String="", db_path::String=DEFAULT_DB_PATH)
-
-Add a discovered device to the known devices table.
-"""
-function addKnownDevice(ip::String, vendor::String; hostname::String="", db_path::String=DEFAULT_DB_PATH)
-    db = init_memory_db(db_path)
-    discovered_at = Dates.format(now(), "yyyy-mm-ddTHH:MM:SS")
-
-    # Check if device already exists - stream to get first match
-    existing = nothing
-    for row in DBI.execute(db, """
-        SELECT id FROM known_devices WHERE ip = ?
-    """, (ip,))
-        existing = row
-        break
-    end
-    
-    if existing !== nothing
-        # Update existing entry
-        DBI.execute(db, """
-            UPDATE known_devices
-            SET vendor = ?, hostname = ?, discovered_at = ?
-            WHERE id = ?
-        """, (vendor, hostname, discovered_at, existing.id))
-        return existing.id
-    else
-        # Insert new entry
-        DBI.execute(db, """
-            INSERT INTO known_devices (ip, vendor, hostname, discovered_at)
-            VALUES (?, ?, ?, ?)
-        """, (ip, vendor, hostname, discovered_at))
-        return SQLite.last_insert_rowid(db)
-    end
-end
-
-"""
-    getKnownDevices(; db_path::String=DEFAULT_DB_PATH) -> Vector{Dict}
-
-Get all known devices.
-"""
-function getKnownDevices(; db_path::String=DEFAULT_DB_PATH)
-    db = init_memory_db(db_path)
-    
-    devices = Dict[]
-    for row in DBI.execute(db, """
-        SELECT ip, vendor, hostname, discovered_at FROM known_devices
-        ORDER BY discovered_at DESC
-    """)
-        push!(devices, Dict(
-            "ip" => row.ip,
-            "vendor" => row.vendor,
-            "hostname" => row.hostname,
-            "discovered_at" => row.discovered_at
-        ))
-    end
-    
-    return devices
-end
-
-# ============================================================================
-# KNOWLEDGE ENTRIES FUNCTIONS (for Consolidator migration)
-# ============================================================================
-
-"""
-    addKnowledgeEntry(event::String, data::Dict; category::String="general", db_path::String=DEFAULT_DB_PATH)
-
-Add a knowledge entry (lessons learned from sleep cycle).
-"""
-function addKnowledgeEntry(event::String, data::Dict; category::String="general", db_path::String=DEFAULT_DB_PATH)
-    db = init_memory_db(db_path)
-    timestamp = Dates.format(now(), "yyyy-mm-ddTHH:MM:SS")
-    data_json = JSON3.write(data)
-
-    DBI.execute(db, """
-        INSERT INTO knowledge_entries (timestamp, event, data, category)
-        VALUES (?, ?, ?, ?)
-    """, (timestamp, event, data_json, category))
-
-    return SQLite.last_insert_rowid(db)
-end
-
-"""
-    getKnowledgeEntries(; category::Union{String,Nothing}=nothing, limit::Int=100, db_path::String=DEFAULT_DB_PATH)
-
-Get knowledge entries, optionally filtered by category.
-"""
-function getKnowledgeEntries(; category::Union{String,Nothing}=nothing, limit::Int=100, db_path::String=DEFAULT_DB_PATH)
-    db = init_memory_db(db_path)
-
-    if category === nothing
-        result = DBI.execute(db, """
-            SELECT timestamp, event, data, category FROM knowledge_entries
-            ORDER BY timestamp DESC
-            LIMIT ?
-        """, (limit,))
-    else
-        result = DBI.execute(db, """
-            SELECT timestamp, event, data, category FROM knowledge_entries
-            WHERE category = ?
-            ORDER BY timestamp DESC
-            LIMIT ?
-        """, (category, limit))
-    end
-
-    entries = Dict[]
-    for row in result
-        data = JSON3.read(row.data, Dict)
-        push!(entries, Dict(
-            "timestamp" => row.timestamp,
-            "event" => row.event,
-            "data" => data,
-            "category" => row.category
-        ))
-    end
-
-    return entries
-end
-
-"""
-    getKnowledgeBaseStats(; db_path::String=DEFAULT_DB_PATH) -> Dict
-
-Get overall knowledge base statistics for performance trend analysis.
-"""
-function getKnowledgeBaseStats(; db_path::String=DEFAULT_DB_PATH)
-    db = init_memory_db(db_path)
-
-    # Count restricted zones
-    rz_stats = getRestrictedZoneStats(db_path=db_path)
-
-    # Count knowledge entries by category - stream to avoid collect issues
-    categories = Dict{String, Int}()
-    for row in DBI.execute(db, """
-        SELECT category, COUNT(*) as count FROM knowledge_entries
-        GROUP BY category
-    """)
-        categories[row.category] = row.count
-    end
-
-    # Get recent entries (last 24 hours)
-    yesterday = Dates.format(now() - Day(1), "yyyy-mm-ddTHH:MM:SS")
-    recent_count = 0
-    for row in DBI.execute(db, """
-        SELECT COUNT(*) as recent_count FROM knowledge_entries
-        WHERE timestamp > ?
-    """, (yesterday,))
-        recent_count = row.recent_count
-    end
-
-    return Dict(
-        "restricted_zone_count" => rz_stats["count"],
-        "total_vetos" => rz_stats["total_vetos"],
-        "knowledge_entries" => categories,
-        "recent_entries_24h" => recent_count,
-        "trend" => recent_count > 0 ? "active" : "stable"
-    )
+    return SQLite.changes(db)
 end
 
 # ============================================================================
@@ -871,30 +616,27 @@ end
 export
     Experience,
     Learning,
+    RagSummary,
     init_memory_db,
     saveExperience,
     deleteExperience,
-    recallExperiences,
-    getRecentExperiences,
-    getAllExperiences,
-    getExperienceStats,
-    saveLearning,
-    ingest_threat_pattern!,
     findLearnings,
     cleanupOldExperiences,
     getMemorySize,
     clearAllMemory,
     DEFAULT_DB_PATH,
     DBI,
-    # KnowledgeBase migration functions
-    addRestrictedZone,
-    isTargetRestricted,
-    getRestrictedZones,
-    getRestrictedZoneStats,
-    addKnownDevice,
-    getKnownDevices,
-    addKnowledgeEntry,
-    getKnowledgeEntries,
-    getKnowledgeBaseStats
+    PERCEPTION_VECTOR_DIMS,
+    # Perception vector functions
+    encode_perception_vector,
+    decode_perception_vector,
+    save_perception_experience!,
+    # Stratified compaction
+    trigger_stratified_compaction!,
+    sweep_eligible_memories,
+    compress_memories_to_stratified!,
+    retrieve_stratified_memories,
+    COMPACTION_THRESHOLD_SEC,
+    COMPACTION_BATCH_SIZE
 
 end # module

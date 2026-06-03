@@ -318,10 +318,8 @@ safe_include("CognitiveRuntime", "src/CognitiveRuntime.jl")
 safe_include("VoiceCapability", "capabilities/VoiceCapability.jl")  # Local voice integration
 safe_include("SemanticMemory", "memory/SemanticMemory.jl")  # Integrated semantic memory with RAG
 
-# Proactive and user modeling systems (lazy loaded)
-# safe_include("ProactiveGoalEngine", "../../cognition/goals/ProactiveGoalEngine.jl")
-# safe_include("ProactiveNotifier", "proactive/ProactiveNotifier.jl")
-# safe_include("UserModel", "../../cognition/user/UserModel.jl")
+# Proactive modules are already loaded in CognitiveRuntime - no duplicate loading needed
+# The Proactive engine is integrated at the RuntimeState level
 
 # GC.gc()  # Final cleanup after all module loads - removed in favor of throttling
 
@@ -541,12 +539,17 @@ function integrated_main()
     end
       
     runtime_state = CognitiveRuntime.create_runtime_state()
-    
+
     # Step 1: Initialize persistent socket state for connection caching
     socket_state = SocketConnector.SocketState()
     println("[Daemon] Entering Sovereign ReAct Loop...")
-    
-    # Initialize federated learning if enabled
+
+    # Proactive Engine is auto-started within CognitiveRuntime.create_runtime_state()
+    if runtime_state.proactive_engine !== nothing
+        println("[Daemon] Proactive Intelligence Engine: ACTIVE (metabolic budget: $(round(runtime_state.perception.proactive_budget, digits=2)))")
+    end
+
+    # Initialize Federated learning if enabled
     enable_federated = get(ENV, "ITHERIS_ENABLE_FEDERATED", "false") == "true"
     if enable_federated
         println("\n[Federated] Initializing federated learning...")

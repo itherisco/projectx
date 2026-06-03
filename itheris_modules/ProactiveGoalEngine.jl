@@ -3,10 +3,9 @@
 # Proactive goals are SUGGESTIONS only — they must pass Kernel.approve()
 # before any action is taken, and the user must confirm when trust < FULL.
 #
-# Examples of proactive behavior:
-#   - "You have a meeting in 30 min but no travel plan → suggest directions"
-#   - "You usually check weather on Monday mornings → pre-fetch it"
-#   - "Your recurring goal 'send weekly report' hasn't happened this Friday"
+# NOTE: This module provides ProactiveGoal and ProactiveEngine (goal-focused).
+# The Proactive module in adaptive-kernel/proactive provides the pattern-based
+# engine. Both can coexist - use ProactiveGoalEngine for explicit goal proposals.
 
 module ProactiveGoalEngine
 

@@ -234,19 +234,16 @@ function persistent_signal_loop(socket_conn)
 end
 
 """
-    start_cortex_loop(socket, bridge::Union{IO,Nothing}=nothing, sensor::Union{IO,Nothing}=nothing)
-Listens for incoming JSON commands from the Rust daemon and routes them.
-Uses non-blocking readline with timeout to prevent indefinite hangs.
-
-# Arguments
-- `socket`: Primary Actions socket connection (required)
-- `bridge`: Optional bridge socket for TUI/reasoning logs
-- `sensor`: Optional sensor socket for telemetry data
+    run_cognitive_runtime(socket, bridge, sensor, proactive_engine, goal_queue)
+Sovereign ReAct Loop with proactive goal integration.
+Handles ZMQ chat and actively executes goals from the proactive queue.
 """
-function start_cortex_loop(socket, bridge::Union{IO,Nothing}=nothing, sensor::Union{IO,Nothing}=nothing)
-    @info "🚀 ITHERIS Sovereign Cortex: ACTIVE and listening..."
-    
-    # HANDSHAKE: Register with Rust Warden IPC server via Actions socket
+function run_cognitive_runtime(socket, bridge::Union{IO,Nothing}=nothing, sensor::Union{IO,Nothing}=nothing,
+                              proactive_engine::Union{ProactiveEngine.ProactiveEngine,Nothing}=nothing,
+                              goal_queue::Union{Vector,Dict}=nothing)
+    @info "[Daemon] Entering Sovereign ReAct Loop..."
+
+    # HANDSHAKE: Register with Rust Warden
     handshake_msg = Dict{String, Any}(
         "intent" => "heartbeat",
         "target" => "warden",
@@ -260,43 +257,78 @@ function start_cortex_loop(socket, bridge::Union{IO,Nothing}=nothing, sensor::Un
     catch e
         @warn "[IPC] Handshake failed" exception=e
     end
-    
+
     try
         while isopen(socket)
-            # Handle sensor data if available (non-blocking check)
+            # Handle sensor data if available (non-blocking)
             if sensor !== nothing && isopen(sensor) && !eof(sensor)
                 try
                     sensor_data = readline(sensor)
                     if !isempty(sensor_data)
                         @debug "[SENSOR] Telemetry update received" data=sensor_data[1:min(50,end)]
-                        # Process or forward sensor data as needed
                     end
                 catch e
                     @debug "[SENSOR] Sensor read error (non-fatal)" error=e
                 end
             end
-            
+
+            # Process proactive goals if available
+            if goal_queue !== nothing
+                try
+                    while !isempty(goal_queue)
+                        goal = pop!(goal_queue)
+                        if goal["type"] == "investigate_anomalies"
+                            @info "[PROACTIVE] Anomaly detected - auto-generated goal ready" 
+                                count=length(goal["data"])
+                        elseif goal["type"] == "pattern_reminder"
+                            @debug "[PROACTIVE] Pattern reminder ready" 
+                                patterns=goal["data"]
+                        end
+                    end
+                catch e
+                    @warn "[PROACTIVE] Error processing goals" error=e
+                end
+            end
+
             if !eof(socket)
-                # NON-BLOCKING READ: Use timeout to prevent indefinite blocking
+                # NON-BLOCKING READ
                 raw_input = _timed_readline(socket; timeout_secs=5.0)
                 if isempty(raw_input)
                     sleep(0.01)
                     continue
                 end
-                
+
                 command = JSON3.read(raw_input)
-                
+
                 if command.type == "TRIGGER_DREAM"
                     @info "[SIGNAL] Received Dream Cycle request"
                     success = perform_managed_dream_cycle(command.payload)
                     println(socket, JSON3.write((status="ACK", task="DREAM", success=success)))
                     flush(socket)
-                
+
                 elseif command.type == "SHUTDOWN"
                     @info "[SIGNAL] Shutdown command received."
                     break
+
+                elseif command.type == "PROACTIVE_STATUS"
+                    status = if proactive_engine !== nothing
+                        ProactiveEngine.get_engine_status(proactive_engine)
+                    else
+                        Dict("error" => "ProactiveEngine not initialized")
+                    end
+                    println(socket, JSON3.write((status="OK", proactive=ProactiveEngine.export_engine_state(proactive_engine))))
+                    flush(socket)
+
+                elseif command.type == "PROCESS_ACTION"
+                    if proactive_engine !== nothing && haskey(command, "action")
+                        ProactiveEngine.process_user_action(proactive_engine, command["action"])
+                    end
+                    println(socket, JSON3.write((status="ACK", task="ACTION_RECORDED")))
+                    flush(socket)
                 end
             end
+
+            yield()
             sleep(0.01)
         end
     catch e
@@ -312,6 +344,8 @@ function start_cortex_loop(socket, bridge::Union{IO,Nothing}=nothing, sensor::Un
         end
     end
 end
+
+
 
 # Timeout-safe readline for non-blocking IPC
 function _timed_readline(socket::IO; timeout_secs::Float64=5.0)::String
@@ -475,14 +509,60 @@ try
     end
 
 # ==============================================================================
-# Phase 7: Active Inference Loop (Execution Bridge)
+# Phase 6.5: Proactive Intelligence Engine Initialization
+# ==============================================================================
+
+    println("[PHASE3.5] Initializing Proactive Intelligence Engine...")
+    proactive_engine = nothing
+    proactive_subscriber = nothing
+    proactive_goal_queue = Dict{String, Any}[]
+
+    try
+        include(joinpath(@__DIR__, "..", "proactive", "Proactive.jl"))
+        using .Proactive
+
+        proactive_engine = Proactive.create_proactive_engine(
+            enabled=true,
+            pattern_min_occurrences=3,
+            temporal_window_hours=24,
+            prediction_horizon_hours=4,
+            min_prediction_confidence=0.5f0,
+            analysis_interval_minutes=15
+        )
+
+        if Proactive.start_engine(proactive_engine)
+            @info "[PROACTIVE] Engine started successfully"
+
+            proactive_subscriber = Proactive.EventSubscriber(5.0)
+
+            Threads.@spawn begin
+                Proactive.run_subscriber_daemon!(
+                    proactive_subscriber,
+                    SQLiteMemory.init_memory_db(),
+                    proactive_goal_queue,
+                    proactive_engine.pattern_detector
+                )
+            end
+
+            @info "[PROACTIVE] Event Subscriber Daemon spawned on background thread"
+        else
+            @warn "[PROACTIVE] Failed to start ProactiveEngine"
+        end
+    catch e
+        @warn "[PROACTIVE] Proactive intelligence initialization failed" error=e
+    end
+
+# ==============================================================================
+# Phase 7: Active Inference Loop (Execution Bridge) with Proactive Integration
 # ==============================================================================
 
     if stream !== nothing
         println("\n" * "="^60)
         println("[PHASE3] ✅ TRANSITION COMPLETE: Entering Active Inference")
         println("="^60 * "\n")
-        start_cortex_loop(stream, bridge_stream, sensor_stream)
+
+        # Sovereign ReAct Loop - integrates proactive goals
+        run_cognitive_runtime(stream, bridge_stream, sensor_stream, proactive_engine, proactive_goal_queue)
     else
         @warn "[SYSTEM] No socket available. Cannot proceed without Warden connection."
         if IS_DAEMON_MANAGED

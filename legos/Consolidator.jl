@@ -3,61 +3,47 @@
 #
 # This module runs at 4:00 AM (or on manual trigger) to perform Long-Term Reflection.
 # It parses the last 24 hours of logs and identifies patterns in Warden Vetos
-# to update the permanent knowledge_base.json.
+# to update the permanent knowledge base.
 #
 # Key Features:
 #   - Scheduled sleep cycle (4:00 AM) or manual trigger
 #   - Parse GoalJournal for veto patterns
 #   - Extract "High Friction" targets (commonly vetoed)
 #   - Create "Lessons Learned" summary
-#   - Append to knowledge_base.jsonl
-#   - Clear active journal to save RAM
+#   - Stratified RAG compaction for long-term retention
+#
 
 module Consolidator
 
 using JSON3
 using Dates
 using Statistics
+using SQLite
+import DBInterface: execute as DBI
 
-# Include SQLiteMemory for knowledge base operations
 const SQLITE_MEMORY_PATH = joinpath(@__DIR__, "..", "adaptive-kernel", "persistence", "SQLiteMemory.jl")
 include(SQLITE_MEMORY_PATH)
 using .SQLiteMemory
+
+const PERCEPTION_DIMS = 12
 
 # ============================================================================
 # Configuration
 # ============================================================================
 
-"""
-Default path to the GoalJournal (remains JSONL for high-write efficiency)
-"""
 const DEFAULT_JOURNAL_PATH = joinpath(homedir(), ".itheris", "goal_journal.jsonl")
-
-"""
-Default path to the knowledge base (now SQLite database)
-Note: This is kept for reference - actual storage uses SQLiteMemory.DEFAULT_DB_PATH
-"""
 const KNOWLEDGE_BASE_PATH = SQLiteMemory.DEFAULT_DB_PATH
-
-"""
-Default number of recent entries to read from journal
-"""
 const DEFAULT_READ_COUNT = 500
-
-"""
-Scheduled sleep hour (4:00 AM)
-"""
 const SCHEDULED_SLEEP_HOUR = 4
+
+# Stratified compaction thresholds
+const STRATIFIED_THRESHOLD_SEC = 7200
+const STRATIFIED_BATCH_SIZE = 50
 
 # ============================================================================
 # Data Types
 # ============================================================================
 
-"""
-    ConsolidationResult
-
-Result of a sleep cycle consolidation operation.
-"""
 struct ConsolidationResult
     timestamp::DateTime
     entries_processed::Int
@@ -74,22 +60,6 @@ end
 # Core Functions
 # ============================================================================
 
-"""
-    read_recent(n::Int=500)
-
-Read the last N entries from the GoalJournal.
-
-# Arguments
-- `n::Int`: Number of recent entries to read (default: 500)
-
-# Returns
-- `Vector{Dict}`: Array of parsed journal entries
-
-# Example
-```julia
-memories = Consolidator.read_recent(500)
-```
-"""
 function read_recent(n::Int=DEFAULT_READ_COUNT)::Vector{Dict}
     entries = Vector{Dict}()
     
@@ -112,11 +82,9 @@ function read_recent(n::Int=DEFAULT_READ_COUNT)::Vector{Dict}
             end
         end
         
-        # Return only the last n entries
         if length(entries) > n
             entries = entries[end-n+1:end]
         end
-        
     catch e
         @error "Failed to read GoalJournal: $e"
     end
@@ -124,35 +92,21 @@ function read_recent(n::Int=DEFAULT_READ_COUNT)::Vector{Dict}
     return entries
 end
 
-"""
-    extract_vetoed_targets(entries::Vector{Dict})
-
-Extract targets that were denied/vetoed from journal entries.
-
-# Arguments
-- `entries::Vector{Dict}`: Array of journal entries
-
-# Returns
-- `Vector{String}`: Array of vetoed target identifiers
-"""
 function extract_vetoed_targets(entries::Vector{Dict})::Vector{String}
     vetoed = Vector{String}()
     
     for entry in entries
-        # Check for denied status in various formats
         state = get(entry, "state", nothing)
         if state !== nothing
             status = get(state, "status", nothing)
             target = get(state, "goal_name", nothing)
             
-            # Check for denied/vetoed status
             if status == :denied || status == "denied" || status == :vetoed || status == "vetoed"
                 if target !== nothing
                     push!(vetoed, string(target))
                 end
             end
             
-            # Also check metadata for veto information
             metadata = get(state, "metadata", nothing)
             if metadata !== nothing
                 if get(metadata, "vetoed", false) == true
@@ -166,58 +120,24 @@ function extract_vetoed_targets(entries::Vector{Dict})::Vector{String}
     return vetoed
 end
 
-"""
-    calculate_success_rate(entries::Vector{Dict})
-
-Calculate the success rate from journal entries.
-
-# Arguments
-- `entries::Vector{Dict}`: Array of journal entries
-
-# Returns
-- `Float64`: Success rate as percentage (0-100)
-"""
 function calculate_success_rate(entries::Vector{Dict})::Float64
     total = length(entries)
-    if total == 0
-        return 0.0
-    end
+    total == 0 && return 0.0
     
-    completed = 0
-    for entry in entries
-        state = get(entry, "state", nothing)
-        if state !== nothing
-            status = get(state, "status", nothing)
-            if status == :completed || status == "completed"
-                completed += 1
-            end
-        end
-    end
+    completed = count(e -> begin
+        state = get(e, "state", nothing)
+        state !== nothing && get(state, "status", nothing) in [:completed, "completed"]
+    end for e in entries)
     
     return (completed / total) * 100.0
 end
 
-"""
-    create_lessons_learned(entries::Vector{Dict})
-
-Create a "Lessons Learned" summary from journal entries.
-
-# Arguments
-- `entries::Vector{Dict}`: Array of journal entries
-
-# Returns
-- `Dict`: Lessons learned summary
-"""
 function create_lessons_learned(entries::Vector{Dict})::Dict
-    # Extract vetoed targets
     vetoed_targets = extract_vetoed_targets(entries)
     unique_vetos = unique(vetoed_targets)
-    
-    # Calculate success rate
     success_rate = calculate_success_rate(entries)
     
-    # Create summary
-    lessons = Dict(
+    return Dict(
         "timestamp" => string(now()),
         "entries_processed" => length(entries),
         "restricted_zones" => unique_vetos,
@@ -225,35 +145,19 @@ function create_lessons_learned(entries::Vector{Dict})::Dict
         "success_rate" => success_rate,
         "veto_patterns" => Dict(
             "total_vetos" => length(vetoed_targets),
-            "most_common" => length(unique_vetos) > 0 ? unique_vetos[1:min(5, length(unique_vetos))] : []
+            "most_common" => length(unique_vetos) > 0 ? unique_vetos[1:min(5, length(unique_vetos))] : String[]
         )
     )
-    
-    return lessons
 end
 
-"""
-    append_to_knowledge_base(lessons::Dict)
-
-Append lessons learned to the permanent knowledge base (SQLite).
-Also adds any restricted zones to the restricted_zones table.
-
-# Arguments
-- `lessons::Dict`: Lessons learned summary to append
-
-# Returns
-- `Bool`: true if successful
-"""
 function append_to_knowledge_base(lessons::Dict)::Bool
     try
-        # Add the lessons as a knowledge entry
         SQLiteMemory.addKnowledgeEntry(
             "consolidation",
             lessons,
             category="lessons_learned"
         )
-
-        # Also add each restricted zone individually for efficient lookup
+        
         if haskey(lessons, "restricted_zones")
             zones = lessons["restricted_zones"]
             for target in zones
@@ -263,30 +167,21 @@ function append_to_knowledge_base(lessons::Dict)::Bool
                 )
             end
         end
-
+        
         @info "Knowledge base updated" path=KNOWLEDGE_BASE_PATH
         return true
-
     catch e
         @error "Failed to update knowledge base: $e"
         return false
     end
 end
 
-"""
-    rotate_logs()
-
-Rotate the GoalJournal to save disk/RAM.
-This is called after consolidation to clear active memory.
-"""
 function rotate_logs()
     try
         if isfile(DEFAULT_JOURNAL_PATH)
-            # Get file size
             size_bytes = filesize(DEFAULT_JOURNAL_PATH)
             size_mb = size_bytes / (1024 * 1024)
             
-            # Rotate if file is larger than 5MB
             if size_mb > 5.0
                 timestamp = Dates.format(now(), "yyyymmdd_HHMMSS")
                 rotated_path = replace(DEFAULT_JOURNAL_PATH, ".jsonl" => "_$timestamp.jsonl")
@@ -299,56 +194,143 @@ function rotate_logs()
     end
 end
 
-"""
-    run_sleep_cycle(manual::Bool=false)
+# ============================================================================
+# STRATIFIED COMPILED MEMORY INTEGRATION
+# ============================================================================
 
-Execute the complete sleep cycle (memory consolidation).
+function trigger_stratified_compaction!(db_path::String=KNOWLEDGE_BASE_PATH;
+                                        llm_infer::Function=summarize_with_heuristics)
+    db = SQLiteMemory.init_memory_db(db_path)
+    
+    current_time = time()
+    cutoff = current_time - STRATIFIED_THRESHOLD_SEC
+    
+    memories = DBI.execute(db, """
+        SELECT id, timestamp, intent, raw_context, perception_vector 
+        FROM experiences 
+        WHERE compacted = 0 AND timestamp < ? 
+        ORDER BY timestamp ASC 
+        LIMIT ?
+    """, (Int(cutoff), STRATIFIED_BATCH_SIZE))
+    
+    eligible = Vector{Dict{String, Any}}()
+    for row in memories
+        vec_blob = row.perception_vector === missing ? zeros(UInt8, 48) : row.perception_vector
+        push!(eligible, Dict(
+            "id" => row.id,
+            "timestamp" => row.timestamp,
+            "intent" => row.intent,
+            "raw_context" => row.raw_context,
+            "perception_vector" => vec_blob
+        ))
+    end
+    
+    isempty(eligible) && return 0
+    
+    fused_context = join((m["raw_context"] for m in eligible), "\n---\n")
+    summary = llm_infer(fused_context)
+    
+    decoded_vecs = [SQLiteMemory.decode_perception_vector(m["perception_vector"]) 
+                    for m in eligible if length(m["perception_vector"]) >= 48]
+    
+    aggregate_vec = if !isempty(decoded_vecs)
+        vec_matrix = reduce(hcat, [collect(v) for v in decoded_vecs])
+        mean_vec = mean(vec_matrix, dims=2)
+        Float32.(mean_vec)
+    else
+        zeros(Float32, 12)
+    end
+    
+    time_start = minimum(m["timestamp"] for m in eligible)
+    time_end = maximum(m["timestamp"] for m in eligible)
+    age_hours = (time_end - time_start) / 3600.0
+    retention = clamp(10.0 / max(1.0, age_hours), 0.1, 1.0)
+    
+    epoch_id = "epoch_$(time_start)_$(length(eligible))_$(randstring(4))"
+    agg_blob = SQLiteMemory.encode_perception_vector(NTuple{12, Float32}(Tuple(aggregate_vec)))
+    
+    DBI.execute(db, """
+        INSERT INTO memory_stratified 
+        (id, time_start, time_end, compressed_summary, aggregate_perception, 
+         retention_score, compressed_count, category, compression_level)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (epoch_id, time_start, time_end, summary, agg_blob, retention,
+          length(eligible), "memory", 1))
+    
+    SQLite.transaction(db) do
+        for m in eligible
+            DBI.execute(db, "DELETE FROM experiences WHERE id = ?", (m["id"],))
+        end
+    end
+    
+    @info "[STRATIFIED] Compressed $(length(eligible)) memories to epoch $epoch_id"
+    return length(eligible)
+end
 
-# Arguments
-- `manual::Bool`: If true, run regardless of scheduled time (default: false)
+function integrate_with_stratified_memory!(rt_state; time_since_gc::Float64=0.0)
+    time_since_gc < 120.0 && return nothing
+    
+    @async begin
+        try
+            compressed = trigger_stratified_compaction!()
+            @info "[STRATIFIED] Async compaction complete: $compressed memories"
+        catch e
+            @error "[STRATIFIED] Compaction failed" error=e
+        end
+    end
+    
+    return nothing
+end
 
-# Returns
-- `ConsolidationResult`: Result of the consolidation operation
+function summarize_with_heuristics(text::String)::String
+    sentences = split(text, r"[.!?]+")
+    keywords = filter(w -> length(w) > 4, split(lowercase(text), r"\W+"))
+    
+    summary = "Epoch summary: "
+    if !isempty(sentences)
+        summary *= strip(sentences[1]) * ". "
+    end
+    
+    unique_kw = unique(keywords)
+    if !isempty(unique_kw)
+        summary *= "Key concepts: " * join(unique_kw[1:min(10, length(unique_kw))], ", ") * "."
+    end
+    
+    return summary
+end
 
-# Example
-```julia
-result = Consolidator.run_sleep_cycle()
-```
-"""
+# ============================================================================
+# Main Sleep Cycle
+# ============================================================================
+
 function run_sleep_cycle(manual::Bool=false)::ConsolidationResult
     println("🌙 SYSTEM: Entering Sleep Cycle (Memory Consolidation)...")
     
     current_hour = Dates.hour(now())
     
-    # Check if we should run (4:00 AM or manual trigger)
     if !manual && current_hour != SCHEDULED_SLEEP_HOUR
         println("⏭ SKIP: Not scheduled time (current hour: $current_hour, scheduled: $SCHEDULED_SLEEP_HOUR)")
         return ConsolidationResult(
-            now(), 0, [], 0, 0.0, [], false, true, nothing
+            now(), 0, String[], 0, 0.0, String[], false, true, nothing
         )
     end
     
     try
-        # 1. Read the last 500 lines of the GoalJournal
         println("📖 Reading recent journal entries...")
         memories = read_recent(DEFAULT_READ_COUNT)
         println("   → Read $(length(memories)) entries")
         
-        # 2. Extract "High Friction" targets (Commonly Vetoed)
         println("🔍 Analyzing veto patterns...")
         vetoed_targets = extract_vetoed_targets(memories)
         unique_vetos = unique(vetoed_targets)
         println("   → Found $(length(unique_vetos)) unique vetoed targets")
         
-        # 3. Create a "Lessons Learned" summary
         println("📝 Creating lessons learned...")
         lessons = create_lessons_learned(memories)
         
-        # 4. Append to permanent knowledge base
         println("💾 Updating knowledge base...")
         kb_success = append_to_knowledge_base(lessons)
         
-        # 5. Clear the active journal to save disk/RAM
         println("🧹 Rotating logs...")
         rotate_logs()
         
@@ -376,10 +358,10 @@ function run_sleep_cycle(manual::Bool=false)::ConsolidationResult
         return ConsolidationResult(
             now(),
             0,
-            [],
+            String[],
             0,
             0.0,
-            [],
+            String[],
             false,
             false,
             error_msg
@@ -387,31 +369,15 @@ function run_sleep_cycle(manual::Bool=false)::ConsolidationResult
     end
 end
 
-"""
-    should_run_scheduled()
-
-Check if the scheduled sleep time has arrived.
-
-# Returns
-- `Bool`: true if it's time to run the scheduled sleep cycle
-"""
 function should_run_scheduled()::Bool
     current_hour = Dates.hour(now())
     return current_hour == SCHEDULED_SLEEP_HOUR
 end
 
-"""
-    get_knowledge_base_summary()
-
-Get a summary of the knowledge base for display.
-
-# Returns
-- `Dict`: Summary of stored knowledge
-"""
 function get_knowledge_base_summary()::Dict
     summary = Dict(
         "total_entries" => 0,
-        "restricted_zones" => [],
+        "restricted_zones" => String[],
         "last_update" => nothing
     )
     
@@ -427,8 +393,7 @@ function get_knowledge_base_summary()::Dict
                     try
                         entry = JSON3.read(line, Dict)
                         push!(entries, entry)
-                    catch e
-                        # Skip malformed
+                    catch
                     end
                 end
             end
@@ -436,21 +401,18 @@ function get_knowledge_base_summary()::Dict
         
         summary["total_entries"] = length(entries)
         
-        # Collect all restricted zones
         all_zones = Set{String}()
         for entry in entries
-            zones = get(entry, "restricted_zones", [])
+            zones = get(entry, "restricted_zones", String[])
             for zone in zones
                 push!(all_zones, string(zone))
             end
         end
         summary["restricted_zones"] = collect(all_zones)
         
-        # Get last update timestamp
         if length(entries) > 0
             summary["last_update"] = get(entries[end], "timestamp", nothing)
         end
-        
     catch e
         @warn "Failed to read knowledge base summary: $e"
     end
@@ -475,6 +437,12 @@ export
     get_knowledge_base_summary,
     DEFAULT_JOURNAL_PATH,
     KNOWLEDGE_BASE_PATH,
-    SCHEDULED_SLEEP_HOUR
+    SCHEDULED_SLEEP_HOUR,
+    trigger_stratified_compaction!,
+    integrate_with_stratified_memory!,
+    summarize_with_heuristics,
+    STRATIFIED_THRESHOLD_SEC,
+    STRATIFIED_BATCH_SIZE,
+    PERCEPTION_DIMS
 
 end # module

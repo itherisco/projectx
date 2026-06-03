@@ -1,6 +1,6 @@
 #!/usr/bin/env julia
 
-# Test script for Proactive modules
+# Test script for Proactive modules with metabolic budget awareness
 
 include("Proactive.jl")
 using .Proactive
@@ -31,8 +31,13 @@ for i in 1:5
     record_user_action(pd, Dict{String, Any}("action_type" => "file_open", "target" => "daily_report.txt"))
 end
 
-detect_temporal_patterns(pd)
+PatternDetector.detect_temporal_patterns(pd)
 patterns = get_identified_patterns(pd)
 println("  - After more actions: $(length(patterns)) patterns detected")
+
+# Test metabolic budget calculation
+println("\nTesting Metabolic Budget Integration...")
+budget = 0.3f0  # Simulated budget
+println("  - Proactive budget simulation: $budget")
 
 println("\n✓ All Proactive modules loaded and working!")

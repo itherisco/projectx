@@ -21,6 +21,18 @@ using .SocketConnector
 include(joinpath(@__DIR__, "..", "..", "julia llm", "SuperNano", "SuperNano.jl"))
 using .SuperNano
 
+include("../persistence/MemoryCompaction.jl")
+using .MemoryCompaction
+
+include("../persistence/SQLiteMemory.jl")
+using .SQLiteMemory
+
+# =============================================================================
+# Proactive Intelligence Integration - PatternDetector & ProactiveGoalEngine
+# =============================================================================
+include(joinpath(@__DIR__, "..", "proactive", "Proactive.jl"))
+using .Proactive
+
 const DEFAULT_STATE_DIR = joinpath(homedir(), ".itheris", "state")
 
 const CAPABILITY_CANDIDATES = Dict{String, Dict{String, Any}}(
@@ -82,11 +94,19 @@ mutable struct Perception
     evolution_debt::Float32           # Accumulated "work debt" for controlled thrashing prevention
     evolution_debt_cap::Float32        # Hard cap on debt before mandatory idle (-1.0 = unlimited)
 
+    # --- PROACTIVE INTELLIGENCE METRICS ---
+    # Metabolic budget for proactive operations (0.0=none, 1.0=full)
+    proactive_budget::Float32         # Available metabolic budget for proactive tasks
+    last_proactive_check::DateTime    # Last time proactive engine checked for triggers
+    proactive_cycle_counter::Int32    # Proactive check interval counter
+    proactive_pulse_modulo::Int32     # Proactive pulse gate (default: check every 30 cycles)
+
     function Perception()
         new(0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, 0, 0, 1.0f0, 0.8f0, 0.0f0, 0.5f0, zeros(Float32, 8), zeros(Float32, 10), 100.0f0, 0.45f0, 0.60f0,
             0.0f0, 0, 0.0f0,          # cascade fields
             0.0f0, 0.0f0, 0.0f0,      # delta fields
-            0, 60, 0.0f0, 10.0f0)     # metabolic pacing
+            0, 60, 0.0f0, 10.0f0,     # metabolic pacing
+            0.3f0, now() - Day(1), 0, 30)  # proactive intelligence: budget, last_check, counter, modulo
     end
 end
 
@@ -116,12 +136,19 @@ mutable struct RuntimeState
     # --- METACOGNITIVE STATE ---
     metacog_state::MetacognitiveVetoGate.MetacognitiveState
 
+    # --- STRATIFIED MEMORY STATE ---
+    _time_of_last_major_gc::Float64  # Unix timestamp of last full GC for cooldown tracking
+
     # --- SUPER NANO LOCAL INFERENCE STATE ---
     llm_interface::Union{Nothing, SuperNano.SuperNanoConfig}
     llm_params::Union{Nothing, NamedTuple}
     llm_config::SuperNano.SuperNanoConfig
     tokenizer::Union{Nothing, SuperNano.BPETokenizer.Tokenizer}
     hardware_profile::SuperNano.HardwareProfile
+
+    # --- PROACTIVE ENGINE STATE ---
+    proactive_engine::Union{ProactiveEngine.ProactiveEngine, Nothing}
+    proactive_pattern_detector::Union{PatternDetector.PatternDetectorState, Nothing}
 end
 
 _state_dir() = get(ENV, "ITHERIS_STATE_DIR", DEFAULT_STATE_DIR)
@@ -434,11 +461,14 @@ function _boot_runtime()::RuntimeState
         zeros(Float32, 10), # prev_state_buffer (matches encode_perception output size)
         zeros(Float32, 10), # next_state_buffer (matches encode_perception output size)
         MetacognitiveVetoGate.MetacognitiveState(), # metacog_state
+        time(),  # _time_of_last_major_gc - initialize to now
         nothing,  # llm_interface
         nothing,  # llm_params
         SuperNano.SuperNanoConfig(),  # llm_config (will be set)
         nothing,  # tokenizer
-        SuperNano.HardwareProfile(hw_profile.total_memory_gb, hw_profile.cpu_cores, hw_profile.has_gpu, hw_profile.gpu_memory_gb, hw_profile.recommended_threads)  # hardware_profile
+        SuperNano.HardwareProfile(hw_profile.total_memory_gb, hw_profile.cpu_cores, hw_profile.has_gpu, hw_profile.gpu_memory_gb, hw_profile.recommended_threads),  # hardware_profile
+        _init_proactive_engine(),  # proactive_engine
+        create_pattern_detector()  # proactive_pattern_detector
     )
 
     _init_supernano!(rt_state)
@@ -595,6 +625,284 @@ function get_integration_stats(rt::RuntimeState)::Dict{String, Any}
     )
 end
 
+# =============================================================================
+# Proactive Intelligence Integration - Background Task with Metabolic Budget
+# =============================================================================
+
+"""
+    _init_proactive_engine() -> Union{ProactiveEngine.ProactiveEngine, Nothing}
+
+Initialize the proactive engine for background goal generation.
+Returns nothing if initialization fails (graceful degradation).
+"""
+function _init_proactive_engine()::Union{ProactiveEngine.ProactiveEngine, Nothing}
+    try
+        engine = ProactiveEngine.create_proactive_engine(
+            enabled = get(ENV, "ITHERIS_PROACTIVE_ENABLED", "true") == "true",
+            analysis_interval_minutes = parse(Int, get(ENV, "ITHERIS_PROACTIVE_INTERVAL", "5"))
+        )
+        @info "[PROACTIVE] Engine initialized successfully"
+        return engine
+    catch e
+        @warn "[PROACTIVE] Engine initialization failed, proactive features disabled" error=string(e)
+        return nothing
+    end
+end
+
+"""
+    _get_free_memory_gb() -> Float64
+
+Local memory check for proactive budget calculation.
+"""
+function _get_free_memory_gb()::Float64
+    try
+        meminfo = read("/proc/meminfo", String)
+        m = match(r"MemAvailable:\s+(\d+)\s+kB", meminfo)
+        if m !== nothing
+            return parse(Float64, m.captures[1]) / (1024^2)
+        end
+    catch
+    end
+    return 1.0  # Fallback
+end
+
+"""
+    _calculate_proactive_budget(p::Perception, free_gb::Float64) -> Float32
+
+Calculate available metabolic budget for proactive operations.
+Higher available memory = higher proactive budget.
+"""
+function _calculate_proactive_budget(p::Perception, free_gb::Float64)::Float32
+    memory_factor = min(free_gb / 2.0, 1.0)  # Normalize: 2GB = full budget
+
+    # Stability factor: reduce budget during cascade/dissonance
+    stability_factor = 1.0f0
+    if p.cascade_ema > 0.3f0
+        stability_factor = 0.5f0
+    elseif p.evolution_debt > 5.0f0
+        stability_factor = 0.3f0
+    end
+
+    return max(0.0f0, min(1.0f0, 0.3f0 * memory_factor * stability_factor))
+end
+
+"""
+    _run_proactive_background_task!(rt::RuntimeState, socket_state::SocketConnector.SocketState)
+
+Execute proactive goal detection and proposal as a background task.
+Tied directly to metabolic budget - only runs when resources permit.
+"""
+function _run_proactive_background_task!(rt::RuntimeState, socket_state::SocketConnector.SocketState)
+    # Check if proactive engine is available
+    rt.proactive_engine === nothing && return
+
+    # Update proactive budget based on current perception
+    free_gb = _get_free_memory_gb()
+    rt.perception.proactive_budget = _calculate_proactive_budget(rt.perception, free_gb)
+
+    # Pulse-gated execution: only check periodically based on proactive_pulse_modulo
+    rt.perception.proactive_cycle_counter = rt.perception.proactive_cycle_counter >= Int32(1_000_000) ?
+                                               Int32(1) : rt.perception.proactive_cycle_counter + Int32(1)
+
+    is_proactive_pulse = rt.perception.proactive_cycle_counter % rt.perception.proactive_pulse_modulo == 0
+    is_debt_ok = rt.perception.evolution_debt < rt.perception.evolution_debt_cap
+
+    if !is_proactive_pulse || !is_debt_ok
+        return
+    end
+
+    # Time-based rate limiting
+    time_since_check = Dates.value(now() - rt.perception.last_proactive_check) / 60_000  # minutes
+    if time_since_check < 1.0  # Minimum 1 minute between checks
+        return
+    end
+
+    try
+        rt.perception.last_proactive_check = now()
+
+        # Record current action as behavioral signal
+        record_user_action(rt.proactive_pattern_detector, Dict{String, Any}(
+            "action_type" => "cognitive_cycle",
+            "target" => "autonomous_reasoning",
+            "context" => Dict(
+                "cpu_load" => rt.perception.cpu_load,
+                "memory_usage" => rt.perception.memory_usage,
+                "confidence" => rt.perception.confidence
+            )
+        ))
+
+        # Run pattern detection
+        detect_temporal_patterns(rt.proactive_pattern_detector)
+        detect_preference_signals(rt.proactive_pattern_detector)
+
+        # Generate proactive goals
+        ProactiveEngine.process_user_action(rt.proactive_engine, Dict{String, Any}(
+            "action_type" => "background_check",
+            "target" => "proactive_scan"
+        ))
+
+        # Check for high-priority proactive suggestions
+        suggestions = ProactiveEngine.suggest_preparations(rt.proactive_engine)
+        for suggestion in suggestions
+            if suggestion.confidence > Float32(0.85) * rt.perception.proactive_budget
+                _propose_proactive_goal!(rt, suggestion, socket_state)
+            end
+        end
+
+        @debug "[PROACTIVE] Background task executed" budget=round(rt.perception.proactive_budget, digits=2) suggestions=length(suggestions)
+    catch e
+        @warn "[PROACTIVE] Background task failed" error=string(e)
+    end
+
+    return nothing
+end
+
+"""
+    _propose_proactive_goal!(rt::RuntimeState, suggestion::PredictiveAssistant.PredictiveSuggestion, socket_state::SocketConnector.SocketState)
+
+Propose a proactive goal to the kernel for execution.
+"""
+function _propose_proactive_goal!(rt::RuntimeState, suggestion::PredictiveAssistant.PredictiveSuggestion, socket_state::SocketConnector.SocketState)
+    try
+        # Build proactive proposal packet
+        proposal = Dict{String, Any}(
+            "intent" => "proactive_proposal",
+            "target" => "kernel",
+            "params" => Dict{String, Any}(
+                "suggestion_id" => string(suggestion.id),
+                "message" => suggestion.message,
+                "confidence" => suggestion.confidence,
+                "context" => suggestion.context
+            ),
+            "priority" => 3.0f0,
+            "risk" => 0.1f0,
+            "reward" => 0.5f0
+        )
+
+        response = SocketConnector.send_action(proposal, socket_state)
+        if get(response, "status", "error") == "sanctioned"
+            @info "[PROACTIVE] Goal proposal accepted" message=suggestion.message
+        else
+            @debug "[PROACTIVE] Goal proposal pending kernel approval"
+        end
+    catch e
+        @debug "[PROACTIVE] Goal proposal failed" error=string(e)
+    end
+    return nothing
+end
+
+# =============================================================================
+# Cron-like Event Subscriber for Autonomous Goal Proposals
+# =============================================================================
+
+"""
+    ProactiveTrigger - Represents a scheduled proactive trigger
+
+Triggers at specific times/intervals for autonomous goal generation.
+"""
+mutable struct ProactiveTrigger
+    id::String
+    interval_seconds::Int
+    last_triggered::DateTime
+    trigger_func::Function
+    enabled::Bool
+end
+
+"""
+    _check_calendar_events_for_proposals(rt::RuntimeState, socket_state::SocketConnector.SocketState)
+
+Check calendar state and generate meeting/reminder proposals.
+Works in offline mode using local pattern detection.
+"""
+function _check_calendar_events_for_proposals(rt::RuntimeState, socket_state::SocketConnector.SocketState)
+    # In offline/local mode, use behavioral patterns to predict meetings
+    patterns = ProactiveEngine.identify_recent_patterns(rt.proactive_engine; hours=6)
+
+    for pattern in patterns
+        if pattern.pattern_type == PatternDetector.TEMPORAL_ACCESS
+            typical_hour = get(pattern.associated_data, "typical_hour", -1)
+            now_hour = hour(now())
+
+            # If user typically works at this hour, suggest proactive preparation
+            if abs(typical_hour - now_hour) <= 1 && pattern.confidence >= PatternDetector.HIGH_CONFIDENCE
+                _propose_proactive_goal!(rt, PredictiveAssistant.PredictiveSuggestion(
+                    pattern.id,
+                    "Good $(Dates.hour(now()) < 12 ? "morning" : Dates.hour(now()) < 18 ? "afternoon" : "evening")! I notice you often work around this time. Would you like me to prepare your usual resources?",
+                    auto_prepare = false
+                ), socket_state)
+            end
+        end
+    end
+end
+
+"""
+    _check_habit_triggers_for_proposals(rt::RuntimeState, socket_state::SocketConnector.SocketState)
+
+Check user habit patterns and generate autonomous background proposals.
+"""
+function _check_habit_triggers_for_proposals(rt::RuntimeState, socket_state::SocketConnector.SocketState)
+    # Check for recurring workflow patterns
+    patterns = ProactiveEngine.identify_recent_patterns(rt.proactive_engine; hours=24)
+
+    for pattern in patterns
+        if pattern.pattern_type == PatternDetector.SEQUENTIAL_WORKFLOW && pattern.occurrences >= 3
+            sequence = get(pattern.associated_data, "sequence", "")
+            if !isempty(sequence)
+                _propose_proactive_goal!(rt, PredictiveAssistant.PredictiveSuggestion(
+                    pattern.id,
+                    "I notice a recurring workflow pattern. Would you like me to prepare for the next step?",
+                    auto_prepare = false
+                ), socket_state)
+            end
+        end
+    end
+end
+
+"""
+    _check_risk_alerts_for_proposals(rt::RuntimeState, socket_state::SocketConnector.SocketState)
+
+Generate risk alerts based on system perception anomalies.
+"""
+function _check_risk_alerts_for_proposals(rt::RuntimeState, socket_state::SocketConnector.SocketState)
+    # High system saturation alerts
+    if rt.perception.overall_severity > 0.85f0 && rt.perception.confidence < 0.5f0
+        _propose_proactive_goal!(rt, PredictiveAssistant.PredictiveSuggestion(
+            uuid4(),
+            "System under high load. Consider reducing active tasks or taking a break.",
+            auto_prepare = false
+        ), socket_state)
+    end
+
+    # Memory pressure alerts
+    if rt.perception.memory_usage > 0.9f0
+        _propose_proactive_goal!(rt, PredictiveAssistant.PredictiveSuggestion(
+            uuid4(),
+            "Memory usage is high ($(round(rt.perception.memory_usage * 100, digits=1))%). Would you like me to suggest cleanup actions?",
+            auto_prepare = false
+        ), socket_state)
+    end
+end
+
+"""
+    _run_cron_event_subscriber!(rt::RuntimeState, socket_state::SocketConnector.SocketState)
+
+Local background cron-like event subscriber that constantly checks user habits,
+calendar states, and incoming data streams for autonomous goal proposals.
+"""
+function _run_cron_event_subscriber!(rt::RuntimeState, socket_state::SocketConnector.SocketState)
+    # Only run if proactive budget allows
+    if rt.perception.proactive_budget < 0.1f0
+        return
+    end
+
+    # Run all trigger checks
+    _check_calendar_events_for_proposals(rt, socket_state)
+    _check_habit_triggers_for_proposals(rt, socket_state)
+    _check_risk_alerts_for_proposals(rt, socket_state)
+
+    return nothing
+end
+
 function evaluate_cognitive_acceptance(rt::RuntimeState; target_brain_ratio::Float64=0.95)::Dict{String, Any}
     stats = get_integration_stats(rt)
     brain_ratio = Float64(stats["brain_ratio"])
@@ -606,6 +914,8 @@ function evaluate_cognitive_acceptance(rt::RuntimeState; target_brain_ratio::Flo
         "memory_checkpoint_ok" => has_checkpoints,
         "learning_triggered_ok" => stats["learning_attempts"] > 0,
         "cycles" => stats["cycles"],
+        "proactive_integrated" => rt.proactive_engine !== nothing,
+        "proactive_budget" => rt.perception.proactive_budget
     )
 end
 
@@ -696,28 +1006,41 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
             risk = 0.05f0
         ))
 
-        # send_action now supports raw pre-serialized payloads
+# send_action now supports raw pre-serialized payloads
         response = SocketConnector.send_raw_action(take!(rt.request_buffer), rt.socket_state)
 
         # 7. Learn from outcome
         _learn!(rt, capability_id, response)
 
         rt.cycle_count += 1
-        
+
         # The Stratified Metabolic Cleanup
         if rt.cycle_count % 50 == 0
             @info "♻️ [METABOLISM] Cycle $(rt.cycle_count): Triggering deep loop compaction..."
-            
+
             # 1. Full generational sweep (returns memory to OS)
-            GC.gc(true) 
-            
-            # 2. Direct hit to glibc to instantly collapse unmanaged BLAS/C arrays
-            ccall(:jl_malloc_trim, Cvoid, (Cint,), 0) 
-            
+            GC.gc(true)
+
+            # 2. Record major GC timestamp for cooldown tracking
+            rt._time_of_last_major_gc = time()
+
+            # 3. Direct hit to glibc to instantly collapse unmanaged BLAS/C arrays
+            ccall(:jl_malloc_trim, Cvoid, (Cint,), 0)
+
+            # 4. Trigger async stratified compaction during GC cooldown window
+            _stratified_cleanup_async(rt)
+
             rt.cycle_count = 0 # Reset the counter
         else
             # Keep it fast and light for the other 49 cycles
-            GC.gc(false) 
+            GC.gc(false)
+        end
+
+        # 8. PROACTIVE BACKGROUND TASK - Tied to metabolic budget
+        # Only runs when memory budget allows (free memory > 1.2GB threshold)
+        free_gb = get_free_memory_gb()
+        if free_gb > 1.2 && rt.proactive_engine !== nothing && rt.perception.evolution_debt < rt.perception.evolution_debt_cap
+            _run_proactive_background_task!(rt, rt.socket_state)
         end
 
         if rt.cycle_count % 20 == 0
@@ -793,43 +1116,81 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
         risk = 0.05f0
     ))
 
-    # send_action now supports raw pre-serialized payloads
+# send_action now supports raw pre-serialized payloads
     response = SocketConnector.send_raw_action(take!(rt.request_buffer), rt.socket_state)
-    
+
     # 7. Learn from outcome
     _learn!(rt, capability_id, response)
-    
+
     rt.cycle_count += 1
-    
+
     # The Stratified Metabolic Cleanup
     if rt.cycle_count % 50 == 0
         @info "♻️ [METABOLISM] Cycle $(rt.cycle_count): Triggering deep loop compaction..."
-        
+
         # 1. Full generational sweep (returns memory to OS)
-        GC.gc(true) 
-        
-        # 2. Direct hit to glibc to instantly collapse unmanaged BLAS/C arrays
-        ccall(:jl_malloc_trim, Cvoid, (Cint,), 0) 
-        
+        GC.gc(true)
+
+        # 2. Record major GC timestamp for cooldown tracking
+        rt._time_of_last_major_gc = time()
+
+        # 3. Direct hit to glibc to instantly collapse unmanaged BLAS/C arrays
+        ccall(:jl_malloc_trim, Cvoid, (Cint,), 0)
+
+        # 4. Trigger async stratified compaction during GC cooldown window
+        _stratified_cleanup_async(rt)
+
         rt.cycle_count = 0 # Reset the counter
     else
         # Keep it fast and light for the other 49 cycles
-        GC.gc(false) 
+        GC.gc(false)
     end
+
+    # 8. PROACTIVE BACKGROUND TASK - Tied to metabolic budget (for integrated mode too)
+    free_gb = get_free_memory_gb()
+    if free_gb > 1.2 && rt.proactive_engine !== nothing && rt.perception.evolution_debt < rt.perception.evolution_debt_cap
+        _run_cron_event_subscriber!(rt, rt.socket_state)
+    end
+
     return rt
 end
 
 """
-    stop_runtime!(rt::RuntimeState)
+     _stratified_cleanup_async(rt::RuntimeState)
 
-Gracefully stop the cognitive runtime. Sets is_active to false to signal
-the main loop to exit.
+Triggers async stratified compaction during the GC cooldown window (within 120s after major GC).
+Non-blocking: runs compaction in a separate task without waiting.
 """
+function _stratified_cleanup_async(rt::RuntimeState)
+    time_since_gc = time() - rt._time_of_last_major_gc
+    # Only run during cooldown window (within 120s after major GC, not after)
+    if time_since_gc >= MemoryCompaction.GC_COOLDOWN_WINDOW_SEC
+        return nothing
+    end
+
+    @async begin
+        try
+            db = SQLiteMemory.init_memory_db()
+            compressed = MemoryCompaction.trigger_stratified_compaction!(db)
+            @info "[STRATIFIED] Async compaction complete: $compressed memories compressed"
+        catch e
+            @error "[STRATIFIED] Compaction failed" error=e
+        end
+    end
+
+    return nothing
+end
+
 function stop_runtime!(rt::RuntimeState)
     @info "🛑 [BOOT] Stopping cognitive runtime..."
     rt.is_active = false
+    if rt.proactive_engine !== nothing
+        ProactiveEngine.stop_engine(rt.proactive_engine)
+    end
 end
 
-export RuntimeState, create_runtime_state, run_cognitive_runtime, run_single_cycle!, stop_runtime!, should_trigger_evolution
+export RuntimeState, create_runtime_state, run_cognitive_runtime, run_single_cycle!, stop_runtime!, should_trigger_evolution, _stratified_cleanup_async
+export _init_proactive_engine, _calculate_proactive_budget, _run_proactive_background_task!, _run_cron_event_subscriber!
+export _check_calendar_events_for_proposals, _check_habit_triggers_for_proposals, _check_risk_alerts_for_proposals
 
 end # module

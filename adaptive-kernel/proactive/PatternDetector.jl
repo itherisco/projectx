@@ -3,6 +3,13 @@
 # Privacy-respecting behavior tracking
 # Part of Proactive module
 
+module PatternDetector
+
+using Dates
+using UUIDs
+using Statistics
+using Base.Threads
+
 # ============================================================================
 # PATTERN TYPES
 # ============================================================================
@@ -91,7 +98,7 @@ mutable struct PatternDetectorState
         UserPattern[],
         BehavioralSignal[],
         Dict{String, Any}[],
-        ReentrantLock(),
+        Base.Threads.ReentrantLock(),
         min_occurrences,
         Dates.Hour(temporal_window_hours)
     )
@@ -351,3 +358,5 @@ function export_patterns(pd::PatternDetectorState)::Dict{String, Any}
         )
     end
 end
+
+end # module PatternDetector

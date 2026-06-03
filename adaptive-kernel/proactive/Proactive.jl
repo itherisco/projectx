@@ -11,10 +11,15 @@ using Base.Threads
 # Load submodules in dependency order
 # PatternDetector first (no dependencies)
 include("PatternDetector.jl")
-# PredictiveAssistant depends on PatternDetector
 include("PredictiveAssistant.jl")
-# ProactiveEngine depends on both
 include("ProactiveEngine.jl")
+include("ProactiveIntelligence.jl")
+
+# Make submodules accessible
+using .PatternDetector
+using .PredictiveAssistant
+using .ProactiveEngine
+using .ProactiveIntelligence
 
 # Re-export all public types and functions
 export 
@@ -22,6 +27,10 @@ export
     UserPattern,
     PatternType,
     PatternConfidence,
+    VERIFIED_CONFIDENCE,
+    HIGH_CONFIDENCE,
+    MEDIUM_CONFIDENCE,
+    LOW_CONFIDENCE,
     BehavioralSignal,
     PatternSnapshot,
     PatternDetectorState,
@@ -47,6 +56,7 @@ export
     get_active_predictions,
     integrate_patterns,
     get_prediction_confidence,
+    export_predictions,
     
     # From ProactiveEngine
     ProactiveEngine,
@@ -61,6 +71,12 @@ export
     get_recent_patterns,
     get_pending_suggestions,
     integrate_with_cognition,
-    export_engine_state
+    export_engine_state,
+    
+    # From ProactiveIntelligence
+    EventSubscriber,
+    assess_metabolic_budget,
+    scan_recent_telemetry,
+    run_subscriber_daemon!
 
 end # module Proactive

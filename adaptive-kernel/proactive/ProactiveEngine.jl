@@ -1,6 +1,20 @@
 # ProactiveEngine.jl - Central Engine for Proactive Intelligence
 # Part of Proactive module
 
+module ProactiveEngine
+
+using Dates
+using Base.Threads
+
+# Import types from PatternDetector and PredictiveAssistant (loaded before this module)
+import ..PatternDetector: PatternDetectorState, detect_temporal_patterns, detect_preference_signals, analyze_task_repetition, get_identified_patterns, identify_recent_patterns, UserPattern, PatternConfidence
+import ..PatternDetector: TEMPORAL_ACCESS, PREFERENCE_SIGNAL, SEQUENTIAL_WORKFLOW, create_pattern_detector, export_patterns
+import ..PredictiveAssistant: AssistantState, Prediction, PredictiveSuggestion, generate_predictions, get_active_predictions, create_predictive_assistant, integrate_patterns, suggest_preparations, prepare_resources, export_predictions
+
+export ProactiveEngine, EngineConfig, create_proactive_engine, analyze_user_behavior, process_user_action
+export start_engine, stop_engine, reset_engine, get_engine_status, get_recent_patterns, get_pending_suggestions
+export integrate_with_cognition, export_engine_state, get_pattern_summary, get_prediction_summary
+
 # ============================================================================
 # ENGINE CONFIGURATION
 # ============================================================================
@@ -49,18 +63,18 @@ mutable struct ProactiveEngine
     config::EngineConfig
     last_analysis::DateTime
     total_actions_processed::Int
-    lock::ReentrantLock
-    
+    lock::Base.Threads.ReentrantLock
+
     ProactiveEngine(cfg::EngineConfig) = new(
         false,
-        create_pattern_detector(min_occurrences=cfg.pattern_min_occurrences, 
-                                 temporal_window_hours=cfg.temporal_window_hours),
+        create_pattern_detector(min_occurrences=cfg.pattern_min_occurrences,
+                                temporal_window_hours=cfg.temporal_window_hours),
         create_predictive_assistant(min_confidence=cfg.min_prediction_confidence,
-                                     prediction_horizon_hours=cfg.prediction_horizon_hours),
+                                    prediction_horizon_hours=cfg.prediction_horizon_hours),
         cfg,
         DateTime(1),
         0,
-        ReentrantLock()
+        Base.Threads.ReentrantLock()
     )
 end
 
@@ -162,6 +176,11 @@ function analyze_user_behavior(engine::ProactiveEngine)::Dict{String, Any}
     end
 end
 
+"""
+    _run_analysis(engine::ProactiveEngine)::Nothing
+
+Run pattern detection and prediction analysis.
+"""
 function _run_analysis(engine::ProactiveEngine)::Nothing
     detect_temporal_patterns(engine.pattern_detector)
     detect_preference_signals(engine.pattern_detector)
@@ -177,9 +196,9 @@ function generate_predictions(engine::ProactiveEngine)::Vector{Prediction}
         if !engine.is_running
             return Prediction[]
         end
-        
+
         _run_analysis(engine)
-        get_active_predictions(engine.predictive_assistant)
+        PredictiveAssistant.get_active_predictions(engine.predictive_assistant)
     end
 end
 
@@ -188,19 +207,19 @@ function suggest_preparations(engine::ProactiveEngine)::Vector{PredictiveSuggest
         if !engine.is_running
             return PredictiveSuggestion[]
         end
-        
-        suggestions = suggest_preparations(engine.predictive_assistant)
-        
+
+        suggestions = PredictiveAssistant.suggest_preparations(engine.predictive_assistant)
+
         for suggestion in suggestions
             if suggestion.auto_prepare && engine.config.auto_prepare_threshold > 0
-                pred = findfirst(p -> p.id == suggestion.prediction_id, 
-                                 engine.predictive_assistant.predictions)
+                pred = findfirst(p -> p.id == suggestion.prediction_id,
+                               engine.predictive_assistant.predictions)
                 if pred !== nothing && engine.predictive_assistant.predictions[pred].confidence >= engine.config.auto_prepare_threshold
-                    prepare_resources(engine.predictive_assistant, suggestion.prediction_id)
+                    PredictiveAssistant.prepare_resources(engine.predictive_assistant, suggestion.prediction_id)
                 end
             end
         end
-        
+
         suggestions
     end
 end
@@ -208,9 +227,9 @@ end
 function reset_engine(engine::ProactiveEngine)::Bool
     lock(engine.lock) do
         was_running = engine.is_running
-        
+
         engine.is_running = false
-        
+
         engine.pattern_detector = create_pattern_detector(
             min_occurrences=engine.config.pattern_min_occurrences,
             temporal_window_hours=engine.config.temporal_window_hours
@@ -219,14 +238,14 @@ function reset_engine(engine::ProactiveEngine)::Bool
             min_confidence=engine.config.min_prediction_confidence,
             prediction_horizon_hours=engine.config.prediction_horizon_hours
         )
-        
+
         engine.last_analysis = DateTime(1)
         engine.total_actions_processed = 0
-        
+
         if was_running
             engine.is_running = true
         end
-        
+
         @info "ProactiveEngine reset"
         true
     end
@@ -321,7 +340,7 @@ end
 function get_prediction_summary(engine::ProactiveEngine)::String
     lock(engine.lock) do
         predictions = get_active_predictions(engine.predictive_assistant)
-        
+
         if isempty(predictions)
             return "No active predictions."
         end
@@ -336,3 +355,5 @@ function get_prediction_summary(engine::ProactiveEngine)::String
         join(lines, "\n")
     end
 end
+
+end # module ProactiveEngine

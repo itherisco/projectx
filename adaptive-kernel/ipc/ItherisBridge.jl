@@ -18,10 +18,118 @@ using .SharedMemoryAgentBus:
 # ============================================================================
 # Internal agent-to-agent chatter -> SharedMemoryAgentBus (native 64MB ring buffer)
 # Final action proposals -> Warden via itheris_actions.sock (Mathematical validation)
+# Google Workspace intents -> Warden via ZMQ (OAuth tokens secured in Rust)
 # ============================================================================
 
 # NOTE: ItherisBridge now routes internal communication through SharedMemoryAgentBus
 # SocketConnector (itheris_actions.sock) is reserved for Warden validation only
+
+# Global shared memory bus reference (initialized on first use)
+const _agent_bus_state = Ref{Union{SharedMemoryAgentBusState, Nothing}}(nothing)
+
+# Global socket connection for Warden handoff
+const _warden_socket = Ref{Union{SocketConnector.MultiplexedConnection, Nothing}}(nothing)
+
+# ============================================================================
+# WARDEN-PROXY PATTERN - Google Workspace Intent Dispatch (Upgrade 2.1)
+# ============================================================================
+
+"""
+    IntentRequest(intent::String, payload::Dict)
+
+Standardized intent structure for Warden communication.
+Used for Google Workspace operations where OAuth tokens are secured in Rust.
+"""
+struct IntentRequest
+    intent::String
+    payload::Dict
+end
+
+"""
+    dispatch_workspace_intent(intent::String, payload::Dict; timeout::Int=10000) -> Dict
+
+Send a Google Workspace intent to the Rust Warden over ZMQ.
+Tokens are held in the encrypted vault and never leave Rust memory.
+
+This fulfills the Warden-Proxy security pattern:
+- Julia sends declarative intents as JSON
+- Rust Warden holds OAuth credentials in AES-256-GCM encrypted memory
+- Rust makes authenticated HTTPS calls and returns sanitized data
+"""
+function dispatch_workspace_intent(intent::String, payload::Dict; timeout::Int=10000)::Dict
+    zmq_socket = get(ENV, "ITHERIS_ZMQ_WORKSPACE_SOCKET", "tcp://127.0.0.1:5555")
+    
+    intent_request = Dict("intent" => intent, "payload" => payload)
+    
+    try
+        req_json = JSON3.write(intent_request)
+        
+        # ZMQ is available in Main scope from run.jl
+        ctx = ZMQ.Context()
+        sock = ZMQ.Socket(ctx, ZMQ.REQ)
+        ZMQ.connect(sock, zmq_socket)
+        ZMQ.set_timeout(sock, timeout)
+        ZMQ.send(sock, req_json)
+        response = ZMQ.recv(sock)
+        ZMQ.close(sock)
+        
+        return is Dict ? JSON3.read(String(response)) : Dict("error" => "Invalid response format")
+    catch e
+        @warn "Workspace intent dispatch failed: $e (falling back to ZMQBridge if available)"
+        # Fallback to ZMQBridge if available
+        if isdefined(Main, :ZMQBridge)
+            try
+                return Main.ZMQBridge.send_workspace_intent(intent, payload)
+            catch
+                return Dict("error" => string(e), "status" => "failed")
+            end
+        else
+            return Dict("error" => string(e), "status" => "failed")
+        end
+    end
+end
+
+# ============================================================================
+# GOOGLE WORKSPACE CAPABILITY FUNCTIONS (Upgrade 2.1)
+# ============================================================================
+
+"""
+    fetch_recent_emails(payload::Dict) -> Dict
+
+Fetch recent emails via Warden-Proxy. OAuth token is held in Rust encrypted vault.
+"""
+function fetch_recent_emails(payload::Dict = Dict())::Dict
+    return dispatch_workspace_intent("fetch_recent_emails", payload)
+end
+
+"""
+    create_calendar_block(start_time::String, duration_mins::Int, title::String="") -> Dict
+
+Create a calendar event via Warden-Proxy. OAuth token secured in Rust.
+"""
+function create_calendar_block(start_time::String, duration_mins::Int, title::String="")::Dict
+    return dispatch_workspace_intent("create_calendar_block", Dict(
+        "start" => start_time,
+        "duration" => duration_mins,
+        "title" => isempty(title) ? "[Itheris] Deep Work Sprint" : title
+    ))
+end
+
+"""
+    stage_email_draft(thread_id::String, draft_body::String) -> Dict
+
+Stage an email draft in Gmail via Warden-Proxy. Draft is saved but NOT sent.
+Requires human keypress to finalize and send.
+"""
+function stage_email_draft(thread_id::String, draft_body::String)::Dict
+    return dispatch_workspace_intent("stage_email_draft", Dict(
+        "thread_id" => thread_id,
+        "draft_body" => draft_body
+    ))
+end
+
+# Backward compatibility aliases
+fetch_emails(payload::Dict) = fetch_recent_emails(payload)
 
 # Global shared memory bus reference (initialized on first use)
 const _agent_bus_state = Ref{Union{SharedMemoryAgentBusState, Nothing}}(nothing)
@@ -327,5 +435,7 @@ export call_warden, execute_command, http_request, is_daemon_available, safe_exe
 export init_agent_bus!, init_warden_socket!
 export agent_broadcast_state!, agent_propose_action!, agent_vote!, agent_send_heartbeat!, agent_share_metric!
 export submit_consensus_to_warden
+export dispatch_workspace_intent, fetch_recent_emails, create_calendar_block, stage_email_draft
+export IntentRequest, CapabilityMetadata, CapabilityResult
 
 end  # module
