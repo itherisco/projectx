@@ -36,6 +36,10 @@
 //! | safe_shell | adaptive-kernel/capabilities/safe_shell.jl | safe_shell.rs | ✅ Complete |
 //! | safe_http_request | adaptive-kernel/capabilities/safe_http_request.jl | safe_http.rs | ✅ Complete |
 
+// Global shared telemetry instance
+pub static GLOBAL_SYSTEM: once_cell::sync::Lazy<parking_lot::Mutex<sysinfo::System>> =
+    once_cell::sync::Lazy::new(|| parking_lot::Mutex::new(sysinfo::System::new()));
+
 // Public exports
 pub mod action_listener;
 pub mod ambient_sensor; // Ambient environmental sensing for autonomy
