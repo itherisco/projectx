@@ -3,7 +3,7 @@
 # Triggers the Oneiric Dream Cycle and measures memory usage under 1GB heap constraint.
 
 using Pkg
-Pkg.activate(".")
+Pkg.activate("adaptive-kernel")
 
 using JSON
 using Dates
@@ -110,7 +110,7 @@ function main()
     println("PHASE 1: IPC Bridge Validation")
     println("="^60)
     
-    socket_state = SocketState()
+    socket_state = SocketConnector.SocketState()
     dream_action = Dict(
         "intent" => "user_message",
         "target" => "dream_cycle_trigger",

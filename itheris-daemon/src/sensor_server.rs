@@ -14,7 +14,7 @@ use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::broadcast;
 
 /// Global broadcast sender for sensor telemetry
-static SENSOR_BROADCAST: std::sync::OnceLock<broadcast::Sender<String>> =
+pub static SENSOR_BROADCAST: std::sync::OnceLock<broadcast::Sender<String>> =
     std::sync::OnceLock::new();
 
 /// Get or initialize the sensor broadcast channel

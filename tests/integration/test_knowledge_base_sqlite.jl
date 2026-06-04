@@ -16,10 +16,9 @@ using .SQLiteMemory
 # Include KnowledgeBase with custom DB path for testing
 module TestKnowledgeBase
     using Dates
-    const SQLITE_MEMORY_PATH = joinpath(dirname(@__DIR__), "..", "adaptive-kernel", "persistence", "SQLiteMemory.jl")
-    include(SQLITE_MEMORY_PATH)
-    using .SQLiteMemory
-
+    # Use the already-loaded SQLiteMemory from parent module
+    import ..SQLiteMemory
+    
     # Override DB_PATH for testing
     const DB_PATH = SQLiteMemory.DEFAULT_DB_PATH
     const MAX_LINES_TO_SCAN = 1000

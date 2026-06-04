@@ -10,7 +10,8 @@ module ModuleProposal
 using Dates, SHA, UUIDs
 
 export ModuleTarget, Proposal, brain_inference, world_model_updater, goal_generator,
-       attention_scorer, reflection_logic, sleep_consolidation, causal_network_updater, validate_proposal
+       attention_scorer, reflection_logic, sleep_consolidation, causal_network_updater, validate_proposal,
+       FORBIDDEN_TARGETS, is_target_allowed, get_module_target_name
 
 # ============================================================================
 # TYPES

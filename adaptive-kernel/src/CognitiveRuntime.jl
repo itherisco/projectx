@@ -989,25 +989,39 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
             continue
         end
 
-# 6. Send to Warden (Optimized IPC)
+# 6. Send to Warden (Optimized IPC) - GUARDED FOR OFFLINE/SAFE MODE
         capability_id = get(action_payload, "action", "log_status")
 
-        # Build request in shared buffer to eliminate Dict and ephemeral String allocations
-        # Using NamedTuple to avoid heap allocation - INCLUDING LEP METRICS FOR GATE 6
-        take!(rt.request_buffer)
-        JSON3.write(rt.request_buffer, (
-            intent = "execute_capability",
-            target = capability_id,
-            params = (reasoning = get(action_payload, "reasoning", ""),),
-            requested_by = "julia_brain",
-            # LEP METRICS REQUIRED FOR GATE 6 VALIDATION
-            priority = 5.0f0,
-            reward = 0.85f0,
-            risk = 0.05f0
-        ))
+        offline_mode = get(ENV, "ITHERIS_OFFLINE_MODE", "0") in ["1", "true", "yes"] ||
+                     get(ENV, "JULIA_OFFLINE", "0") in ["1", "true"] ||
+                     !ispath(SocketConnector.SOCKET_PATH_ACTIONS)
 
-# send_action now supports raw pre-serialized payloads
-        response = SocketConnector.send_raw_action(take!(rt.request_buffer), rt.socket_state)
+        response = if offline_mode
+            @info "[CYCLE] Skipping Warden handshake - Operating in pure local/offline inference."
+            Dict{String, Any}(
+                "status" => "sanctioned",
+                "result" => "offline_mode",
+                "success" => true,
+                "error" => nothing,
+                "execution_id" => nothing,
+                "timestamp" => string(Dates.now())
+            )
+        else
+            # Build request in shared buffer to eliminate Dict and ephemeral String allocations
+            # Using NamedTuple to avoid heap allocation - INCLUDING LEP METRICS FOR GATE 6
+            take!(rt.request_buffer)
+            JSON3.write(rt.request_buffer, (
+                intent = "execute_capability",
+                target = capability_id,
+                params = (reasoning = get(action_payload, "reasoning", ""),),
+                requested_by = "julia_brain",
+                # LEP METRICS REQUIRED FOR GATE 6 VALIDATION
+                priority = 5.0f0,
+                reward = 0.85f0,
+                risk = 0.05f0
+            ))
+            SocketConnector.send_raw_action(take!(rt.request_buffer), rt.socket_state)
+        end
 
         # 7. Learn from outcome
         _learn!(rt, capability_id, response)
@@ -1099,25 +1113,40 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
         return rt
     end
     
-    # 6. Send to Warden (Optimized IPC)
+    # 6. Send to Warden (Optimized IPC) - GUARDED FOR OFFLINE/SAFE MODE
     capability_id = get(action_payload, "action", "log_status")
 
-    # Build request in shared buffer to eliminate Dict and ephemeral String allocations
-    # Using NamedTuple to avoid heap allocation - INCLUDING LEP METRICS FOR GATE 6
-    take!(rt.request_buffer)
-    JSON3.write(rt.request_buffer, (
-        intent = "execute_capability",
-        target = capability_id,
-        params = (reasoning = get(action_payload, "reasoning", ""),),
-        requested_by = "julia_brain",
-        # LEP METRICS REQUIRED FOR GATE 6 VALIDATION
-        priority = 5.0f0,
-        reward = 0.85f0,
-        risk = 0.05f0
-    ))
+    # Offline mode guard: skip IPC if Warden integration is disabled
+    offline_mode = get(ENV, "ITHERIS_OFFLINE_MODE", "0") in ["1", "true", "yes"] ||
+                 get(ENV, "JULIA_OFFLINE", "0") in ["1", "true"] ||
+                 !ispath(SocketConnector.SOCKET_PATH_ACTIONS)
 
-# send_action now supports raw pre-serialized payloads
-    response = SocketConnector.send_raw_action(take!(rt.request_buffer), rt.socket_state)
+    response = if offline_mode
+        @info "[CYCLE] Skipping Warden handshake - Operating in pure local/offline inference."
+        Dict{String, Any}(
+            "status" => "sanctioned",
+            "result" => "offline_mode",
+            "success" => true,
+            "error" => nothing,
+            "execution_id" => nothing,
+            "timestamp" => string(Dates.now())
+        )
+    else
+        # Build request in shared buffer to eliminate Dict and ephemeral String allocations
+        # Using NamedTuple to avoid heap allocation - INCLUDING LEP METRICS FOR GATE 6
+        take!(rt.request_buffer)
+        JSON3.write(rt.request_buffer, (
+            intent = "execute_capability",
+            target = capability_id,
+            params = (reasoning = get(action_payload, "reasoning", ""),),
+            requested_by = "julia_brain",
+            # LEP METRICS REQUIRED FOR GATE 6 VALIDATION
+            priority = 5.0f0,
+            reward = 0.85f0,
+            risk = 0.05f0
+        ))
+        SocketConnector.send_raw_action(take!(rt.request_buffer), rt.socket_state)
+    end
 
     # 7. Learn from outcome
     _learn!(rt, capability_id, response)

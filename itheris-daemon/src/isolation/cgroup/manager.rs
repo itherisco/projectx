@@ -138,6 +138,10 @@ pub struct CgroupManager {
 }
 
 impl CgroupManager {
+    pub fn new(config: CgroupConfig) -> Self {
+        Self { config }
+    }
+
     /// Broadcast a quarantine event to the Julia Cortex via sensor socket.
     /// This must be called BEFORE SIGKILL to ensure graceful failover.
     pub async fn broadcast_quarantine_event(&self, agent_id: &str) {

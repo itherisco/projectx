@@ -212,7 +212,7 @@ function execute_command(cmd::String; timeout_ms::Int=30000)::Dict
         )
 
         # Send to Warden via socket connector (if available)
-        socket_state = SocketState()
+        socket_state = SocketConnector.SocketState()
         response = send_action(request, socket_state)
 
         elapsed_ms = (time_ns() - start_time) / 1_000_000

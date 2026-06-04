@@ -6,8 +6,13 @@
 
 module StaticAnalyzer
 
-# Import ModuleProposal for Proposal type
-using .ModuleProposal
+# Import ModuleProposal for Proposal type, FORBIDDEN_TARGETS, and brain_inference enum
+# Support both relative (submodule) and Main scope loading
+try
+    using ..ModuleProposal: Proposal, FORBIDDEN_TARGETS, brain_inference
+catch
+    import ModuleProposal: Proposal, FORBIDDEN_TARGETS, brain_inference
+end
 
 export AnalysisResult, analyze
 

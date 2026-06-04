@@ -20,8 +20,7 @@ using JSON3
 using JSON
 using Dates
 using Base.Threads
-# NOTE: JLD2 disabled due to FileIO dependency conflict with Julia 1.9
-# using JLD2
+using JLD2
 include(joinpath(@__DIR__, "SocketConnector.jl"))
 using .SocketConnector
 include(joinpath(@__DIR__, "..", "..", "cognition", "security", "InputSanitizer.jl"))

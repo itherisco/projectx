@@ -7,8 +7,14 @@
 module BenchmarkHarness
 
 using Statistics
-using ..ModuleProposal
-using ..SandboxRunner
+# Import types - support both relative (submodule) and Main scope loading
+try
+    using ..ModuleProposal: Proposal
+    using ..SandboxRunner: SandboxResult, CognitiveCycleSnapshot
+catch
+    import ModuleProposal: Proposal
+    import SandboxRunner: SandboxResult, CognitiveCycleSnapshot
+end
 
 export BenchmarkReport, run_benchmark, run_benchmark_simple, format_benchmark_report, is_benchmark_acceptable
 

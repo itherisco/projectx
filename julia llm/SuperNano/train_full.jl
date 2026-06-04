@@ -23,6 +23,8 @@ end
 println("\n[2/6] Loading modules...")
 include("SuperNano.jl")
 using .SuperNano
+include("tokenizer/bpe_fixed.jl")
+using .BPETokenizer
 include("training/pipeline.jl")
 using .TrainingPipeline
 println("  ✓ Modules loaded")

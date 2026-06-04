@@ -7,9 +7,16 @@
 
 module SafetyVerifier
 
-using ..ModuleProposal
-using ..SandboxRunner
-using ..BenchmarkHarness
+# Import types - support both relative (submodule) and Main scope loading
+try
+    using ..ModuleProposal: Proposal
+    using ..SandboxRunner: SandboxResult
+    using ..BenchmarkHarness: BenchmarkReport
+catch
+    import ModuleProposal: Proposal
+    import SandboxRunner: SandboxResult
+    import BenchmarkHarness: BenchmarkReport
+end
 export VerificationResult, verify, verify_simple, format_verification_result, is_verification_acceptable
 
 # ============================================================================

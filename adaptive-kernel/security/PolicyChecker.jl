@@ -13,6 +13,10 @@ using Base.Threads
 include(joinpath(@__DIR__, "..", "kernel", "kernel_interface.jl"))
 using .KernelInterface
 
+# Import SocketConnector for Warden communication (optional)
+include(joinpath(@__DIR__, "..", "kernel", "ipc", "SocketConnector.jl"))
+using .SocketConnector
+
 # Import logging
 include(joinpath(@__DIR__, "..", "src", "Logging.jl"))
 using .ItherisLogging
@@ -494,7 +498,7 @@ function _alert_warden(action_id, severity, intent, rationale)
         # Also try to broadcast via SocketConnector if available
         if isdefined(SocketConnector, :send_action)
             try
-                socket_state = SocketState()
+                socket_state = SocketConnector.SocketState()
                 alert = Dict(
                     "intent" => "security_alert",
                     "target" => "doctrine_enforcement",

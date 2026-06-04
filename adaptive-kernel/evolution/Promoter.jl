@@ -8,9 +8,14 @@ module Promoter
 
 using Dates
 
-# Import evolution types - these are required dependencies
-using .ModuleProposal
-using .PromotionGate
+# Import evolution types - support both relative (submodule) and Main scope loading
+try
+    using ..ModuleProposal: Proposal, ModuleTarget
+    using ..PromotionGate: ApprovalRequest
+catch
+    import ModuleProposal: Proposal, ModuleTarget
+    import PromotionGate: ApprovalRequest
+end
 
 export PromotionResult, LiveModule, promote!, rollback!, is_in_shadow_period, get_remaining_shadow_time
 

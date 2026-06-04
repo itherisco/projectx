@@ -144,7 +144,7 @@ use itheris::sensor_server;
 use itheris::unix_ipc;
 use itheris::warden::CognitiveMode;
 use itheris::zmq_server;
-use kernel::{ApprovalResult, ItherisDaemonKernel, KernelAction, KernelStats};
+use kernel::{ActionType, ApprovalResult, ItherisDaemonKernel, KernelAction, KernelStats, RiskLevel};
 use secure_boot::{BootStageResult, SecureBootManager};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
@@ -173,6 +173,13 @@ enum Commands {
     Recovery {
         #[arg(short, long, default_value = "Manual trigger")]
         reason: String,
+    },
+    /// Trigger dream cycle for metabolic benchmark testing
+    DreamCycle {
+        #[arg(long, default_value = "10")]
+        batch_size: usize,
+        #[arg(long, default_value = "950")]
+        memory_limit_mb: usize,
     },
 }
 
@@ -2691,6 +2698,58 @@ async fn async_main() -> Result<(), String> {
         {
             println!("Recovery mode activated - limited diagnostic operations enabled for 1 hour");
         }
+        return Ok(());
+    }
+
+    // Handle dream cycle trigger
+    if let Some(Commands::DreamCycle { batch_size, memory_limit_mb }) = cli.command {
+        #[cfg(feature = "observability")]
+        {
+            info!("🌙 Dream cycle triggered via CLI (batch_size={}, memory_limit_mb={}MB)", batch_size, memory_limit_mb);
+        }
+        #[cfg(not(feature = "observability"))]
+        {
+            println!("🌙 Dream cycle triggered via CLI (batch_size={}, memory_limit_mb={}MB)", batch_size, memory_limit_mb);
+        }
+
+        let kernel = Arc::new(ItherisDaemonKernel::new());
+        kernel.initialize().await.map_err(|e| format!("Kernel init failed: {}", e))?;
+
+        // Send dream cycle trigger via IPC to Julia brain
+        let socket_path = itheris::ipc_server::ipc_socket_path();
+        let action = KernelAction {
+            priority: Some(0.5),
+            reward: Some(0.3),
+            risk: Some(0.2),
+            id: uuid::Uuid::new_v4().to_string(),
+            action_type: ActionType::ModifyState,
+            target: "trigger_dream_cycle".to_string(),
+            payload: Some(serde_json::json!({
+                "command": "trigger_dream_cycle",
+                "batch_size": batch_size,
+                "memory_limit_mb": memory_limit_mb
+            }).to_string()),
+            requested_by: "cli_dream_trigger".to_string(),
+            risk_level: RiskLevel::Low,
+            timestamp: chrono::Utc::now(),
+        };
+
+        let result = kernel.approve(action).await;
+        if result.approved {
+            println!("✅ Dream cycle sanctioned by Warden");
+            println!("   Memory limit: {}MB", memory_limit_mb);
+            println!("   Batch size: {}", batch_size);
+        } else {
+            println!("❌ Dream cycle vetoed: {}", result.reason);
+        }
+
+        // Log benchmark start to blackbox
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/itheris/blackbox.log") {
+            use std::io::Write;
+            let _ = writeln!(f, "[{}] DREAM_CYCLE_TRIGGERED - batch_size={}, memory_limit_mb={}MB", 
+                chrono::Utc::now().to_rfc3339(), batch_size, memory_limit_mb);
+        }
+
         return Ok(());
     }
 

@@ -349,7 +349,7 @@ function compress_memories_to_stratified!(db::SQLite.DB, memories::Vector,
     time_end = maximum(m.timestamp for m in memories)
     
     # Concatenate context for summarization
-    fused_context = join((m.raw_context for m in memories), "\n---\n")
+    fused_context = join([m.raw_context for m in memories], "\n---\n")
     summary_prompt = "Condense the following system experiences into a dense, factual summary for long-term storage:\n\n" * fused_context
     
     # Generate summary via LLM
@@ -521,6 +521,12 @@ end
 function clearAllMemory(; db_path::String=DEFAULT_DB_PATH)
     if isfile(db_path)
         rm(db_path)
+    end
+    # Also clear the cached connection
+    lock(_db_lock) do
+        if haskey(_db_cache, db_path)
+            delete!(_db_cache, db_path)
+        end
     end
     return true
 end
@@ -825,21 +831,23 @@ Get statistics about restricted zones.
 function getRestrictedZoneStats(; db_path::String=DEFAULT_DB_PATH)
     db = init_memory_db(db_path)
     
+    # Get total vetos (usage_count for restricted entries)
+    vetos_result = DBI.execute(db, """
+        SELECT SUM(usage_count) as total_vetos 
+        FROM learnings 
+        WHERE context = 'restricted'
+    """)
+    total_vetos = first(vetos_result).total_vetos
+    total_vetos = total_vetos === missing ? 0 : total_vetos
+    
     # Get unique restricted patterns
     results = DBI.execute(db, """
-        SELECT pattern, COUNT(*) as veto_count 
-        FROM learnings 
+        SELECT pattern FROM learnings 
         WHERE context = 'restricted' 
         GROUP BY pattern
     """)
     
-    zones = []
-    total_vetos = 0
-    
-    for row in results
-        push!(zones, row.pattern)
-        total_vetos += row.veto_count
-    end
+    zones = [row.pattern for row in results]
     
     return Dict{String, Any}(
         "count" => length(zones),

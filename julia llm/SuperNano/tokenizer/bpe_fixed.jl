@@ -1,4 +1,3 @@
-"""
 # BPE Tokenizer for SuperNano
 # 
 # Byte-Pair Encoding: Efficient subword tokenization
@@ -6,17 +5,17 @@
 
 module BPETokenizer
 
-export BPETokenizer, train_bpe, encode, decode, save_tokenizer, load_tokenizer
+export Tokenizer, train_bpe, encode, decode, save_tokenizer, load_tokenizer
 
 using JSON
 
-struct BPETokenizer
+struct Tokenizer
     vocab::Dict{String, Int}        # token -> id
     merges::Vector{Tuple{String, String}}  # merge rules
     special_tokens::Dict{String, Int}
 end
 
-function BPETokenizer()
+function Tokenizer()
     # Default with special tokens
     special = Dict(
         "<pad>" => 0,
@@ -24,7 +23,7 @@ function BPETokenizer()
         "<s>" => 2,
         "</s>" => 3,
     )
-    return BPETokenizer(Dict(), [], special)
+    return Tokenizer(Dict(), [], special)
 end
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -143,7 +142,7 @@ function get_pairs(word::Vector{String})
     return pairs
 end
 
-function train_bpe(texts::Vector{String}, vocab_size::Int=32000)
+function train_bpe(texts::Vector{String}, vocab_size::Int=32000)::Tokenizer
     println("Training BPE tokenizer on $(length(texts)) documents...")
     
     # Get word frequencies
@@ -216,7 +215,7 @@ function train_bpe(texts::Vector{String}, vocab_size::Int=32000)
     println("  Final vocab size: $(length(vocab))")
     println("  Total merges: $(length(merges))")
     
-    return BPETokenizer(vocab, merges, special)
+    return Tokenizer(vocab, merges, special)
 end
 
 function merge_in_word(word::Vector{String}, pair::Tuple{String, String})
@@ -241,7 +240,7 @@ end
 # 4. ENCODE / DECODE
 # ══════════════════════════════════════════════════════════════════════════════
 
-function encode(tokenizer::BPETokenizer, text::String; add_special::Bool=true)
+function encode(tokenizer::Tokenizer, text::String; add_special::Bool=true)
     # Tokenize text using BPE
     words = pretokenize(text)
     tokens = Int[]
@@ -275,7 +274,7 @@ function encode(tokenizer::BPETokenizer, text::String; add_special::Bool=true)
     return tokens
 end
 
-function decode(tokenizer::BPETokenizer, token_ids::Vector{Int}; skip_special::Bool=true)
+function decode(tokenizer::Tokenizer, token_ids::Vector{Int}; skip_special::Bool=true)
     # Convert token IDs back to text
     # Build reverse vocab
     id_to_token = Dict(id => token for (token, id) in tokenizer.vocab)
@@ -297,7 +296,7 @@ end
 # 5. SAVE / LOAD
 # ══════════════════════════════════════════════════════════════════════════════
 
-function save_tokenizer(tokenizer::BPETokenizer, path::String)
+function save_tokenizer(tokenizer::Tokenizer, path::String)
     data = Dict(
         "vocab" => tokenizer.vocab,
         "merges" => [m[1] * " " * m[2] for m in tokenizer.merges],
@@ -311,7 +310,7 @@ function save_tokenizer(tokenizer::BPETokenizer, path::String)
     println("Saved tokenizer to $path ($(length(tokenizer.vocab)) tokens)")
 end
 
-function load_tokenizer(path::String)::BPETokenizer
+function load_tokenizer(path::String)::Tokenizer
     data = JSON.parsefile(path)
     
     vocab = Dict{String, Int}(k => v for (k, v) in data["vocab"])
@@ -324,7 +323,7 @@ function load_tokenizer(path::String)::BPETokenizer
     
     special = Dict{String, Int}(k => v for (k, v) in data["special_tokens"])
     
-    return BPETokenizer(vocab, merges, special)
+    return Tokenizer(vocab, merges, special)
 end
 
 # ══════════════════════════════════════════════════════════════════════════════

@@ -9,8 +9,12 @@ module SandboxRunner
 
 using Serialization, Distributed, Dates
 
-# Import evolution types from parent module - these are loaded before this module
-# The types are accessible as ModuleProposal.Proposal, etc.
+# Import types - support both relative (submodule) and Main scope loading
+try
+    using ..ModuleProposal: Proposal, ModuleTarget, brain_inference
+catch
+    import ModuleProposal: Proposal, ModuleTarget, brain_inference
+end
 export SandboxResult, CognitiveCycleSnapshot, run_in_sandbox
 
 # ============================================================================
