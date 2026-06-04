@@ -76,6 +76,9 @@ aes-gcm = "0.10"
 # Constant-time equality for HMAC comparisons (prevents timing attacks)
 constant_time_eq = "0.3"
 
+# Zeroize for secure memory wiping
+zeroize = { version = "1.7", features = ["derive"] }
+
 # Argon2 for key derivation (better than PBKDF2)
 argon2 = "0.5"
 
@@ -89,7 +92,10 @@ hmac = "0.12"
 # Used for rate limiting and cryptographic time delays
 
 # TPM 2.0 support (optional - falls back to software)
-tss-esapi = { version = "7.4", optional = true }
+tss-esapi = { version = "7.7.0", features = ["generate-bindings"], optional = true }
+
+# Binary serialization for sealed blobs
+bincode = { version = "1.3", optional = true }
 
 # Async HTTP client for safe_http_request
 reqwest = { version = "0.12", features = ["json", "rustls-tls", "blocking", "multipart"], default-features = false }
@@ -177,7 +183,7 @@ observability = [
     "opentelemetry",
     "opentelemetry-otlp"
 ]
-tpm = ["dep:tss-esapi"]
+hardware-security = ["dep:tss-esapi", "dep:bincode"]
 mimalloc = ["dep:mimalloc"]
 token_cache = ["dep:sled"]
 

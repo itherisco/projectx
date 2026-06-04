@@ -7,6 +7,7 @@ module PolicyChecker
 using Dates
 using JSON3
 using Logging
+using Base.Threads
 
 # Import kernel interface for Warden alerting
 include(joinpath(@__DIR__, "..", "kernel", "kernel_interface.jl"))
@@ -36,7 +37,7 @@ mutable struct _DoctrineState
 end
 
 const _doctrine_state = Ref{Union{Nothing, _DoctrineState}}(nothing)
-const _doctrine_lock = ReentrantLock()
+const _doctrine_lock = Base.Threads.ReentrantLock()
 
 # ============================================================================
 # DOCTRINE LOADING

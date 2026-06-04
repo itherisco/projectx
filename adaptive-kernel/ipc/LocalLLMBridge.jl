@@ -9,7 +9,7 @@ const DEFAULT_MODEL = "phi4-mini"
 const EMBEDDING_MODEL = "nomic-embed-text"
 const QUERY_TIMEOUT = 60
 const EMBEDDING_CACHE = Dict{String,Vector{Float32}}()
-const CACHE_LOCK = ReentrantLock()
+const CACHE_LOCK = Base.Threads.ReentrantLock()
 
 const BACKEND = get(ENV, "ITHERIS_LLM_BACKEND", "none")
 const MODEL = get(ENV, "ITHERIS_LOCAL_LLM_MODEL", DEFAULT_MODEL)

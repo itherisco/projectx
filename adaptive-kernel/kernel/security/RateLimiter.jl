@@ -17,6 +17,7 @@ module RateLimiter
 
 using Dates
 using SHA
+using Base.Threads
 
 # ============================================================================
 # EXPORTS
@@ -139,7 +140,7 @@ mutable struct ClientRateLimiter
     energy_threshold::Float32  # Block if energy below this
     
     # Lock for thread safety
-    lock::ReentrantLock
+    lock::Base.Threads.ReentrantLock
     
     # Monitoring
     total_requests::Int64
@@ -165,7 +166,7 @@ mutable struct ClientRateLimiter
             RateLimitState(),
             metabolic_protection,
             energy_threshold,
-            ReentrantLock(),
+            Base.Threads.ReentrantLock(),
             0,
             0
         )

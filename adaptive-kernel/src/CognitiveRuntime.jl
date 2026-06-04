@@ -147,8 +147,8 @@ mutable struct RuntimeState
     hardware_profile::SuperNano.HardwareProfile
 
     # --- PROACTIVE ENGINE STATE ---
-    proactive_engine::Union{ProactiveEngine.ProactiveEngine, Nothing}
-    proactive_pattern_detector::Union{PatternDetector.PatternDetectorState, Nothing}
+    proactive_engine::Union{Proactive.ProactiveEngine.ProactiveEngine, Nothing}
+    proactive_pattern_detector::Union{Proactive.PatternDetectorState, Nothing}
 end
 
 _state_dir() = get(ENV, "ITHERIS_STATE_DIR", DEFAULT_STATE_DIR)
@@ -468,7 +468,7 @@ function _boot_runtime()::RuntimeState
         nothing,  # tokenizer
         SuperNano.HardwareProfile(hw_profile.total_memory_gb, hw_profile.cpu_cores, hw_profile.has_gpu, hw_profile.gpu_memory_gb, hw_profile.recommended_threads),  # hardware_profile
         _init_proactive_engine(),  # proactive_engine
-        create_pattern_detector()  # proactive_pattern_detector
+        Proactive.create_pattern_detector()  # proactive_pattern_detector
     )
 
     _init_supernano!(rt_state)
@@ -630,14 +630,14 @@ end
 # =============================================================================
 
 """
-    _init_proactive_engine() -> Union{ProactiveEngine.ProactiveEngine, Nothing}
+    _init_proactive_engine() -> Union{Proactive.ProactiveEngine.ProactiveEngine, Nothing}
 
 Initialize the proactive engine for background goal generation.
 Returns nothing if initialization fails (graceful degradation).
 """
-function _init_proactive_engine()::Union{ProactiveEngine.ProactiveEngine, Nothing}
+function _init_proactive_engine()::Union{Proactive.ProactiveEngine.ProactiveEngine, Nothing}
     try
-        engine = ProactiveEngine.create_proactive_engine(
+        engine = Proactive.create_proactive_engine(
             enabled = get(ENV, "ITHERIS_PROACTIVE_ENABLED", "true") == "true",
             analysis_interval_minutes = parse(Int, get(ENV, "ITHERIS_PROACTIVE_INTERVAL", "5"))
         )
@@ -721,7 +721,7 @@ function _run_proactive_background_task!(rt::RuntimeState, socket_state::SocketC
         rt.perception.last_proactive_check = now()
 
         # Record current action as behavioral signal
-        record_user_action(rt.proactive_pattern_detector, Dict{String, Any}(
+        Proactive.record_user_action(rt.proactive_pattern_detector, Dict{String, Any}(
             "action_type" => "cognitive_cycle",
             "target" => "autonomous_reasoning",
             "context" => Dict(
@@ -732,17 +732,17 @@ function _run_proactive_background_task!(rt::RuntimeState, socket_state::SocketC
         ))
 
         # Run pattern detection
-        detect_temporal_patterns(rt.proactive_pattern_detector)
-        detect_preference_signals(rt.proactive_pattern_detector)
+        Proactive.detect_temporal_patterns(rt.proactive_pattern_detector)
+        Proactive.detect_preference_signals(rt.proactive_pattern_detector)
 
         # Generate proactive goals
-        ProactiveEngine.process_user_action(rt.proactive_engine, Dict{String, Any}(
+        Proactive.process_user_action(rt.proactive_engine, Dict{String, Any}(
             "action_type" => "background_check",
             "target" => "proactive_scan"
         ))
 
         # Check for high-priority proactive suggestions
-        suggestions = ProactiveEngine.suggest_preparations(rt.proactive_engine)
+        suggestions = Proactive.suggest_preparations(rt.proactive_engine)
         for suggestion in suggestions
             if suggestion.confidence > Float32(0.85) * rt.perception.proactive_budget
                 _propose_proactive_goal!(rt, suggestion, socket_state)
@@ -758,11 +758,11 @@ function _run_proactive_background_task!(rt::RuntimeState, socket_state::SocketC
 end
 
 """
-    _propose_proactive_goal!(rt::RuntimeState, suggestion::PredictiveAssistant.PredictiveSuggestion, socket_state::SocketConnector.SocketState)
+    _propose_proactive_goal!(rt::RuntimeState, suggestion::Proactive.PredictiveSuggestion, socket_state::SocketConnector.SocketState)
 
 Propose a proactive goal to the kernel for execution.
 """
-function _propose_proactive_goal!(rt::RuntimeState, suggestion::PredictiveAssistant.PredictiveSuggestion, socket_state::SocketConnector.SocketState)
+function _propose_proactive_goal!(rt::RuntimeState, suggestion::Proactive.PredictiveSuggestion, socket_state::SocketConnector.SocketState)
     try
         # Build proactive proposal packet
         proposal = Dict{String, Any}(
@@ -816,16 +816,16 @@ Works in offline mode using local pattern detection.
 """
 function _check_calendar_events_for_proposals(rt::RuntimeState, socket_state::SocketConnector.SocketState)
     # In offline/local mode, use behavioral patterns to predict meetings
-    patterns = ProactiveEngine.identify_recent_patterns(rt.proactive_engine; hours=6)
+    patterns = Proactive.get_recent_patterns(rt.proactive_engine; hours=6)
 
     for pattern in patterns
-        if pattern.pattern_type == PatternDetector.TEMPORAL_ACCESS
+        if pattern.pattern_type == TEMPORAL_ACCESS
             typical_hour = get(pattern.associated_data, "typical_hour", -1)
             now_hour = hour(now())
 
             # If user typically works at this hour, suggest proactive preparation
-            if abs(typical_hour - now_hour) <= 1 && pattern.confidence >= PatternDetector.HIGH_CONFIDENCE
-                _propose_proactive_goal!(rt, PredictiveAssistant.PredictiveSuggestion(
+            if abs(typical_hour - now_hour) <= 1 && pattern.confidence >= HIGH_CONFIDENCE
+                _propose_proactive_goal!(rt, Proactive.PredictiveSuggestion(
                     pattern.id,
                     "Good $(Dates.hour(now()) < 12 ? "morning" : Dates.hour(now()) < 18 ? "afternoon" : "evening")! I notice you often work around this time. Would you like me to prepare your usual resources?",
                     auto_prepare = false
@@ -842,13 +842,13 @@ Check user habit patterns and generate autonomous background proposals.
 """
 function _check_habit_triggers_for_proposals(rt::RuntimeState, socket_state::SocketConnector.SocketState)
     # Check for recurring workflow patterns
-    patterns = ProactiveEngine.identify_recent_patterns(rt.proactive_engine; hours=24)
+    patterns = Proactive.get_recent_patterns(rt.proactive_engine; hours=24)
 
     for pattern in patterns
-        if pattern.pattern_type == PatternDetector.SEQUENTIAL_WORKFLOW && pattern.occurrences >= 3
+        if pattern.pattern_type == SEQUENTIAL_WORKFLOW && pattern.occurrences >= 3
             sequence = get(pattern.associated_data, "sequence", "")
             if !isempty(sequence)
-                _propose_proactive_goal!(rt, PredictiveAssistant.PredictiveSuggestion(
+                _propose_proactive_goal!(rt, Proactive.PredictiveSuggestion(
                     pattern.id,
                     "I notice a recurring workflow pattern. Would you like me to prepare for the next step?",
                     auto_prepare = false
@@ -866,7 +866,7 @@ Generate risk alerts based on system perception anomalies.
 function _check_risk_alerts_for_proposals(rt::RuntimeState, socket_state::SocketConnector.SocketState)
     # High system saturation alerts
     if rt.perception.overall_severity > 0.85f0 && rt.perception.confidence < 0.5f0
-        _propose_proactive_goal!(rt, PredictiveAssistant.PredictiveSuggestion(
+        _propose_proactive_goal!(rt, Proactive.PredictiveSuggestion(
             uuid4(),
             "System under high load. Consider reducing active tasks or taking a break.",
             auto_prepare = false
@@ -875,7 +875,7 @@ function _check_risk_alerts_for_proposals(rt::RuntimeState, socket_state::Socket
 
     # Memory pressure alerts
     if rt.perception.memory_usage > 0.9f0
-        _propose_proactive_goal!(rt, PredictiveAssistant.PredictiveSuggestion(
+        _propose_proactive_goal!(rt, Proactive.PredictiveSuggestion(
             uuid4(),
             "Memory usage is high ($(round(rt.perception.memory_usage * 100, digits=1))%). Would you like me to suggest cleanup actions?",
             auto_prepare = false
@@ -1038,7 +1038,7 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
 
         # 8. PROACTIVE BACKGROUND TASK - Tied to metabolic budget
         # Only runs when memory budget allows (free memory > 1.2GB threshold)
-        free_gb = get_free_memory_gb()
+        free_gb = _get_free_memory_gb()
         if free_gb > 1.2 && rt.proactive_engine !== nothing && rt.perception.evolution_debt < rt.perception.evolution_debt_cap
             _run_proactive_background_task!(rt, rt.socket_state)
         end
@@ -1147,9 +1147,9 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
     end
 
     # 8. PROACTIVE BACKGROUND TASK - Tied to metabolic budget (for integrated mode too)
-    free_gb = get_free_memory_gb()
+    free_gb = _get_free_memory_gb()
     if free_gb > 1.2 && rt.proactive_engine !== nothing && rt.perception.evolution_debt < rt.perception.evolution_debt_cap
-        _run_cron_event_subscriber!(rt, rt.socket_state)
+        _run_proactive_background_task!(rt, rt.socket_state)
     end
 
     return rt
@@ -1185,7 +1185,7 @@ function stop_runtime!(rt::RuntimeState)
     @info "🛑 [BOOT] Stopping cognitive runtime..."
     rt.is_active = false
     if rt.proactive_engine !== nothing
-        ProactiveEngine.stop_engine(rt.proactive_engine)
+        Proactive.stop_engine(rt.proactive_engine)
     end
 end
 

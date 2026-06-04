@@ -112,7 +112,7 @@ pub fn extend_pcr(pcr_index: PcrIndex, _data: &[u8]) -> Result<(), TpmError> {
         return Ok(());
     }
 
-    #[cfg(feature = "tpm")]
+    #[cfg(feature = "hardware-security")]
     {
         // Real TPM implementation would use tss-esapi here
         log::info!(
@@ -120,10 +120,9 @@ pub fn extend_pcr(pcr_index: PcrIndex, _data: &[u8]) -> Result<(), TpmError> {
             pcr_index as u8,
             data.len()
         );
-        // IMPLEMENTATION NOTE: TPM PCR extend requires 'tpm' feature flag and tss-esapi crate
     }
 
-    #[cfg(not(feature = "tpm"))]
+    #[cfg(not(feature = "hardware-security"))]
     {
         log::debug!(
             "PCR extension simulated for index {} (TPM feature not enabled)",
@@ -149,10 +148,9 @@ pub fn seal_data(data: &[u8], pcr_indices: &[PcrIndex]) -> Result<SealedData, Tp
         });
     }
 
-    #[cfg(feature = "tpm")]
+    #[cfg(feature = "hardware-security")]
     {
         log::info!("Sealing {} bytes with TPM", data.len());
-        // IMPLEMENTATION NOTE: TPM seal requires 'tpm' feature flag and tss-esapi crate
     }
 
     Ok(SealedData {
@@ -175,10 +173,9 @@ pub fn unseal_data(sealed: &SealedData) -> Result<Vec<u8>, TpmError> {
         return Ok(sealed.encrypted_blob.clone());
     }
 
-    #[cfg(feature = "tpm")]
+    #[cfg(feature = "hardware-security")]
     {
         log::info!("Unsealing data sealed at {}", sealed.sealed_at);
-        // IMPLEMENTATION NOTE: TPM unseal requires 'tpm' feature flag and tss-esapi crate
     }
 
     Ok(sealed.encrypted_blob.clone())
@@ -192,10 +189,9 @@ pub fn create_quote(pcr_indices: &[PcrIndex]) -> Result<TpmQuote, TpmError> {
         return Err(TpmError::NotAvailable);
     }
 
-    #[cfg(feature = "tpm")]
+    #[cfg(feature = "hardware-security")]
     {
         log::info!("Creating TPM quote for {} PCRs", pcr_indices.len());
-        // IMPLEMENTATION NOTE: TPM quote requires 'tpm' feature flag and tss-esapi crate
     }
 
     Ok(TpmQuote {

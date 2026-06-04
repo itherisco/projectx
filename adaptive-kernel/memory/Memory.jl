@@ -53,11 +53,11 @@ mutable struct MemoryStore
     failures::Vector{Dict{String,Any}}
     capability_stats::Dict{String, Dict{String,Any}}  # success_count, fail_count, avg_error
     last_compaction::DateTime
-    stats_lock::ReentrantLock  # Lock for thread-safe capability_stats mutations
+    stats_lock::Base.Threads.ReentrantLock
     
     # NEW: RPE tracking for prioritization
     rpe_history::Vector{Float32}
-    rpe_lock::ReentrantLock
+    rpe_lock::Base.Threads.ReentrantLock
     
     MemoryStore() = new(
         Dict{String,Any}[], 

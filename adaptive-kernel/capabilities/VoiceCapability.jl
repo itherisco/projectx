@@ -33,7 +33,7 @@ catch
     false
 end
 
-export meta, execute, VoiceCapabilityConfig
+export meta, execute, VoiceCapabilityConfig, clear_tts_cache!
 
 # ============================================================================
 # CONFIGURATION
@@ -88,9 +88,10 @@ function meta()::Dict{String, Any}
         "name" => "Voice I/O Capability",
         "description" => "Local speech-to-text and text-to-speech with PortAudio/Whisper integration. No external API keys required.",
         "inputs" => Dict(
-            "action" => "string (listen|speak|configure|status)",
+            "action" => "string (listen|speak|configure|status|clear_cache)",
             "text" => "string (for speak action)",
-            "duration" => "float optional (for listen action, seconds)"
+            "duration" => "float optional (for listen action, seconds)",
+            "play" => "bool optional (for speak action, auto-playback)"
         ),
         "outputs" => Dict(
             "transcript" => "string (for listen action)",
@@ -134,13 +135,22 @@ function execute(params::Dict{String, Any})::Dict{String, Any}
         return execute_configure(params, config)
     elseif action == "status"
         return execute_status(config)
+    elseif action == "clear_cache"
+        cleared = clear_tts_cache!(config; max_age_hours=get(params, "max_age_hours", 168))
+        return Dict{String, Any}(
+            "success" => true,
+            "effect" => "TTS cache cleared",
+            "actual_confidence" => 1.0,
+            "energy_cost" => 0.0,
+            "data" => Dict{String, Any}("cleared_count" => cleared)
+        )
     else
         return Dict{String, Any}(
             "success" => false,
             "effect" => "Unknown voice action: $action",
             "actual_confidence" => 0.0,
             "energy_cost" => 0.0,
-            "data" => Dict("error" => "Unknown action. Use: listen, speak, configure, status")
+            "data" => Dict("error" => "Unknown action. Use: listen, speak, configure, status, clear_cache")
         )
     end
 end
@@ -259,6 +269,7 @@ end
 
 function execute_speak(params::Dict{String, Any}, config::VoiceCapabilityConfig)::Dict{String, Any}
     text = get(params, "text", "")
+    play = get(params, "play", false)
     
     if isempty(text)
         return Dict{String, Any}(
@@ -271,29 +282,31 @@ function execute_speak(params::Dict{String, Any}, config::VoiceCapabilityConfig)
     end
     
     # Synthesize via local TTS
-    audio_path = synthesize_local(text, config)
+    audio_path = synthesize_local(text, config; play=play)
     
     return Dict{String, Any}(
         "success" => true,
-        "effect" => "Text synthesized to speech locally",
+        "effect" => "Text synthesized to speech locally" * (play ? " and played" : ""),
         "actual_confidence" => 0.9,
         "energy_cost" => 0.3,
         "data" => Dict(
             "audio_path" => audio_path,
             "text" => text,
             "source" => "local_tts",
-            "voice" => config.voice_id
+            "voice" => config.voice_id,
+            "played" => play && !isempty(audio_path)
         )
     )
 end
 
 """
-    synthesize_local(text::String, config::VoiceCapabilityConfig)::String
+    synthesize_local(text::String, config::VoiceCapabilityConfig; play::Bool=false)::String
 
 Synthesize text to speech using local TTS engine.
 Supports: espeak (easiest), Coqui TTS (better quality)
+Set play=true to automatically play the synthesized audio.
 """
-function synthesize_local(text::String, config::VoiceCapabilityConfig)::String
+function synthesize_local(text::String, config::VoiceCapabilityConfig; play::Bool=false)::String
     mkpath(config.cache_dir)
     
     # Check cache
@@ -301,6 +314,9 @@ function synthesize_local(text::String, config::VoiceCapabilityConfig)::String
     cached_wav = joinpath(config.cache_dir, "tts_$(cache_key).wav")
     
     if isfile(cached_wav)
+        if play && WAV_AVAILABLE
+            play_audio_file(cached_wav)
+        end
         return cached_wav
     end
     
@@ -311,13 +327,63 @@ function synthesize_local(text::String, config::VoiceCapabilityConfig)::String
             run(`espeak-ng -w $wav_path -v $(config.voice_id) "$text"`)
             
             mv(wav_path, cached_wav; force=true)
+            
+            if play && isfile(cached_wav)
+                play_audio_file(cached_wav)
+            end
+            
             return cached_wav
         catch e
             @warn "eSpeak-NG synthesis failed" error=e
         end
     end
     
+    # Try Coqui TTS as fallback
+    if config.tts_engine == "coqui" || (config.tts_engine == "espeak" && !isfile(cached_wav))
+        try
+            output_path = joinpath(config.temp_dir, "coqui_$(randstring(8)).wav")
+            run(`python3 -m TTS --text "$text" --out_path $output_path`)
+            
+            mv(output_path, cached_wav; force=true)
+            
+            if play && isfile(cached_wav) && WAV_AVAILABLE
+                play_audio_file(cached_wav)
+            end
+            
+            return cached_wav
+        catch e
+            @warn "Coqui TTS synthesis failed" error=e
+        end
+    end
+    
     return ""
+end
+
+"""
+    play_audio_file(wav_path::String)
+
+Play audio file using system audio player.
+Cross-platform support: aplay (Linux), afplay (macOS), powershell (Windows).
+"""
+function play_audio_file(wav_path::String)
+    if !isfile(wav_path)
+        @warn "Audio file not found for playback" path=wav_path
+        return false
+    end
+    
+    try
+        if Sys.islinux()
+            run(`aplay $wav_path`, wait=false)
+        elseif Sys.isapple()
+            run(`afplay $wav_path`, wait=false)
+        elseif Sys.iswindows()
+            run(`powershell -c "(New-Object Media.SoundPlayer '$wav_path').PlaySync()"`, wait=false)
+        end
+        return true
+    catch e
+        @warn "Audio playback failed" error=e
+        return false
+    end
 end
 
 # ----------------------------------------------------------------------------
@@ -377,5 +443,36 @@ end
 # ---------------------------------------------------------------------------
 
 randstring(n::Int) = join([rand('a':'z') for _ in 1:n])
+
+"""
+    clear_tts_cache!(config::VoiceCapabilityConfig; max_age_hours::Int=168)
+
+Clear old TTS cache entries. Default: remove entries older than 7 days.
+Set max_age_hours=0 to clear all cache entries.
+"""
+function clear_tts_cache!(config::VoiceCapabilityConfig; max_age_hours::Int=168)
+    cache_dir = config.cache_dir
+    !isdir(cache_dir) && return 0
+    
+    cleared = 0
+    cutoff = max_age_hours > 0 ? time() - (max_age_hours * 3600) : Inf
+    
+    for entry in readdir(cache_dir)
+        entry == "." && continue
+        entry == ".." && continue
+        
+        cache_file = joinpath(cache_dir, entry)
+        if isfile(cache_file)
+            file_time = stat(cache_file).mtime
+            if max_age_hours == 0 || file_time < cutoff
+                rm(cache_file; force=true)
+                cleared += 1
+            end
+        end
+    end
+    
+    @info "TTS cache cleared" count=cleared max_age_hours=max_age_hours
+    return cleared
+end
 
 end # module VoiceCapability

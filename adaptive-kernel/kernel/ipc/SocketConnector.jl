@@ -1155,12 +1155,12 @@ function handle_dream_cycle_command(params::Dict; socket_state::SocketState=Sock
              @warn "Could not check Hippocampus" error=e
          end
          
-         # Build synapses from Hippocampus experiences
-         synapses = Synapse[]
-         if memory_available
-             try
-                 experiences = getRecentExperiences(batch_size)
-                 for exp in experiences
+# Build synapses from Hippocampus experiences
+          synapses = Synapse[]
+          if memory_available
+              try
+                  experiences = SQLiteMemory.getRecentExperiences(batch_size)
+                  for exp in experiences
                      # Convert experience to synthetic synapse weight
                      # Successful experiences get higher weight, failures lower
                      weight = exp.success ? 0.8 : 0.2

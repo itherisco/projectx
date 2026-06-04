@@ -790,7 +790,7 @@ const MAX_PAYLOAD_SIZE = 16384
 
 # Mutex for thread-safe shared memory access
 # Uses Base.Threads.ReentrantLock for recursive locking capability
-const _shm_mutex = ReentrantLock()
+const _shm_mutex = Base.Threads.ReentrantLock()
 
 # Track if mutex is held for debugging
 const _mutex_holder = Ref{Union{Nothing, Int}}(nothing)

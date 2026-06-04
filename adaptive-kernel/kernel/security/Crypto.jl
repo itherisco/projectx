@@ -16,6 +16,7 @@ using Random
 using Dates
 using JSON3
 using Nettle
+using Base.Threads
 
 export 
     ActionToken,
@@ -515,7 +516,7 @@ struct RateLimiter
     max_rate::Float64  # Max requests per second
     tokens::Ref{Float64}
     last_check::Ref{Float64}
-    lock::ReentrantLock
+    lock::Base.Threads.ReentrantLock
 end
 
 const _rate_limiters = Dict{String, RateLimiter}()
@@ -527,7 +528,7 @@ Check if request is within rate limit. Uses token bucket algorithm.
 """
 function check_rate_limit(key::String, max_rate::Float64)::Bool
     if !haskey(_rate_limiters, key)
-        _rate_limiters[key] = RateLimiter(max_rate, Ref(max_rate), Ref(time()), ReentrantLock())
+        _rate_limiters[key] = RateLimiter(max_rate, Ref(max_rate), Ref(time()), Base.Threads.ReentrantLock())
     end
     
     limiter = _rate_limiters[key]

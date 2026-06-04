@@ -1,13 +1,5 @@
-"""
-ProactiveIntelligence — Behavior pattern analysis and predictive assistance for Itheris
-
-Provides:
-- User behavior pattern analyzer
-- Preference learning system
-- Predictive suggestion engine
-- Habit tracking
-- Anomaly detection
-"""
+# ProactiveIntelligence.jl - Behavior pattern analysis and predictive assistance for Itheris
+# Part of Proactive module (nested submodule using Gatekeeper pattern)
 
 module ProactiveIntelligence
 
@@ -20,27 +12,20 @@ using JSON
 using Logging
 using Base.Threads
 
+# Import PatternDetector symbols from sibling module (PatternDetector)
+import ..PatternDetector: HIGH_CONFIDENCE, VERIFIED_CONFIDENCE, PatternConfidence, get_identified_patterns
+
 # Alias DBInterface for database operations
 const DBI = SQLite.DBInterface
 
-# Import PatternDetector symbols (loaded before ProactiveIntelligence in Proactive.jl)
-import ..PatternDetector: HIGH_CONFIDENCE, VERIFIED_CONFIDENCE, PatternConfidence, get_identified_patterns
-
 export
-    # Types
     ProactiveConfig, BehaviorPattern, UserHabit, Suggestion,
     PatternAnalyzer, PreferenceModel, EventSubscriber,
-    # Pattern analysis
     analyze_behavior, detect_anomalies, explain_anomaly,
-    # Preference learning
     learn_preferences, predict_preference,
-    # Suggestions
     generate_suggestions, score_suggestion, apply_suggestion_feedback,
-    # Habits
     track_habit, get_habits, habit_strength,
-    # Proactive triggers
     check_triggers, register_trigger, unregister_trigger,
-    # Event Subscriber Daemon
     assess_metabolic_budget, scan_recent_telemetry, run_subscriber_daemon!
 
 # ============================================================================
@@ -968,3 +953,4 @@ function run_subscriber_daemon!(subscriber::EventSubscriber, db::SQLite.DB,
 end
 
 end # module ProactiveIntelligence
+

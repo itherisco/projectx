@@ -1290,17 +1290,11 @@ function calculate_importance_score(exp)::Float32
         frequency_bonus = min(frequency / 50.0, 2.0)  # Cap at 2.0
 
         # Recency bonus (newer = more important)
-        timestamp_str = get(exp, "timestamp", "")
-        if !isempty(timestamp_str)
-            try
-                exp_time = DateTime(timestamp_str)
-                days_old = (now() - exp_time).value / (1000 * 60 * 60 * 24)  # days
-                recency_score = max(0.1, 1.0 - (days_old / 30.0))  # 30-day decay
-            catch
-                recency_score = 0.5
-            end
-        else
-            recency_score = 0.5
+        recency_score = 0.5  # Default
+        try
+            days_old = (now() - exp.timestamp).value / (1000 * 60 * 60 * 24)  # days
+            recency_score = max(0.1, 1.0 - (days_old / 30.0))  # 30-day decay
+        catch
         end
 
         # Category weights
@@ -1309,10 +1303,10 @@ function calculate_importance_score(exp)::Float32
             "action" => 1.1,
             "goal" => 1.3,
             "error" => 0.8,
-            "success" => 1.1
+            "success" => 1.1,
+            "general" => 1.0
         )
-        category = get(exp, "category", "unknown")
-        category_weight = get(category_weights, category, 1.0)
+        category_weight = get(category_weights, exp.category, 1.0)
 
         # Calculate final score
         importance_score = base_score * frequency_bonus * recency_score * category_weight

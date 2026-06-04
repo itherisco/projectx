@@ -23,6 +23,7 @@ Allows the brain to read sensors and control IoT devices.
 module IoTController
 
 using JSON
+using Base.Threads
 # SOVEREIGNTY: Sockets.jl removed - all socket communication must go through Rust via FFI
 using SHA
 using Dates
@@ -47,7 +48,7 @@ end
 Global audit log storage
 """
 const AUDIT_LOG = Vector{IoTAuditEntry}()
-const AUDIT_LOG_LOCK = ReentrantLock()
+const AUDIT_LOG_LOCK = Base.Threads.ReentrantLock()
 
 """
     log_physical_action(action::String, device_id::String, command::String, success::Bool, error::Union{Nothing, String}=nothing)
@@ -114,7 +115,7 @@ end
 Global rate limiters per device
 """
 const RATE_LIMITERS = Dict{String, RateLimiter}()
-const RATE_LIMITER_LOCK = ReentrantLock()
+const RATE_LIMITER_LOCK = Base.Threads.ReentrantLock()
 
 const DEFAULT_RATE_LIMIT_WINDOW = 60.0  # 1 minute window
 const DEFAULT_MAX_COMMANDS = 10  # Max 10 commands per minute per device

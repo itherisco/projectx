@@ -140,3 +140,18 @@ pub fn broadcast_consciousness_metrics(
 
     send_sensor_telemetry(&payload);
 }
+
+/// Handle CLUSTER_MUTATION events from the Warden
+/// These are broadcast to connected Julia clients for failover processing
+pub fn handle_cluster_mutation(event_type: &str, agent_id: &str, mutation: &str) {
+    let payload = serde_json::json!({
+        "event_type": event_type,
+        "agent_id": agent_id,
+        "mutation": mutation,
+        "timestamp": chrono::Utc::now().to_rfc3339(),
+    }).to_string();
+    
+    // Send directly via broadcast channel
+    send_sensor_telemetry(&payload);
+    log::info!("[SENSOR] Clustered mutation event sent: {} for agent {}", mutation, agent_id);
+}

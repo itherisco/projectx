@@ -10,17 +10,18 @@ using UUIDs
 using Statistics
 using LinearAlgebra
 using Random
-using StatsBase  # For weighted sampling
+using StatsBase
 using SQLite
 using DataFrames
 using DBInterface
+using Base.Threads
 
 # ============================================================================
 # EPISODIC MEMORY - Singleton Database Connection
 # ============================================================================
 
 # Singleton database connection for episodic memory
-const _MEMORY_DB_LOCK = ReentrantLock()
+const _MEMORY_DB_LOCK = Base.Threads.ReentrantLock()
 const _MEMORY_DB_PATH = get(ENV, "ITHERIS_MEMORY_DB", joinpath(homedir(), ".itheris", "data", "itheris_memory.db"))
 const _MEMORY_DB_REF = Ref{Union{SQLite.DB, Nothing}}(nothing)
 # Track consecutive corruptions to detect persistent filesystem issues

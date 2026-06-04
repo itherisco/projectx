@@ -1,6 +1,6 @@
 # PredictiveAssistant.jl - Predictive Assistance Module
 # Generates predictive assistance based on user patterns
-# Part of Proactive module
+# Part of Proactive module (nested submodule)
 
 module PredictiveAssistant
 
@@ -9,7 +9,8 @@ using UUIDs
 using Statistics
 using Base.Threads
 
-# Import types from PatternDetector (loaded before this module)
+# Import types from sibling module (PatternDetector) via relative path
+# PatternDetector is defined as a sibling submodule within Proactive
 import ..PatternDetector: PatternConfidence, VERIFIED_CONFIDENCE, HIGH_CONFIDENCE, MEDIUM_CONFIDENCE, LOW_CONFIDENCE
 import ..PatternDetector: TEMPORAL_ACCESS, PREFERENCE_SIGNAL, SEQUENTIAL_WORKFLOW
 import ..PatternDetector: PatternDetectorState, UserPattern, get_identified_patterns
@@ -102,7 +103,7 @@ mutable struct AssistantState
     predictions::Vector{Prediction}
     suggestions::Vector{PredictiveSuggestion}
     preparation_history::Vector{Dict{String, Any}}
-    lock::ReentrantLock
+    lock::Base.Threads.ReentrantLock
     min_confidence::Float32
     prediction_horizon::Dates.Hour
     
@@ -374,5 +375,12 @@ function export_predictions(as::AssistantState)::Dict{String, Any}
         )
     end
 end
+
+# Exports for gatekeeper pattern
+export Prediction, PredictionType, PreparationAction, PredictiveSuggestion
+export AssistantState
+export create_predictive_assistant, integrate_patterns
+export generate_predictions, get_active_predictions, suggest_preparations
+export prepare_resources, get_prediction_confidence, export_predictions
 
 end # module PredictiveAssistant

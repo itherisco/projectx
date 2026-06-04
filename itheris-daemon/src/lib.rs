@@ -36,7 +36,6 @@
 //! | safe_shell | adaptive-kernel/capabilities/safe_shell.jl | safe_shell.rs | ✅ Complete |
 //! | safe_http_request | adaptive-kernel/capabilities/safe_http_request.jl | safe_http.rs | ✅ Complete |
 
-// Public exports
 pub mod action_listener;
 pub mod ambient_sensor; // Ambient environmental sensing for autonomy
 pub mod bridge_protocol; // Itheris Bridge Protocol - Unix socket at /run/itheris/itheris.sock
@@ -72,6 +71,7 @@ pub mod secrets;
 pub mod secure_boot;
 pub mod secure_confirmation;
 pub mod secure_session; // Enhanced session management with concurrency and security
+pub mod security; // Hardware root of trust (TPM 2.0)
 pub mod sensor_ingestion;
 pub mod sensor_server; // Sensor broadcast server for Julia telemetry
 pub mod shared_memory; // Shared memory ring buffer for IPC
@@ -82,6 +82,7 @@ pub mod types;
 pub mod unix_ipc; // Unix Socket IPC Server - ExecuteSandbox, LoadPlugin, Search, GetLocation, Notify
 pub mod user_session; // User session lifecycle management with JWT
 pub mod user_store; // User database with SQLite backend
+pub mod rbac; // Role-Based Access Control (RBAC) system
 pub mod voice;
 pub mod voice_service; // STT/TTS voice integration service
 pub mod warden;
@@ -122,6 +123,7 @@ pub use kernel::{CapabilityAllowlist, CapabilityInfo, RiskLevel as KernelRiskLev
 pub use user_store::{User, UserPreferences, UserStore, UserProfile};
 pub use jwt_auth::JWTAuth;
 pub use user_session::UserSessionManager;
+pub use rbac::{Permission, RbacError, RbacManager, Role};
 
 // Re-export voice service function
 pub use voice_service::start_voice_service;

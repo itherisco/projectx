@@ -90,7 +90,7 @@ mutable struct PatternDetectorState
     patterns::Vector{UserPattern}
     recent_signals::Vector{BehavioralSignal}
     action_history::Vector{Dict{String, Any}}
-    lock::ReentrantLock
+    lock::Base.Threads.ReentrantLock
     min_occurrences::Int
     temporal_window::Dates.Hour
     
@@ -358,5 +358,14 @@ function export_patterns(pd::PatternDetectorState)::Dict{String, Any}
         )
     end
 end
+
+# Exports for gatekeeper pattern
+export PatternDetectorState, UserPattern, PatternType, PatternConfidence
+export HIGH_CONFIDENCE, VERIFIED_CONFIDENCE, MEDIUM_CONFIDENCE, LOW_CONFIDENCE
+export TEMPORAL_ACCESS, PREFERENCE_SIGNAL, SEQUENTIAL_WORKFLOW
+export BehavioralSignal, PatternSnapshot
+export create_pattern_detector, record_user_action
+export detect_temporal_patterns, detect_preference_signals, analyze_task_repetition
+export get_identified_patterns, identify_recent_patterns, export_patterns
 
 end # module PatternDetector

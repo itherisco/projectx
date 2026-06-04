@@ -11,6 +11,7 @@ using UUIDs
 using Statistics
 using Random
 using Logging
+using Base.Threads
 
 Logging.disable_logging(Logging.Warn)
 
@@ -917,12 +918,12 @@ mutable struct EPTSandboxState
     violation_history::Vector{EPTViolation}
     current_mode::Symbol
     is_integrity_valid::Bool
-    lock::ReentrantLock
+    lock::Base.Threads.ReentrantLock
     
     function EPTSandboxState(; config::EPTSandboxConfig=EPTSandboxConfig())
         julia_memory = MemoryRegion(config.julia_memory_start, config.julia_memory_end)
         ring_buffer = MemoryRegion(config.ring_buffer_start, config.ring_buffer_end)
-        new(config, julia_memory, ring_buffer, EPTViolation[], :awake, false, ReentrantLock())
+        new(config, julia_memory, ring_buffer, EPTViolation[], :awake, false, Base.Threads.ReentrantLock())
     end
 end
 

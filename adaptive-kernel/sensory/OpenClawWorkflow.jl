@@ -27,6 +27,7 @@ using UUIDs
 using Dates
 using JSON
 using SHA
+using Base.Threads
 
 # Import existing OpenClaw bridge
 include("../jarvis/src/bridge/OpenClawBridge.jl")
@@ -944,7 +945,7 @@ end
 # ============================================================================
 
 const WORKFLOW_HISTORY = Vector{WorkflowExecution}()
-const WORKFLOW_HISTORY_LOCK = ReentrantLock()
+const WORKFLOW_HISTORY_LOCK = Base.Threads.ReentrantLock()
 
 """
     get_workflow_history(workflow_id::Union{String, Nothing}=nothing;

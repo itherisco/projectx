@@ -30,6 +30,7 @@
 module PortScanner
 
 using Sockets, Dates, JSON
+using Base.Threads
 
 # ScopeValidator is loaded before this module in ClawRunner.
 # Use @eval to get access to Main.ScopeValidator functions
@@ -169,7 +170,7 @@ function scan_port_async(host::String, ip, port::Int, timeout::Float64)
         sock = TCPSocket()
         
         # Set timeout
-        sock.lock = ReentrantLock()
+        sock.lock = Base.Threads.ReentrantLock()
         
         # Attempt connection
         connect(sock, ip, port)

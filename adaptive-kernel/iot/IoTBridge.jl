@@ -36,6 +36,7 @@ module IoTBridge
 using JSON
 using Dates
 using SHA
+using Base.Threads
 # SOVEREIGNTY: Sockets.jl removed - all socket communication must go through Rust via FFI
 
 # ============================================================================
@@ -135,7 +136,7 @@ mutable struct MQTTClient
     packet_id::UInt16
     subscriptions::Dict{String, Function}
     message_queue::Vector{Dict}
-    lock::ReentrantLock
+    lock::Base.Threads.ReentrantLock
 end
 
 """
@@ -152,7 +153,7 @@ function create_mqtt_client(client_id::String; username=nothing, password=nothin
         UInt16(0),
         Dict{String, Function}(),
         Vector{Dict}(),
-        ReentrantLock()
+Base.Threads.ReentrantLock()
     )
 end
 
@@ -676,7 +677,7 @@ end
 Global audit log storage
 """
 const AUDIT_LOG = Vector{IoTAuditEntry}()
-const AUDIT_LOG_LOCK = ReentrantLock()
+const AUDIT_LOG_LOCK = Base.Threads.ReentrantLock()
 
 """
     log_physical_action(action::String, device_id::String, command::String, value::Any, success::Bool, error::Union{Nothing, String}=nothing)
@@ -746,7 +747,7 @@ end
 Global rate limiters per device
 """
 const RATE_LIMITERS = Dict{String, RateLimiter}()
-const RATE_LIMITER_LOCK = ReentrantLock()
+const RATE_LIMITER_LOCK = Base.Threads.ReentrantLock()
 
 const DEFAULT_RATE_LIMIT_WINDOW = 60.0  # 1 minute window
 const DEFAULT_MAX_COMMANDS = 10  # Max 10 commands per minute per device

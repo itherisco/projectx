@@ -138,34 +138,58 @@ pub struct CgroupManager {
 }
 
 impl CgroupManager {
+    /// Broadcast a quarantine event to the Julia Cortex via sensor socket.
+    /// This must be called BEFORE SIGKILL to ensure graceful failover.
+    pub async fn broadcast_quarantine_event(&self, agent_id: &str) {
+        let telemetry_payload = serde_json::json!({
+            "event_type": "CLUSTER_MUTATION",
+            "agent_id": agent_id,
+            "mutation": "FORCE_TERMINATION",
+            "timestamp": chrono::Utc::now().to_rfc3339(),
+        });
+        
+        // Use the sensor broadcast channel to notify Julia
+        if let Some(tx) = crate::sensor_server::SENSOR_BROADCAST.get() {
+            let msg = serde_json::to_string(&telemetry_payload).unwrap();
+            let _ = tx.send(msg);
+            log::info!("[WARDEN] Broadcasted cluster mutation event for {}", agent_id);
+        } else {
+            log::warn!("[WARDEN] Sensor broadcast channel not initialized - cannot notify Julia of termination");
+        }
+    }
+
+    /// Terminate an agent process with proper telemetry handoff.
+    /// Broadcasts CLUSTER_MUTATION event BEFORE killing to enable graceful failover.
+    pub async fn quarantine_agent(&self, agent_id: &str, pid: u32) -> IsolationResult<()> {
+        // Step 1: Notify Julia Cortex BEFORE termination
+        self.broadcast_quarantine_event(agent_id).await;
+        
+        // Step 2: Small delay to ensure message is read
+        tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
+        
+        // Step 3: Force kill the process via cgroup
+        // The cgroup OOM or resource exhaustion will handle the actual kill
+        self.config.add_process(pid)?;
+        
+        Ok(())
+    }
+}
+
+/// CgroupQuarantineManager - High-level API for agent termination with telemetry
+pub struct CgroupQuarantineManager {
+    manager: CgroupManager,
+}
+
+impl CgroupQuarantineManager {
     pub fn new(config: CgroupConfig) -> Self {
-        Self { config }
+        Self {
+            manager: CgroupManager::new(config),
+        }
     }
 
-    pub fn create(&self) -> IsolationResult<PathBuf> {
-        self.config.create()
-    }
-
-    pub fn add_process(&self, pid: u32) -> IsolationResult<()> {
-        self.config.add_process(pid)
-    }
-
-    pub fn check_budget(&self) -> IsolationResult<bool> {
-        let usage = self.config.get_usage()?;
-        Ok(usage.memory_current < self.config.memory_max_bytes)
-    }
-
-    /// Dynamically update the memory limit (used by AdaptiveMemoryManager)
-    pub fn update_memory_limit(&mut self, bytes: u64) -> IsolationResult<()> {
-        self.config.memory_max_bytes = bytes;
-        self.update_cgroup_limit(bytes)
-    }
-
-    /// Update cgroup memory.max file directly
-    pub fn update_cgroup_limit(&self, bytes: u64) -> IsolationResult<()> {
-        let max_file = self.config.cgroup_path().join("memory.max");
-        std::fs::write(&max_file, bytes.to_string()).map_err(|e| {
-            IsolationError::CgroupError(format!("Failed to adjust cgroup memory limit: {}", e))
-        })
+    /// Quarantine an agent with full telemetry handoff
+    pub async fn quarantine(&self, agent_id: &str, pid: u32) -> IsolationResult<()> {
+        log::warn!("[QUARANTINE] Initiating quarantine for agent {} (pid {})", agent_id, pid);
+        self.manager.quarantine_agent(agent_id, pid).await
     }
 }

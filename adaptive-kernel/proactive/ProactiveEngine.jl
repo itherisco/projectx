@@ -1,15 +1,20 @@
 # ProactiveEngine.jl - Central Engine for Proactive Intelligence
-# Part of Proactive module
+# Part of Proactive module (nested submodule)
 
 module ProactiveEngine
 
 using Dates
 using Base.Threads
 
-# Import types from PatternDetector and PredictiveAssistant (loaded before this module)
-import ..PatternDetector: PatternDetectorState, detect_temporal_patterns, detect_preference_signals, analyze_task_repetition, get_identified_patterns, identify_recent_patterns, UserPattern, PatternConfidence
-import ..PatternDetector: TEMPORAL_ACCESS, PREFERENCE_SIGNAL, SEQUENTIAL_WORKFLOW, create_pattern_detector, export_patterns
-import ..PredictiveAssistant: AssistantState, Prediction, PredictiveSuggestion, generate_predictions, get_active_predictions, create_predictive_assistant, integrate_patterns, suggest_preparations, prepare_resources, export_predictions
+# Import types from sibling modules (PatternDetector, PredictiveAssistant)
+import ..PatternDetector: PatternDetectorState, detect_temporal_patterns, detect_preference_signals
+import ..PatternDetector: analyze_task_repetition, get_identified_patterns, identify_recent_patterns
+import ..PatternDetector: UserPattern, PatternConfidence, record_user_action
+import ..PatternDetector: TEMPORAL_ACCESS, PREFERENCE_SIGNAL, SEQUENTIAL_WORKFLOW
+import ..PatternDetector: create_pattern_detector, export_patterns
+import ..PredictiveAssistant: AssistantState, Prediction, PredictiveSuggestion
+import ..PredictiveAssistant: generate_predictions, get_active_predictions, create_predictive_assistant
+import ..PredictiveAssistant: integrate_patterns, suggest_preparations, prepare_resources, export_predictions
 
 export ProactiveEngine, EngineConfig, create_proactive_engine, analyze_user_behavior, process_user_action
 export start_engine, stop_engine, reset_engine, get_engine_status, get_recent_patterns, get_pending_suggestions
@@ -344,14 +349,14 @@ function get_prediction_summary(engine::ProactiveEngine)::String
         if isempty(predictions)
             return "No active predictions."
         end
-        
+
         lines = String[]
         push!(lines, "Active Predictions:")
-        
+
         for p in predictions
             push!(lines, "  - $(p.description) (confidence: $(round(p.confidence, digits=2)))")
         end
-        
+
         join(lines, "\n")
     end
 end

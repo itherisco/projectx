@@ -4,11 +4,13 @@
 //! - User accounts (username, password hash)
 //! - User profiles (preferences, settings)
 //! - Session tokens (JWT storage for revocation)
+//! - Integrates with RBAC system for role assignment
 //!
 //! Security:
 //! - Argon2 for password hashing
 //! - AES-256-GCM for sensitive profile data (optional)
 //! - Automatic cleanup of expired sessions
+//! - Default "user" role assignment on registration
 
 use argon2::password_hash::rand_core::OsRng;
 use argon2::{password_hash::SaltString, Argon2, PasswordHash, PasswordHasher, PasswordVerifier};

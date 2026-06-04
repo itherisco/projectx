@@ -352,7 +352,7 @@ mutable struct EPTSandboxState
     violation_history::Vector{EPTViolation}
     current_mode::Symbol
     is_integrity_valid::Bool
-    lock::ReentrantLock
+    lock::Base.Threads.ReentrantLock
     
     function EPTSandboxState(; config::EPTSandboxConfig=EPTSandboxConfig())
         # Initialize Julia memory region
@@ -378,7 +378,7 @@ mutable struct EPTSandboxState
             EPTViolation[],
             :awake,
             false,
-            ReentrantLock()
+            Base.Threads.ReentrantLock()
         )
     end
 end

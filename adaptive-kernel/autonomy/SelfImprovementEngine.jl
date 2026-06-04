@@ -21,6 +21,7 @@ using LinearAlgebra
 using JSON
 using Logging
 using Random
+using Base.Threads
 
 # Import Parameters for @with_kw macro
 using Parameters
@@ -416,7 +417,7 @@ end
 
 # Global engine instance
 const _global_engine = Ref{Union{SelfImprovementEngine, Nothing}}(nothing)
-const _engine_lock = ReentrantLock()
+const _engine_lock = Base.Threads.ReentrantLock()
 
 """
     create_engine(config::SelfImprovementConfig) -> SelfImprovementEngine

@@ -9,6 +9,9 @@
   - eSpeak-NG and Coqui TTS support for offline synthesis
   - PortAudio integration for real-time audio capture
   - No external API keys required (fully offline capable)
+  - Added `play` parameter to `synthesize_local()` for auto-playback
+  - Added `clear_tts_cache!()` for cache management
+  - Cross-platform audio playback (aplay/afplay/powershell)
 
 - **VoiceIO.jl** - Enhanced with PortAudio availability check
   - Real audio recording via PortAudio when available

@@ -17,7 +17,7 @@ using SQLite
 using Dates
 using JSON3
 using Random
-using Base: ReentrantLock, lock
+using Base.Threads
 using Statistics
 import DBInterface: prepare, execute, close!
 
@@ -99,7 +99,7 @@ end
 
 # Cache for database connections to avoid lock issues
 const _db_cache = Dict{String, SQLite.DB}()
-const _db_lock = ReentrantLock()
+const _db_lock = Base.Threads.ReentrantLock()
 
 """
     init_memory_db(db_path::String=DEFAULT_DB_PATH)
@@ -349,7 +349,7 @@ function compress_memories_to_stratified!(db::SQLite.DB, memories::Vector,
     time_end = maximum(m.timestamp for m in memories)
     
     # Concatenate context for summarization
-    fused_context = join(m.raw_context for m in memories, "\n---\n")
+    fused_context = join((m.raw_context for m in memories), "\n---\n")
     summary_prompt = "Condense the following system experiences into a dense, factual summary for long-term storage:\n\n" * fused_context
     
     # Generate summary via LLM
@@ -610,6 +610,314 @@ function deleteExperience(id::Int; db_path::String=DEFAULT_DB_PATH)
 end
 
 # ============================================================================
+# EXPERIENCE RETRIEVAL FUNCTIONS
+# ============================================================================
+
+"""
+    getRecentExperiences(limit::Int=50; db_path::String=DEFAULT_DB_PATH)
+
+Get recent experiences from the database, ordered by timestamp descending.
+Maps database columns to Experience struct fields.
+"""
+function getRecentExperiences(limit::Int=50; db_path::String=DEFAULT_DB_PATH)
+    db = init_memory_db(db_path)
+    
+    results = DBI.execute(db, """
+        SELECT id, timestamp, intent, raw_context, perception_vector, compacted
+        FROM experiences 
+        ORDER BY timestamp DESC 
+        LIMIT ?
+    """, (limit,))
+    
+    experiences = Experience[]
+    for row in results
+        # Map DB schema to Experience struct:
+        # - intent -> prompt (the user's intent/prompt)
+        # - raw_context -> action (the executed command/action)
+        # - raw_context -> result (for backward compatibility, using same as action)
+        # Note: timestamp in DB is INTEGER (Unix epoch), convert to DateTime
+        exp_timestamp = DateTime(1970) + Dates.Millisecond(Int(row.timestamp) * 1000)
+        push!(experiences, Experience(
+            row.id,
+            exp_timestamp,
+            row.intent,
+            row.raw_context,
+            row.raw_context,  # Using raw_context as result for backward compatibility
+            true,  # Default success (compacted experiences are considered processed)
+            Dict{String, Any}("compacted" => row.compacted),  # Empty metadata with compacted flag
+            "general"  # Default category
+        ))
+    end
+    return experiences
+end
+
+"""
+    recallExperiences(pattern::String; limit::Int=50, db_path::String=DEFAULT_DB_PATH)
+
+Recall experiences matching a pattern in the intent or raw_context fields.
+"""
+function recallExperiences(pattern::String; limit::Int=50, db_path::String=DEFAULT_DB_PATH)
+    db = init_memory_db(db_path)
+    
+    search_pattern = "%" * pattern * "%"
+    
+    results = DBI.execute(db, """
+        SELECT id, timestamp, intent, raw_context, perception_vector, compacted
+        FROM experiences 
+        WHERE intent LIKE ? OR raw_context LIKE ?
+        ORDER BY timestamp DESC 
+        LIMIT ?
+    """, (search_pattern, search_pattern, limit))
+    
+    experiences = Experience[]
+    for row in results
+        exp_timestamp = DateTime(1970) + Dates.Millisecond(Int(row.timestamp) * 1000)
+        push!(experiences, Experience(
+            row.id,
+            exp_timestamp,
+            row.intent,
+            row.raw_context,
+            row.raw_context,
+            true,
+            Dict{String, Any}("compacted" => row.compacted),
+            "general"
+        ))
+    end
+    return experiences
+end
+
+# ============================================================================
+# KNOWLEDGE BASE FUNCTIONS (aliases for backward compatibility)
+# ============================================================================
+
+"""
+    getAllExperiences(; db_path::String=DEFAULT_DB_PATH)
+
+Get all experiences from the database.
+"""
+function getAllExperiences(; db_path::String=DEFAULT_DB_PATH)
+    return getRecentExperiences(10000; db_path=db_path)
+end
+
+"""
+    addRestrictedZone(target::String, reason::String; db_path::String=DEFAULT_DB_PATH)
+
+Add a target to restricted zones via the learnings table.
+"""
+function addRestrictedZone(target::String, reason::String; db_path::String=DEFAULT_DB_PATH)
+    saveLearning(target, "restricted", reason; confidence=0.9, db_path=db_path)
+end
+
+"""
+    isTargetRestricted(target::String; db_path::String=DEFAULT_DB_PATH) -> (Bool, String)
+
+Check if a target is in the restricted zones.
+Returns (is_restricted, reason).
+"""
+function isTargetRestricted(target::String; db_path::String=DEFAULT_DB_PATH)
+    db = init_memory_db(db_path)
+    
+    results = DBI.execute(db, """
+        SELECT pattern, outcome FROM learnings 
+        WHERE context = 'restricted' AND pattern = ?
+    """, (target,))
+    
+    for row in results
+        return true, row.outcome
+    end
+    return false, ""
+end
+
+"""
+    addKnownDevice(ip::String, vendor::String; hostname::String="", db_path::String=DEFAULT_DB_PATH)
+
+Add a known device to the knowledge base.
+"""
+function addKnownDevice(ip::String, vendor::String; hostname::String="", db_path::String=DEFAULT_DB_PATH)
+    # Store device info in learnings table
+    saveLearning(ip, "device", "$(vendor) $(hostname)"; db_path=db_path)
+end
+
+"""
+    getKnowledgeBaseStats(; db_path::String=DEFAULT_DB_PATH) -> Dict
+
+Get comprehensive knowledge base statistics.
+"""
+function getKnowledgeBaseStats(; db_path::String=DEFAULT_DB_PATH)
+    db = init_memory_db(db_path)
+    
+    # Total vetos (restricted entries)
+    vetos_row = first(DBI.execute(db, "SELECT COUNT(*) as cnt FROM learnings WHERE context = 'restricted'"))
+    total_vetos = vetos_row.cnt
+    
+    # Restricted zone count
+    zones = getRestrictedZones(; db_path=db_path)
+    restricted_zone_count = length(zones)
+    
+    # Recent entries (24h) - experiences table uses INTEGER timestamps
+    cutoff = Int(round(time())) - 24 * 3600
+    recent_row = first(DBI.execute(db, "SELECT COUNT(*) as cnt FROM experiences WHERE timestamp > ?", (cutoff,)))
+    recent_entries_24h = recent_row.cnt
+    
+    # Knowledge entries by context
+    entries_result = DBI.execute(db, "SELECT context, COUNT(*) as cnt FROM learnings GROUP BY context")
+    knowledge_entries = Dict{String, Int}()
+    for row in entries_result
+        knowledge_entries[row.context] = row.cnt
+    end
+    
+    # Note: learnings timestamp is TEXT format, so we can't easily compare for trend
+    # Return stable trend by default
+    trend = "stable"
+    
+    return Dict{String, Any}(
+        "total_vetos" => total_vetos,
+        "restricted_zone_count" => restricted_zone_count,
+        "recent_entries_24h" => recent_entries_24h,
+        "knowledge_entries" => knowledge_entries,
+        "trend" => trend
+    )
+end
+
+"""
+    getExperienceStats(; db_path::String=DEFAULT_DB_PATH)
+
+Get statistics about experiences in the database.
+"""
+function getExperienceStats(; db_path::String=DEFAULT_DB_PATH)
+    db = init_memory_db(db_path)
+    
+    # Get total count
+    total_row = first(DBI.execute(db, "SELECT COUNT(*) as cnt FROM experiences"))
+    total_count = total_row.cnt
+    
+    # Get success rate (experiences that are not compacted = assumed successful)
+    success_row = first(DBI.execute(db, "SELECT COUNT(*) as cnt FROM experiences WHERE compacted = 0"))
+    successful_count = success_row.cnt
+    success_rate = total_count > 0 ? successful_count / total_count : 0.0
+    
+    return Dict{String, Any}(
+        "total_count" => total_count,
+        "total_experiences" => total_count,
+        "success_rate" => success_rate,
+        "successful_count" => successful_count
+    )
+end
+
+"""
+    getRestrictedZones(; db_path::String=DEFAULT_DB_PATH)
+
+Get restricted zones/patterns from learnings table where context indicates restriction.
+"""
+function getRestrictedZones(; db_path::String=DEFAULT_DB_PATH)
+    db = init_memory_db(db_path)
+    
+    results = DBI.execute(db, "SELECT pattern FROM learnings WHERE context = 'restricted'")
+    
+    return [row.pattern for row in results]
+end
+
+"""
+    getRestrictedZoneStats(; db_path::String=DEFAULT_DB_PATH) -> Dict
+
+Get statistics about restricted zones.
+"""
+function getRestrictedZoneStats(; db_path::String=DEFAULT_DB_PATH)
+    db = init_memory_db(db_path)
+    
+    # Get unique restricted patterns
+    results = DBI.execute(db, """
+        SELECT pattern, COUNT(*) as veto_count 
+        FROM learnings 
+        WHERE context = 'restricted' 
+        GROUP BY pattern
+    """)
+    
+    zones = []
+    total_vetos = 0
+    
+    for row in results
+        push!(zones, row.pattern)
+        total_vetos += row.veto_count
+    end
+    
+    return Dict{String, Any}(
+        "count" => length(zones),
+        "total_vetos" => total_vetos,
+        "zones" => zones
+    )
+end
+
+"""
+    getKnownDevices(; db_path::String=DEFAULT_DB_PATH) -> Vector{Dict}
+
+Get all known devices from the knowledge base.
+"""
+function getKnownDevices(; db_path::String=DEFAULT_DB_PATH)
+    db = init_memory_db(db_path)
+    
+    results = DBI.execute(db, """
+        SELECT pattern, outcome FROM learnings 
+        WHERE context = 'device'
+    """)
+    
+    devices = Dict[]
+    for row in results
+        push!(devices, Dict("ip" => row.pattern, "vendor" => row.outcome))
+    end
+    
+    return devices
+end
+
+"""
+    addKnowledgeEntry(phase::String, data::Dict; category::String="general", db_path::String=DEFAULT_DB_PATH)
+
+Add a knowledge entry to the learnings table.
+"""
+function addKnowledgeEntry(phase::String, data::Dict; category::String="general", db_path::String=DEFAULT_DB_PATH)
+    db = init_memory_db(db_path)
+    
+    timestamp = Dates.format(now(), "yyyy-mm-ddTHH:MM:SS")
+    data_json = JSON3.write(data)
+    
+    DBI.execute(db, """
+        INSERT INTO learnings (timestamp, pattern, context, outcome, confidence, usage_count)
+        VALUES (?, ?, ?, ?, ?, 1)
+        ON CONFLICT(pattern) 
+        DO UPDATE SET 
+            outcome = excluded.outcome,
+            timestamp = excluded.timestamp,
+            usage_count = usage_count + 1
+    """, (timestamp, phase, category, data_json, 0.5))
+end
+
+"""
+    getKnowledgeEntries(; category::String="", db_path::String=DEFAULT_DB_PATH) -> Vector{Dict}
+
+Get knowledge entries, optionally filtered by category.
+"""
+function getKnowledgeEntries(; category::String="", db_path::String=DEFAULT_DB_PATH)
+    db = init_memory_db(db_path)
+    
+    if isempty(category)
+        results = DBI.execute(db, "SELECT pattern, context, outcome FROM learnings WHERE context != 'restricted' AND context != 'device'")
+    else
+        results = DBI.execute(db, "SELECT pattern, context, outcome FROM learnings WHERE context = ?", (category,))
+    end
+    
+    entries = Dict[]
+    for row in results
+        push!(entries, Dict(
+            "phase" => row.pattern,
+            "category" => row.context,
+            "data" => row.outcome
+        ))
+    end
+    
+    return entries
+end
+
+# ============================================================================
 # EXPORTED FUNCTIONS
 # ============================================================================
 
@@ -637,6 +945,21 @@ export
     compress_memories_to_stratified!,
     retrieve_stratified_memories,
     COMPACTION_THRESHOLD_SEC,
-    COMPACTION_BATCH_SIZE
+    COMPACTION_BATCH_SIZE,
+    # Experience retrieval
+    getRecentExperiences,
+    recallExperiences,
+    getAllExperiences,
+    getExperienceStats,
+    # Knowledge base functions
+    getRestrictedZones,
+    getRestrictedZoneStats,
+    addRestrictedZone,
+    isTargetRestricted,
+    addKnownDevice,
+    getKnownDevices,
+    addKnowledgeEntry,
+    getKnowledgeEntries,
+    getKnowledgeBaseStats
 
 end # module
