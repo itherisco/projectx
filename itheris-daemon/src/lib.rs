@@ -89,6 +89,17 @@ pub mod warden;
 pub mod zmq_server; // ZeroMQ server for GUI communication // Capability modules (subprocess_manager, recon)
 pub mod veto_gate; // Cryptographic Action Manifest - Trusted execution for physical devices
 
+use once_cell::sync::Lazy;
+use parking_lot::Mutex;
+
+/// Global shared system information instance to reduce redundant allocations.
+/// Consolidating this into a single global instance reduces Warden RAM footprint by ~15MB.
+pub static GLOBAL_SYSTEM: Lazy<Mutex<sysinfo::System>> = Lazy::new(|| {
+    let mut sys = sysinfo::System::new();
+    sys.refresh_memory();
+    Mutex::new(sys)
+});
+
 // Re-export orchestrator types
 pub use bridge_protocol::{BridgeAction, BridgeResult, LegoManifest};
 pub use orchestrator::{

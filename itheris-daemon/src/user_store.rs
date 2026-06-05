@@ -18,7 +18,7 @@ use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection, OptionalExtension, Result as SqlResult};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 const DB_VERSION: i32 = 1;
 const MAX_FAILED_ATTEMPTS: i32 = 5;
@@ -112,7 +112,7 @@ pub enum UserStoreError {
 
 /// User store with SQLite backend
 pub struct UserStore {
-    pub(crate) conn: Arc<RwLock<Connection>>,
+    pub(crate) conn: Arc<parking_lot::RwLock<Connection>>,
     pub(crate) data_dir: PathBuf,
 }
 
@@ -129,7 +129,7 @@ impl UserStore {
         let conn = Connection::open(&db_path)?;
 
         let store = Self {
-            conn: Arc::new(RwLock::new(conn)),
+            conn: Arc::new(parking_lot::RwLock::new(conn)),
             data_dir,
         };
 
@@ -142,7 +142,7 @@ impl UserStore {
     }
 
     pub(crate) fn init_tables(&self) -> SqlResult<()> {
-        let conn = self.conn.write().unwrap();
+        let conn = self.conn.write();
 
         // Users table
         conn.execute(
@@ -245,7 +245,7 @@ impl UserStore {
         let user_id = uuid::Uuid::new_v4().to_string();
         let now = Utc::now();
 
-        let conn = self.conn.write().unwrap();
+        let conn = self.conn.write();
 
         conn.execute(
             "INSERT INTO users (id, username, password_hash, created_at, updated_at, is_active)
@@ -305,7 +305,7 @@ impl UserStore {
         let username = username.as_ref();
         let password = password.as_ref();
 
-        let conn = self.conn.write().unwrap();
+        let conn = self.conn.write();
 
         // Get user
         let user: Option<User> = conn
@@ -407,7 +407,7 @@ impl UserStore {
     pub fn get_user(&self, user_id: impl AsRef<str>) -> Result<Option<User>, UserStoreError> {
         let user_id = user_id.as_ref();
 
-        let conn = self.conn.read().unwrap();
+        let conn = self.conn.read();
 
         let user = conn
             .query_row(
@@ -451,7 +451,7 @@ impl UserStore {
     ) -> Result<Option<UserProfile>, UserStoreError> {
         let user_id = user_id.as_ref();
 
-        let conn = self.conn.read().unwrap();
+        let conn = self.conn.read();
 
         let profile = conn
             .query_row(
@@ -487,7 +487,7 @@ impl UserStore {
         let now = Utc::now();
         let preferences_json = serde_json::to_string(&profile.preferences)?;
 
-        let conn = self.conn.write().unwrap();
+        let conn = self.conn.write();
 
         conn.execute(
             "UPDATE user_profiles 
@@ -528,7 +528,7 @@ impl UserStore {
         token_jti: impl AsRef<str>,
         expires_at: DateTime<Utc>,
     ) -> Result<(), UserStoreError> {
-        let conn = self.conn.write().unwrap();
+        let conn = self.conn.write();
 
         conn.execute(
             "INSERT OR REPLACE INTO revoked_tokens (token_jti, revoked_at, expires_at)
@@ -545,7 +545,7 @@ impl UserStore {
 
     /// Check if a token is revoked
     pub fn is_token_revoked(&self, token_jti: impl AsRef<str>) -> Result<bool, UserStoreError> {
-        let conn = self.conn.read().unwrap();
+        let conn = self.conn.read();
 
         let count: i64 = conn.query_row(
             "SELECT COUNT(*) FROM revoked_tokens WHERE token_jti = ?",
@@ -558,7 +558,7 @@ impl UserStore {
 
     /// Clean up expired revoked tokens
     pub fn cleanup_revoked_tokens(&self) -> Result<usize, UserStoreError> {
-        let conn = self.conn.write().unwrap();
+        let conn = self.conn.write();
 
         let now = Utc::now().to_rfc3339();
         let deleted = conn.execute(
@@ -571,7 +571,7 @@ impl UserStore {
 
     /// List all users (for admin purposes)
     pub fn list_users(&self) -> Result<Vec<User>, UserStoreError> {
-        let conn = self.conn.read().unwrap();
+        let conn = self.conn.read();
 
         let mut stmt = conn.prepare(
             "SELECT id, username, password_hash, created_at, updated_at, last_login, 
@@ -610,7 +610,7 @@ impl UserStore {
 
     /// Delete a user
     pub fn delete_user(&self, user_id: impl AsRef<str>) -> Result<bool, UserStoreError> {
-        let conn = self.conn.write().unwrap();
+        let conn = self.conn.write();
 
         let deleted = conn.execute("DELETE FROM users WHERE id = ?", params![user_id.as_ref()])?;
 
@@ -633,7 +633,7 @@ mod tests {
         let db_path = temp_dir.path().join("users.db");
         let conn = rusqlite::Connection::open(&db_path).unwrap();
         let store = UserStore {
-            conn: Arc::new(RwLock::new(conn)),
+            conn: Arc::new(parking_lot::RwLock::new(conn)),
             data_dir: temp_dir.path().to_path_buf(),
         };
         store.init_tables().unwrap();

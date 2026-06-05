@@ -15,7 +15,7 @@ use base64::{engine::general_purpose, Engine as _};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
@@ -129,24 +129,24 @@ pub enum SessionError {
 
 /// User session manager
 pub struct UserSessionManager {
-    sessions: Arc<RwLock<HashMap<String, UserSession>>>,
-    user_sessions: Arc<RwLock<HashMap<String, Vec<String>>>>, // user_id -> session_ids
-    token_to_session: Arc<RwLock<HashMap<String, String>>>, // token_jti -> session_id for O(1) lookup
+    sessions: Arc<parking_lot::RwLock<HashMap<String, UserSession>>>,
+    user_sessions: Arc<parking_lot::RwLock<HashMap<String, Vec<String>>>>, // user_id -> session_ids
+    token_to_session: Arc<parking_lot::RwLock<HashMap<String, String>>>, // token_jti -> session_id for O(1) lookup
     user_store: Arc<UserStore>,
     jwt_auth: Arc<JWTAuth>,
-    last_cleanup: Arc<RwLock<Instant>>,
+    last_cleanup: Arc<parking_lot::RwLock<Instant>>,
 }
 
 impl UserSessionManager {
     /// Create new session manager
     pub fn new(user_store: Arc<UserStore>, jwt_auth: Arc<JWTAuth>) -> Self {
         Self {
-            sessions: Arc::new(RwLock::new(HashMap::new())),
-            user_sessions: Arc::new(RwLock::new(HashMap::new())),
-            token_to_session: Arc::new(RwLock::new(HashMap::new())),
+            sessions: Arc::new(parking_lot::RwLock::new(HashMap::new())),
+            user_sessions: Arc::new(parking_lot::RwLock::new(HashMap::new())),
+            token_to_session: Arc::new(parking_lot::RwLock::new(HashMap::new())),
             user_store,
             jwt_auth,
-            last_cleanup: Arc::new(RwLock::new(Instant::now())),
+            last_cleanup: Arc::new(parking_lot::RwLock::new(Instant::now())),
         }
     }
 
@@ -209,9 +209,7 @@ impl UserSessionManager {
 
         // Check max sessions per user
         let user_session_count = {
-            let Ok(user_sessions) = self.user_sessions.read() else {
-                return Err(SessionError::Internal("Lock poisoned".to_string()));
-            };
+            let user_sessions = self.user_sessions.read();
             user_sessions.get(&user.id).map(|s| s.len()).unwrap_or(0)
         };
 
@@ -267,23 +265,17 @@ impl UserSessionManager {
     /// Internal helper to store session and update all indexes
     fn store_session(&self, session: &UserSession) -> Result<(), SessionError> {
         {
-            let Ok(mut sessions) = self.sessions.write() else {
-                return Err(SessionError::Internal("Lock poisoned".to_string()));
-            };
+            let mut sessions = self.sessions.write();
             sessions.insert(session.session_id.clone(), session.clone());
         }
 
         {
-            let Ok(mut token_to_session) = self.token_to_session.write() else {
-                return Err(SessionError::Internal("Lock poisoned".to_string()));
-            };
+            let mut token_to_session = self.token_to_session.write();
             token_to_session.insert(session.token_jti.clone(), session.session_id.clone());
         }
 
         {
-            let Ok(mut user_sessions) = self.user_sessions.write() else {
-                return Err(SessionError::Internal("Lock poisoned".to_string()));
-            };
+            let mut user_sessions = self.user_sessions.write();
             user_sessions
                 .entry(session.user_id.clone())
                 .or_insert_with(Vec::new)
@@ -296,23 +288,17 @@ impl UserSessionManager {
     /// Internal helper to remove session and update all indexes
     fn remove_session_internal(&self, session: &UserSession) -> Result<(), SessionError> {
         {
-            let Ok(mut sessions) = self.sessions.write() else {
-                return Err(SessionError::Internal("Lock poisoned".to_string()));
-            };
+            let mut sessions = self.sessions.write();
             sessions.remove(&session.session_id);
         }
 
         {
-            let Ok(mut token_to_session) = self.token_to_session.write() else {
-                return Err(SessionError::Internal("Lock poisoned".to_string()));
-            };
+            let mut token_to_session = self.token_to_session.write();
             token_to_session.remove(&session.token_jti);
         }
 
         {
-            let Ok(mut user_sessions) = self.user_sessions.write() else {
-                return Err(SessionError::Internal("Lock poisoned".to_string()));
-            };
+            let mut user_sessions = self.user_sessions.write();
             if let Some(sessions) = user_sessions.get_mut(&session.user_id) {
                 sessions.retain(|s| s != &session.session_id);
             }
@@ -340,16 +326,12 @@ impl UserSessionManager {
 
         // Find existing session by token JTI using O(1) index lookup
         let session_id = {
-            let Ok(token_to_session) = self.token_to_session.read() else {
-                return Err(SessionError::Internal("Lock poisoned".to_string()));
-            };
+            let token_to_session = self.token_to_session.read();
             token_to_session.get(&claims.jti).cloned()
         };
 
         if let Some(session_id) = session_id {
-            let Ok(sessions) = self.sessions.read() else {
-                return Err(SessionError::Internal("Lock poisoned".to_string()));
-            };
+            let sessions = self.sessions.read();
             if let Some(session) = sessions.get(&session_id) {
                 if session.is_expired() {
                     return Err(SessionError::SessionExpired);
@@ -386,9 +368,7 @@ impl UserSessionManager {
 
         let session_id = session_id.as_ref();
 
-        let Ok(mut sessions) = self.sessions.write() else {
-            return Err(SessionError::Internal("Lock poisoned".to_string()));
-        };
+        let mut sessions = self.sessions.write();
 
         if let Some(session) = sessions.get_mut(session_id) {
             if session.is_expired() {
@@ -407,9 +387,7 @@ impl UserSessionManager {
         let session_id = session_id.as_ref();
 
         let session = {
-            let Ok(mut sessions) = self.sessions.write() else {
-                return Err(SessionError::Internal("Lock poisoned".to_string()));
-            };
+            let mut sessions = self.sessions.write();
             sessions.remove(session_id)
         };
 
@@ -436,9 +414,7 @@ impl UserSessionManager {
         let user_id = user_id.as_ref();
 
         let session_ids: Vec<String> = {
-            let Ok(user_sessions) = self.user_sessions.read() else {
-                return Err(SessionError::Internal("Lock poisoned".to_string()));
-            };
+            let user_sessions = self.user_sessions.read();
             user_sessions
                 .get(user_id)
                 .map(|s| s.clone())
@@ -452,9 +428,7 @@ impl UserSessionManager {
         }
 
         {
-            let Ok(mut user_sessions) = self.user_sessions.write() else {
-                return Err(SessionError::Internal("Lock poisoned".to_string()));
-            };
+            let mut user_sessions = self.user_sessions.write();
             user_sessions.remove(user_id);
         }
 
@@ -471,9 +445,7 @@ impl UserSessionManager {
     ) -> Result<(), SessionError> {
         let session_id = session_id.as_ref();
 
-        let Ok(mut sessions) = self.sessions.write() else {
-            return Err(SessionError::Internal("Lock poisoned".to_string()));
-        };
+        let mut sessions = self.sessions.write();
 
         if let Some(session) = sessions.get_mut(session_id) {
             session.preferences = preferences.clone();
@@ -493,10 +465,7 @@ impl UserSessionManager {
     pub fn list_sessions(&self) -> Vec<UserSession> {
         self.cleanup_if_needed();
 
-        let Ok(sessions) = self.sessions.read() else {
-            log::error!("[SESSION] Lock poisoned in list_sessions");
-            return vec![];
-        };
+        let sessions = self.sessions.read();
         sessions.values().cloned().collect()
     }
 
@@ -505,19 +474,14 @@ impl UserSessionManager {
         let user_id = user_id.as_ref();
 
         let session_ids: Vec<String> = {
-            let Ok(user_sessions) = self.user_sessions.read() else {
-                log::error!("[SESSION] Lock poisoned in list_user_sessions");
-                return vec![];
-            };
+            let user_sessions = self.user_sessions.read();
             user_sessions
                 .get(user_id)
                 .map(|s| s.clone())
                 .unwrap_or_default()
         };
 
-        let Ok(sessions) = self.sessions.read() else {
-            return vec![];
-        };
+        let sessions = self.sessions.read();
         session_ids
             .iter()
             .filter_map(|id| sessions.get(id).cloned())
@@ -526,20 +490,14 @@ impl UserSessionManager {
 
     /// Get session count
     pub fn session_count(&self) -> usize {
-        let Ok(sessions) = self.sessions.read() else {
-            log::error!("[SESSION] Lock poisoned in session_count");
-            return 0;
-        };
+        let sessions = self.sessions.read();
         sessions.len()
     }
 
     /// Cleanup expired sessions
     fn cleanup_if_needed(&self) {
         let should_cleanup = {
-            let Ok(last) = self.last_cleanup.read() else {
-                log::error!("[SESSION] Lock poisoned in cleanup_if_needed");
-                return;
-            };
+            let last = self.last_cleanup.read();
             last.elapsed() > Duration::from_secs(300) // Every 5 minutes
         };
 
@@ -550,10 +508,7 @@ impl UserSessionManager {
 
     fn cleanup(&self) {
         let expired: Vec<(String, String, String)> = {
-            let Ok(sessions) = self.sessions.read() else {
-                log::error!("[SESSION] Lock poisoned in cleanup");
-                return;
-            };
+            let sessions = self.sessions.read();
             sessions
                 .iter()
                 .filter(|(_, s)| s.is_expired())
@@ -568,27 +523,18 @@ impl UserSessionManager {
 
         for (session_id, _, token_jti) in &expired {
             {
-                let Ok(mut sessions) = self.sessions.write() else {
-                    log::error!("[SESSION] Lock poisoned in cleanup remove");
-                    continue;
-                };
+                let mut sessions = self.sessions.write();
                 sessions.remove(session_id);
             }
 
             {
-                let Ok(mut token_to_session) = self.token_to_session.write() else {
-                    log::error!("[SESSION] Lock poisoned in cleanup token index");
-                    continue;
-                };
+                let mut token_to_session = self.token_to_session.write();
                 token_to_session.remove(token_jti);
             }
         }
 
         {
-            let Ok(mut user_sessions) = self.user_sessions.write() else {
-                log::error!("[SESSION] Lock poisoned in cleanup user sessions");
-                return;
-            };
+            let mut user_sessions = self.user_sessions.write();
             for (session_id, user_id, _) in &expired {
                 if let Some(sessions) = user_sessions.get_mut(user_id) {
                     sessions.retain(|s| s != session_id);
@@ -612,27 +558,20 @@ impl UserSessionManager {
     }
 
     fn update_last_cleanup(&self) {
-        if let Ok(mut last) = self.last_cleanup.write() {
-            *last = Instant::now();
-        }
+        let mut last = self.last_cleanup.write();
+        *last = Instant::now();
     }
 
     fn remove_oldest_session(&self, user_id: &str) {
         let session_ids: Vec<String> = {
-            let Ok(user_sessions) = self.user_sessions.read() else {
-                log::error!("[SESSION] Lock poisoned in remove_oldest_session");
-                return;
-            };
+            let user_sessions = self.user_sessions.read();
             user_sessions
                 .get(user_id)
                 .map(|s| s.clone())
                 .unwrap_or_default()
         };
 
-        let Ok(sessions) = self.sessions.read() else {
-            log::error!("[SESSION] Lock poisoned in remove_oldest_session read");
-            return;
-        };
+        let sessions = self.sessions.read();
         let oldest = session_ids
             .iter()
             .filter_map(|id| sessions.get(id))
@@ -655,7 +594,7 @@ mod tests {
         let db_path = temp_dir.path().join("users.db");
         let conn = rusqlite::Connection::open(&db_path).unwrap();
         let user_store = Arc::new(UserStore {
-            conn: Arc::new(RwLock::new(conn)),
+            conn: Arc::new(parking_lot::RwLock::new(conn)),
             data_dir: temp_dir.path().to_path_buf(),
         });
         user_store.init_tables().unwrap();
