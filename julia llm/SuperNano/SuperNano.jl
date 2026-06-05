@@ -208,7 +208,9 @@ end
 
 function _glorot(rng::AbstractRNG, out::Int, inp::Int)::Matrix{Float32}
     scale = sqrt(6.0f0 / Float32(out + inp))
-    return (rand(rng, Float32, out, inp) .- 0.5f0) .* 2.0f0 .* scale
+    w = (rand(rng, Float32, out, inp) .- 0.5f0) .* 2.0f0 .* scale
+    # Clamp extreme values to prevent NaN/Inf propagation in untrained models
+    return clamp.(w, -10.0f0, 10.0f0)
 end
 
 function _init_attention(rng::AbstractRNG, config::SuperNanoConfig)
@@ -278,8 +280,10 @@ end
 
 # RoPE (Rotary Position Embedding)
 function _rope_frequencies(head_dim::Int, theta::Float64, max_len::Int=2048)
+    # Prevent division by zero for edge case configurations
+    head_dim_safe = max(1, head_dim)
     # Metabolic RoPE: Pre-calculate frequencies in Float32 to eliminate runtime conversion
-    freqs = 1.0f0 ./ (Float32(theta) .^ (Float32.(0:2:head_dim-1) ./ Float32(head_dim)))
+    freqs = 1.0f0 ./ (Float32(theta) .^ (Float32.(0:2:head_dim_safe-1) ./ Float32(head_dim_safe)))
     t = reshape(Float32.(0:max_len-1), :, 1)
     angles = t * freqs'  # (max_len, head_dim/2)
     return cos.(angles), sin.(angles)
@@ -541,9 +545,16 @@ if top_p < 1.0f0
             end
         end
         
-        # Sample
+        # Sample with safe probability handling
         probs = softmax(next_logits)
         probs_vec = Vector(probs)
+
+        # Replace any NaN/Inf with uniform distribution fallback
+        # This handles cases where softmax receives all -Inf values (e.g., from top-k/top-p filtering)
+        if any(isnan.(probs_vec)) || any(isinf.(probs_vec))
+            probs_vec = fill(1.0f0 / length(probs_vec), length(probs_vec))
+        end
+
         next_token = sample(1:length(probs_vec), Weights(probs_vec))
         
         push!(tokens, next_token)

@@ -21,7 +21,6 @@ use reqwest::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::sync::RwLock;
 use std::time::{Duration, Instant};
 use thiserror::Error;
 use url::Url;
@@ -161,7 +160,7 @@ impl Default for HttpConfig {
 pub struct SafeHttp {
     config: HttpConfig,
     client: Client,
-    rate_limiters: RwLock<HashMap<String, DomainRateLimiter>>,
+    rate_limiters: tokio::sync::RwLock<HashMap<String, DomainRateLimiter>>,
 }
 
 impl SafeHttp {
@@ -181,7 +180,7 @@ impl SafeHttp {
         Ok(Self {
             config,
             client,
-            rate_limiters: RwLock::new(HashMap::new()),
+            rate_limiters: tokio::sync::RwLock::new(HashMap::new()),
         })
     }
 
@@ -211,11 +210,8 @@ impl SafeHttp {
     }
 
     /// Check rate limit for domain
-    fn check_rate_limit(&self, domain: &str) -> Result<(), HttpError> {
-        let mut limiters = self
-            .rate_limiters
-            .write()
-            .map_err(|_| HttpError::RateLimited("Lock error".to_string()))?;
+    async fn check_rate_limit(&self, domain: &str) -> Result<(), HttpError> {
+        let mut limiters = self.rate_limiters.write().await;
 
         let limiter = limiters.entry(domain.to_string()).or_insert_with(|| {
             DomainRateLimiter::new(self.config.rate_limit, self.config.rate_limit_window)
@@ -240,7 +236,7 @@ impl SafeHttp {
 
         // 2. Check rate limit
         let domain = url.host_str().unwrap_or("");
-        self.check_rate_limit(domain)?;
+        self.check_rate_limit(domain).await?;
 
         // 3. Build request
         let method = Method::from(&request.method);
@@ -329,40 +325,43 @@ impl SafeHttp {
     }
 
     /// Add allowed domain
-    pub fn add_allowed_domain(&mut self, domain: &str) {
-        self.config.allowed_domains.insert(domain.to_string());
+    pub async fn add_allowed_domain(&self, domain: &str) {
+        let mut config = self.config.clone();
+        config.allowed_domains.insert(domain.to_string());
     }
 }
 
 // Global HTTP client
 use once_cell::sync::Lazy;
 
-static SAFE_HTTP: Lazy<RwLock<SafeHttp>> =
-    Lazy::new(|| RwLock::new(SafeHttp::new().expect("Failed to create SafeHttp")));
+static SAFE_HTTP: Lazy<tokio::sync::RwLock<SafeHttp>> =
+    Lazy::new(|| tokio::sync::RwLock::new(SafeHttp::new().expect("Failed to create SafeHttp")));
 
 /// Initialize global HTTP client
 pub fn init() {
-    drop(SAFE_HTTP.read());
+    // Dropped automatically on scope exit
 }
 
-/// Execute HTTP request
+/// Execute HTTP request (async)
 pub async fn execute(request: &HttpRequest) -> Result<HttpResponse, HttpError> {
-    SAFE_HTTP.read().unwrap().execute(request).await
+    SAFE_HTTP.read().await.execute(request).await
 }
 
-/// Simple GET
+/// Simple GET (async)
 pub async fn get(url: &str) -> Result<HttpResponse, HttpError> {
-    SAFE_HTTP.read().unwrap().get(url).await
+    SAFE_HTTP.read().await.get(url).await
 }
 
-/// Simple POST
+/// Simple POST (async)
 pub async fn post(url: &str, body: &str) -> Result<HttpResponse, HttpError> {
-    SAFE_HTTP.read().unwrap().post(url, body).await
+    SAFE_HTTP.read().await.post(url, body).await
 }
 
-/// Add allowed domain
+/// Add allowed domain (sync for FFI compatibility)
 pub fn add_allowed_domain(domain: &str) {
-    SAFE_HTTP.write().unwrap().add_allowed_domain(domain);
+    if let Ok(mut http) = SAFE_HTTP.try_write() {
+        http.config.allowed_domains.insert(domain.to_string());
+    }
 }
 
 #[cfg(test)]

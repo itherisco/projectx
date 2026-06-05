@@ -301,9 +301,10 @@ impl WardenResponse {
 
 fn intent_to_action_type(intent: &str, target: &str) -> Option<ActionType> {
     match intent.to_lowercase().as_str() {
+        "cortex_action" => Some(ActionType::ModifyState), // Veto Gate action
         "heartbeat" => None,
-        "training_telemetry" => Some(ActionType::ModifyState),
-        "system_event" => Some(ActionType::ModifyState), // Memory pressure events
+        "training_telemetry" => Some(ActionType::ModifyState), // Memory pressure events
+        "system_event" => Some(ActionType::ModifyState),
         "execute_capability" | "execute" => Some(ActionType::Execute),
         "write_file" | "write" => Some(ActionType::WriteFile),
         "read_file" | "read" => Some(ActionType::ReadFile),
@@ -336,6 +337,33 @@ fn action_type_to_risk(action_type: &ActionType) -> RiskLevel {
 
 async fn handle_request(request: BrainRequest, kernel: Arc<ItherisDaemonKernel>) -> WardenResponse {
     let intent_lower = request.intent.to_lowercase();
+
+    // VETO GATE: Handle cortex_action intent - maps action_id to trusted physical actions
+    // VETO GATE: Handle cortex_action intent - maps action_id to trusted physical actions
+    if intent_lower == "cortex_action" {
+        let action_id = request
+            .params
+            .as_ref()
+            .and_then(|p| p.get("action_id"))
+            .and_then(|v| v.as_i64())
+            .map(|v| v as i32);
+
+        match action_id {
+            Some(id) => {
+                let cortex_action = crate::veto_gate::CortexAction { action_id: id };
+                let result = crate::veto_gate::process_cortex_action(cortex_action);
+                if result.success {
+                    return WardenResponse::sanctioned(serde_json::json!({
+                        "status": "executed",
+                        "message": result.message
+                    }));
+                } else {
+                    return WardenResponse::vetoed(&result.message);
+                }
+            }
+            None => return WardenResponse::vetoed("cortex_action requires action_id in params"),
+        }
+    }
 
     // Relay user messages and perception updates to Julia Brain
     if intent_lower == "user_message"

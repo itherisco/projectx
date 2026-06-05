@@ -27,6 +27,9 @@ using .MemoryCompaction
 include("../persistence/SQLiteMemory.jl")
 using .SQLiteMemory
 
+include("../runtime/ShadowEngine.jl")
+using .ShadowEngine
+
 # =============================================================================
 # Proactive Intelligence Integration - PatternDetector & ProactiveGoalEngine
 # =============================================================================
@@ -50,6 +53,14 @@ const BRAIN_ACTION_MAP = Dict{String, String}(
     "explore" => "list_processes",
     "rest" => "log_status",
     "communicate" => "log_status",
+)
+
+const ACTION_INDEX_MAP = Dict{String, Int}(
+    "observe_cpu" => 1,
+    "list_processes" => 2,
+    "garbage_collect" => 3,
+    "optimize_disk" => 4,
+    "log_status" => 5,
 )
 
 # =============================================================================
@@ -976,6 +987,8 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
             Dict("action" => "log_status", "reasoning" => "Failed to parse decision")
         end
 
+        capability_id = get(action_payload, "action", "log_status")
+
         # 5. METACOGNITIVE VETO CHECK - Evaluate before sending to Warden
         gate_result = _evaluate_metacognitive_veto(rt, action_payload)
         if !gate_result.passed && gate_result.veto !== nothing
@@ -989,8 +1002,12 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
             continue
         end
 
+        # --- SHADOW INJECTION (Non-Blocking) ---
+        primary_action_idx = get(ACTION_INDEX_MAP, capability_id, 5)
+        primary_latency_ms = 0.0  # Will be populated after IPC in run_single_cycle, use 0 here for run_cognitive_runtime
+        _maybe_spawn_shadow(rt, rt.next_state_buffer, primary_action_idx, primary_latency_ms)
+
 # 6. Send to Warden (Optimized IPC) - GUARDED FOR OFFLINE/SAFE MODE
-        capability_id = get(action_payload, "action", "log_status")
 
         offline_mode = get(ENV, "ITHERIS_OFFLINE_MODE", "0") in ["1", "true", "yes"] ||
                      get(ENV, "JULIA_OFFLINE", "0") in ["1", "true"] ||
@@ -1038,10 +1055,7 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
             # 2. Record major GC timestamp for cooldown tracking
             rt._time_of_last_major_gc = time()
 
-            # 3. Direct hit to glibc to instantly collapse unmanaged BLAS/C arrays
-            ccall(:jl_malloc_trim, Cvoid, (Cint,), 0)
-
-            # 4. Trigger async stratified compaction during GC cooldown window
+            # 3. Trigger async stratified compaction during GC cooldown window
             _stratified_cleanup_async(rt)
 
             rt.cycle_count = 0 # Reset the counter
@@ -1112,9 +1126,13 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
         GC.gc(false)
         return rt
     end
-    
-    # 6. Send to Warden (Optimized IPC) - GUARDED FOR OFFLINE/SAFE MODE
+
+    # --- SHADOW INJECTION (Non-Blocking) ---
     capability_id = get(action_payload, "action", "log_status")
+    primary_action_idx = get(ACTION_INDEX_MAP, capability_id, 5)
+    _maybe_spawn_shadow(rt, rt.next_state_buffer, primary_action_idx, 0.0)
+
+    # 6. Send to Warden (Optimized IPC) - GUARDED FOR OFFLINE/SAFE MODE
 
     # Offline mode guard: skip IPC if Warden integration is disabled
     offline_mode = get(ENV, "ITHERIS_OFFLINE_MODE", "0") in ["1", "true", "yes"] ||
@@ -1163,10 +1181,7 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
         # 2. Record major GC timestamp for cooldown tracking
         rt._time_of_last_major_gc = time()
 
-        # 3. Direct hit to glibc to instantly collapse unmanaged BLAS/C arrays
-        ccall(:jl_malloc_trim, Cvoid, (Cint,), 0)
-
-        # 4. Trigger async stratified compaction during GC cooldown window
+        # 3. Trigger async stratified compaction during GC cooldown window
         _stratified_cleanup_async(rt)
 
         rt.cycle_count = 0 # Reset the counter
@@ -1210,12 +1225,44 @@ function _stratified_cleanup_async(rt::RuntimeState)
     return nothing
 end
 
+"""
+    _maybe_spawn_shadow(rt::RuntimeState, input_vector::Vector{Float32}, primary_action_idx::Int, primary_latency_ms::Float64)
+
+Inject shadow evaluation into a separate OS-level thread if the shadow engine is active.
+Uses Threads.@spawn for true parallel isolation to preserve <1ms latency threshold.
+Non-blocking: returns immediately after spawning.
+"""
+function _maybe_spawn_shadow(rt::RuntimeState, input_vector::Vector{Float32}, primary_action_idx::Int, primary_latency_ms::Float64)
+    if !ShadowEngine.is_active()
+        return nothing
+    end
+
+    # Deep copy isolation prevents shared state mutation
+    isolated_signal = deepcopy(input_vector)
+
+    Threads.@spawn begin
+        try
+            ShadowEngine.evaluate_cycle(
+                isolated_signal,
+                primary_action_idx,
+                primary_latency_ms
+            )
+        catch e
+            @error "[ShadowEngine] Async thread panic" exception=(e, catch_backtrace())
+        end
+    end
+
+    return nothing
+end
+
 function stop_runtime!(rt::RuntimeState)
     @info "🛑 [BOOT] Stopping cognitive runtime..."
     rt.is_active = false
     if rt.proactive_engine !== nothing
         Proactive.stop_engine(rt.proactive_engine)
     end
+    # Stop ShadowEngine divergence logger
+    ShadowEngine.stop_divergence_logger!()
 end
 
 export RuntimeState, create_runtime_state, run_cognitive_runtime, run_single_cycle!, stop_runtime!, should_trigger_evolution, _stratified_cleanup_async

@@ -132,6 +132,7 @@ use chrono::Utc;
 use itheris::grpc::{start_grpc_server, WardenServiceState};
 use itheris::hardware;
 use itheris::kernel;
+use itheris::security::is_safe_lan_ip;
 use itheris::secure_boot;
 // NOTE: start_action_listener and start_bridge_server removed - their functionality
 // is now handled by start_ipc_server() in ipc_server.rs with the correct protocol format.
@@ -148,7 +149,7 @@ use kernel::{ActionType, ApprovalResult, ItherisDaemonKernel, KernelAction, Kern
 use secure_boot::{BootStageResult, SecureBootManager};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -1583,21 +1584,15 @@ impl ItherisDaemon {
                                           }
 
 let ip_bytes = ip_u32.to_le_bytes();
-                                          let ip_str = format!(
-                                              "{}.{}.{}.{}",
-                                              ip_bytes[0], ip_bytes[1], ip_bytes[2], ip_bytes[3]
-                                          );
+                                           let ip_str = format!(
+                                               "{}.{}.{}.{}",
+                                               ip_bytes[0], ip_bytes[1], ip_bytes[2], ip_bytes[3]
+                                           );
 
-                                          // Check if non-local (not localhost or RFC1918 private ranges)
-                                          // RFC1918: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16
-                                          let is_localhost = ip_bytes[0] == 127;
-                                          let is_rfc1918 = ip_bytes[0] == 10
-                                              || (ip_bytes[0] == 172 && ip_bytes[1] >= 16 && ip_bytes[1] <= 31)
-                                              || (ip_bytes[0] == 192 && ip_bytes[1] == 168);
-
-                                         // Skip localhost (127.0.0.1) and RFC1918 private ranges
-                                         // Only block truly external connections
-                                         if !is_localhost && !is_rfc1918 {
+                                           // Check if safe LAN IP (localhost or RFC1918 private ranges)
+                                           // Uses whitelist::is_safe_lan_ip for consistent policy
+                                           let ip_addr = Ipv4Addr::new(ip_bytes[0], ip_bytes[1], ip_bytes[2], ip_bytes[3]);
+                                           if !is_safe_lan_ip(IpAddr::V4(ip_addr)) {
                                              error!("🚨 SECURITY VIOLATION: Julia Cortex attempting non-local connection to {}:{}", ip_str, port);
                                              error!(
                                                  "   Issuing SIGKILL to enforce local-only policy"
@@ -1770,7 +1765,7 @@ async fn start_http_server(
         routing::{get, post},
         Json, Router,
     };
-    use std::net::SocketAddr;
+use std::net::SocketAddr;
     use std::time::Duration;
     use tower_http::compression::CompressionLayer;
     use tower_http::timeout::TimeoutLayer;

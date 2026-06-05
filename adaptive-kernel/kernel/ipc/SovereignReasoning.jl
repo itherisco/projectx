@@ -20,7 +20,18 @@ using JSON3
 using JSON
 using Dates
 using Base.Threads
-using JLD2
+
+const JLD2_AVAILABLE = try
+    using JLD2
+    true
+catch
+    false
+end
+
+if JLD2_AVAILABLE
+    using .JLD2
+end
+
 include(joinpath(@__DIR__, "SocketConnector.jl"))
 using .SocketConnector
 include(joinpath(@__DIR__, "..", "..", "cognition", "security", "InputSanitizer.jl"))

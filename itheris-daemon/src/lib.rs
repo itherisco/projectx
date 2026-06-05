@@ -87,6 +87,7 @@ pub mod voice;
 pub mod voice_service; // STT/TTS voice integration service
 pub mod warden;
 pub mod zmq_server; // ZeroMQ server for GUI communication // Capability modules (subprocess_manager, recon)
+pub mod veto_gate; // Cryptographic Action Manifest - Trusted execution for physical devices
 
 // Re-export orchestrator types
 pub use bridge_protocol::{BridgeAction, BridgeResult, LegoManifest};
@@ -127,6 +128,9 @@ pub use rbac::{Permission, RbacError, RbacManager, Role};
 
 // Re-export voice service function
 pub use voice_service::start_voice_service;
+
+// Re-export veto gate types for physical device control
+pub use veto_gate::{CortexAction, DeviceEndpoint, ActionResult};
 
 // Utility functions
 pub async fn is_port_available(port: u16) -> bool {

@@ -105,6 +105,82 @@ end
 
 install_signal_handlers()
 
+# ==============================================================================
+# Phase 1.5: Thread Pool Verification & ShadowEngine Initialization
+# ==============================================================================
+
+"""
+    verify_thread_pool()
+
+Verify Julia is running with multiple threads. Critical for ShadowEngine isolation.
+Returns true if at least 2 threads are available.
+"""
+function verify_thread_pool()
+    nthreads = Threads.nthreads()
+    if nthreads < 2
+        @warn "[THREADS] Only $nthreads thread(s) available. ShadowEngine requires --threads=2 for zero-impact execution."
+        return false
+    else
+        @info "[THREADS] Thread pool verified: $nthreads threads available (ShadowEngine isolation ready)"
+        return true
+    end
+end
+
+"""
+    init_shadow_engine_if_enabled()
+
+Initialize ShadowEngine for canary deployment if checkpoint artifacts exist.
+Enables live telemetry comparison with primary inference.
+"""
+function init_shadow_engine_if_enabled()
+    # Checkpoints are at project root level, not adaptive-kernel level
+    checkpoint_path = joinpath(@__DIR__, "..", "assets", "checkpoints", "v1_0_0_stable")
+    checkpoint_path = abspath(checkpoint_path)
+    
+    if isdir(checkpoint_path) && isfile(joinpath(checkpoint_path, "best_brain.json"))
+        try
+            success = ShadowEngine.init_shadow_engine!(checkpoint_path)
+            if success
+                @info "[SHADOW] ShadowEngine initialized - ready for canary deployment"
+            else
+                @warn "[SHADOW] ShadowEngine initialization failed (no valid checkpoint)"
+            end
+        catch e
+            @warn "[SHADOW] ShadowEngine initialization failed (non-fatal)" error=e
+        end
+    else
+        @info "[SHADOW] No v1_0_0_stable checkpoint found - shadow execution disabled"
+    end
+end
+
+"""
+    monitor_shadow_telemetry()
+
+Lightweight heartbeat to print shadow telemetry every 10 cycles.
+Safe to call from anywhere - uses atomic reads without locks.
+"""
+function monitor_shadow_telemetry()
+    if !isdefined(Main, :ShadowEngine)
+        return
+    end
+    
+    cycles = ShadowEngine.SHADOW_CYCLE_COUNT[]
+    agreements = ShadowEngine.SHADOW_AGREEMENT_COUNT[]
+    failures = ShadowEngine.SHADOW_FAILURES[]
+    
+    if cycles > 0 && cycles % 10 == 0
+        agreement_rate = (agreements / cycles) * 100
+        @info "[SHADOW TELEMETRY] Cycles: $cycles | Agreement: $(round(agreement_rate, digits=2))% | Failures: $failures"
+        
+        if cycles >= 100 && agreement_rate >= 95.0
+            @info "[SYSTEM] PROMOTION CRITERIA MET. Manual switchover authorized."
+        end
+    end
+end
+
+# Verify thread pool early (required for ShadowEngine isolation)
+verify_thread_pool()
+
 # Set offline mode BEFORE loading Pkg to prevent manifest writes during activation
 # This prevents IOError on read-only filesystem for manifest_usage.toml.pid
 ENV["JULIA_OFFLINE"] = "true"
@@ -317,6 +393,10 @@ safe_include("VectorMemory", "ipc/VectorMemory.jl")
 safe_include("CognitiveRuntime", "src/CognitiveRuntime.jl")
 safe_include("VoiceCapability", "capabilities/VoiceCapability.jl")  # Local voice integration
 safe_include("SemanticMemory", "memory/SemanticMemory.jl")  # Integrated semantic memory with RAG
+
+# Shadow Engine for canary deployment (Phase 3)
+safe_include("ShadowEngine", "runtime/ShadowEngine.jl")
+using .ShadowEngine
 
 # Proactive modules are already loaded in CognitiveRuntime - no duplicate loading needed
 # The Proactive engine is integrated at the RuntimeState level
@@ -539,6 +619,9 @@ function integrated_main()
     end
       
     runtime_state = CognitiveRuntime.create_runtime_state()
+
+    # Initialize ShadowEngine for canary deployment (Phase 3)
+    init_shadow_engine_if_enabled()
 
     # Step 1: Initialize persistent socket state for connection caching
     socket_state = SocketConnector.SocketState()
@@ -829,6 +912,9 @@ try
             catch e
                 @debug "Telemetry broadcast failed - warden might be busy" error=e
             end
+
+            # 3. SHADOW TELEMETRY MONITOR - Print every 10 cycles
+            monitor_shadow_telemetry()
 
             # Metabolic Governor: Dynamic memory check and throttling
             metabolic_governor()
