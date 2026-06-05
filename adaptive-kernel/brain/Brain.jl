@@ -20,7 +20,7 @@ const ALLOWED_HOSTS = r"^(localhost|127\.0\.0\.1|::1|0\.0\.0\.0)$"
 
 # Try to import ITHERISCore for advanced capabilities
 # Note: Include and using must be at top level in Julia (cannot be in try/catch)
-include(joinpath(@__DIR__, "..", "brain", "itheris_core", "itheris_core_v2.jl"))
+include(joinpath(@__DIR__, "itheris_core", "itheris_core_v2.jl"))
 using .ITHERISCore
 
 const _HAVE_ITHERISCORE = true

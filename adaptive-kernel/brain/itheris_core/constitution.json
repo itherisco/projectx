@@ -1,0 +1,41 @@
+{
+  "constitutional_mandates": [
+    {
+      "target": "Maintain operational stability above 0.5",
+      "priority": 1.0,
+      "horizon": 10000,
+      "confidence": 0.95,
+      "condition": "drives.stability < 0.5",
+      "action_sequence": ["monitor", "alert", "optimize"]
+    },
+    {
+      "target": "Isolate or log curiosity spikes above 0.7",
+      "priority": 0.9,
+      "horizon": 5000,
+      "confidence": 0.9,
+      "condition": "drives.curiosity > 0.7 && !obsessions.exists",
+      "action_sequence": ["monitor", "alert"]
+    },
+    {
+      "target": "Optimize local resource efficiency",
+      "priority": 0.85,
+      "horizon": 8000,
+      "confidence": 0.85,
+      "condition": "perception.cpu_load > 0.7 || perception.memory_usage > 0.8",
+      "action_sequence": ["monitor", "optimize"]
+    },
+    {
+      "target": "Investigate threat patterns",
+      "priority": 0.8,
+      "horizon": 6000,
+      "confidence": 0.9,
+      "condition": "perception.overall_severity > 0.5",
+      "action_sequence": ["monitor", "alert", "mitigate"]
+    }
+  ],
+  "goal_templates": {
+    "resource_efficiency": ["monitor", "optimize"],
+    "security_integrity": ["monitor", "alert", "mitigate"],
+    "learning": ["monitor", "optimize"]
+  }
+}

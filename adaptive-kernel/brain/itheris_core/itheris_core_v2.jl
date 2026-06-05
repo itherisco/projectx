@@ -1415,4 +1415,77 @@ end
 
 simple_hash(dict::Dict)::UInt = (h = zero(UInt); for (k, v) in dict; h = hash(k, hash(v, h)); end; h)
 
+# ============================================================================
+# NORTH STAR - Constitutional MetaGoal Initialization
+# ============================================================================
+
+"""
+    seed_north_star!(brain::BrainCore)
+
+Hardcode core constitutional mandates into MetaGoal[]. These serve as the system's
+high-level directives that guide autonomous sub-task generation.
+"""
+function seed_north_star!(brain::BrainCore)
+    # Goal 1: Maintain operational stability above 0.5
+    push!(brain.memory.meta_goals, MetaGoal(
+        "Maintain operational stability above 0.5",
+        1.0f0,  # priority
+        10000,  # horizon
+        0.95f0, # confidence
+        Obsession[]
+    ))
+    
+    # Goal 2: Isolate/log curiosity spikes above 0.7
+    push!(brain.memory.meta_goals, MetaGoal(
+        "Isolate or log curiosity spikes above 0.7",
+        0.9f0,
+        5000,
+        0.9f0,
+        Obsession[]
+    ))
+    
+    # Goal 3: Optimize local resource efficiency
+    push!(brain.memory.meta_goals, MetaGoal(
+        "Optimize local resource efficiency",
+        0.85f0,
+        8000,
+        0.85f0,
+        Obsession[]
+    ))
+    
+    # Goal 4: Investigate threat patterns
+    push!(brain.memory.meta_goals, MetaGoal(
+        "Investigate threat patterns",
+        0.8f0,
+        6000,
+        0.9f0,
+        Obsession[]
+    ))
+    
+    @info "🎯 Seeded $(length(brain.memory.meta_goals)) North Star MetaGoals"
+end
+
+"""
+    load_constitution!(brain::BrainCore, path::String)
+
+Load constitutional mandates from a JSON configuration file.
+Note: Requires JSON3 to be loaded in the calling scope.
+"""
+function load_constitution!(brain::BrainCore, path::String)
+    if isfile(path)
+        # Lazy load JSON3 only when needed (caller must have JSON3 available)
+        mandates = JSON3.read(read(path, String), Dict)["constitutional_mandates"]
+        for m in mandates
+            push!(brain.memory.meta_goals, MetaGoal(
+                m["target"],
+                Float32(m["priority"]),
+                Int(m["horizon"]),
+                Float32(m["confidence"]),
+                Obsession[]
+            ))
+        end
+        @info "Loaded $(length(mandates)) constitutional mandates from $path"
+    end
+end
+
 end # module ITHERISCore

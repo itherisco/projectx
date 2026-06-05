@@ -45,42 +45,17 @@ const HAS_MODULE_PROPOSAL = isdefined(@__MODULE__, :ModuleProposal)
 const HAS_SAFETY_VERIFIER = isdefined(@__MODULE__, :SafetyVerifier)
 const HAS_SANDBOX_RUNNER = isdefined(@__MODULE__, :SandboxRunner)
 
-if !HAS_MODULE_PROPOSAL
-    try
-        using Main: ModuleProposal
-    catch e
-        @warn "EvolutionFederationBridge: ModuleProposal not available (standalone mode)" error=e
-    end
-end
+# ModuleProposal is loaded via Base.include at Main scope in async evolution worker
+# Reference: EvolutionAgent.maybe_propose_modification! loads it dynamically
 
-if !HAS_SAFETY_VERIFIER
-    try
-        using Main: SafetyVerifier
-    catch e
-        @warn "EvolutionFederationBridge: SafetyVerifier not available" error=e
-    end
-end
+# SafetyVerifier is loaded via Base.include at Main scope in async evolution worker
+# Reference: EvolutionAgent.maybe_propose_modification! loads it dynamically
 
-if !HAS_SANDBOX_RUNNER
-    try
-        using Main: SandboxRunner
-        @info "EvolutionFederationBridge: SandboxRunner loaded"
-    catch e
-        @warn "EvolutionFederationBridge: SandboxRunner not available" error=e
-    end
-end
+# SandboxRunner is loaded via Base.include at Main scope in async evolution worker
+# Reference: EvolutionAgent.maybe_propose_modification! loads it dynamically
 
-# Import federation module (optional)
+# Import federation module (loaded dynamically when needed via Base.include in federation worker)
 const HAS_FEDERATION = isdefined(@__MODULE__, :FederatedIntelligence)
-if !HAS_FEDERATION
-    try
-        # Load FederatedIntelligence at Main scope for standalone mode
-        include(joinpath(@__DIR__, "..", "cognition", "oneiric", "FederatedIntelligence.jl"))
-        @info "EvolutionFederationBridge: FederatedIntelligence module loaded"
-    catch e
-        @warn "EvolutionFederationBridge: FederatedIntelligence not available" error=e
-    end
-end
 
 export
     # Types
