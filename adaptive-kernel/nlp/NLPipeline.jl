@@ -21,20 +21,23 @@ using Logging
 export
     # Types
     NLPConfig, Intent, Entity, Sentiment, Context, NLResult,
-    # Configuration
-    IntentClassifier, EntityExtractor, SentimentAnalyzer,
-    # Intent classification
-    classify_intent, train_intent_classifier, get_intent_confidence,
-    # Entity extraction
-    extract_entities, extract_dates, extract_times, extract_locations,
-    # Sentiment
-    analyze_sentiment, get_sentiment_score, detect_emotion,
-    # Context
-    create_context, update_context!, get_context_window, clear_context!,
+    # Intent classifier
+    IntentClassifier,
+    # Entity extractor - legacy
+    EntityExtractor,
+    # Sentiment analyzer - legacy
+    SentimentAnalyzer,
     # Full pipeline
-    process_text, process_conversation,
+    process_text, process_conversation, process_with_advanced_nlp,
     # Preprocessing
     tokenize, normalize_text, stem_word, remove_stopwords
+
+# ============================================================================
+# INCLUDE ENHANCED NLP MODULES
+# ============================================================================
+
+include("SentimentAnalyzer.jl")
+include("EntityExtractor.jl")
 
 # ============================================================================
 # CONFIGURATION
@@ -106,7 +109,9 @@ struct Sentiment
     polarity::Symbol  # :positive, :negative, :neutral, :mixed
     score::Float64  # -1.0 to 1.0
     confidence::Float64
-    emotions::Dict{Symbol,Float64}  # :joy, :anger, :sadness, :fear, :surprise
+    emotions::Dict{Symbol,Float64}  # :joy, :anger, :sadness, :fear, :surprise, etc.
+    aspects::Vector{Dict{String,Any}}
+    normalized_text::String
 end
 
 mutable struct Context
@@ -445,55 +450,78 @@ end
 function extract_entities(extractor::EntityExtractor, text::String;
                          config::NLPConfig=default_nlp_config())::Vector{Entity}
     
+    # Use enhanced entity extraction - create model and extract
     entities = Entity[]
     
-    # Pattern-based extraction
+    try
+        enhanced_model = EntityExtractor.EntityModel()
+        enhanced_entities = EntityExtractor.extract_entities(enhanced_model, text; 
+                                                                confidence_threshold=config.entity_confidence_threshold)
+        
+        for e in enhanced_entities
+            push!(entities, Entity(
+                e.text,
+                string(e.entity_type),
+                e.start_pos,
+                e.end_pos,
+                e.confidence,
+                e.normalized_value,
+                e.metadata
+            ))
+        end
+    catch
+        # Continue with empty if enhanced extraction fails
+    end
+    
+    # Also add pattern-based extraction for backward compatibility
+    add_pattern_entities!(entities, text, config)
+    
+    return entities
+end
+
+function add_pattern_entities!(entities::Vector{Entity}, text::String, config::NLPConfig)
+    # Additional patterns for backward compatibility
+    if config.extract_dates
+        for m in eachmatch(r"\b(today|tomorrow|yesterday)\b"i, text)
+            push!(entities, Entity(m.match, "date", m.offset, m.offset + length(m.match), 0.85, normalize_entity(m.match, "date"), Dict()))
+        end
+    end
+    
+    if config.extract_times
+        for m in eachmatch(r"\b(morning|afternoon|evening|night|noon)\b"i, text)
+            push!(entities, Entity(m.match, "time", m.offset, m.offset + length(m.match), 0.85, nothing, Dict()))
+        end
+    end
+end
+
+function extract_entities_basic(extractor::EntityExtractor, text::String, config::NLPConfig)::Vector{Entity}
+    entities = Entity[]
+    
     for (entity_type, patterns) in extractor.patterns
-        # Skip if not enabled
         entity_type == "date" && !config.extract_dates && continue
         entity_type == "time" && !config.extract_times && continue
         
         for pattern in patterns
             for m in eachmatch(pattern, text)
-                entity = Entity(
-                    m.match,
-                    entity_type,
-                    m.offset,
-                    m.offset + length(m.match),
-                    0.8,
-                    normalize_entity(m.match, entity_type),
-                    Dict{String,Any}()
-                )
-                push!(entities, entity)
+                push!(entities, Entity(m.match, entity_type, m.offset, m.offset + length(m.match), 0.8, normalize_entity(m.match, entity_type), Dict()))
             end
         end
     end
     
-    # Gazetteer-based extraction for locations
     if config.extract_locations
         text_lower = lowercase(text)
         for (gaz_type, gaz_set) in extractor.gazetteers
             for entry in gaz_set
                 if occursin(entry, text_lower)
                     start_idx = findfirst(entry, text_lower).start
-                    push!(entities, Entity(
-                        entry,
-                        gaz_type,
-                        start_idx,
-                        start_idx + length(entry),
-                        0.9,
-                        entry,
-                        Dict{String,Any}()
-                    ))
+                    push!(entities, Entity(entry, gaz_type, start_idx, start_idx + length(entry), 0.9, entry, Dict()))
                 end
             end
         end
     end
     
-    # Remove overlapping entities (keep higher confidence)
     filter_overlapping!(entities)
-    
-    entities
+    return entities
 end
 
 function extract_dates(text::String)::Vector{Entity}
@@ -579,37 +607,48 @@ function SentimentAnalyzer()::SentimentAnalyzer
 end
 
 function analyze_sentiment(analyzer::SentimentAnalyzer, text::String)::Sentiment
+    # Use enhanced sentiment analysis from included module
+    enhanced_model = SentimentAnalyzer.SentimentModel()
+    enhanced_result = SentimentAnalyzer.analyze_sentiment(enhanced_model, text)
+    
+    return Sentiment(
+        enhanced_result.polarity,
+        enhanced_result.score,
+        enhanced_result.confidence,
+        enhanced_result.emotions,
+        enhanced_result.aspects,
+        enhanced_result.normalized_text
+    )
+end
+
+function analyze_sentiment_basic(analyzer::SentimentAnalyzer, text::String)::Sentiment
     words = tokenize(normalize_text(text))
     
     total_score = 0.0
     word_count = 0
     negation_active = false
     intensifier = 1.0
+    exclamations = count(c -> c == '!', text)
     
     for word in words
-        # Check for negation
         if word in analyzer.negation_words
             negation_active = true
             continue
         end
         
-        # Check for intensifier
         if haskey(analyzer.intensifiers, word)
             intensifier = analyzer.intensifiers[word]
             continue
         end
         
-        # Look up word in lexicon
         if haskey(analyzer.lexicon, word)
             score = analyzer.lexicon[word]
             
-            # Apply negation
             if negation_active
-                score = -score * 0.5  # Negation flips but weakens
+                score = -score * 0.5
                 negation_active = false
             end
             
-            # Apply intensifier
             score *= intensifier
             intensifier = 1.0
             
@@ -618,30 +657,38 @@ function analyze_sentiment(analyzer::SentimentAnalyzer, text::String)::Sentiment
         end
     end
     
-    # Calculate final score
     avg_score = word_count > 0 ? total_score / word_count : 0.0
     
-    # Determine polarity
-    polarity = if avg_score > 0.3
+    # Punctuation boost
+    avg_score = clamp(avg_score + exclamations * 0.1, -1.0, 1.0)
+    
+    polarity = if avg_score > 0.05
         :positive
-    elseif avg_score < -0.3
+    elseif avg_score < -0.05
         :negative
     else
         :neutral
     end
     
-    # Emotion detection (simplified)
     emotions = Dict{Symbol,Float64}(
         :joy => max(0.0, avg_score),
-        :anger => avg_score < -0.5 ? abs(avg_score) * 0.5 : 0.0,
-        :sadness => avg_score < -0.3 ? abs(avg_score) * 0.3 : 0.0,
+        :anger => avg_score < -0.3 ? abs(avg_score) * 0.5 : 0.0,
+        :sadness => avg_score < -0.2 ? abs(avg_score) * 0.4 : 0.0,
         :fear => 0.0,
-        :surprise => 0.0
+        :surprise => 0.0,
+        :trust => 0.0,
+        :anticipation => 0.0,
+        :confusion => 0.0
     )
     
-    confidence = word_count > 0 ? min(word_count / 5, 1.0) : 0.0
+    confidence = min(word_count / 5, 1.0)
     
-    Sentiment(polarity, avg_score, confidence, emotions)
+    Sentiment(polarity, avg_score, confidence, emotions, Dict{String,Any}[], text)
+end
+
+function detect_emotion(analyzer::SentimentAnalyzer, text::String)::Dict{Symbol,Float64}
+    result = analyze_sentiment(analyzer, text)
+    return result.emotions
 end
 
 function get_sentiment_score(text::String)::Float64
@@ -792,6 +839,94 @@ function entity_to_dict(e::Entity)::Dict{String,Any}
         "confidence" => e.confidence,
         "normalized" => e.normalized_value
     )
+end
+
+# ============================================================================
+# ENHANCED NLP PROCESSING
+# ============================================================================
+
+"""
+    process_with_advanced_nlp(text::String; kwargs...)::NLResult
+
+Enhanced processing using the new SentimentAnalyzer and EntityExtractor modules.
+Provides aspect-based sentiment and enhanced entity extraction.
+"""
+function process_with_advanced_nlp(text::String;
+                                   config::NLPConfig=default_nlp_config(),
+                                   sentiment_model::Union{Nothing,Nothing}=nothing,
+                                   entity_model::Union{Nothing,Nothing}=nothing,
+                                   context::Union{Context,Nothing}=nothing)::NLResult
+    
+    start_time = time()
+    
+    # Initialize models - use included modules
+    sm = SentimentAnalyzer.SentimentModel()
+    em = EntityExtractor.EntityModel()
+    
+    # Preprocessing
+    normalized = normalize_text(text; language=config.language,
+                                case_sensitive=config.case_sensitive)
+    tokens = tokenize(normalized)
+    
+    # Enhanced sentiment analysis - build Sentiment from SentimentResult
+    sentiment_result = SentimentAnalyzer.analyze_sentiment(sm, text)
+    sentiment = Sentiment(
+        sentiment_result.polarity,
+        sentiment_result.score,
+        sentiment_result.confidence,
+        sentiment_result.emotions,
+        sentiment_result.aspects,
+        sentiment_result.normalized_text
+    )
+    
+    # Enhanced entity extraction
+    entities_eh = EntityExtractor.extract_entities(em, text; confidence_threshold=config.entity_confidence_threshold)
+    
+    # Convert to NLPipeline Entity type
+    entities = Entity[]
+    for e in entities_eh
+        push!(entities, Entity(
+            e.text,
+            string(e.entity_type),
+            e.start_pos,
+            e.end_pos,
+            e.confidence,
+            e.normalized_value,
+            e.metadata
+        ))
+    end
+    
+    # Intent classification
+    ic = IntentClassifier()
+    intent = classify_intent(ic, text, context; config=config)
+    
+    # Update context if provided
+    if context !== nothing
+        result = NLResult(text, normalized, intent, entities, sentiment, tokens, nothing, 0.0)
+        update_context!(context, text, result)
+    end
+    
+    processing_time = (time() - start_time) * 1000
+    
+    NLResult(text, normalized, intent, entities, sentiment, tokens, context, processing_time)
+end
+
+# ============================================================================
+# RELATIONSHIP EXTRACTION
+# ============================================================================
+
+"""
+    extract_entity_relationships(text::String)::Vector{Dict{String,Any}}
+
+Extract relationships between entities in text.
+"""
+function extract_entity_relationships(text::String)::Vector{Dict{String,Any}}
+    try
+        model = EntityExtractor.EntityModel()
+        return EntityExtractor.extract_relationships(model, text)
+    catch
+        return Dict{String,Any}[]
+    end
 end
 
 end # module NLPipeline

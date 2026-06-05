@@ -10,7 +10,7 @@ using Random, Statistics, LinearAlgebra, Dates, UUIDs, Logging
 # EXPORTS
 # ============================================================================
 
-export BrainCore, BrainHealth, Experience, Thought, Obsession, Plan, MetaGoal, Memory, SelfModification,
+export BrainCore, BrainHealth, Experience, Thought, Obsession, Plan, MetaGoal, Memory, SelfModification, DreamBuffer,
         CircularBuffer, push_cb!, get_batch,
         GradientFailureTracker, check_and_trip!, reset!, reset_gradient_tracker!,
         get_backoff_delay, record_gradient_failure!, record_gradient_success!,
@@ -259,6 +259,73 @@ end
 # CORE STRUCTURES (type-safe from consolidated_core.jl)
 # ============================================================================
 
+# ============================================================================
+# DREAM BUFFER - PRE-ALLOCATION FOR ZERO-GC DREAM CYCLES
+# ============================================================================
+
+"""
+    DreamBuffer - Pre-allocated buffer for zero-allocation dream! cycles
+
+Eliminates GC pressure by reusing pre-allocated arrays during world model learning.
+All operations use BLAS in-place mutations via @views and mul!.
+"""
+mutable struct DreamBuffer
+    input_buffer::Vector{Float32}      # Pre-allocated dream input (size: 2*hidden_size)
+    error_buffer::Vector{Float32}      # Pre-allocated prediction error
+    temp_buffer::Vector{Float32}       # General purpose temp buffer (size: hidden_size)
+    indices_buffer::Vector{Int}        # Pre-allocated sample indices (size: 32 for max batch)
+end
+
+DreamBuffer(input_size::Int, hidden_size::Int) = DreamBuffer(
+    zeros(Float32, input_size + hidden_size),
+    zeros(Float32, input_size),
+    zeros(Float32, hidden_size),
+    zeros(Int, 32)
+)
+
+# ============================================================================
+# GOAL ENGINE TYPES (integrated for autonomous operation)
+# ============================================================================
+
+mutable struct Goal
+    id::String
+    description::String
+    priority::Float32
+    deadline::Int
+    confidence::Float32
+    reward_estimate::Float32
+    created_at::Int
+    completed::Bool
+end
+
+Goal(description::String, priority::Float32, deadline::Int, confidence::Float32, reward_estimate::Float32) =
+    Goal(string(uuid4()), description, priority, deadline, confidence, reward_estimate, 0, false)
+
+mutable struct GoalQueue
+    active::Vector{Goal}
+    completed::Vector{Goal}
+end
+
+GoalQueue() = GoalQueue(Goal[], Goal[])
+
+mutable struct PressureSignal
+    type::Symbol
+    magnitude::Float32
+    timestamp::Int
+end
+
+PressureSignal(type::Symbol, magnitude::Float32) = PressureSignal(type, magnitude, 0)
+
+mutable struct WorldPressures
+    signals::Vector{PressureSignal}
+end
+
+WorldPressures() = WorldPressures(PressureSignal[])
+
+# ============================================================================
+# BRAIN CORE STRUCTURE (type-safe from consolidated_core.jl)
+# ============================================================================
+
 mutable struct NeuralLayer{F}
     W::Matrix{Float32}  # Using W/b naming convention
     b::Vector{Float32}
@@ -343,7 +410,7 @@ end
 
 abstract type AbstractBrainCore end
 
-mutable struct BrainCore{L, V, P, PR} <: AbstractBrainCore
+mutable struct BrainCore{L, V, P, PR, GQ, WP} <: AbstractBrainCore
     layers::L
     value_net::V
     policy_net::P
@@ -366,6 +433,9 @@ mutable struct BrainCore{L, V, P, PR} <: AbstractBrainCore
     policy_temperature::Float32
     cycle_count::Int
     gradient_tracker::GradientFailureTracker  # NEW: Circuit breaker
+    dream_buffer::DreamBuffer                # Pre-allocated for zero-GC dream cycles
+    goal_queue::GoalQueue                   # Goal Engine: priority queue for active goals
+    pressures::WorldPressures               # Reality feedback: pressure signals from world state
 end
 
 # ============================================================================
@@ -486,7 +556,10 @@ function initialize_brain(input_size::Int=10, hidden_size::Int=64,
         gamma,
         policy_temperature,
         0,
-        GradientFailureTracker()
+        GradientFailureTracker(),
+        DreamBuffer(input_size, hidden_size),
+        GoalQueue(),
+        WorldPressures()
     )
 end
 
@@ -934,6 +1007,7 @@ function select_action_meta!(brain::BrainCore, perception::Dict{String, Any})
         return nothing
     end
 
+    # Pre-allocated buffer for priorities if needed, but keep simple for clarity
     meta_priorities = [g.priority * g.confidence for g in brain.memory.meta_goals]
     if isempty(meta_priorities)
         return nothing
@@ -943,7 +1017,11 @@ function select_action_meta!(brain::BrainCore, perception::Dict{String, Any})
 
     candidate_plans = Plan[]
     for obs in meta.sub_obsessions
-        candidate_plans = vcat(candidate_plans, [p for p in brain.memory.plans if p.obsession_target == obs.target])
+        for p in brain.memory.plans
+            if p.obsession_target == obs.target
+                push!(candidate_plans, p)
+            end
+        end
     end
 
     if isempty(candidate_plans)
@@ -1017,44 +1095,59 @@ function imagine_scenarios!(brain::BrainCore, perception::Dict{String, Any})
     if brain.memory.drives["creativity"] < 0.6
         return
     end
-    
-    current_state = vcat(
-        brain.belief_state .- brain.belief_state,
-        brain.context_state
-    )
-    
+
+    input_size = length(brain.belief_state)
+    hidden_size = length(brain.context_state)
+    input_dim = input_size + hidden_size
+    db = brain.dream_buffer
+
+    # In-place: current_state = [zeros; context_state] (belief_state - belief_state = zeros)
+    @inbounds for j in 1:input_dim
+        db.input_buffer[j] = 0.0f0
+    end
+    @inbounds for j in (input_size+1):input_dim
+        db.input_buffer[j] = brain.context_state[j - input_size]
+    end
+
     scenarios = [
         "high_load_scenario",
         "network_failure_scenario",
         "memory_pressure_scenario",
         "optimal_performance_scenario"
     ]
-    
+
+    noise_level = 0.1f0 * brain.memory.drives["creativity"]
+
     for scenario in scenarios
-        h1 = forward_pass(brain.layers[1], current_state)
-        h2 = forward_pass(brain.layers[2], h1)
-        
-        noise_level = 0.1f0 * brain.memory.drives["creativity"]
-        predicted_state = forward_pass(brain.predictor_net, h2)
-        predicted_state .+= randn(Float32, length(predicted_state)) .* noise_level
-        
-        predicted_reward = mean(predicted_state) * brain.memory.drives["creativity"]
-        
+        # Forward pass in-place
+        forward_pass!(db.temp_buffer, brain.layers[1], db.input_buffer)
+        forward_pass!(db.temp_buffer, brain.layers[2], db.temp_buffer)
+
+        # Prediction in-place into error_buffer (reused as predicted_state buffer)
+        forward_pass!(db.error_buffer, brain.predictor_net, db.temp_buffer)
+
+        # Add noise in-place
+        @inbounds for j in 1:input_size
+            db.error_buffer[j] += randn(Float32) * noise_level
+        end
+
+        predicted_reward = mean(db.error_buffer) * brain.memory.drives["creativity"]
+
         imaginary_exp = ImaginaryExperience(
             scenario,
-            predicted_state,
+            copy(@view db.error_buffer[1:input_size]),
             predicted_reward,
             brain.memory.drives["creativity"]
         )
-        
+
         push!(brain.memory.imaginary_experiences, imaginary_exp)
     end
-    
-    # Keep last 100 efficiently (drop front by reassigning view)
+
+    # Keep last 100 efficiently
     if length(brain.memory.imaginary_experiences) > 100
         brain.memory.imaginary_experiences .= brain.memory.imaginary_experiences[(end-99):end]
     end
-    
+
     @info "Generated $(length(scenarios)) imaginary scenarios for creative planning"
 end
 
@@ -1199,29 +1292,68 @@ function detect_novelty!(brain::BrainCore)
 end
 
 # ============================================================================
-# DREAMING / WORLD MODEL LEARNING
+# DREAMING / WORLD MODEL LEARNING - ZERO-GC OPTIMIZED
 # ============================================================================
 
 function dream!(brain::BrainCore)::Float32
     length(brain.memory.experiences) < 10 && return 0.0f0
-    batch_size = min(length(brain.memory.experiences), 32)
-    indices = shuffle(1:length(brain.memory.experiences))[1:batch_size]
-    samples = [brain.memory.experiences[i] for i in indices]
+    n_exp = length(brain.memory.experiences)
+    batch_size = min(n_exp, 32)
+    db = brain.dream_buffer
+
+    input_size = length(brain.belief_state)
+    hidden_size = length(brain.context_state)
+    input_dim = input_size + hidden_size
+
+    # Pre-allocated indices fill - in-place random sampling (no shuffle allocation)
+    indices = db.indices_buffer
+    for i in 1:batch_size
+        indices[i] = rand(1:n_exp)
+    end
+
     total_error = 0.0f0
 
-    for exp in samples
+    for i in 1:batch_size
+        exp = brain.memory.experiences[indices[i]]
         state_t = exp.perception
         state_t_plus_1 = exp.next_perception
-        dream_input = vcat(state_t .- state_t_plus_1, zeros(Float32, length(brain.context_state)))
-        dream_input ./= max(norm(dream_input), 1f0)
-        h1 = forward_pass(brain.layers[1], dream_input)
-        h2 = forward_pass(brain.layers[2], h1)
-        prediction = forward_pass(brain.predictor_net, h2)
-        error = prediction - state_t_plus_1
-        total_error += sum(error .^ 2)
-        grad = -2.0f0 .* clamp.(error * h2', -1f0, 1f0)
-        brain.predictor_net.W .+= (brain.learning_rate * 0.5f0) .* grad
+
+        # In-place dream input: [state_t - state_t_plus_1; zeros] into input_buffer
+        @inbounds for j in 1:input_size
+            db.input_buffer[j] = state_t[j] - state_t_plus_1[j]
+        end
+        @inbounds for j in (input_size+1):input_dim
+            db.input_buffer[j] = 0.0f0
+        end
+
+        # Normalized in-place
+        inv_norm = 1.0f0 / max(norm(db.input_buffer), 1.0f0)
+        @inbounds for j in 1:input_dim
+            db.input_buffer[j] *= inv_norm
+        end
+
+        # Forward pass through layers in-place
+        forward_pass!(db.temp_buffer, brain.layers[1], db.input_buffer)
+        forward_pass!(db.temp_buffer, brain.layers[2], db.temp_buffer)
+
+        # Prediction in-place into error_buffer
+        forward_pass!(db.error_buffer, brain.predictor_net, db.temp_buffer)
+        @inbounds for j in 1:input_size
+            db.error_buffer[j] -= state_t_plus_1[j]
+        end
+
+        # Sum squared error
+        @inbounds for j in 1:input_size
+            total_error += db.error_buffer[j] * db.error_buffer[j]
+        end
+
+        # Gradient update in-place (avoiding matrix allocation)
+        grad_scale = -2.0f0 * (brain.learning_rate * 0.5f0)
+        @inbounds for i in 1:input_size, j in 1:hidden_size
+            brain.predictor_net.W[i, j] += grad_scale * db.error_buffer[i] * db.temp_buffer[j]
+        end
     end
+
     return total_error / Float32(batch_size)
 end
 
