@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Instant;
 use uuid::Uuid;
 
@@ -230,7 +230,7 @@ pub struct SecureSessionManager {
     user_store: Arc<UserStore>,
     jwt_auth: Arc<JWTAuth>,
     session_version_counter: AtomicU64,
-    user_session_locks: DashMap<String, Arc<Mutex<()>>>,
+    user_session_locks: DashMap<String, Arc<parking_lot::Mutex<()>>>,
 }
 
 impl SecureSessionManager {
@@ -272,10 +272,10 @@ impl SecureSessionManager {
             .ok_or_else(|| SecureSessionError::InvalidToken("Missing jti in token".to_string()))
     }
 
-    fn get_user_lock(&self, user_id: &str) -> Arc<Mutex<()>> {
+    fn get_user_lock(&self, user_id: &str) -> Arc<parking_lot::Mutex<()>> {
         self.user_session_locks
             .entry(user_id.to_string())
-            .or_insert_with(|| Arc::new(Mutex::new(())))
+            .or_insert_with(|| Arc::new(parking_lot::Mutex::new(())))
             .clone()
     }
 
@@ -295,9 +295,7 @@ impl SecureSessionManager {
             .map_err(|e| SecureSessionError::Authentication(e.to_string()))?;
 
         let user_lock = self.get_user_lock(&user.id);
-        let _guard = user_lock
-            .lock()
-            .map_err(|_| SecureSessionError::LockPoisoned)?;
+        let _guard = user_lock.lock();
 
         let session_count = self
             .user_sessions
