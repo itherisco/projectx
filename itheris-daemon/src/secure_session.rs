@@ -656,7 +656,6 @@ impl SecureSessionManager {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::RwLock;
     use tempfile::TempDir;
 
     fn create_test_manager() -> (SecureSessionManager, TempDir) {
@@ -664,7 +663,7 @@ mod tests {
         let db_path = temp_dir.path().join("users.db");
         let conn = rusqlite::Connection::open(&db_path).unwrap();
         let user_store = Arc::new(UserStore {
-            conn: Arc::new(RwLock::new(conn)),
+            conn: Arc::new(parking_lot::RwLock::new(conn)),
             data_dir: temp_dir.path().to_path_buf(),
         });
         user_store.init_tables().unwrap();

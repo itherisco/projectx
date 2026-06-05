@@ -124,11 +124,11 @@ pub struct ShutdownManager {
     /// Shutdown notification channel
     notify_tx: broadcast::Sender<ShutdownSignal>,
     /// Pre-shutdown hooks
-    pre_hooks: Arc<RwLock<Vec<ShutdownHook>>>,
+    pre_hooks: Arc<parking_lot::RwLock<Vec<ShutdownHook>>>,
     /// Post-shutdown hooks
-    post_hooks: Arc<RwLock<Vec<ShutdownHook>>>,
+    post_hooks: Arc<parking_lot::RwLock<Vec<ShutdownHook>>>,
     /// Socket cleanup callback
-    socket_cleanup: Arc<RwLock<Option<Box<dyn Fn() + Send + Sync>>>>,
+    socket_cleanup: Arc<parking_lot::RwLock<Option<Box<dyn Fn() + Send + Sync>>>>,
 }
 
 impl ShutdownManager {
@@ -141,9 +141,9 @@ impl ShutdownManager {
             shutdown_requested: Arc::new(AtomicBool::new(false)),
             in_flight: Arc::new(AtomicU64::new(0)),
             notify_tx,
-            pre_hooks: Arc::new(RwLock::new(Vec::new())),
-            post_hooks: Arc::new(RwLock::new(Vec::new())),
-            socket_cleanup: Arc::new(RwLock::new(None)),
+            pre_hooks: Arc::new(parking_lot::RwLock::new(Vec::new())),
+            post_hooks: Arc::new(parking_lot::RwLock::new(Vec::new())),
+            socket_cleanup: Arc::new(parking_lot::RwLock::new(None)),
         }
     }
 
@@ -154,7 +154,7 @@ impl ShutdownManager {
         Fut: Future<Output = ()> + Send + 'static,
     {
         let boxed: ShutdownHook = Box::new(move || Box::pin(hook()));
-        self.pre_hooks.write().await.push(boxed);
+        self.pre_hooks.write().push(boxed);
     }
 
     /// Register a post-shutdown hook (runs after draining)
@@ -164,7 +164,7 @@ impl ShutdownManager {
         Fut: Future<Output = ()> + Send + 'static,
     {
         let boxed: ShutdownHook = Box::new(move || Box::pin(hook()));
-        self.post_hooks.write().await.push(boxed);
+        self.post_hooks.write().push(boxed);
     }
 
     /// Register socket cleanup callback
@@ -172,7 +172,7 @@ impl ShutdownManager {
     where
         F: Fn() + Send + Sync + 'static,
     {
-        *self.socket_cleanup.write().await = Some(Box::new(cleanup));
+        *self.socket_cleanup.write() = Some(Box::new(cleanup));
     }
 
     /// Start tracking an in-flight request
@@ -232,7 +232,7 @@ impl ShutdownManager {
 
         // Run pre-shutdown hooks
         let pre_hooks = {
-            let mut hooks = self.pre_hooks.write().await;
+            let mut hooks = self.pre_hooks.write();
             std::mem::take(&mut *hooks)
         };
 
@@ -241,7 +241,7 @@ impl ShutdownManager {
         }
 
         // Run socket cleanup
-        if let Some(cleanup) = self.socket_cleanup.read().await.as_ref() {
+        if let Some(cleanup) = self.socket_cleanup.read().as_ref() {
             cleanup();
         }
 
@@ -265,7 +265,7 @@ impl ShutdownManager {
 
         // Run post-shutdown hooks
         let post_hooks = {
-            let mut hooks = self.post_hooks.write().await;
+            let mut hooks = self.post_hooks.write();
             std::mem::take(&mut *hooks)
         };
 
