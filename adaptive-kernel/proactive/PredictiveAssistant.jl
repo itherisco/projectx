@@ -96,10 +96,6 @@ mutable struct PredictiveSuggestion
     )
 end
 
-const MAX_PREDICTIONS = 50
-const MAX_SUGGESTIONS = 30
-const MAX_PREPARATION_HISTORY = 100
-
 """
     AssistantState - State of the predictive assistant
 """
@@ -229,10 +225,6 @@ function integrate_patterns(as::AssistantState, pd::PatternDetectorState)::Vecto
                 if existing === nothing
                     push!(new_predictions, prediction)
                     push!(as.predictions, prediction)
-                    # Enforce memory bound - drop oldest predictions
-                    if length(as.predictions) > MAX_PREDICTIONS
-                        splice!(as.predictions, 1:length(as.predictions) - MAX_PREDICTIONS)
-                    end
                 end
             end
         end
@@ -296,11 +288,7 @@ function suggest_preparations(as::AssistantState)::Vector{PredictiveSuggestion}
             end
             
             push!(new_suggestions, suggestion)
-            # Enforce memory bound - drop oldest suggestions when limit reached
             push!(as.suggestions, suggestion)
-            if length(as.suggestions) > MAX_SUGGESTIONS
-                splice!(as.suggestions, 1:length(as.suggestions) - MAX_SUGGESTIONS)
-            end
         end
         
         new_suggestions
@@ -329,11 +317,6 @@ function prepare_resources(as::AssistantState, prediction_id::UUID)::Vector{Prep
                     "target" => action.target,
                     "timestamp" => string(now())
                 ))
-                
-                # Enforce memory bound on preparation history
-                if length(as.preparation_history) > MAX_PREPARATION_HISTORY
-                    splice!(as.preparation_history, 1:length(as.preparation_history) - MAX_PREPARATION_HISTORY)
-                end
             end
         end
         

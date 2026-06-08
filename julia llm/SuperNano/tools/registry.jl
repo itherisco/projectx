@@ -1,3 +1,4 @@
+"""
 # Tool Registry for SuperNano
 #
 # Defines available tools for the LLM to use:
@@ -13,8 +14,6 @@ export Tool, ToolRegistry, register_tool, execute_tool, list_tools
 export ToolResult, ToolError
 
 using JSON, HTTP
-
-in_offline_mode() = haskey(ENV, "JULIA_OFFLINE") || haskey(ENV, "ITHERIS_OFFLINE_MODE")
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 1. TOOL DEFINITIONS
@@ -112,16 +111,6 @@ end
 # ══════════════════════════════════════════════════════════════════════════════
 
 function web_search_handler(params::Dict)
-    if in_offline_mode()
-        query = get(params, "query", "")
-        return Dict(
-            "query" => query,
-            "error" => "Web search unavailable in offline mode",
-            "status" => "offline_blocked",
-            "hint" => "Set JULIA_OFFLINE=0 or unset ITHERIS_OFFLINE_MODE to enable web search",
-        )
-    end
-
     query = get(params, "query", "")
     max_results = get(params, "max_results", 5)
     
@@ -170,13 +159,9 @@ function extract_search_results(html::String, max_results::Int)
 end
 
 function create_web_search_tool()
-    description = in_offline_mode() ? 
-        "Search the web for current information. DISABLED in offline mode." :
-        "Search the web for current information. Use for facts, documentation, news."
-
     return Tool(
         :web_search,
-        description,
+        "Search the web for current information. Use for facts, documentation, news.",
         Dict(
             "type" => "object",
             "properties" => Dict(

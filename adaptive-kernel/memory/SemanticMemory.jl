@@ -655,85 +655,27 @@ end
 # ============================================================================
 
 """
-    get_memory_pressure() -> Float64
-
-Get current memory pressure as a fraction of total system memory.
-Returns value in [0.0, 1.0] where 1.0 means fully saturated.
-"""
-function get_memory_pressure()::Float64
-    try
-        total = Sys.total_memory()
-        used = total - Sys.free_memory()
-        return Float64(used) / Float64(total)
-    catch
-        return 0.5  # Default conservative estimate if memory stats unavailable
-    end
-end
-
-"""
     load_from_tombstone - Load episodes from the ring buffer tombstone
     
     This integrates with the 10M-thought episodic ring buffer.
-    Uses batch loading to prevent memory pressure during boot.
 """
 function load_from_tombstone(
     store::SemanticMemoryStore,
     tombstone_path::String;
-    max_to_load::Int = 10000,
-    batch_size::Int = 100,
-    max_memory_pressure::Float64 = 0.85
+    max_to_load::Int = 10000
 )::Int
     loaded = 0
     
     if isfile(tombstone_path)
         try
-            # Read tombstone file in batches to avoid memory pressure
+            # Read tombstone file (JSON lines format)
             open(tombstone_path, "r") do f
-                batch = String[]
                 for line in eachline(f)
                     if loaded >= max_to_load
                         break
                     end
                     
-                    # Accumulate in batch buffer
-                    push!(batch, line)
-                    
-                    # When batch is full, process all at once
-                    if length(batch) >= batch_size
-                        # Check memory pressure before processing batch
-                        pressure = get_memory_pressure()
-                        if pressure >= max_memory_pressure
-                            @warn "[TOMBSTONE] Memory pressure detected: $(round(pressure * 100, 1))% - limiting further loads"
-                            # Still process this batch but then stop
-                            for batch_line in batch
-                                if loaded >= max_to_load
-                                    break
-                                end
-                                episode = JSON.parse(batch_line)
-                                add_episode_from_dict!(store, episode)
-                                loaded += 1
-                            end
-                            break
-                        end
-                        
-                        for batch_line in batch
-                            if loaded >= max_to_load
-                                break
-                            end
-                            episode = JSON.parse(batch_line)
-                            add_episode_from_dict!(store, episode)
-                            loaded += 1
-                        end
-                        empty!(batch)
-                    end
-                end
-                
-                # Process remaining batch
-                for batch_line in batch
-                    if loaded >= max_to_load
-                        break
-                    end
-                    episode = JSON.parse(batch_line)
+                    episode = JSON.parse(line)
                     add_episode_from_dict!(store, episode)
                     loaded += 1
                 end
@@ -895,7 +837,6 @@ export
     load_from_tombstone,
     save_to_consolidated,
     get_memory_footprint,
-    get_memory_pressure,
     recall
 
 end # module

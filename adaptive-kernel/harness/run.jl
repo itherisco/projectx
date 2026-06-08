@@ -15,9 +15,6 @@ using .GoalLedger
 # Global registry (no UNSAFE_MODE - kernel sovereignty cannot be bypassed)
 const CAPABILITY_REGISTRY = Dict{String, Any}()
 
-# Module cache to avoid redefinition warnings
-const LOADED_CAPABILITY_MODULES = Dict{String, Module}()
-
 """
     load_registry(registry_file::String)
 Load capability metadata from JSON registry.
@@ -82,9 +79,9 @@ function execute_capability(cap_id::String, params::AbstractDict=Dict{String, An
         )
     end
     
-# Load capability module dynamically
+    # Load capability module dynamically
     cap_file = "capabilities/$cap_id.jl"
-
+    
     try
         if !isfile(cap_file)
             return Dict{String, Any}(
@@ -94,31 +91,25 @@ function execute_capability(cap_id::String, params::AbstractDict=Dict{String, An
                 "energy_cost" => 0.0f0
             )
         end
-
+        
+        # Include and execute
+        include(cap_file)
+        
         # Get the module name - try multiple conventions
-        # Convention 1: ObserveCPU (uppercase acronym parts)
+        # Convention 1: ObserveCPU (all caps after first letter)
+        module_name_v1 = titlecase(replace(cap_id, "_" => " ")) |> s -> replace(s, " " => "") |> s -> replace(s, r"([A-Z]+)([A-Z][a-z])" => s"\1\2")
+        # Convention 2: Keep uppercase acronyms like CPU
         parts = split(cap_id, "_")
-        module_name_v1 = join([p == "cpu" || p == "http" || p == "iot" || p == "mcp" ? uppercase(p) : uppercasefirst(p) for p in parts])
-        # Convention 2: Titlecase each part, preserve existing uppercase
         module_name_v2 = join([uppercasefirst(p) for p in parts])
-
-        # Check cache first - use cap_id as the cache key
-        mod = get(LOADED_CAPABILITY_MODULES, cap_id, nothing)
-
-        if mod === nothing
-            # Include and cache the module
-            include(cap_file)
-
-            # Try both conventions to find the module
-            for candidate in [module_name_v1, module_name_v2]
-                try
-                    mod_candidate = getfield(Main, Symbol(candidate))
-                    LOADED_CAPABILITY_MODULES[cap_id] = mod_candidate
-                    mod = mod_candidate
-                    break
-                catch
-                    continue
-                end
+        
+        # Try both conventions
+        mod = nothing
+        for candidate in [module_name_v2, module_name_v1]  # Try v2 first (all parts capitalized)
+            try
+                mod = getfield(Main, Symbol(candidate))
+                break
+            catch
+                continue
             end
         end
         

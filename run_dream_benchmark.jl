@@ -80,7 +80,7 @@ function main()
     println("  Duration: $(duration)s")
     println("  Batch size: $(batch_size) experiences/cycle")
     println("  Memory limit: $(memory_limit)MB")
-    println("  Heap constraint: --heap-size-hint=512M")
+    println("  Heap constraint: --heap-size-hint=1G")
     println("="^60)
 
     # Initialize Hippocampus

@@ -10,7 +10,7 @@
 
 # 1. Disable Julia's package server pings (critical for preventing AWS pings)
 ENV["JULIA_PKG_SERVER"] = ""
-ENV["JULIA_PKG_OFFLINE"] = "true"
+ENV["JULIA_OFFLINE"] = "true"
 
 # 2. Disable telemetry and update checks
 ENV["JULIA_NO_VERIFY_HOSTS"] = "**"
@@ -22,6 +22,26 @@ ENV["JULIA_PYTHONCALL_OFFLINE"] = "true"  # If PyCall is used, force offline mod
 
 # Set flow integrity secret for kernel initialization
 ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "default-test-secret-2026")
+
+# Inject PrecompileTools stub into LOAD_PATH for Julia < 1.11
+# This must happen BEFORE any `using` statements
+if VERSION < v"1.11"
+    # Create PrecompileTools stub if it doesn't exist
+    precompile_stub_path = joinpath(homedir(), ".julia", "packages", "PrecompileTools", "stub", "src")
+    if !isdir(precompile_stub_path)
+        mkpath(precompile_stub_path)
+        write(joinpath(precompile_stub_path, "PrecompileTools.jl"), """
+        module PrecompileTools
+        export @compile_workload, @recompile_invalidations, @setup_workload
+        macro compile_workload(args...) nothing end
+        macro recompile_invalidations(expr) nothing end
+        macro setup_workload(args...) nothing end
+        end
+        """)
+    end
+    # Prepend to LOAD_PATH
+    pushfirst!(LOAD_PATH, precompile_stub_path)
+end
 
 # ==============================================================================
 # Phase 0: Process Lifecycle Management
@@ -187,8 +207,9 @@ ENV["JULIA_OFFLINE"] = "true"
 
 # Activate project environment FIRST before loading any packages
 using Pkg
-Pkg.activate(".")
-@info "Activated local project environment"
+# Activate parent project (which has compatible packages) instead of local
+Pkg.activate("..")
+@info "Activated parent project environment"
 
 # Skip Pkg.instantiate() in offline mode to prevent network calls
 @info "[Offline Mode] Skipping Pkg.instantiate() - network disabled"
@@ -217,10 +238,8 @@ function verify_environment()
         @info "[PRE-FLIGHT] Offline mode detected - skipping strict package validation"
         @info "[PRE-FLIGHT] ✓ Package check bypassed (offline mode)"
     else
-        required_pkgs = ["JSON3", "HTTP", "Nettle", "ZMQ"]
-        # Get a list of currently installed packages in the local project
+        required_pkgs = ["JSON3", "Nettle", "ZMQ"]
         installed_pkgs = keys(Pkg.project().dependencies)
-
         missing_pkgs = filter(p -> !(p in installed_pkgs), required_pkgs)
 
         if !isempty(missing_pkgs)
@@ -365,6 +384,7 @@ end
 # 1. CORE INFRASTRUCTURE (Shared/IPC)
 safe_include("RustIPC", "kernel/ipc/RustIPC.jl")
 safe_include("SocketConnector", "kernel/ipc/SocketConnector.jl")
+using .SocketConnector  # Make types available for Phase 1.5 handshake functions
 safe_include("LocalLLMBridge", "ipc/LocalLLMBridge.jl")
 safe_include("LocalInferenceEngine", "ipc/LocalInferenceEngine.jl")
 safe_include("SharedTypes", "src/SharedTypes/types.jl")
@@ -382,6 +402,10 @@ safe_include("LinguisticInterface", "autonomy/LinguisticInterface.jl")
 safe_include("MissionDecomposer", "autonomy/MissionDecomposer.jl")
 # SuperNano Engine for local inference
 safe_include("SuperNanoEngine", "src/SuperNanoEngine.jl")
+# LEP Token Protocol - Must load before GoalExecutor to avoid redefinition
+if !isdefined(Main, :LEPToken)
+    safe_include("LEPToken", "autonomy/LEPToken.jl")
+end
 # Goal-State Logic & Compliance Learning Protocol
 safe_include("OnlineLearning", "autonomy/OnlineLearning.jl")
 safe_include("GoalExecutor", "autonomy/GoalExecutor.jl")
@@ -416,6 +440,13 @@ using .ShadowEngine
 # Hippocampus persistence for dream cycle - Disabled
 # include(joinpath(@__DIR__, "..", "persistence", "SQLiteMemory.jl"))
 # using .SQLiteMemory
+
+# PersistenceLayer for cortex state persistence
+safe_include("PersistenceLayer", "persistence/PersistenceLayer.jl")
+using .PersistenceLayer
+
+# Include integration functions
+include(joinpath(@__DIR__, "persistence", "persistence_integration.jl"))
 
 # End pre-flight check
 
@@ -507,9 +538,6 @@ end
 # safe_include("FederatedLearning", "federated/FederatedLearning.jl")  # Disabled - may make external connections
 safe_include("startup_procedures", "src/startup_procedures.jl")
 
-# LEP Token Protocol - Load after GoalExecutor for autonomous action authorization
-safe_include("LEPToken", "autonomy/LEPToken.jl")
-
 # Integrate ZMQBridge module - load after its dependencies are available
 # ZMQBridge requires ChatProtocol and SovereignReasoning to be in scope
 if safe_include("ZMQBridge", "kernel/ipc/ZMQBridge.jl")
@@ -519,9 +547,21 @@ else
     @warn "[SYSTEM] ZMQBridge failed to load - chat interface will be unavailable"
 end
 
+# Integrate ExperienceParser and ShellAction modules - load after Brain is available
+if safe_include("ExperienceParser", "src/execution/ExperienceParser.jl")
+    @info "[SYSTEM] ExperienceParser loaded successfully"
+else
+    @warn "[SYSTEM] ExperienceParser failed to load - experience parsing will be unavailable"
+end
+
+if safe_include("ShellAction", "kernel/execution/ShellAction.jl")
+    @info "[SYSTEM] ShellAction loaded successfully"
+else
+    @warn "[SYSTEM] ShellAction failed to load - shell execution will be unavailable"
+end
+
 # Establish Main scope aliases
 using .RustIPC
-using .SocketConnector
 using .LocalLLMBridge
 using .LocalInferenceEngine
 using .Kernel
@@ -534,9 +574,11 @@ using .MetacognitiveVetoGate
 using .SuperNanoEngine
 using .OnlineLearning
 using .GoalExecutor
-# using .IoTBridge  # Disabled
-# using .PerceptionStream  # Disabled
-using .CognitiveRuntime
+using .ShadowEngine
+using .ExperienceParser
+using .ShellAction
+using .CognitiveRuntime  # Must load FIRST - Brain is nested inside it
+using .CognitiveRuntime: Brain  # Now Brain is accessible from CognitiveRuntime
 
 # Cognitive Context
 mutable struct CognitiveContext
@@ -623,8 +665,48 @@ function integrated_main()
         @warn "ZMQBridge not available - running without chat interface"
         bridge = nothing
     end
-      
+
     runtime_state = CognitiveRuntime.create_runtime_state()
+
+    # ====================================================================
+    # [PERSISTENCE LAYER INTEGRATION]
+    # ====================================================================
+    @info "[BOOT] Initializing cortex persistence engine..."
+    cortex_db = nothing
+
+    try
+        global cortex_db = init_cortex_persistence()
+    catch e
+        @warn "[PERSISTENCE] Failed to initialize SQLite storage baseline. Falling back to ephemeral mode." exception=e
+    end
+
+    # Attempt warm boot restoration on runtime brain if database is active
+    if cortex_db !== nothing && runtime_state.brain !== nothing
+        try
+            # Check if runtime_state.brain has a brain_core (ITHERISCore.BrainCore)
+            brain_core = if hasproperty(runtime_state.brain, :brain_core)
+                runtime_state.brain.brain_core
+            else
+                nothing
+            end
+            
+            if brain_core !== nothing
+                restored = warm_boot_restore!(cortex_db, brain_core)
+                if restored
+                    @info "[BOOT] Warm boot successful. Synaptic layers restored to absolute latest state."
+                else
+                    @info "[BOOT] Cold boot detected (Storage clean). Utilizing pristine structural baseline."
+                    seed_constitution_to_persistence!(cortex_db)
+                end
+            end
+        catch e
+            @error "[CRITICAL] Warm boot restoration failed. Structural integrity safety forced cold fallback." exception=e
+        end
+    end
+    # ====================================================================
+    
+    # Verify constitution file hash and resolve drift
+    verify_constitution_on_boot(cortex_db)
 
     # Initialize ShadowEngine for canary deployment (Phase 3)
     init_shadow_engine_if_enabled()

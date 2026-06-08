@@ -710,12 +710,6 @@ function _run_proactive_background_task!(rt::RuntimeState, socket_state::SocketC
     # Update proactive budget based on current perception
     free_gb = _get_free_memory_gb()
     rt.perception.proactive_budget = _calculate_proactive_budget(rt.perception, free_gb)
-    
-    # Memory-pressure early exit - abort if budget critically low
-    if rt.perception.proactive_budget < 0.15
-        @debug "[PROACTIVE] Skipping - metabolic budget critically low" budget=rt.perception.proactive_budget
-        return nothing
-    end
 
     # Pulse-gated execution: only check periodically based on proactive_pulse_modulo
     rt.perception.proactive_cycle_counter = rt.perception.proactive_cycle_counter >= Int32(1_000_000) ?

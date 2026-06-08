@@ -410,11 +410,11 @@ end
 
 abstract type AbstractBrainCore end
 
-mutable struct BrainCore <: AbstractBrainCore
-    layers::Tuple{NeuralLayer, NeuralLayer}
-    value_net::NeuralLayer
-    policy_net::NeuralLayer
-    predictor_net::NeuralLayer
+mutable struct BrainCore{L, V, P, PR, GQ, WP} <: AbstractBrainCore
+    layers::L
+    value_net::V
+    policy_net::P
+    predictor_net::PR
     belief_state::Vector{Float32}
     context_state::Vector{Float32}
     latent_belief::Vector{Float32}
