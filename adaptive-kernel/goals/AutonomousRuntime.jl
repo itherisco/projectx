@@ -5,6 +5,10 @@ module AutonomousRuntime
 
 using UUIDs, Dates, Statistics
 
+# Include ITHERISCore for brain operations
+include(joinpath(@__DIR__, "..", "brain", "itheris_core", "itheris_core_v2.jl"))
+import .ITHERISCore
+
 export AutonomousBrain, run_autonomous_cycle!, run_autonomous_loop!,
        initialize_autonomous_brain, AutonomousCycleResult, AutonomousStats,
        run_autonomous_organism!

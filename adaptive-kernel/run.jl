@@ -212,18 +212,24 @@ function verify_environment()
     @info "[PRE-FLIGHT] Commencing environment audit..."
 
     # 1. Package Audit
-    required_pkgs = ["JSON3", "HTTP", "Nettle", "ZMQ"]
-    # Get a list of currently installed packages in the local project
-    installed_pkgs = keys(Pkg.project().dependencies)
+    # In offline mode, skip strict package validation since Manifest may be incomplete
+    if get(ENV, "JULIA_OFFLINE", "false") == "true"
+        @info "[PRE-FLIGHT] Offline mode detected - skipping strict package validation"
+        @info "[PRE-FLIGHT] ✓ Package check bypassed (offline mode)"
+    else
+        required_pkgs = ["JSON3", "HTTP", "Nettle", "ZMQ"]
+        # Get a list of currently installed packages in the local project
+        installed_pkgs = keys(Pkg.project().dependencies)
 
-    missing_pkgs = filter(p -> !(p in installed_pkgs), required_pkgs)
+        missing_pkgs = filter(p -> !(p in installed_pkgs), required_pkgs)
 
-    if !isempty(missing_pkgs)
-        @error "[PRE-FLIGHT] CRITICAL FAILURE: Missing required packages." missing=missing_pkgs
-        @info "[REMEDIATION] Please run: julia --project=. -e 'using Pkg; Pkg.add($(missing_pkgs))'"
-        exit(1)
+        if !isempty(missing_pkgs)
+            @error "[PRE-FLIGHT] CRITICAL FAILURE: Missing required packages." missing=missing_pkgs
+            @info "[REMEDIATION] Please run: julia --project=. -e 'using Pkg; Pkg.add($(missing_pkgs))'"
+            exit(1)
+        end
+        @info "[PRE-FLIGHT] ✓ Package manifest audit passed."
     end
-    @info "[PRE-FLIGHT] ✓ Package manifest audit passed."
 
     # 2. Critical Module Verification
     # Define paths relative to the current script location

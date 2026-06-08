@@ -221,7 +221,7 @@ println("Type 'help' to get started, or 'quit' to exit.\n")
 
 show_prompt()
 
-for line in eachline(STDIN)
+for line in eachline(stdin)
     line = strip(line)
     
     if line in ["quit", "exit", "bye", "goodbye"]

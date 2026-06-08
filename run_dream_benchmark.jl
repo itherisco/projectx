@@ -7,7 +7,6 @@ Pkg.activate("adaptive-kernel")
 
 using JSON
 using Dates
-using Sys
 
 # Include required modules directly (no heavy package deps needed beyond stdlib)
 include(joinpath(@__DIR__, "adaptive-kernel", "kernel", "ipc", "SocketConnector.jl"))
@@ -81,7 +80,7 @@ function main()
     println("  Duration: $(duration)s")
     println("  Batch size: $(batch_size) experiences/cycle")
     println("  Memory limit: $(memory_limit)MB")
-    println("  Heap constraint: --heap-size-hint=1G")
+    println("  Heap constraint: --heap-size-hint=512M")
     println("="^60)
 
     # Initialize Hippocampus
@@ -242,7 +241,7 @@ function main()
         "status" => total_aborted > 0 ? "OVER_LIMIT" : "WITHIN_LIMIT"
     )
     
-    results_file = "dream_benchmark_results_$(Dates.format(now(), \"yyyy-mm-dd_HHMMSS\")).json"
+    results_file = "dream_benchmark_results_$(Dates.format(now(), "yyyy-mm-dd_HHMMSS")).json"
     open(results_file, "w") do f
         JSON.print(f, results, 4)
     end

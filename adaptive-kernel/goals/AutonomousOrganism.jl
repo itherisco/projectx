@@ -5,6 +5,10 @@ module AutonomousOrganism
 
 using UUIDs, Dates, Statistics
 
+# Include and import ITHERISCore for brain operations
+include(joinpath(@__DIR__, "..", "brain", "itheris_core", "itheris_core_v2.jl"))
+import .ITHERISCore
+
 import ..SocketConnector: SocketState, dispatch_to_warden, IntegrationActionProposal, DOMAIN_ACTION
 
 export 

@@ -5,7 +5,7 @@
 # ============================================================================
 # 0. Include the ITHERIS Core module
 # ============================================================================
-include(joinpath(@__DIR__, "itheris.jl"))
+include(joinpath(@__DIR__, "..", "brain", "itheris_core", "itheris_core_v2.jl"))
 
 using .ITHERISCore
 using Dates, UUIDs

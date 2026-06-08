@@ -33,9 +33,18 @@ export
 
 using Dates, JSON, Base.Threads
 
-# Include semantic memory module
-include("SemanticMemory.jl")
-using .SemanticMemory
+# Conditionally include semantic memory module (gracefully handle missing Flux)
+const SEMANTIC_MEMORY_AVAILABLE = try
+    include("SemanticMemory.jl")
+    true
+catch e
+    @warn "SemanticMemory module not available (likely missing Flux package) - using episodic-only mode" exception=e
+    false
+end
+
+if SEMANTIC_MEMORY_AVAILABLE
+    using .SemanticMemory
+end
 
 # ============================================================================
 # CORE MEMORY STORE (TIER 1: EPISODIC)

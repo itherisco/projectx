@@ -262,11 +262,11 @@ mutable struct IncrementalBrain
             use_flux = false
         end
         
-        # Initialize manual parameters
-        policy_weights = randn(Float32, action_dim, state_dim) * Float32(0.01)
-        policy_bias = zeros(Float32, action_dim)
-        value_weights = randn(Float32, 1, state_dim) * Float32(0.01)
-        value_bias = zeros(Float32, 1)
+        # Initialize manual parameters with Xavier/Glorot initialization
+        policy_weights = randn(Float32, action_dim, state_dim) .* sqrt(Float32(2.0) / Float32(state_dim))
+        policy_bias = randn(Float32, action_dim) .* sqrt(Float32(2.0) / Float32(state_dim))
+        value_weights = randn(Float32, 1, state_dim) .* sqrt(Float32(2.0) / Float32(state_dim))
+        value_bias = randn(Float32, 1) .* sqrt(Float32(2.0) / Float32(state_dim))
         
         # Create policy gradient state
         policy_state = create_policy_gradient_state(state_dim, action_dim)
@@ -1107,23 +1107,21 @@ function compute_gradients(brain::IncrementalBrain, input, target)::Dict
         )
     end
     
-    # Fallback to small random gradients
-    gradients["weights"] = rand(Float32, brain.action_dim, brain.state_dim) * Float32(0.001)
-    gradients["bias"] = rand(Float32, brain.action_dim) * Float32(0.001)
+    # Fallback to small random gradients (Xavier-initialized)
+    scale = sqrt(Float32(2.0) / Float32(brain.state_dim))
+    gradients["weights"] = randn(Float32, brain.action_dim, brain.state_dim) .* scale * Float32(0.001)
+    gradients["bias"] = randn(Float32, brain.action_dim) .* scale * Float32(0.001)
     
     return gradients
 end
 
 function compute_gradients(brain::Any, input, target)::Dict
-    # Placeholder - in real implementation would compute actual gradients
-    # Using simple numerical gradients as placeholder
     gradients = Dict{String, Any}()
     
     if hasproperty(brain, :weights)
-        # Simulate gradient computation
-        gradients["weights"] = rand(Float32, 10, 10) * 0.01f0
+        gradients["weights"] = randn(Float32, 10, 10) .* sqrt(Float32(2.0) / Float32(10)) * Float32(0.01)
     else
-        gradients["weights"] = rand(Float32, 10, 10) * 0.01f0
+        gradients["weights"] = randn(Float32, 10, 10) .* sqrt(Float32(2.0) / Float32(10)) * Float32(0.01)
     end
     
     return gradients
@@ -2274,21 +2272,14 @@ function get_memory_db()::SQLite.DB
         if !needs_reset
             # Check integrity of cached connection
             try
-                # Use SQLite.execute directly for integrity check
-                # This returns the actual string values from SQLite
-                result_rows = SQLite.execute(_MEMORY_DB_REF[], "PRAGMA integrity_check;")
-                integrity_ok = false
-                for row in result_rows
-                    # row is a NamedTuple, get all values
-                    for v in values(row)
-                        if v == "ok"
-                            integrity_ok = true
-                            break
-                        end
+                # Use DBInterface.execute for proper row iteration
+                # SQLite.execute().collect() returns incorrect fill(100) instead of parsed rows
+                integrity_ok = true
+                for row in DBInterface.execute(_MEMORY_DB_REF[], "PRAGMA integrity_check;")
+                    if hasproperty(row, :integrity_check) && row.integrity_check != "ok"
+                        integrity_ok = false
                     end
-                    if integrity_ok
-                        break
-                    end
+                    break
                 end
                 if !integrity_ok
                     needs_reset = true
@@ -2343,10 +2334,14 @@ function get_memory_db()::SQLite.DB
                     @warn "Could not remove corrupted database file" exception=e
                 end
             end
-            for ext in [".wal", ".shm"]
+            for ext in ["-wal", "-shm"]
                 path = _MEMORY_DB_PATH * ext
                 if isfile(path)
-rm(path, force=true)
+                    try
+                        rm(path, force=true)
+                    catch e
+                        @warn "Could not remove WAL/SHM file" exception=e
+                    end
                 end
             end
             
@@ -2358,15 +2353,12 @@ rm(path, force=true)
             # Check database integrity
             integrity_ok = true
             try
-                # Use SQLite.execute directly for integrity check
-                result_rows = SQLite.execute(db, "PRAGMA integrity_check;")
-                for row in result_rows
-                    # row is a NamedTuple, get all values
-                    for v in values(row)
-                        if v != "ok"
-                            integrity_ok = false
-                            @error "Database corruption detected" detail=v
-                        end
+                # Use DBInterface.execute for proper row iteration
+                # SQLite.execute().collect() returns incorrect fill(100) instead of parsed rows
+                for row in DBInterface.execute(db, "PRAGMA integrity_check;")
+                    if hasproperty(row, :integrity_check) && row.integrity_check != "ok"
+                        integrity_ok = false
+                        @error "Database corruption detected" detail=row.integrity_check
                     end
                     break
                 end

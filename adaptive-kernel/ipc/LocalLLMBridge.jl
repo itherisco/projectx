@@ -1,6 +1,17 @@
 module LocalLLMBridge
 
-using HTTP
+# HTTP is only needed for Ollama connectivity, which is disabled in offline/local-only mode
+# Make import conditional to avoid LoadError when package is unavailable
+const HTTP_AVAILABLE = Ref{Bool}(false)
+try
+    using HTTP
+    HTTP_AVAILABLE[] = true
+catch e
+    if !occursin("not found in current path", string(e))
+        rethrow(e)
+    end
+    # HTTP not available - LLM features will gracefully fall back to local-only mode
+end
 using JSON3
 using Base.Threads
 
@@ -85,6 +96,11 @@ function ollama_query(prompt::String; system::String, max_tokens::Int, temperatu
         return "LLM unavailable: Ollama socket not available"
     end
     
+    # HTTP package must be available for Ollama calls
+    if !HTTP_AVAILABLE[]
+        return "LLM unavailable: HTTP package not available"
+    end
+    
     url = "$(_get_ollama_url())/api/chat"
     model = _get_model()
     
@@ -110,20 +126,7 @@ function ollama_query(prompt::String; system::String, max_tokens::Int, temperatu
         data = JSON3.read(response.body)
         return get(get(data, :message, Dict()), :content, "")
     catch e
-        if isa(e, HTTP.IOError) || isa(e, HTTP.StatusError)
-            if occursin("Connection refused", string(e))
-                sleep(1)
-                try
-                    response = HTTP.post(url, JSON3.write(body); connect_timeout=30.0, read_timeout=QUERY_TIMEOUT)
-                    if response.status != 200
-                        return "Error: HTTP $(response.status)"
-                    end
-                    data = JSON3.read(response.body)
-                    return get(get(data, :message, Dict()), :content, "")
-                catch
-                end
-            end
-        end
+        # Gracefully handle any HTTP-related errors
         return "Error: $(typeof(e))"
     end
 end
@@ -148,7 +151,6 @@ function speak(text::String)::Nothing
 end
 
 function embed(text::String)::Vector{Float32}
-    text_hash = hash(text)
     lock(CACHE_LOCK) do
         if haskey(EMBEDDING_CACHE, text)
             return EMBEDDING_CACHE[text]
@@ -172,6 +174,11 @@ function ollama_embed(text::String)::Vector{Float32}
     
     # SECURITY: Only proceed if socket file exists (prevents DNS lookups)
     if !is_available()
+        return Float32[]
+    end
+    
+    # HTTP package must be available for Ollama calls
+    if !HTTP_AVAILABLE[]
         return Float32[]
     end
     

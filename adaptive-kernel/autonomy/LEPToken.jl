@@ -20,7 +20,7 @@ export LEP_TOKEN_TTL_SECS
 const LEP_TOKEN_TTL_SECS = 30
 
 """
-    LEPToken - Lucid Epistemic Permission Token
+    LEPTokenData - Lucid Epistemic Permission Token
 
 A cryptographically signed token that authorizes autonomous actions.
 - token_id: Unique hex identifier (16 bytes)
@@ -30,7 +30,7 @@ A cryptographically signed token that authorizes autonomous actions.
 - expires_at: Unix timestamp of expiration (required for Rust verification)
 - signature_hex: HMAC-SHA256 signature over all fields
 """
-mutable struct LEPToken
+mutable struct LEPTokenData
     token_id::String
     capability_id::String
     params_hash::String
@@ -39,6 +39,10 @@ mutable struct LEPToken
     signature_hex::String
     risk_level::String
 end
+
+# Type alias for backward compatibility: the struct is named LEPTokenData inside
+# the module to avoid LEPToken.LEPToken naming collision, but exported as LEPToken
+const LEPToken = LEPTokenData
 
 """
     generate_lep(capability_id::String, params::Dict{String, Any}; risk_level::String="Low") -> LEPToken

@@ -1,0 +1,31 @@
+{
+    "sandbox_profiles": {
+        "safe_mode": {
+            "description": "Strictest isolation - no network, minimal filesystem",
+            "allow_network": false,
+            "read_only_mounts": ["/usr", "/lib", "/lib64", "/bin"],
+            "work_dir": "/tmp/itheris_workspace",
+            "max_execution_time_seconds": 30
+        },
+        "network_mode": {
+            "description": "Allows network access, still read-only filesystem",
+            "allow_network": true,
+            "read_only_mounts": ["/usr", "/lib", "/lib64", "/bin"],
+            "work_dir": "/tmp/itheris_workspace",
+            "max_execution_time_seconds": 60
+        },
+        "workspace_mode": {
+            "description": "Binds specific workspace, no network",
+            "allow_network": false,
+            "read_only_mounts": ["/usr", "/lib", "/lib64", "/bin"],
+            "work_dir": "/tmp/itheris_workspace",
+            "max_execution_time_seconds": 60
+        }
+    },
+    "default_profile": "safe_mode",
+    "kernel_integration": {
+        "zmq_port": 5555,
+        "ipc_socket": "/run/itheris/itheris_actions.sock",
+        "required_approval": true
+    }
+}

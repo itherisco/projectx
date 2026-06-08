@@ -86,6 +86,12 @@ end
 """
     PatternDetectorState - Main pattern detection state
 """
+MAX_PATTERNS = 200
+const MAX_RECENT_SIGNALS = 100
+
+"""
+    PatternDetectorState - Main pattern detection state
+"""
 mutable struct PatternDetectorState
     patterns::Vector{UserPattern}
     recent_signals::Vector{BehavioralSignal}
@@ -143,6 +149,11 @@ function record_user_action(pd::PatternDetectorState, action::Dict{String, Any})
             
             cutoff = now() - pd.temporal_window
             filter!(s -> s.timestamp > cutoff, pd.recent_signals)
+            
+            # Enforce memory bound on recent_signals
+            if length(pd.recent_signals) > MAX_RECENT_SIGNALS
+                pd.recent_signals = pd.recent_signals[end-MAX_RECENT_SIGNALS+1:end]
+            end
             
             if length(pd.action_history) > 1000
                 pd.action_history = pd.action_history[end-999:end]
@@ -205,6 +216,11 @@ function detect_temporal_patterns(pd::PatternDetectorState)::Vector{UserPattern}
             end
         end
         
+        # Enforce memory bound - drop oldest patterns when limit exceeded
+        if length(pd.patterns) > MAX_PATTERNS
+            pd.patterns = pd.patterns[end-MAX_PATTERNS+1:end]
+        end
+        
         new_patterns
     end
 end
@@ -247,6 +263,11 @@ function detect_preference_signals(pd::PatternDetectorState)::Vector{UserPattern
             else
                 push!(pd.patterns, np)
             end
+        end
+        
+        # Enforce memory bound - drop oldest patterns when limit exceeded
+        if length(pd.patterns) > MAX_PATTERNS
+            pd.patterns = pd.patterns[end-MAX_PATTERNS+1:end]
         end
         
         new_patterns
@@ -299,6 +320,11 @@ function analyze_task_repetition(pd::PatternDetectorState)::Vector{UserPattern}
             else
                 push!(pd.patterns, np)
             end
+        end
+        
+        # Enforce memory bound - drop oldest patterns when limit exceeded
+        if length(pd.patterns) > MAX_PATTERNS
+            pd.patterns = pd.patterns[end-MAX_PATTERNS+1:end]
         end
         
         new_patterns

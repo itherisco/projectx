@@ -11,12 +11,57 @@ using UUIDs
 using Logging
 using SHA
 
-# Import from existing modules
-include(joinpath(@__DIR__, "..", "..", "memory", "SemanticMemory.jl"))
-using ..SemanticMemory
+# Try to load Parameters for @with_kw macro (graceful fallback)
+const HAS_PARAMETERS = try
+    using Parameters
+    using Parameters: @with_kw
+    true
+catch e
+    @warn "Parameters package not found - using simple struct constructors" exception=e
+    false
+end
 
-include(joinpath(@__DIR__, "..", "..", "reasoning", "CausalEngine.jl"))
-using ..CausalEngine
+# Import CausalEngine (gracefully handle missing)
+const CAUSALENGINE_AVAILABLE = try
+    include(joinpath(@__DIR__, "..", "..", "reasoning", "CausalEngine.jl"))
+    using ..CausalEngine
+    true
+catch e
+    @warn "CausalEngine not available in DreamEngine" exception=e
+    false
+end
+
+# Import SemanticMemory (gracefully handle missing Flux)
+const SEMANTIC_MEMORY_AVAILABLE = try
+    include(joinpath(@__DIR__, "..", "..", "memory", "SemanticMemory.jl"))
+    using ..SemanticMemory
+    true
+catch e
+    @warn "SemanticMemory not available in DreamEngine (likely missing Flux)" exception=e
+    false
+end
+
+# Fallback type definitions for when CausalEngine is not available
+if !CAUSALENGINE_AVAILABLE
+    # Define placeholder structs to avoid UndefVarError
+    struct CausalNode
+        id::Symbol
+        domain::Vector{String}
+        description::String
+    end
+    
+    struct CausalEdge
+        parent::Symbol
+        child::Symbol
+    end
+    
+    mutable struct BayesianNetwork
+        nodes::Dict{Symbol, CausalNode}
+        edges::Vector{CausalEdge}
+        domain::Symbol
+    end
+    BayesianNetwork(domain::Symbol) = BayesianNetwork(Dict(), CausalEdge[], domain)
+end
 
 # ============================================================================
 # CONFIGURATION
@@ -25,16 +70,33 @@ using ..CausalEngine
 """
     DreamEngineConfig - Configuration for the Dream Engine
 """
-@with_kw mutable struct DreamEngineConfig
-    min_cluster_size::Int = 5
-    cluster_similarity::Float32 = 0.78f0
-    max_clusters::Int = 32
-    min_confidence::Float32 = 0.65f0
-    promotion_threshold_support::Int = 8
-    promotion_threshold_confidence::Float32 = 0.70f0
-    n_rollouts::Int = 200
-    min_idle_minutes::Int = 10
-    dream_interval_cycles::Int = 50
+if HAS_PARAMETERS
+    @with_kw mutable struct DreamEngineConfig
+        min_cluster_size::Int = 5
+        cluster_similarity::Float32 = 0.78f0
+        max_clusters::Int = 32
+        min_confidence::Float32 = 0.65f0
+        promotion_threshold_support::Int = 8
+        promotion_threshold_confidence::Float32 = 0.70f0
+        n_rollouts::Int = 200
+        min_idle_minutes::Int = 10
+        dream_interval_cycles::Int = 50
+    end
+else
+    mutable struct DreamEngineConfig
+        min_cluster_size::Int
+        cluster_similarity::Float32
+        max_clusters::Int
+        min_confidence::Float32
+        promotion_threshold_support::Int
+        promotion_threshold_confidence::Float32
+        n_rollouts::Int
+        min_idle_minutes::Int
+        dream_interval_cycles::Int
+    end
+    DreamEngineConfig() = DreamEngineConfig(
+        5, 0.78f0, 32, 0.65f0, 8, 0.70f0, 200, 10, 50
+    )
 end
 
 # ============================================================================
@@ -101,7 +163,7 @@ mutable struct DreamEngineState
     config::DreamEngineConfig
     last_dream_cycle::DateTime
     total_dream_cycles::Int
-    semantic_memory_store::Union{SemanticMemoryStore, Nothing}
+    semantic_memory_store::Any  # Will be SemanticMemoryStore if available, nothing otherwise
     causal_network::Union{BayesianNetwork, Nothing}
     risk_warnings::Vector{Dict{String, Any}}
     
@@ -446,7 +508,7 @@ end
 function promote_rules!(
     rules::Vector{SemanticRule},
     existing_rules::Vector{SemanticRule},
-    store::Union{SemanticMemoryStore, Nothing},
+    store::Any,
     config::DreamEngineConfig
 )::Int
     promoted = 0
@@ -568,7 +630,7 @@ end
 """
     get_existing_semantic_rules - Get existing rules from semantic memory
 """
-function get_existing_semantic_rules(store::Union{SemanticMemoryStore, Nothing})::Vector{SemanticRule}
+function get_existing_semantic_rules(store::Any)::Vector{SemanticRule}
     rules = SemanticRule[]
     
     if store === nothing
@@ -617,7 +679,7 @@ end
 """
     set_semantic_memory! - Set the semantic memory store
 """
-function set_semantic_memory!(state::DreamEngineState, store::SemanticMemoryStore)
+function set_semantic_memory!(state::DreamEngineState, store::Any)
     state.semantic_memory_store = store
 end
 

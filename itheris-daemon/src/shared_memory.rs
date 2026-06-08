@@ -240,7 +240,9 @@ pub const SHM_OCCUPIED_OFFSET: usize = 24;
 pub const SHM_PAYLOAD_OFFSET: usize = SHM_HEADER_SIZE;
 
 /// Shared memory ring buffer header - maps to shared memory at offset 0
-#[repr(C)]
+/// CRITICAL: repr(C) required for cross-process memory sharing, and we must ensure
+/// atomic fields are properly initialized before any reads/writes.
+#[repr(C, align(8))]
 pub struct ShmRingBufferHeader {
     pub magic: u32,                                  // 0x00 - "ITHR" (0x49544852)
     pub version: u16,                                // 0x04 - Protocol version (0x0001)
@@ -270,15 +272,28 @@ pub struct ShmRingBuffer {
 impl ShmRingBuffer {
     /// Safety: ptr must point to valid shared memory region of SHM_SIZE bytes
     pub unsafe fn from_raw_ptr(ptr: *mut u8) -> IPCResult<Self> {
-        let header = &*(ptr as *const ShmRingBufferHeader);
-
-        // Validate magic to catch misaligned memory or missing initialization
-        if header.magic != ShmRingBufferHeader::MAGIC {
-            // Initialize fresh shared memory
+        // Initialize all header fields atomically for cross-process safety
+        if std::ptr::read(ptr as *const u32) != IPC_MAGIC {
+            // Fresh initialization: write all header fields atomically
             std::ptr::write(ptr as *mut u32, IPC_MAGIC);
             std::ptr::write((ptr as *mut u16).add(2), IPC_VERSION);
             std::ptr::write((ptr as *mut u16).add(3), 0); // padding
+
+            // CRITICAL: Initialize atomic head/tail to 0 (Relaxed is safe for initialization)
+            let head_ptr = (ptr as *mut AtomicUsize).add(1); // offset 8
+            std::ptr::write(head_ptr, AtomicUsize::new(0));
+
+            let tail_ptr = (ptr as *mut AtomicUsize).add(2); // offset 16
+            std::ptr::write(tail_ptr, AtomicUsize::new(0));
+
+            // CRITICAL: Initialize all occupied flags to false atomically
+            let occupied_ptr = (ptr as *mut AtomicBool).add(SHM_OCCUPIED_OFFSET as usize);
+            for i in 0..RING_BUFFER_ENTRIES {
+                std::ptr::write(occupied_ptr.add(i), AtomicBool::new(false));
+            }
         }
+
+        let header = &*(ptr as *const ShmRingBufferHeader);
 
         let header_size = ShmRingBufferHeader::SIZE;
         let payload_base = ptr.add(header_size);
@@ -959,13 +974,13 @@ pub extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_cha
         // Write to payload area (payload starts after header)
         let slot_payload_ptr = ptr.add(SHM_PAYLOAD_OFFSET + slot * IPCEntry::SIZE);
 
-        // Write IPC entry header
+        // Write IPC entry header at CORRECT offsets matching IPCEntry layout
         std::ptr::write(slot_payload_ptr as *mut u32, IPC_MAGIC);
         std::ptr::write((slot_payload_ptr as *mut u16).add(2), IPC_VERSION);
-        std::ptr::write(slot_payload_ptr.add(4), entry_type as u8);
-        std::ptr::write(slot_payload_ptr.add(5), 0u8); // flags
+        std::ptr::write(slot_payload_ptr.add(6), entry_type as u8);  // entry_type at offset 6
+        std::ptr::write(slot_payload_ptr.add(7), 0u8); // flags at offset 7
 
-        // Write length prefix
+        // Write length prefix at offset 8
         let len_bytes = (payload.len() as u32).to_le_bytes();
         std::ptr::copy_nonoverlapping(len_bytes.as_ptr(), slot_payload_ptr.add(8), 4);
 

@@ -13,9 +13,9 @@ using Logging
 using JSON
 using SQLite
 
-# Import LEPToken for autonomous action authorization
-include(joinpath(@__DIR__, "LEPToken.jl"))
-using .LEPToken
+# LEPToken is loaded by run.jl before GoalExecutor is included.
+# Use LEPToken functions via Main.LEPToken (the module loaded in Main scope)
+# This avoids the LEPToken.LEPToken redefinition error when included twice
 
 # Import SocketConnector for Warden communication
 include(joinpath(@__DIR__, "..", "kernel", "ipc", "SocketConnector.jl"))
@@ -369,12 +369,12 @@ function execute_autonomous_goal_with_warden(goal::String, socket_state::SocketC
         memory_context = prepare_memory_context()
         plan = generate_plan(state, goal, memory_context=memory_context)
         
-        if isempty(plan.steps)
+if isempty(plan.steps)
             println("   [PLANNER] No valid steps after compliance filtering")
             sleep(5)
             continue
         end
-        
+
         # 3. Action Execution with LEP token authorization
         step_executed = false
         for step in plan.steps

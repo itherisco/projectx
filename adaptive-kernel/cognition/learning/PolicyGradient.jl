@@ -83,9 +83,12 @@ mutable struct PolicyGradientState
         state_dim::Int=10,
         action_dim::Int=5
     )
-        policy_logits = randn(Float32, action_dim, state_dim) * Float32(0.01)
-        value_weights = randn(Float32, 1, state_dim) * Float32(0.01)
-        value_bias = zeros(Float32, 1)
+        # Xavier/Glorot initialization for weights to break gradient symmetry
+        # weights = randn() .* sqrt(2.0f0 / input_dim)
+        policy_logits = randn(Float32, action_dim, state_dim) .* sqrt(Float32(2.0) / Float32(state_dim))
+        value_weights = randn(Float32, 1, state_dim) .* sqrt(Float32(2.0) / Float32(state_dim))
+        # Biases also initialized with Xavier to avoid zero initialization symmetry
+        value_bias = randn(Float32, 1) .* sqrt(Float32(2.0) / Float32(state_dim))
         
         new(
             config,

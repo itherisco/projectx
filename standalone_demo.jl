@@ -452,7 +452,7 @@ end
 println("💬 Interactive session started. Type 'help' to begin, or 'quit' to exit.\n")
 show_prompt()
 
-for line in eachline(STDIN)
+for line in eachline(stdin)
     line = strip(line)
     
     if isempty(line)

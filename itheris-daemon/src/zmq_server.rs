@@ -587,6 +587,83 @@ pub fn start_zmq_chat_server(
                         Err(e) => log::error!("Failed to send pong: {:?}", e),
                     }
                 }
+                "execute_shell" => {
+                    let session_id = data
+                        .get("session_id")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("unknown");
+                    let command = data.get("command").and_then(|v| v.as_str()).unwrap_or("");
+                    let requires_network = data.get("requires_network").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let workspace = data.get("workspace").and_then(|v| v.as_str()).unwrap_or("/tmp/itheris_workspace");
+                    
+                    // Ensure workspace directory exists
+                    let _ = std::fs::create_dir_all(workspace);
+
+                    log::info!("[EXECUTE_SHELL] session={} command={} network={}", session_id, command, requires_network);
+
+                    // Verify kernel approval before execution
+                    let action = crate::kernel::KernelAction {
+                        priority: Some(1.0),
+                        reward: Some(0.5),
+                        risk: Some(0.0),
+                        id: format!("sandbox_{}", Uuid::new_v4()),
+                        action_type: crate::kernel::ActionType::Execute,
+                        target: format!("shell:{}", command.split_whitespace().next().unwrap_or("")),
+                        payload: Some(command.to_string()),
+                        requested_by: "julia_brain".to_string(),
+                        risk_level: if requires_network {
+                            crate::kernel::RiskLevel::High
+                        } else {
+                            crate::kernel::RiskLevel::Medium
+                        },
+                        timestamp: chrono::Utc::now(),
+                    };
+
+                    let approval = kernel_ref.blocking_approve(action);
+
+                    if approval.approved {
+                        // Execute in sandbox with profile based on network requirement
+                        let profile = if requires_network {
+                            crate::sandbox::SandboxProfile::Network
+                        } else {
+                            crate::sandbox::SandboxProfile::Safe
+                        };
+                        let config = crate::sandbox::SandboxConfig::with_profile(profile);
+                        
+                        match config.execute(command) {
+                            Ok(output) => {
+                                let stdout = String::from_utf8_lossy(&output.stdout);
+                                let stderr = String::from_utf8_lossy(&output.stderr);
+                                
+                                let response = serde_json::json!({
+                                    "type": "shell_result",
+                                    "session_id": session_id,
+                                    "success": output.status.success(),
+                                    "stdout": stdout,
+                                    "stderr": stderr,
+                                    "exit_code": output.status.code().unwrap_or(-1)
+                                });
+                                let _ = chat_socket.send(response.to_string().as_bytes(), 0);
+                            }
+                            Err(e) => {
+                                let response = serde_json::json!({
+                                    "type": "error",
+                                    "session_id": session_id,
+                                    "content": format!("Sandbox execution failed: {}", e)
+                                });
+                                let _ = chat_socket.send(response.to_string().as_bytes(), 0);
+                            }
+                        }
+                    } else {
+                        let response = serde_json::json!({
+                            "type": "denied",
+                            "session_id": session_id,
+                            "content": format!("Execution denied: {}", approval.reason),
+                            "approved": false
+                        });
+                        let _ = chat_socket.send(response.to_string().as_bytes(), 0);
+                    }
+                }
                 _ => {
                     log::warn!("Unknown message type: {}", msg_type);
                     let response = r#"{"type":"error","content":"Unknown message type"}"#;

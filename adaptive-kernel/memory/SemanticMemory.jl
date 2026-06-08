@@ -36,12 +36,27 @@ using UUIDs
 using Statistics
 using LinearAlgebra
 using Logging
-using Parameters
 using JSON
 
-using Flux
-using Flux: Chain, Dense, relu, sigmoid
-const FLUX_AVAILABLE = true
+# Try to load Parameters for @with_kw macro (graceful fallback)
+const HAS_PARAMETERS = try
+    using Parameters
+    using Parameters: @with_kw
+    true
+catch e
+    @warn "Parameters package not found - using simple struct constructors" exception=e
+    false
+end
+
+# Try to load Flux for VAE neural network support
+const FLUX_AVAILABLE = try
+    using Flux
+    using Flux: Chain, Dense, relu, sigmoid
+    true
+catch e
+    @warn "Flux package not found - using fallback linear compression (non-neural)" exception=e
+    false
+end
 
 # ============================================================================
 # CONFIGURATION
@@ -60,15 +75,31 @@ const FLUX_AVAILABLE = true
 - `dream_temperature::Float32`: Temperature for low-temperature inference
 - `gradient_norm_threshold::Float32`: Threshold for gradient norm veto
 """
-@with_kw mutable struct MemoryCompressionConfig
-    input_dim::Int = 48
-    latent_dim::Int = 12
-    rpe_weight::Float32 = 0.7f0
-    recency_weight::Float32 = 0.3f0
-    max_episodes_to_compress::Int = 10000
-    target_compression_ratio::Float32 = 0.15f0
-    dream_temperature::Float32 = 0.1f0
-    gradient_norm_threshold::Float32 = 0.1f0
+if HAS_PARAMETERS
+    @with_kw mutable struct MemoryCompressionConfig
+        input_dim::Int = 48
+        latent_dim::Int = 12
+        rpe_weight::Float32 = 0.7f0
+        recency_weight::Float32 = 0.3f0
+        max_episodes_to_compress::Int = 10000
+        target_compression_ratio::Float32 = 0.15f0
+        dream_temperature::Float32 = 0.1f0
+        gradient_norm_threshold::Float32 = 0.1f0
+    end
+else
+    mutable struct MemoryCompressionConfig
+        input_dim::Int
+        latent_dim::Int
+        rpe_weight::Float32
+        recency_weight::Float32
+        max_episodes_to_compress::Int
+        target_compression_ratio::Float32
+        dream_temperature::Float32
+        gradient_norm_threshold::Float32
+    end
+    MemoryCompressionConfig() = MemoryCompressionConfig(
+        48, 12, 0.7f0, 0.3f0, 10000, 0.15f0, 0.1f0, 0.1f0
+    )
 end
 
 # ============================================================================
@@ -624,27 +655,85 @@ end
 # ============================================================================
 
 """
+    get_memory_pressure() -> Float64
+
+Get current memory pressure as a fraction of total system memory.
+Returns value in [0.0, 1.0] where 1.0 means fully saturated.
+"""
+function get_memory_pressure()::Float64
+    try
+        total = Sys.total_memory()
+        used = total - Sys.free_memory()
+        return Float64(used) / Float64(total)
+    catch
+        return 0.5  # Default conservative estimate if memory stats unavailable
+    end
+end
+
+"""
     load_from_tombstone - Load episodes from the ring buffer tombstone
     
     This integrates with the 10M-thought episodic ring buffer.
+    Uses batch loading to prevent memory pressure during boot.
 """
 function load_from_tombstone(
     store::SemanticMemoryStore,
     tombstone_path::String;
-    max_to_load::Int = 10000
+    max_to_load::Int = 10000,
+    batch_size::Int = 100,
+    max_memory_pressure::Float64 = 0.85
 )::Int
     loaded = 0
     
     if isfile(tombstone_path)
         try
-            # Read tombstone file (JSON lines format)
+            # Read tombstone file in batches to avoid memory pressure
             open(tombstone_path, "r") do f
+                batch = String[]
                 for line in eachline(f)
                     if loaded >= max_to_load
                         break
                     end
                     
-                    episode = JSON.parse(line)
+                    # Accumulate in batch buffer
+                    push!(batch, line)
+                    
+                    # When batch is full, process all at once
+                    if length(batch) >= batch_size
+                        # Check memory pressure before processing batch
+                        pressure = get_memory_pressure()
+                        if pressure >= max_memory_pressure
+                            @warn "[TOMBSTONE] Memory pressure detected: $(round(pressure * 100, 1))% - limiting further loads"
+                            # Still process this batch but then stop
+                            for batch_line in batch
+                                if loaded >= max_to_load
+                                    break
+                                end
+                                episode = JSON.parse(batch_line)
+                                add_episode_from_dict!(store, episode)
+                                loaded += 1
+                            end
+                            break
+                        end
+                        
+                        for batch_line in batch
+                            if loaded >= max_to_load
+                                break
+                            end
+                            episode = JSON.parse(batch_line)
+                            add_episode_from_dict!(store, episode)
+                            loaded += 1
+                        end
+                        empty!(batch)
+                    end
+                end
+                
+                # Process remaining batch
+                for batch_line in batch
+                    if loaded >= max_to_load
+                        break
+                    end
+                    episode = JSON.parse(batch_line)
                     add_episode_from_dict!(store, episode)
                     loaded += 1
                 end
@@ -806,6 +895,7 @@ export
     load_from_tombstone,
     save_to_consolidated,
     get_memory_footprint,
+    get_memory_pressure,
     recall
 
 end # module

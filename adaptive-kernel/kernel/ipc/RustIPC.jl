@@ -1978,11 +1978,23 @@ function shm_send_to_kernel(conn::KernelConnection, payload::Vector{UInt8})::Boo
     # Each slot is IPCEntry::SIZE (4240 bytes) to match Rust layout
     slot_payload_ptr = payload_base + (slot_index * IPC_ENTRY_SIZE)
     
-    # Write length prefix (4 bytes, little-endian u32)
-    unsafe_store!(convert(Ptr{UInt32}, slot_payload_ptr), UInt32(length(payload)))
+    # Write IPCEntry fields at CORRECT offsets matching Rust repr(C) layout:
+    # - magic: offset 0 (already in shared memory, skip)
+    # - version: offset 4 (already in shared memory, skip)
+    # - entry_type: offset 6 (set to ThoughtCycle = 0)
+    unsafe_store!(convert(Ptr{UInt8}, slot_payload_ptr + 6), UInt8(IPC_ENTRY_THOUGHT_CYCLE))
     
-    # Write payload data
-    unsafe_copyto!(slot_payload_ptr + 4, pointer(payload), length(payload))
+    # - flags: offset 7 (0 = unsigned for this path)
+    unsafe_store!(convert(Ptr{UInt8}, slot_payload_ptr + 7), UInt8(0))
+    
+    # - length: offset 8 (payload length)
+    unsafe_store!(convert(Ptr{UInt32}, slot_payload_ptr + 8), UInt32(length(payload)))
+    
+    # - identity: offset 12 (32 bytes, zero-initialized for now)
+    # - message_hash: offset 44 (32 bytes, skip for unsigned)
+    # - signature: offset 76 (64 bytes, skip for unsigned)
+    # - payload: offset 140 (actual payload data)
+    unsafe_copyto!(slot_payload_ptr + IPCEntry_OFFSET_PAYLOAD, pointer(payload), length(payload))
     
     # Memory barrier: ensure writes complete before setting occupied flag
     # This matches Rust's Release ordering on the occupied store

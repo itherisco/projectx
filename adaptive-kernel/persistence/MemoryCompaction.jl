@@ -32,9 +32,13 @@ const MIN_RETENTION_SCORE = 0.1
 const MAX_RETENTION_SCORE = 1.0
 
 # Compaction timing
-const COMPACTION_THRESHOLD_SEC = 7200    # 2 hours
+const COMPACTION_THRESHOLD_SEC = 14400    # 4 hours (conservative: was 2 hours)
 const COMPACTION_BATCH_SIZE = 50
 const GC_COOLDOWN_WINDOW_SEC = 120       # Integration with Julia GC
+
+# Memory pressure thresholds
+const MEMORY_PRESSURE_THRESHOLD = 0.85    # 85% - trigger compaction cooldown
+const MEMORY_CRITICAL_THRESHOLD = 0.95    # 95% - skip compaction entirely
 
 # ============================================================================
 # DATA TYPES
@@ -101,6 +105,42 @@ function text_to_embedding(text::String)::Vector{Float32}
     end
     nrm = sqrt(sum(v .^ 2))
     nrm > 0 ? v ./= nrm : v
+end
+
+# ============================================================================
+# MEMORY PRESSURE MONITORING
+# ============================================================================
+
+"""
+    get_memory_pressure() -> Float64
+
+Get current memory pressure as a fraction of total system memory.
+Returns value in [0.0, 1.0] where 1.0 means fully saturated.
+"""
+function get_memory_pressure()::Float64
+    try
+        total = Sys.total_memory()
+        used = total - Sys.free_memory()
+        return Float64(used) / Float64(total)
+    catch
+        return 0.5  # Default conservative estimate if memory stats unavailable
+    end
+end
+
+"""
+    check_memory_safety() -> Tuple{Bool, String}
+
+Check if memory pressure is safe for compaction.
+Returns (is_safe, reason) tuple.
+"""
+function check_memory_safety()::Tuple{Bool, String}
+    pressure = get_memory_pressure()
+    if pressure >= MEMORY_CRITICAL_THRESHOLD
+        return (false, "Critical memory pressure: $(round(pressure * 100, 1))%")
+    elseif pressure >= MEMORY_PRESSURE_THRESHOLD
+        return (false, "High memory pressure: $(round(pressure * 100, 1))%")
+    end
+    return (true, "Memory pressure at $(round(pressure * 100, 1))%")
 end
 
 # ============================================================================
@@ -315,6 +355,13 @@ Main entry point for stratified compaction pipeline.
 Can be called asynchronously after major GC.
 """
 function trigger_stratified_compaction!(db::SQLite.DB, llm_infer::Function=summarize_with_heuristics)
+    # Check memory pressure before sweeping to avoid COMPACTION_COOLDOWN triggers
+    is_safe, reason = check_memory_safety()
+    if !is_safe
+        @info "[COMPACTION] Skipping - $reason"
+        return 0
+    end
+    
     @info "[COMPACTION] Commencing Stratified Memory Compression..."
     
     memories = sweep_ephemeral_memories(db)
@@ -417,6 +464,10 @@ export
     decode_perception,
     COMPACTION_THRESHOLD_SEC,
     COMPACTION_BATCH_SIZE,
-    GC_COOLDOWN_WINDOW_SEC
+    GC_COOLDOWN_WINDOW_SEC,
+    MEMORY_PRESSURE_THRESHOLD,
+    MEMORY_CRITICAL_THRESHOLD,
+    get_memory_pressure,
+    check_memory_safety
 
 end # module

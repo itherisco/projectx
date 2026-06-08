@@ -4,7 +4,7 @@
 # 
 # Prerequisites:
 #  - ITHERIS daemon running (systemctl status itheris-daemon)
-#  - Julia heap limited to 1GB (julia --heap-size-hint=1G)
+#  - Julia heap limited to 512MB (julia --heap-size-hint=512M)
 #  - Python 3 with pyzmq installed (pip install pyzmq)
 #  - Socket at /run/itheris/itheris.sock
 
@@ -115,9 +115,9 @@ if ! command -v julia &>/dev/null; then
     exit 1
 fi
 
-# Check for required heap size constraint
-JULIA_CMD="julia --heap-size-hint=1G --project=. "
-echo "[PHASE2] Julia command: $JULIA_CMD (heap constraint 1GB)"
+# Check for required heap size constraint (dynamic sizing via ITHERIS_JULIA_HEAP or 512M-1536M based on available memory)
+JULIA_CMD="julia --heap-size-hint=512M --project=. "
+echo "[PHASE2] Julia command: $JULIA_CMD (heap constraint 512MB-1536MB dynamic)"
 
 # Check if benchmark script exists
 if [ ! -f "${PROJECT_ROOT}/run_dream_benchmark.jl" ]; then

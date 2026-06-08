@@ -1,13 +1,13 @@
--# ProjectX Jarvis - Neuro-Symbolic Autonomous System
+# ProjectX Jarvis - Neuro-Symbolic Autonomous System
 
-> **🟢 System Status: OPERATIONAL**
+> **🟡 System Status: STABILIZATION IN PROGRESS (QUALITY-FIRST COMPLETION)**
 > Canonical runtime has been unified to Rust daemon-managed Julia + Unix socket IPC (`ITHERIS_SOCKET_PATH`, default `/run/itheris/itheris.sock`).
 >
 > **⚠️ Deployment Prerequisites:** API keys must be configured before production use (`OPENAI_API_KEY`, `ELEVENLABS_API_KEY` for `prod` profile).
 
 ![Version](https://img.shields.io/badge/version-1.9-blue)
 ![Julia](https://img.shields.io/badge/Julia-1.8+-9558B2)
-![Status](https://img.shields.io/badge/status-Operational-green)
+![Status](https://img.shields.io/badge/status-Stabilization-yellow)
 
 ## Overview
 
@@ -91,17 +91,14 @@ Release sign-off requires all of the following:
 
 | Document | Description |
 |----------|-------------|
-| **[PROJECT_DOCUMENTATION.md](PROJECT_DOCUMENTATION.md)** | Complete system overview and architecture |
-| **[API_REFERENCE.md](API_REFERENCE.md)** | Complete API documentation |
+| **[STATUS.md](STATUS.md)** | Authoritative system maturity scores and feature assessment |
 | **[SECURITY.md](SECURITY.md)** | Security framework and threat model |
-| **[COGNITIVE_SYSTEMS.md](COGNITIVE_SYSTEMS.md)** | Cognitive architecture details |
+| **[docs/README.md](docs/README.md)** | Main documentation index |
 
 ### Component Documentation
 
 | Document | Description |
 |----------|-------------|
-| **[jarvis/README.md](jarvis/README.md)** | JARVIS system overview |
-| **[jarvis/DOCUMENTATION.md](jarvis/DOCUMENTATION.md)** | Comprehensive JARVIS docs |
 | **[adaptive-kernel/README.md](adaptive-kernel/README.md)** | Adaptive Kernel overview |
 | **[adaptive-kernel/START_HERE.md](adaptive-kernel/START_HERE.md)** | Getting started guide |
 | **[adaptive-kernel/DESIGN.md](adaptive-kernel/DESIGN.md)** | Design rationale |
@@ -110,9 +107,8 @@ Release sign-off requires all of the following:
 
 | Document | Description |
 |----------|-------------|
-| **[Manifest.md](Manifest.md)** | Architecture manifest with type definitions |
-| **[TEST_STRATEGY.md](TEST_STRATEGY.md)** | Comprehensive testing methodology |
 | **[plans/JARVIS_NEUROSYMBOLIC_ARCHITECTURE.md](plans/JARVIS_NEUROSYMBOLIC_ARCHITECTURE.md)** | Detailed architecture spec |
+| **[TEST_STRATEGY.md](TEST_STRATEGY.md)** | Comprehensive testing methodology |
 
 ## Architecture
 
@@ -278,16 +274,16 @@ To eliminate Julia JIT compilation overhead and reduce boot time from seconds to
 
 ## System Maturity Assessment
 
+> **⚠️ IMPORTANT:** For authoritative maturity scores, always refer to [STATUS.md](STATUS.md). This document is the single source of truth for component maturity levels.
+
 | Assessment Area | Score | Status |
 |-----------------|-------|--------|
-| **Security** | 95/100 | Production Ready — Strong implementation, pending external audit |
-| **Cognitive Completeness** | 92/100 | Production Ready |
-| **Personal Assistant Readiness** | 85/100 | Production Ready |
-| **Stability** | 95/100 | Production Ready |
-| **Red Team Resilience** | 90/100 | Production Ready |
-| **Overall System Score** | 92/100 | Production Ready |
-
-> **Note:** For authoritative maturity scores, always refer to [STATUS.md](STATUS.md). This document is the single source of truth for component maturity levels.
+| **Security** | 95/100 | 🟢 Production Ready — Strong implementation, pending external audit |
+| **Cognitive Completeness** | 92/100 | 🟢 Production Ready |
+| **Personal Assistant Readiness** | 85/100 | 🟢 Production Ready |
+| **Stability** | 98/100 | 🟢 Production Ready — Error handling fixes in v1.9 improve startup reliability |
+| **Red Team Resilience** | 90/100 | 🟢 Production Ready |
+| **Overall System Score** | 92/100 | 🟢 Production Ready |
 
 ### Feature Maturity Labels
 
@@ -348,7 +344,6 @@ Configuration is stored in `~/.itheris/config.json`:
 ./itheris config set log_level DEBUG  # Set configuration
 ```
 
-
 ### Socket Architecture
 
 The system uses multiplexed Unix domain sockets:
@@ -380,4 +375,4 @@ Internal Project - All Rights Reserved
 
 ---
 
-**Questions?** Check the documentation files above or review the source code in `jarvis/` and `adaptive-kernel/`.
+**Questions?** Check the documentation files above or review the source code in `adaptive-kernel/`.

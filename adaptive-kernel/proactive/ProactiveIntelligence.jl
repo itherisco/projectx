@@ -892,6 +892,8 @@ function scan_recent_telemetry(db::SQLite.DB, pattern_detector::Any)::Vector{Dic
     anomalies
 end
 
+const MAX_GOAL_QUEUE_SIZE = 100
+
 """
     run_subscriber_daemon!(subscriber::EventSubscriber, db::SQLite.DB, 
                          goal_queue::Vector{Dict{String,Any}}, 
@@ -901,8 +903,8 @@ Asynchronous daemon that runs autonomous goal injection based on metabolic budge
 Spawns goals into the queue when budget conditions are met.
 """
 function run_subscriber_daemon!(subscriber::EventSubscriber, db::SQLite.DB,
-                              goal_queue::Vector{Dict{String,Any}}, 
-                              pattern_detector::Any)
+                               goal_queue::Vector{Dict{String,Any}}, 
+                               pattern_detector::Any)
     subscriber.is_running = true
     subscriber.last_scan = now()
     
@@ -912,6 +914,12 @@ function run_subscriber_daemon!(subscriber::EventSubscriber, db::SQLite.DB,
             budget = assess_metabolic_budget()
             
             if budget >= subscriber.anomaly_threshold
+                # Enforce goal queue memory bound
+                if length(goal_queue) >= MAX_GOAL_QUEUE_SIZE
+                    @warn "[SUBSCRIBER] Goal queue full, dropping oldest goals" queue_size=length(goal_queue)
+                    splice!(goal_queue, 1:length(goal_queue) - MAX_GOAL_QUEUE_SIZE + 20)
+                end
+                
                 # Scan for anomalies and inject goals
                 anomalies = scan_recent_telemetry(db, pattern_detector)
                 

@@ -65,6 +65,7 @@ pub mod orchestrator; // OpenClaw dispatch engine - replaces Integrator.jl
 pub mod risk_classifier;
 pub mod safe_http;
 pub mod safe_shell;
+pub mod sandbox; // bwrap-based execution isolation
 pub mod scheduler; // Proactive scheduler - cron and sensor events
 pub mod scope; // Scope enforcement - Rules of Engagement (RoE)
 pub mod secrets;

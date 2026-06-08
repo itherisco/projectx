@@ -915,19 +915,22 @@ impl ItherisDaemon {
                 .unwrap_or(1024 * 1024); // Default 1GB
             
             let mem_available_mb = mem_available_kb / 1024;
-            
-            // Dynamic heap sizing: Reserve at least 1GB for system, scale remaining to Julia
-            // Formula: min(available - 1024, 1536) MB cap, with floor of 512MB
+
+            // Dynamic heap sizing formula: min(available - 1024, 1536) MB cap, floor of 512MB
             let dynamic_heap_mb = (mem_available_mb.saturating_sub(1024)).clamp(512, 1536);
-            
-            // Allow override via environment variable
+
+            // Use 512M as default to prevent 96% RAM usage spikes, allow override via ITHERIS_JULIA_HEAP env var
             let heap_hint = std::env::var("ITHERIS_JULIA_HEAP")
-                .unwrap_or_else(|_| format!("{}M", dynamic_heap_mb));
-            
-            // GC hint: 50% of heap for conservative GC triggers
-            let gc_hint = dynamic_heap_mb / 2;
-            
-            info!("🧠 Julia startup: --heap-size-hint={} (available: {} MB)", heap_hint, mem_available_mb);
+                .unwrap_or_else(|_| "512M".to_string());
+
+            // GC hint: 50% of configured heap for conservative GC triggers
+            let gc_hint = heap_hint
+                .trim_end_matches('M')
+                .parse::<u64>()
+                .map(|mb| mb / 2)
+                .unwrap_or(256); // Fallback to 256M if parsing fails
+
+            info!("🧠 Julia startup: --heap-size-hint={} (available: {} MB, dynamic calc: {} MB)", heap_hint, mem_available_mb, dynamic_heap_mb);
             info!("   → GC hint: {}M (50% of heap for conservative collection)", gc_hint);
             
             (heap_hint, format!("{}M", gc_hint))
