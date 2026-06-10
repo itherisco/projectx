@@ -1,0 +1,21 @@
+[Unit]
+Description=ITHERIS Sovereign Gateway - External Feed Ingestion
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=%USER%
+WorkingDirectory=/home/badra/Documents/alpha/projectx
+Environment="HOME=/home/badra"
+Environment="ITHERIS_GATEWAY_INCOMING=%HOME%/.itheris/gateway/incoming"
+Environment="ITHERIS_GATEWAY_ARCHIVE=%HOME%/.itheris/gateway/archive"
+Environment="ITHERIS_GATEWAY_REFRESH=30"
+ExecStart=/home/badra/Documents/alpha/projectx/scripts/run_gateway.sh
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target
