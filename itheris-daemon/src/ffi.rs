@@ -2482,11 +2482,11 @@ mod tests {
         let result = kernel_init();
         assert_eq!(result, 0, "First kernel_init() should return 0 (success)");
 
-        // Should fail if already initialized
+        // Should succeed (idempotent) if already initialized
         let result = kernel_init();
         assert_eq!(
-            result, -1,
-            "Second kernel_init() should return -1 (already initialized)"
+            result, 0,
+            "Second kernel_init() should return 0 (idempotent success)"
         );
 
         // Cleanup - reset to uninitialized state
