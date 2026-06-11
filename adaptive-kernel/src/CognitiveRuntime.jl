@@ -17,9 +17,14 @@ using .Brain
 include("../kernel/ipc/SocketConnector.jl")
 using .SocketConnector
 
-# Include SuperNano for local inference
-include(joinpath(@__DIR__, "..", "..", "julia llm", "SuperNano", "SuperNano.jl"))
-using .SuperNano
+# Include SuperNano for local inference - optional (requires NNlib)
+const _has_supernano_runtime = try
+    include(joinpath(@__DIR__, "..", "..", "julia llm", "SuperNano", "SuperNano.jl"))
+    using .SuperNano
+    true
+catch
+    false
+end
 
 include("../persistence/MemoryCompaction.jl")
 using .MemoryCompaction
@@ -151,14 +156,15 @@ mutable struct RuntimeState
     _time_of_last_major_gc::Float64  # Unix timestamp of last full GC for cooldown tracking
 
     # --- SUPER NANO LOCAL INFERENCE STATE ---
-    llm_interface::Union{Nothing, SuperNano.SuperNanoConfig}
-    llm_params::Union{Nothing, NamedTuple}
-    llm_config::SuperNano.SuperNanoConfig
-    tokenizer::Union{Nothing, SuperNano.BPETokenizer.Tokenizer}
-    hardware_profile::SuperNano.HardwareProfile
+    # Note: These fields are conditionally typed - SuperNano may not be available
+    llm_interface::Any
+    llm_params::Any
+    llm_config::Any
+    tokenizer::Any
+    hardware_profile::Any
 
     # --- PROACTIVE ENGINE STATE ---
-    proactive_engine::Union{Proactive.ProactiveEngine.ProactiveEngine, Nothing}
+    proactive_engine::Union{Proactive.ProactiveEngine.ProactiveEngineState, Nothing}
     proactive_pattern_detector::Union{Proactive.PatternDetectorState, Nothing}
 end
 
@@ -389,15 +395,28 @@ end
 # Step 1: Import and Global State Initialization
 # =============================================================================
 
-function _detect_hardware()::SuperNano.HardwareProfile
-    return SuperNano.detect_hardware()
+function _detect_hardware()
+    if @isdefined(SuperNano)
+        return SuperNano.detect_hardware()
+    else
+        return (total_memory_gb=16.0, cpu_cores=4, has_gpu=false, gpu_memory_gb=0.0, recommended_threads=2)
+    end
 end
 
-function _adaptive_config(hw::SuperNano.HardwareProfile)::SuperNano.SuperNanoConfig
-    return SuperNano.adaptive_config(hw)
+function _adaptive_config(hw::Any)
+    if @isdefined(SuperNano)
+        return SuperNano.adaptive_config(hw)
+    else
+        return nothing
+    end
 end
 
 function _init_supernano!(state::RuntimeState)
+    if !@isdefined(SuperNano)
+        @info "🧠 [SUPERNANO] Skipping initialization (SuperNano not available)"
+        return
+    end
+    
     @info "🧠 [SUPERNANO] Initializing local inference engine..."
 
     # Detect hardware
@@ -475,9 +494,9 @@ function _boot_runtime()::RuntimeState
         time(),  # _time_of_last_major_gc - initialize to now
         nothing,  # llm_interface
         nothing,  # llm_params
-        SuperNano.SuperNanoConfig(),  # llm_config (will be set)
+        nothing,  # llm_config (will be set)
         nothing,  # tokenizer
-        SuperNano.HardwareProfile(hw_profile.total_memory_gb, hw_profile.cpu_cores, hw_profile.has_gpu, hw_profile.gpu_memory_gb, hw_profile.recommended_threads),  # hardware_profile
+        hw_profile,  # hardware_profile
         _init_proactive_engine(),  # proactive_engine
         Proactive.create_pattern_detector()  # proactive_pattern_detector
     )
@@ -641,12 +660,12 @@ end
 # =============================================================================
 
 """
-    _init_proactive_engine() -> Union{Proactive.ProactiveEngine.ProactiveEngine, Nothing}
+    _init_proactive_engine() -> Union{Proactive.ProactiveEngine.ProactiveEngineState, Nothing}
 
 Initialize the proactive engine for background goal generation.
 Returns nothing if initialization fails (graceful degradation).
 """
-function _init_proactive_engine()::Union{Proactive.ProactiveEngine.ProactiveEngine, Nothing}
+function _init_proactive_engine()::Union{Proactive.ProactiveEngine.ProactiveEngineState, Nothing}
     try
         engine = Proactive.create_proactive_engine(
             enabled = get(ENV, "ITHERIS_PROACTIVE_ENABLED", "true") == "true",

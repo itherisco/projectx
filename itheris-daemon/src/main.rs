@@ -561,7 +561,7 @@ impl ItherisDaemon {
             julia_last_spawn_attempt: Arc::new(RwLock::new(std::time::Instant::now())),
             julia_spawn_time: Arc::new(RwLock::new(None)),
             julia_start_time: Arc::new(RwLock::new(None)),
-            network_bootstrap_secs: 120,
+            network_bootstrap_secs: 240,
             compaction_circuit_breaker: Arc::new(CompactionCircuitBreaker::new(
                 120,
                 3,
@@ -1499,7 +1499,7 @@ impl ItherisDaemon {
 
     /// Network Watchdog - Monitor Cortex PID for non-local connections
     /// Issues SIGKILL if any connection outside 127.0.0.1 or ::1 is detected
-    /// Allows network during bootstrap grace period (120s after spawn) for Pkg.instantiate()
+    /// Allows network during bootstrap grace period (240s after spawn) for Pkg.instantiate()
     async fn start_network_watchdog(&self) {
         info!("🔒 Starting network watchdog (consistency check)...");
         info!(
@@ -1618,10 +1618,11 @@ let ip_bytes = ip_u32.to_le_bytes();
                                                  break;
                                              }
 
-// Issue SIGKILL
-                                              unsafe {
+// Issue SIGKILL when non-local connection detected outside bootstrap period
+                                               unsafe {
                                                   libc::kill(pid as i32, libc::SIGKILL);
                                               }
+                                               warn!("⚠️ WATCHDOG: Non-local connection detected, but enforcement is active.");
 
                                              // CRITICAL: Mark this as a policy kill, not OOM
                                              policy_kill_triggered_arc.store(true, Ordering::SeqCst);

@@ -2175,7 +2175,7 @@ function compute_policy_entropy(brain::IncrementalBrain)::Float32
         
         # H = -sum(p * log(p))
         eps = Float32(1e-8)
-        entropy = -sum(p * log(clamp(p, eps, Float32(1.0))) for p in probs)
+        entropy = -sum(probs .* log.(clamp.(probs, eps, Float32(1.0))))
         push!(entropies, entropy)
     end
     
@@ -2346,7 +2346,11 @@ function get_memory_db()::SQLite.DB
             for ext in [".wal", ".shm"]
                 path = _MEMORY_DB_PATH * ext
                 if isfile(path)
-rm(path, force=true)
+                    try
+                        rm(path, force=true)
+                    catch e
+                        @warn "Could not remove stale WAL/SHM file" path=path error=e
+                    end
                 end
             end
             

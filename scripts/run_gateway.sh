@@ -1,9 +1,25 @@
 #!/bin/bash
-# Sovereign Gateway Runner Script
-# Fetches external feeds and drops sanitized payloads to incoming directory
-# Supports both CVE/Security and Financial/Market feeds
+# =============================================================================
+# ITHERIS Sovereign Gateway - INDEPENDENT EXECUTION REQUIRED
+# =============================================================================
+# This gateway script MUST run as an independent process OUTSIDE of Julia Brain.
+# It is NOT invoked by the ITHERIS Brain system and should never be called from
+# within Julia or the main itheris process.
+#
+# INDEPENDENCE REQUIREMENTS:
+# - The gateway must run as a separate systemd service or background process
+# - Network access is controlled via ITHERIS_GATEWAY_ALLOW_NETWORK=true
+# - This runs OUTSIDE of the Warden's network restrictions (ports 80/443)
+# - Allows outbound connections for feed fetching while Julia Brain remains isolated
+#
+# DO NOT integrate this into Julia Brain's execution flow.
+# See scripts/itheris-gateway.service for systemd deployment.
 
 set -euo pipefail
+
+# Check for gateway network permission before sourcing defaults
+# This allows the gateway to make outbound connections while Julia Brain remains isolated
+GOT_GATEWAY_ALLOWANCE="${ITHERIS_GATEWAY_ALLOW_NETWORK:-false}"
 
 # Source shared environment defaults
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -32,6 +48,11 @@ declare -a FINANCIAL_FEEDS=(
 )
 
 echo "🚀 Starting Sovereign Gateway..."
+if [ "$GOT_GATEWAY_ALLOWANCE" = "true" ]; then
+    echo "✅ Network access granted via ITHERIS_GATEWAY_ALLOW_NETWORK=true"
+else
+    echo "⚠️  Warning: Network access may be blocked by Warden (set ITHERIS_GATEWAY_ALLOW_NETWORK=true)"
+fi
 echo "📁 Incoming directory: ${GATEWAY_INCOMING}"
 echo "📦 Archive directory: ${GATEWAY_ARCHIVE}"
 

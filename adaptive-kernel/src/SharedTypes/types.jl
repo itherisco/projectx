@@ -4,6 +4,7 @@
 module SharedTypes
 
 using Dates
+using Parameters
 using UUIDs
 
 export ActionProposal, Goal, GoalState, Thought, ReflectionEvent, IntentVector, ThoughtCycle, ThoughtCycleType, ThoughtContext, IPCDomain,
@@ -581,44 +582,16 @@ struct BrainOutput
     success::Bool
 end
 
-mutable struct BrainConfig
-    learning_rate::Float32
-    gamma::Float32
-    deterministic::Bool
-    max_cycles::Int
-    confidence_threshold::Float32
-    advisory_mode::Bool
-    execution_bypass_blocked::Bool
-    fallback_to_heuristic::Bool
-    enable_training::Bool
-end
-
-# Default positional constructor
-BrainConfig() = BrainConfig(0.01f0, 0.95f0, false, 1000, 0.5f0, true, true, false, true)
-
-# Keyword argument constructor for CognitiveRuntime compatibility
-function BrainConfig(;
-    learning_rate::Float32 = 0.01f0,
-    gamma::Float32 = 0.95f0,
-    deterministic::Bool = false,
-    max_cycles::Int = 1000,
-    confidence_threshold::Float32 = 0.5f0,
-    advisory_mode::Bool = true,
-    execution_bypass_blocked::Bool = true,
-    fallback_to_heuristic::Bool = false,
+@kwdef mutable struct BrainConfig
+    learning_rate::Float32 = 0.01f0
+    gamma::Float32 = 0.95f0
+    deterministic::Bool = false
+    max_cycles::Int = 1000
+    confidence_threshold::Float32 = 0.5f0
+    advisory_mode::Bool = true
+    execution_bypass_blocked::Bool = true
+    fallback_to_heuristic::Bool = false
     enable_training::Bool = true
-)::BrainConfig
-    return BrainConfig(
-        learning_rate, gamma, deterministic, max_cycles,
-        confidence_threshold, advisory_mode, execution_bypass_blocked,
-        fallback_to_heuristic, enable_training
-    )
 end
-
-# Export Integration types
-export IntegrationActionProposal, IntegrationWorldState
-
-# Export enum value aliases
-export ACTION_DOMAIN, BRIDGE_DOMAIN, SENSOR_DOMAIN
 
 end # module SharedTypes

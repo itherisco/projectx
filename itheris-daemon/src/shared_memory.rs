@@ -635,9 +635,14 @@ impl SharedMemoryIPC {
 
         // Idempotent IPC Clearing: Clean up any orphaned shared memory before initialization
         // This handles the case where previous run was killed (SIGKILL = exit code 9, or 256)
-        let exit_code = std::env::var("ITHERIS_DAEMON_EXIT_CODE").unwrap_or_default();
-        if exit_code == "9" || exit_code == "256" {
-            Self::cleanup_orphaned_shm();
+        // Also handles other unclean exits that might leave stale shared memory
+        // shm_unlink is idempotent - safe to call even if segment doesn't exist
+        if let Ok(exit_code) = std::env::var("ITHERIS_DAEMON_EXIT_CODE") {
+            let should_cleanup = exit_code == "9" || exit_code == "256" ||
+                               (exit_code.parse::<i32>().map(|c| c > 0).unwrap_or(false));
+            if should_cleanup {
+                Self::cleanup_orphaned_shm();
+            }
         }
 
         // Attempt to create real shared memory mapping to allow silicon-level isolation

@@ -22,7 +22,12 @@ end
 
 const SHUTDOWN_FLAG = getfield(Main, :SHUTDOWN_FLAG)
 
-using Main.LocalLLMBridge
+const _has_local_llm_bridge = try
+    using Main.LocalLLMBridge
+    true
+catch
+    false
+end
 
 const _has_supernano = try
     using Main.SuperNanoEngine
@@ -413,7 +418,7 @@ function handle_message!(bridge::Bridge, msg::ChatProtocol.ChatMessage,
                 msg.content,
                 Dict{Symbol,Any}()
             )
-        elseif LocalLLMBridge.is_available()
+        elseif _has_local_llm_bridge && LocalLLMBridge.is_available()
             warden_reply = SovereignReasoning.ask_warden_blocking(msg.content)
             if warden_reply !== nothing
                 content = string(warden_reply)

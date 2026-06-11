@@ -239,7 +239,7 @@ Sovereign ReAct Loop with proactive goal integration.
 Handles ZMQ chat and actively executes goals from the proactive queue.
 """
 function run_cognitive_runtime(socket, bridge::Union{IO,Nothing}=nothing, sensor::Union{IO,Nothing}=nothing,
-                              proactive_engine::Union{ProactiveEngine.ProactiveEngine,Nothing}=nothing,
+                              proactive_engine::Union{Nothing}=nothing,
                               goal_queue::Union{Vector,Dict}=nothing)
     @info "[Daemon] Entering Sovereign ReAct Loop..."
 
@@ -311,17 +311,22 @@ function run_cognitive_runtime(socket, bridge::Union{IO,Nothing}=nothing, sensor
                     break
 
                 elseif command.type == "PROACTIVE_STATUS"
-                    status = if proactive_engine !== nothing
-                        ProactiveEngine.get_engine_status(proactive_engine)
+                    status = if proactive_engine !== nothing && isdefined(Main, :Proactive) && isdefined(Proactive, :get_engine_status)
+                        Proactive.get_engine_status(proactive_engine)
                     else
                         Dict("error" => "ProactiveEngine not initialized")
                     end
-                    println(socket, JSON3.write((status="OK", proactive=ProactiveEngine.export_engine_state(proactive_engine))))
+                    proactive_state = if proactive_engine !== nothing && isdefined(Main, :Proactive) && isdefined(Proactive, :export_engine_state)
+                        Proactive.export_engine_state(proactive_engine)
+                    else
+                        Dict("error" => "ProactiveEngine not initialized")
+                    end
+                    println(socket, JSON3.write((status="OK", proactive=proactive_state)))
                     flush(socket)
 
                 elseif command.type == "PROCESS_ACTION"
-                    if proactive_engine !== nothing && haskey(command, "action")
-                        ProactiveEngine.process_user_action(proactive_engine, command["action"])
+                    if proactive_engine !== nothing && haskey(command, "action") && isdefined(Main, :Proactive) && isdefined(Proactive, :process_user_action)
+                        Proactive.process_user_action(proactive_engine, command["action"])
                     end
                     println(socket, JSON3.write((status="ACK", task="ACTION_RECORDED")))
                     flush(socket)

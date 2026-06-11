@@ -64,3 +64,7 @@ export ITHERIS_SWAP_THRESHOLD="${ITHERIS_SWAP_THRESHOLD:-80}"
 
 # Optional: reduce ITHERIS logging noise to save a bit of CPU/IO
 export RUST_LOG="${RUST_LOG:-warn}"
+
+# Offline mode - prevents external network access and package registry calls
+export ITHERIS_OFFLINE_MODE="${ITHERIS_OFFLINE_MODE:-true}"
+export JULIA_OFFLINE="${JULIA_OFFLINE:-true}"

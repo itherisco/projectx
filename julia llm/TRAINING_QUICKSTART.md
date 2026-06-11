@@ -50,7 +50,7 @@ This adapts the base model to understand Itheris-specific terminology and patter
 
 ```bash
 # Set your API key first
-export GROQ_API_KEY=gsk_your_key_here
+export GROQ_API_KEY="your_groq_api_key_here"
 
 # Then run distillation
 julia train_supernano.jl distill
