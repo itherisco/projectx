@@ -6,7 +6,7 @@ module PrecompileTools
 using Preferences: @load_preference, @set_preference
 
 # Export common symbols that dependents might need
-export @compile_workload, @recompile_invalidations
+export @compile_workload, @recompile_invalidations, @setup_workload
 
 # Minimal macro definitions
 macro compile_workload(args...)
@@ -14,6 +14,10 @@ macro compile_workload(args...)
 end
 
 macro recompile_invalidations(expr)
+    esc(:(nothing))
+end
+
+macro setup_workload(args...)
     esc(:(nothing))
 end
 

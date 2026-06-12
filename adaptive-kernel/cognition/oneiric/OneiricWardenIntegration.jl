@@ -1186,28 +1186,24 @@ function run_importance_scorer_filtering()::Dict{String, Any}
                 score = calculate_importance_score(exp)
                 total_processed += 1
 
-                # Only keep if it's in top 100 or better than current minimum
+# Only keep if it's in top 100 or better than current minimum
                 if length(top_experiences) < 100 || score > min_score_threshold
                     push!(top_experiences, (exp, score))
 
-                     # If we have more than 100, remove the lowest scoring one
-                     if length(top_experiences) > 100
-                          # Calculate into a local variable first, NOT the shared ipc_buffer
-                          local_top_experiences = sort(copy(top_experiences), by = x -> x[2], rev = true)[1:99]
-                         
-                         # Copy safely into the static shared memory structure
-                         if length(local_top_experiences) <= length(top_experiences)
-                             copyto!(top_experiences, local_top_experiences)
-                             # Resize to actual number of elements (safe because we computed it locally)
-                             resize!(top_experiences, length(local_top_experiences))
-                         else
-                             @error "Inference output exceeds shared memory capacity"
-                         end
-                     end
+                    # If we have more than 100, remove the lowest scoring one
+                    if length(top_experiences) > 100
+                        # Calculate into a local variable first, NOT the shared ipc_buffer
+                        local_top_experiences = sort(copy(top_experiences), by = x -> x[2], rev = true)[1:99]
+
+                        # Replace the top_experiences vector with the trimmed version
+                        # (copyto! doesn't work well with vectors of tuples)
+                        empty!(top_experiences)
+                        append!(top_experiences, local_top_experiences)
+                    end
 
                     # Update minimum score threshold
                     min_score_threshold = isempty(top_experiences) ? 0.0f0 :
-                                        minimum(x -> x[2], top_experiences)
+                                            minimum(x -> x[2], top_experiences)
                 end
             end
 

@@ -190,7 +190,10 @@ token_cache = ["dep:sled"]
 [profile.dev]
 opt-level = 0
 panic = "abort"
+lto = false
 
 [profile.test]
 opt-level = 0
 panic = "abort"
+lto = false
+inherits = "dev"

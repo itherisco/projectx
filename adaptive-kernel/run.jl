@@ -1,6 +1,6 @@
 #!/usr/bin/env julia
 """
-# ITHERIS Adaptive Kernel - Main Entry Point (Cognitive Fortress Edition)
+ITHERIS Adaptive Kernel - Main Entry Point (Cognitive Fortress Edition)
 """
 
 # ============================================================================
@@ -203,43 +203,29 @@ Pkg.activate(".")
 # Skip Pkg.instantiate() in offline mode to prevent network calls
 @info "[Offline Mode] Skipping Pkg.instantiate() - network disabled"
 
-# Load PrecompileTools first to ensure @setup_workload is available for dependent packages
-using PrecompileTools
-@info "PrecompileTools loaded successfully"
-# Check what's actually in the PrecompileTools module
-@info "Dumping all names in PrecompileTools module:"
-all_names = names(PrecompileTools)
-for name in all_names
-    @info "  $name"
-end
-# Check if we can access the macro by its full symbol name
-    @info "Testing direct access to setup_workload symbol..."
-    if isdefined(PrecompileTools, :setup_workload)
-        @info "PrecompileTools.setup_workload is defined as a function"
-    else
-        @info "PrecompileTools.setup_workload is NOT defined as a function"
-    end
-    @info "Testing direct access to @setup_workload macro..."
-    if isdefined(PrecompileTools, Symbol("@setup_workload"))
-        @info "PrecompileTools.@setup_workload is defined as a macro"
-    else
-        @info "PrecompileTools.@setup_workload is NOT defined as a macro"
-    end
-
-# Now explicitly use Parsers to trigger its loading/precompilation while our macros are defined
-@info "Explicitly loading Parsers package to trigger preprocessing..."
-try
-    using Parsers
-    @info "Parsers package loaded successfully"
+# Load PrecompileTools optionally - it's needed by some packages but may not be installed
+@info "Loading PrecompileTools (optional)..."
+const HAS_PRECOMPILE_TOOLS = try
+    using PrecompileTools
+    @info "PrecompileTools loaded successfully"
+    true
 catch e
-    @warn "Failed to load Parsers package" exception=e
+    @warn "PrecompileTools not available - skipping optional precompilation features" exception=e
+    false
 end
-# Explicitly import the @setup_workload macro to make it available
-import PrecompileTools: @setup_workload
 
-using Dates, Sockets, Logging
-using JSON3
-using ZMQ
+# Note: @setup_workload macro is available via `using PrecompileTools` if installed
+
+# Now load core dependencies (skip Parsers in offline mode - it requires @setup_workload)
+@info "Loading core dependencies..."
+for pkg in ["Dates", "Sockets", "Logging", "JSON3", "ZMQ"]
+    try
+        @eval using $(Symbol(pkg))
+        @info "$pkg loaded successfully"
+    catch e
+        @warn "Failed to load $pkg package - continuing anyway" exception=e
+    end
+end
 
 # ==============================================================================
 # Phase 1: Environment Verification (Pre-Flight Guard)
