@@ -10,7 +10,7 @@
 //! - Message format: IPCMessage struct
 
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 use thiserror::Error;
@@ -275,8 +275,8 @@ impl ShmRingBuffer {
         // Initialize all header fields atomically for cross-process safety
         if std::ptr::read(ptr as *const u32) != IPC_MAGIC {
             // Fresh initialization: write all header fields atomically
-            std::ptr::write(ptr as *mut u32, IPC_MAGIC);
-            std::ptr::write((ptr as *mut u16).add(2), IPC_VERSION);
+            std::ptr::write(ptr as *mut AtomicU32, AtomicU32::new(IPC_MAGIC));
+            std::ptr::write((ptr as *mut AtomicU16).add(2), AtomicU16::new(IPC_VERSION));
             std::ptr::write((ptr as *mut u16).add(3), 0); // padding
 
             // CRITICAL: Initialize atomic head/tail to 0 (Relaxed is safe for initialization)

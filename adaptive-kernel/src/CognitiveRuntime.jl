@@ -162,6 +162,7 @@ mutable struct RuntimeState
     llm_config::Any
     tokenizer::Any
     hardware_profile::Any
+    kv_cache::Any
 
     # --- PROACTIVE ENGINE STATE ---
     proactive_engine::Union{Proactive.ProactiveEngine.ProactiveEngineState, Nothing}
@@ -418,28 +419,37 @@ function _init_supernano!(state::RuntimeState)
     end
     
     @info "🧠 [SUPERNANO] Initializing local inference engine..."
-
+    
     # Detect hardware
     hw_profile = _detect_hardware()
     state.hardware_profile = hw_profile
     @info "⚙️ [SUPERNANO] Hardware profile locked: $hw_profile"
-
+    
     # Create config based on hardware
     config = _adaptive_config(hw_profile)
     state.llm_config = config
     @info "⚙️ [SUPERNANO] Model config: $(config.embed_dim)d, $(config.num_layers)L, $(config.num_heads)h"
-
+    
     # Initialize random params for testing (replace with model loading in production)
     rng = Random.MersenneTwister(42)
     params = SuperNano.init_params(rng, config)
     state.llm_params = params
-
+    
     # Initialize tokenizer (BPE - will use byte fallback if not trained)
-    state.tokenizer = nothing  # Will use byte fallback
-
+    state.tokenizer = nothing
+    try
+        tokenizer_path = joinpath(@__DIR__, "..", "..", "julia llm", "SuperNano", "tokenizer.json")
+        state.tokenizer = load_tokenizer(tokenizer_path)
+    catch e
+        @warn "Failed to load tokenizer from $tokenizer_path: $e Falling back to byte-level tokenization."
+    end
+    
     state.llm_interface = config
+    state.kv_cache = nothing  # Initialize KV cache as nothing; will be updated by generate_with_tokenizer if needed
     @info "✅ [SUPERNANO] Local inference engine initialized"
 end
+    
+
 
 function _boot_runtime()::RuntimeState
     @info "🧠 [BOOT] Initializing Sovereign Cortex..."
@@ -473,7 +483,7 @@ function _boot_runtime()::RuntimeState
         25
     end
 
-# Initialize SuperNano
+    # Initialize SuperNano
     rt_state = RuntimeState(
         kernel,
         brain,
@@ -497,8 +507,9 @@ function _boot_runtime()::RuntimeState
         nothing,  # llm_config (will be set)
         nothing,  # tokenizer
         hw_profile,  # hardware_profile
-        _init_proactive_engine(),  # proactive_engine
-        Proactive.create_pattern_detector()  # proactive_pattern_detector
+        nothing,  # kv_cache
+        Proactive.ProactiveEngine.ProactiveEngineState(Proactive.ProactiveEngine.EngineConfig()),  # proactive_engine
+        Proactive.PatternDetectorState()  # proactive_pattern_detector
     )
 
     _init_supernano!(rt_state)
@@ -523,7 +534,8 @@ function evaluate_situation(state::RuntimeState, context_prompt::String)::String
                 state.llm_params,
                 state.llm_config,
                 state.tokenizer,
-                context_prompt
+                context_prompt;
+                external_cache=state.kv_cache
             )
 
             @info "✅ [REASONING] Local inference complete."
@@ -1000,10 +1012,22 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
         decision_text = evaluate_situation(rt, String(take!(rt.prompt_buffer)))
 
         # 4. Parse decision
-        action_payload = try
-            JSON3.read(decision_text)
-        catch
-            Dict("action" => "log_status", "reasoning" => "Failed to parse decision")
+        # 1. Clean the LLM text to strip out markdown formatting
+        cleaned_text = replace(decision_text, r"```json\n|\n```|```" => "")
+        cleaned_text = strip(cleaned_text)
+
+        # 2. Parse the JSON safely
+        action_payload = try 
+            JSON3.read(cleaned_text) 
+        catch 
+            println("WARNING: LLM hallucinated syntax. Dropping to safe state.")
+            Dict("action" => "log_status", "reasoning" => "Failed to parse decision") 
+        end
+
+        # 3. CRITICAL: Actually cross the bridge and invoke the Warden
+        if action_payload["action"] != "log_status"
+            # Ensure ItherisBridge is loaded and call the Unix socket
+            ItherisBridge.call_warden(action_payload["action"], action_payload)
         end
 
         capability_id = get(action_payload, "action", "log_status")
@@ -1095,6 +1119,8 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
             @info "Cognitive integration stats" cycle=rt.cycle_count brain_ratio=round(ratio, digits=3) fallback_cycles=rt.fallback_cycles
         end
 
+        GC.safepoint()
+
         sleep(sleep_seconds)  # Rest the loop to prevent CPU spiking
     end
 end
@@ -1127,10 +1153,22 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
     decision_text = evaluate_situation(rt, String(take!(rt.prompt_buffer)))
     
     # 4. Parse decision
-    action_payload = try
-        JSON3.read(decision_text)
-    catch
-        Dict("action" => "log_status", "reasoning" => "Failed to parse decision")
+    # 1. Clean the LLM text to strip out markdown formatting
+    cleaned_text = replace(decision_text, r"```json\n|\n```|```" => "")
+    cleaned_text = strip(cleaned_text)
+
+    # 2. Parse the JSON safely
+    action_payload = try 
+        JSON3.read(cleaned_text) 
+    catch 
+        println("WARNING: LLM hallucinated syntax. Dropping to safe state.")
+        Dict("action" => "log_status", "reasoning" => "Failed to parse decision") 
+    end
+
+    # 3. CRITICAL: Actually cross the bridge and invoke the Warden
+    if action_payload["action"] != "log_status"
+        # Ensure ItherisBridge is loaded and call the Unix socket
+        ItherisBridge.call_warden(action_payload["action"], action_payload)
     end
     action_payload["requested_by"] = "julia_brain"
     
@@ -1209,13 +1247,15 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
         GC.gc(false)
     end
 
-    # 8. PROACTIVE BACKGROUND TASK - Tied to metabolic budget (for integrated mode too)
-    free_gb = _get_free_memory_gb()
-    if free_gb > 1.2 && rt.proactive_engine !== nothing && rt.perception.evolution_debt < rt.perception.evolution_debt_cap
-        _run_proactive_background_task!(rt, rt.socket_state)
-    end
+        # 8. PROACTIVE BACKGROUND TASK - Tied to metabolic budget (for integrated mode too)
+        free_gb = _get_free_memory_gb()
+        if free_gb > 1.2 && rt.proactive_engine !== nothing && rt.perception.evolution_debt < rt.perception.evolution_debt_cap
+            _run_proactive_background_task!(rt, rt.socket_state)
+        end
 
-    return rt
+        GC.safepoint()
+
+        return rt
 end
 
 """

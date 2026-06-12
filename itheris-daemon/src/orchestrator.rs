@@ -358,13 +358,21 @@ impl Orchestrator {
         // Bind Julia's life to the Rust Warden - if parent dies, child dies instantly
         unsafe {
             cmd.pre_exec(|| {
-                let result = libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+                let result = libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1);
                 if result == 0 {
-                    Ok(())
+                    let result2 = libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+                    if result2 == 0 {
+                        Ok(())
+                    } else {
+                        Err(std::io::Error::new(
+                            std::io::ErrorKind::Other,
+                            "prctl(PR_SET_PDEATHSIG, SIGKILL) failed",
+                        ))
+                    }
                 } else {
                     Err(std::io::Error::new(
                         std::io::ErrorKind::Other,
-                        "prctl(PR_SET_PDEATHSIG, SIGKILL) failed",
+                        "prctl(PR_SET_CHILD_SUBREAPER, 1) failed",
                     ))
                 }
             });

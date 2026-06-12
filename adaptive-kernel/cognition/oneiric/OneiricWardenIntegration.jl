@@ -1192,8 +1192,8 @@ function run_importance_scorer_filtering()::Dict{String, Any}
 
                      # If we have more than 100, remove the lowest scoring one
                      if length(top_experiences) > 100
-                         # Calculate into a local variable first, NOT the shared ipc_buffer
-                         local_top_experiences = sort!(top_experiences, by = x -> x[2], rev = true)[1:99]
+                          # Calculate into a local variable first, NOT the shared ipc_buffer
+                          local_top_experiences = sort(copy(top_experiences), by = x -> x[2], rev = true)[1:99]
                          
                          # Copy safely into the static shared memory structure
                          if length(local_top_experiences) <= length(top_experiences)

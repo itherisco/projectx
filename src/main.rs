@@ -25,6 +25,23 @@ use tokio::net::UdpSocket;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use tokio::time::sleep;
+use std::collections::HashSet;
+use std::sync::LazyLock;
+
+
+// 1. Define an explicit Allow-list of binaries the Julia Brain is permitted to invoke.
+// Anything not on this list is flatly rejected before a single argument is read.
+static ALLOWED_BINARIES: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    let mut m = HashSet::new();
+    m.insert("ping");
+    m.insert("curl");
+    m.insert("git");
+    m.insert("df");
+    m.insert("free");
+    m.insert("uptime");
+    // Add whatever core telemetry utilities Itheris actually uses
+    m
+});
 
 // Observability imports
 #[cfg(feature = "observability")]
@@ -49,7 +66,10 @@ struct UipPayload {
     brick_id: String,
     category: String,
     priority: u32,
-    payload: serde_json::Value,
+    reward: f32,
+    risk: f32,
+    trust: f32,
+    payload: String,
 }
 
 #[cfg(feature = "llama-cpp")]
@@ -251,11 +271,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let action_handle = tokio::spawn(async move {
             for line in stdout_reader.lines() {
                 if let Ok(cmd) = line {
-                    if cmd.starts_with("ITH_ACTION|") {
-                        handle_julia_action(&cmd, &stdin_for_actions, &*cortex_for_actions).await;
-                    } else {
-                        println!("Julia: {}", cmd);
-                    }
+                     if cmd.starts_with("ITH_ACTION|") {
+                         let json_str = &cmd["ITH_ACTION|".len()..];
+                         match serde_json::from_str::<UipPayload>(json_str) {
+                             Ok(payload) => {
+                                 if let Err(e) = handle_julia_action(payload, &stdin_for_actions, &*cortex_for_actions).await {
+                                     eprintln!("⚠️  Action handling failed: {}", e);
+                                 }
+                             }
+                             Err(e) => {
+                                 eprintln!("⚠️  Failed to parse action JSON: {}", e);
+                             }
+                         }
+                     } else {
+                         println!("Julia: {}", cmd);
+                     }
                 }
             }
         });
@@ -337,58 +367,99 @@ impl CortexBackend for LlamaCortex {
     }
 }
 
+/// Validates if an action meets the minimum risk/reward threshold.
+fn is_action_sanctioned(payload: &UipPayload) -> bool {
+    // 1. Calculate the LEP score
+    let lep_score = (payload.priority as f32) * (payload.reward - payload.risk) * payload.trust;
+
+    // 2. Log for observability (Audit trail)
+    println!(
+        "LEP_EVAL | Score: {:.2} | Priority: {} | Reward: {} | Risk: {}", 
+        lep_score, payload.priority, payload.reward, payload.risk
+    );
+
+    // 3. Enforce the gating threshold
+    // Actions with a score < 0.7 are considered 'reckless' and vetoed.
+    lep_score >= 0.7
+}
+
 /// Unified action handler - single implementation for both builds
 async fn handle_julia_action(
-    action_str: &str, 
+    payload: UipPayload, 
     stdin_ref: &Arc<Mutex<Option<std::process::ChildStdin>>>,
     cortex: &(dyn CortexBackend + Send + Sync),
-) {
-    let parts: Vec<&str> = action_str.split('|').collect();
-    if parts.len() < 3 { return; }
+) -> Result<(), String> {
+    // SECURITY GATE: Apply LEP scoring for all system-impacting categories
+    match payload.category.as_str() {
+        "SHELL" | "NETWORK" => {
+            if !is_action_sanctioned(&payload) {
+                return Err(format!(
+                    "LEP_VETO: Action '{}' rejected. Score insufficient.", 
+                    payload.brick_id
+                ));
+            }
+        },
+        _ => {} // Log-only or READ actions bypass LEP
+    }
 
-    let action_type = parts[1];
-    let data = parts[2];
-
-    let result = match action_type {
-        "SHELL" => handle_shell_action(data).await,
+    // Proceed to actual handler if passed
+    let result = match payload.category.as_str() {
+        "SHELL" => handle_shell_action(&payload.payload).await,
+        "NETWORK" => handle_network_action(&payload.payload, stdin_ref).await,
         "VISION" => {
-            println!("Warden Vision Task: {}", data);
+            println!("Warden Vision Task: {}", payload.payload);
             Ok(())
         },
-        "NETWORK" => handle_network_action(data, stdin_ref).await,
-        "LLM_REASON" => handle_llm_reason_action(data, stdin_ref, cortex).await,
+        "LLM_REASON" => handle_llm_reason_action(&payload.payload, stdin_ref, cortex).await,
         _ => {
-            println!("Unknown action: {}", action_type);
+            println!("Unknown action category: {}", payload.category);
             Ok(())
         }
     };
 
     if let Err(e) = result {
-        eprintln!("⚠️  Action '{}' failed: {}", action_type, e);
+        eprintln!("⚠️  Action '{}' failed: {}", payload.category, e);
     }
+    Ok(())
 }
 
 async fn handle_shell_action(data: &str) -> Result<(), String> {
-    println!("Executing Shell Lego: {}", data);
-    let output = Command::new("sh")
-        .arg("-c")
-        .arg(data)
-        .output()
-        .map_err(|e| e.to_string())?;
-    
-    let stdout_str = String::from_utf8_lossy(&output.stdout);
-    let stderr_str = String::from_utf8_lossy(&output.stderr);
+    // 2. Clean and tokenize the command line properly (handles whitespace flexibility)
+    let tokens: Vec<&str> = data.split_whitespace().collect();
+    if tokens.is_empty() {
+        return Err("EMPTY_COMMAND: No instructions provided".to_string());
+    }
 
-    let response = serde_json::json!({
-        "command": data,
-        "stdout": stdout_str,
-        "stderr": stderr_str,
-        "status": output.status.code()
-    });
+    // 3. Extract the primary binary name (e.g., "curl" from "curl -I https://...")
+    let program = tokens[0];
 
-    // Send response back to brain via stdout
-    println!("ITH_EVENT|SHELL_RESULT|{}", response);
-    Ok(())
+    // 4. Enforce the Allow-list validation
+    if !ALLOWED_BINARIES.contains(program) {
+        // Fixes auditability requirement by logging the attempted command safely
+        return Err(format!(
+            "SECURITY_VETO: The program '{}' is not in the Warden's allow-list.", 
+            program
+        ));
+    }
+
+    // 5. SAFE EXECUTION: Execute the binary directly without passing it to a shell ('sh -c')
+    // This completely neutralizes string quoting bypasses, variable expansion, and redirections.
+    let mut command = Command::new(program);
+    if tokens.len() > 1 {
+        command.args(&tokens[1..]);
+    }
+
+    match command.output() {
+        Ok(output) => {
+            if output.status.success() {
+                Ok(())
+            } else {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                Err(format!("EXECUTION_FAILURE: {}", stderr))
+            }
+        }
+        Err(e) => Err(format!("OS_ERROR: Failed to start process: {}", e)),
+    }
 }
 
 async fn handle_network_action(

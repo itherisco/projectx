@@ -205,9 +205,40 @@ Pkg.activate(".")
 
 # Load PrecompileTools first to ensure @setup_workload is available for dependent packages
 using PrecompileTools
+@info "PrecompileTools loaded successfully"
+# Check what's actually in the PrecompileTools module
+@info "Dumping all names in PrecompileTools module:"
+all_names = names(PrecompileTools)
+for name in all_names
+    @info "  $name"
+end
+# Check if we can access the macro by its full symbol name
+    @info "Testing direct access to setup_workload symbol..."
+    if isdefined(PrecompileTools, :setup_workload)
+        @info "PrecompileTools.setup_workload is defined as a function"
+    else
+        @info "PrecompileTools.setup_workload is NOT defined as a function"
+    end
+    @info "Testing direct access to @setup_workload macro..."
+    if isdefined(PrecompileTools, Symbol("@setup_workload"))
+        @info "PrecompileTools.@setup_workload is defined as a macro"
+    else
+        @info "PrecompileTools.@setup_workload is NOT defined as a macro"
+    end
+
+# Now explicitly use Parsers to trigger its loading/precompilation while our macros are defined
+@info "Explicitly loading Parsers package to trigger preprocessing..."
+try
+    using Parsers
+    @info "Parsers package loaded successfully"
+catch e
+    @warn "Failed to load Parsers package" exception=e
+end
+# Explicitly import the @setup_workload macro to make it available
+import PrecompileTools: @setup_workload
 
 using Dates, Sockets, Logging
-using JSON, JSON3
+using JSON3
 using ZMQ
 
 # ==============================================================================
@@ -377,7 +408,7 @@ end
 safe_include("RustIPC", "kernel/ipc/RustIPC.jl")
 safe_include("SocketConnector", "kernel/ipc/SocketConnector.jl")
 using .SocketConnector  # Make types available for Phase 1.5 handshake functions
-safe_include("LocalLLMBridge", "ipc/LocalLLMBridge.jl")
+# safe_include("LocalLLMBridge", "ipc/LocalLLMBridge.jl")
 safe_include("LocalInferenceEngine", "ipc/LocalInferenceEngine.jl")
 safe_include("SharedTypes", "src/SharedTypes/types.jl")
 
@@ -386,7 +417,7 @@ safe_include("Kernel", "kernel/Kernel.jl")
 safe_include("PolicyChecker", "security/PolicyChecker.jl")
 safe_include("ConsciousnessMetrics", "cognition/consciousness/ConsciousnessMetrics.jl")
 safe_include("ConsciousnessTelemetry", "cognition/consciousness/ConsciousnessTelemetry.jl")
-safe_include("SovereignReasoning", "kernel/ipc/SovereignReasoning.jl")
+# safe_include("SovereignReasoning", "kernel/ipc/SovereignReasoning.jl")
 safe_include("ChatProtocol", "kernel/ipc/ChatProtocol.jl")
 safe_include("MetacognitiveVetoGate", "kernel/metacognition/MetacognitiveVetoGate.jl")
 # Sovereign Linguistic Interface
@@ -412,7 +443,10 @@ safe_include("PerceptionStream", "perception/PerceptionStream.jl")
 
 # 4. MEMORY & BRAIN (Cognitive Fortress Core)
 safe_include("VectorMemory", "ipc/VectorMemory.jl")
-safe_include("CognitiveRuntime", "src/CognitiveRuntime.jl")
+if !safe_include("CognitiveRuntime", "src/CognitiveRuntime.jl")
+    @error "[SYSTEM] Failed to load CognitiveRuntime - aborting"
+    exit(1)
+end
 safe_include("VoiceCapability", "capabilities/VoiceCapability.jl")  # Local voice integration
 safe_include("SemanticMemory", "memory/SemanticMemory.jl")  # Integrated semantic memory with RAG
 
@@ -525,7 +559,7 @@ else
 end
 
 # 5. INTEGRATION & SERVICES
-# safe_include("IoTBridge", "iot/IoTBridge.jl")  # Disabled - may make external connections
+# # safe_include("IoTBridge", "iot/IoTBridge.jl")  # Disabled - may make external connections
 # safe_include("ProactiveNotifier", "proactive/ProactiveNotifier.jl")  # Disabled - may make external connections
 # safe_include("FederatedLearning", "federated/FederatedLearning.jl")  # Disabled - may make external connections
 safe_include("startup_procedures", "src/startup_procedures.jl")
@@ -554,7 +588,7 @@ end
 
 # Establish Main scope aliases
 using .RustIPC
-using .LocalLLMBridge
+# using .LocalLLMBridge
 using .LocalInferenceEngine
 using .Kernel
 using .PolicyChecker
@@ -666,11 +700,11 @@ function integrated_main()
     @info "[BOOT] Initializing cortex persistence engine..."
     cortex_db = nothing
 
-    try
-        global cortex_db = init_cortex_persistence()
-    catch e
-        @warn "[PERSISTENCE] Failed to initialize SQLite storage baseline. Falling back to ephemeral mode." exception=e
-    end
+                     try
+                         msg = JSON3.parse(line)
+                     catch e
+                         @warn "[AUTONOMY] Failed to parse sensor message" error=e
+                     end
 
     # Attempt warm boot restoration on runtime brain if database is active
     if cortex_db !== nothing && runtime_state.brain !== nothing

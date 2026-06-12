@@ -903,7 +903,9 @@ function generate_sub_plans!(plan::Plan, brain::BrainCore)
     end
 end
 
-function select_action_hierarchical!(brain::BrainCore, perception::Dict{String, Any})
+function select_action_hierarchical!(brain::BrainCore, perception::Dict{String, Any}, depth::Int=0)::Union{String, Nothing}
+    # Security Breaker: Stop thinking if we go too deep
+    depth > 10 && return nothing
     if isempty(brain.memory.plans)
         return nothing
     end
