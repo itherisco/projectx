@@ -4,6 +4,7 @@
 module SharedTypes
 
 using Dates
+using Parameters
 using UUIDs
 
 export ActionProposal, Goal, GoalState, Thought, ReflectionEvent, IntentVector, ThoughtCycle, ThoughtCycleType, ThoughtContext, IPCDomain,
@@ -581,7 +582,7 @@ struct BrainOutput
     success::Bool
 end
 
-Base.@kwdef mutable struct BrainConfig
+@kwdef mutable struct BrainConfig
     learning_rate::Float32 = 0.01f0
     gamma::Float32 = 0.95f0
     deterministic::Bool = false
@@ -592,11 +593,5 @@ Base.@kwdef mutable struct BrainConfig
     fallback_to_heuristic::Bool = false
     enable_training::Bool = true
 end
-
-# Export Integration types
-export IntegrationActionProposal, IntegrationWorldState
-
-# Export enum value aliases
-export ACTION_DOMAIN, BRIDGE_DOMAIN, SENSOR_DOMAIN
 
 end # module SharedTypes

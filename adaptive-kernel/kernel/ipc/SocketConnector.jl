@@ -49,48 +49,55 @@ const DOMAIN_SENSOR = SENSOR_DOMAIN
 #          => ACTIONS=/run/itheris/itheris_actions.sock
 
 # Base directory derived from ITHERIS_SOCKET_PATH environment variable
-# Fallback chain: env var -> ~/.itheris/run (user-writable) -> /run/itheris (system path)
-const SOCKET_BASE_DIR = let
-    # 1. Try ITHERIS_SOCKET_PATH environment variable first
-    path = get(ENV, "ITHERIS_SOCKET_PATH", "")
-    if !isempty(path) && !isempty(strip(path))
-        extracted_dir = splitdir(path)[1]
-        if !isempty(extracted_dir) && extracted_dir != path
-            @debug "Using ITHERIS_SOCKET_PATH directory: $extracted_dir"
-            extracted_dir
+    # Fallback chain: env var -> /run/itheris (system path) -> ~/.itheris/run (user-writable) -> /tmp/itheris
+    const SOCKET_BASE_DIR = let
+        # 1. Try ITHERIS_SOCKET_PATH environment variable first
+        path = get(ENV, "ITHERIS_SOCKET_PATH", "")
+        if !isempty(path) && !isempty(strip(path))
+            extracted_dir = splitdir(path)[1]
+            if !isempty(extracted_dir) && extracted_dir != path
+                @debug "Using ITHERIS_SOCKET_PATH directory: $extracted_dir"
+                extracted_dir
+            else
+                @debug "Invalid ITHERIS_SOCKET_PATH format, trying system path fallback"
+                extracted_dir = nothing
+            end
         else
-            @debug "Invalid ITHERIS_SOCKET_PATH format, trying user-writable fallback"
+            @debug "ITHERIS_SOCKET_PATH not set or empty, trying system path fallback"
             extracted_dir = nothing
         end
-    else
-        @debug "ITHERIS_SOCKET_PATH not set or empty, trying user-writable fallback"
-        extracted_dir = nothing
-    end
 
-    # 2. Try user-writable path ~/.itheris/run if env var not available
-    if extracted_dir === nothing
-        user_dir = joinpath(homedir(), ".itheris", "run")
-        try
-            # Attempt to create if doesn't exist
-            if !isdir(user_dir)
-                mkpath(user_dir)
-            end
-            # Verify we can write to it
-            if isdir(user_dir)
-                @debug "Using user-writable path: $user_dir"
-                user_dir
+        # 2. Try system path /run/itheris if env var not available
+        if extracted_dir === nothing
+            sys_dir = "/run/itheris"
+            if isdir(sys_dir)
+                @debug "Using system path: $sys_dir"
+                sys_dir
             else
-                @debug "User-writable path unavailable, falling back to system path"
-                "/run/itheris"
+                # 3. Try user-writable path ~/.itheris/run if system path not available
+                user_dir = joinpath(homedir(), ".itheris", "run")
+                try
+                    # Attempt to create if doesn't exist
+                    if !isdir(user_dir)
+                        mkpath(user_dir)
+                    end
+                    # Verify we can write to it
+                    if isdir(user_dir)
+                        @debug "Using user-writable path: $user_dir"
+                        user_dir
+                    else
+                        @debug "User-writable path unavailable, falling back to temp path"
+                        "/tmp/itheris"
+                    end
+                catch e
+                    @debug "Could not create user-writable path: $e, falling back to temp path"
+                    "/tmp/itheris"
+                end
             end
-        catch e
-            @debug "Could not create user-writable path: $e, falling back to system path"
-            "/run/itheris"
+        else
+            extracted_dir
         end
-    else
-        extracted_dir
     end
-end
 
 # Default socket path for backward compatibility (legacy monolithic socket)
 const DEFAULT_SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", joinpath("/run/itheris", "itheris.sock"))

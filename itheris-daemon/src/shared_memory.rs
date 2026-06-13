@@ -10,7 +10,7 @@
 //! - Message format: IPCMessage struct
 
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 use thiserror::Error;
@@ -275,8 +275,8 @@ impl ShmRingBuffer {
         // Initialize all header fields atomically for cross-process safety
         if std::ptr::read(ptr as *const u32) != IPC_MAGIC {
             // Fresh initialization: write all header fields atomically
-            std::ptr::write(ptr as *mut u32, IPC_MAGIC);
-            std::ptr::write((ptr as *mut u16).add(2), IPC_VERSION);
+            std::ptr::write(ptr as *mut AtomicU32, AtomicU32::new(IPC_MAGIC));
+            std::ptr::write((ptr as *mut AtomicU16).add(2), AtomicU16::new(IPC_VERSION));
             std::ptr::write((ptr as *mut u16).add(3), 0); // padding
 
             // CRITICAL: Initialize atomic head/tail to 0 (Relaxed is safe for initialization)
@@ -635,9 +635,14 @@ impl SharedMemoryIPC {
 
         // Idempotent IPC Clearing: Clean up any orphaned shared memory before initialization
         // This handles the case where previous run was killed (SIGKILL = exit code 9, or 256)
-        let exit_code = std::env::var("ITHERIS_DAEMON_EXIT_CODE").unwrap_or_default();
-        if exit_code == "9" || exit_code == "256" {
-            Self::cleanup_orphaned_shm();
+        // Also handles other unclean exits that might leave stale shared memory
+        // shm_unlink is idempotent - safe to call even if segment doesn't exist
+        if let Ok(exit_code) = std::env::var("ITHERIS_DAEMON_EXIT_CODE") {
+            let should_cleanup = exit_code == "9" || exit_code == "256" ||
+                               (exit_code.parse::<i32>().map(|c| c > 0).unwrap_or(false));
+            if should_cleanup {
+                Self::cleanup_orphaned_shm();
+            }
         }
 
         // Attempt to create real shared memory mapping to allow silicon-level isolation

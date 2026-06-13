@@ -1,0 +1,29 @@
+[Unit]
+Description=ITHERIS Sovereign Gateway Service
+Documentation=file:///home/badra/Documents/alpha/projectx/scripts/run_gateway.sh
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/home/badra/Documents/alpha/projectx/scripts/run_gateway.sh
+Restart=always
+RestartSec=10
+
+# Environment - enables outbound network access (OUTSIDE Warden restrictions)
+Environment=ITHERIS_GATEWAY_ALLOW_NETWORK=true
+
+# Security - runs independently from Julia Brain
+# The gateway is NOT invoked by Julia Brain and operates as a separate process
+# This separation ensures Julia Brain remains isolated while gateway fetches feeds
+User=root
+Group=root
+WorkingDirectory=/home/badra/Documents/alpha/projectx
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=itheris-gateway
+
+[Install]
+WantedBy=multi-user.target

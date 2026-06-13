@@ -410,11 +410,11 @@ end
 
 abstract type AbstractBrainCore end
 
-mutable struct BrainCore{L, V, P, PR, GQ, WP} <: AbstractBrainCore
-    layers::L
-    value_net::V
-    policy_net::P
-    predictor_net::PR
+mutable struct BrainCore <: AbstractBrainCore
+    layers::Tuple{NeuralLayer, NeuralLayer}
+    value_net::NeuralLayer
+    policy_net::NeuralLayer
+    predictor_net::NeuralLayer
     belief_state::Vector{Float32}
     context_state::Vector{Float32}
     latent_belief::Vector{Float32}
@@ -903,7 +903,9 @@ function generate_sub_plans!(plan::Plan, brain::BrainCore)
     end
 end
 
-function select_action_hierarchical!(brain::BrainCore, perception::Dict{String, Any})
+function select_action_hierarchical!(brain::BrainCore, perception::Dict{String, Any}, depth::Int=0)::Union{String, Nothing}
+    # Security Breaker: Stop thinking if we go too deep
+    depth > 10 && return nothing
     if isempty(brain.memory.plans)
         return nothing
     end

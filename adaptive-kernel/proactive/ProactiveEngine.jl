@@ -12,13 +12,13 @@ import ..PatternDetector: analyze_task_repetition, get_identified_patterns, iden
 import ..PatternDetector: UserPattern, PatternConfidence, record_user_action
 import ..PatternDetector: TEMPORAL_ACCESS, PREFERENCE_SIGNAL, SEQUENTIAL_WORKFLOW
 import ..PatternDetector: create_pattern_detector, export_patterns
+
 import ..PredictiveAssistant: AssistantState, Prediction, PredictiveSuggestion
 import ..PredictiveAssistant: generate_predictions, get_active_predictions, create_predictive_assistant
 import ..PredictiveAssistant: integrate_patterns, suggest_preparations, prepare_resources, export_predictions
 
-export ProactiveEngine, EngineConfig, create_proactive_engine, analyze_user_behavior, process_user_action
-export start_engine, stop_engine, reset_engine, get_engine_status, get_recent_patterns, get_pending_suggestions
-export integrate_with_cognition, export_engine_state, get_pattern_summary, get_prediction_summary
+# Rename inner struct to avoid module/struct naming conflict
+# The struct is defined here and we create a const alias for backward compatibility
 
 # ============================================================================
 # ENGINE CONFIGURATION
@@ -59,9 +59,9 @@ mutable struct EngineConfig
 end
 
 """
-    ProactiveEngine - Runtime state of the proactive engine
+    ProactiveEngineState - Runtime state of the proactive engine
 """
-mutable struct ProactiveEngine
+mutable struct ProactiveEngineState
     is_running::Bool
     pattern_detector::PatternDetectorState
     predictive_assistant::AssistantState
@@ -70,7 +70,7 @@ mutable struct ProactiveEngine
     total_actions_processed::Int
     lock::Base.Threads.ReentrantLock
 
-    ProactiveEngine(cfg::EngineConfig) = new(
+    ProactiveEngineState(cfg::EngineConfig) = new(
         false,
         create_pattern_detector(min_occurrences=cfg.pattern_min_occurrences,
                                 temporal_window_hours=cfg.temporal_window_hours),
@@ -87,12 +87,12 @@ end
 # CORE FUNCTIONS
 # ============================================================================
 
-function create_proactive_engine(; kwargs...)::ProactiveEngine
+function create_proactive_engine(; kwargs...)::ProactiveEngineState
     config = EngineConfig(; kwargs...)
-    ProactiveEngine(config)
+    ProactiveEngineState(config)
 end
 
-function start_engine(engine::ProactiveEngine)::Bool
+function start_engine(engine::ProactiveEngineState)::Bool
     lock(engine.lock) do
         if engine.is_running
             @warn "ProactiveEngine is already running"
@@ -107,7 +107,7 @@ function start_engine(engine::ProactiveEngine)::Bool
     end
 end
 
-function stop_engine(engine::ProactiveEngine)::Bool
+function stop_engine(engine::ProactiveEngineState)::Bool
     lock(engine.lock) do
         if !engine.is_running
             @warn "ProactiveEngine is not running"
@@ -121,7 +121,7 @@ function stop_engine(engine::ProactiveEngine)::Bool
     end
 end
 
-function process_user_action(engine::ProactiveEngine, action::Dict{String, Any})::Bool
+function process_user_action(engine::ProactiveEngineState, action::Dict{String, Any})::Bool
     lock(engine.lock) do
         if !engine.is_running || !engine.config.enabled
             return false
@@ -144,7 +144,7 @@ function process_user_action(engine::ProactiveEngine, action::Dict{String, Any})
     end
 end
 
-function analyze_user_behavior(engine::ProactiveEngine)::Dict{String, Any}
+function analyze_user_behavior(engine::ProactiveEngineState)::Dict{String, Any}
     lock(engine.lock) do
         if !engine.is_running
             return Dict("error" => "Engine not running")
@@ -182,11 +182,11 @@ function analyze_user_behavior(engine::ProactiveEngine)::Dict{String, Any}
 end
 
 """
-    _run_analysis(engine::ProactiveEngine)::Nothing
+    _run_analysis(engine::ProactiveEngineState)::Nothing
 
 Run pattern detection and prediction analysis.
 """
-function _run_analysis(engine::ProactiveEngine)::Nothing
+function _run_analysis(engine::ProactiveEngineState)::Nothing
     detect_temporal_patterns(engine.pattern_detector)
     detect_preference_signals(engine.pattern_detector)
     analyze_task_repetition(engine.pattern_detector)
@@ -196,7 +196,7 @@ function _run_analysis(engine::ProactiveEngine)::Nothing
     nothing
 end
 
-function generate_predictions(engine::ProactiveEngine)::Vector{Prediction}
+function generate_predictions(engine::ProactiveEngineState)::Vector{Prediction}
     lock(engine.lock) do
         if !engine.is_running
             return Prediction[]
@@ -207,7 +207,7 @@ function generate_predictions(engine::ProactiveEngine)::Vector{Prediction}
     end
 end
 
-function suggest_preparations(engine::ProactiveEngine)::Vector{PredictiveSuggestion}
+function suggest_preparations(engine::ProactiveEngineState)::Vector{PredictiveSuggestion}
     lock(engine.lock) do
         if !engine.is_running
             return PredictiveSuggestion[]
@@ -229,7 +229,7 @@ function suggest_preparations(engine::ProactiveEngine)::Vector{PredictiveSuggest
     end
 end
 
-function reset_engine(engine::ProactiveEngine)::Bool
+function reset_engine(engine::ProactiveEngineState)::Bool
     lock(engine.lock) do
         was_running = engine.is_running
 
@@ -260,7 +260,7 @@ end
 # QUERYING FUNCTIONS
 # ============================================================================
 
-function get_engine_status(engine::ProactiveEngine)::Dict{String, Any}
+function get_engine_status(engine::ProactiveEngineState)::Dict{String, Any}
     lock(engine.lock) do
         Dict(
             "running" => engine.is_running,
@@ -274,13 +274,13 @@ function get_engine_status(engine::ProactiveEngine)::Dict{String, Any}
     end
 end
 
-function get_recent_patterns(engine::ProactiveEngine; hours::Int=24)::Vector{UserPattern}
+function get_recent_patterns(engine::ProactiveEngineState; hours::Int=24)::Vector{UserPattern}
     lock(engine.lock) do
         identify_recent_patterns(engine.pattern_detector, hours=hours)
     end
 end
 
-function get_pending_suggestions(engine::ProactiveEngine)::Vector{PredictiveSuggestion}
+function get_pending_suggestions(engine::ProactiveEngineState)::Vector{PredictiveSuggestion}
     lock(engine.lock) do
         engine.predictive_assistant.suggestions
     end
@@ -290,7 +290,7 @@ end
 # INTEGRATION
 # ============================================================================
 
-function integrate_with_cognition(engine::ProactiveEngine, cognition_module::Any)::Bool
+function integrate_with_cognition(engine::ProactiveEngineState, cognition_module::Any)::Bool
     lock(engine.lock) do
         try
             @info "ProactiveEngine cognition integration placeholder"
@@ -303,7 +303,7 @@ function integrate_with_cognition(engine::ProactiveEngine, cognition_module::Any
     end
 end
 
-function export_engine_state(engine::ProactiveEngine)::Dict{String, Any}
+function export_engine_state(engine::ProactiveEngineState)::Dict{String, Any}
     lock(engine.lock) do
         Dict(
             "config" => Dict(
@@ -323,7 +323,7 @@ function export_engine_state(engine::ProactiveEngine)::Dict{String, Any}
     end
 end
 
-function get_pattern_summary(engine::ProactiveEngine)::String
+function get_pattern_summary(engine::ProactiveEngineState)::String
     lock(engine.lock) do
         patterns = get_identified_patterns(engine.pattern_detector)
         
@@ -342,7 +342,7 @@ function get_pattern_summary(engine::ProactiveEngine)::String
     end
 end
 
-function get_prediction_summary(engine::ProactiveEngine)::String
+function get_prediction_summary(engine::ProactiveEngineState)::String
     lock(engine.lock) do
         predictions = get_active_predictions(engine.predictive_assistant)
 

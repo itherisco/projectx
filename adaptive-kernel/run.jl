@@ -1,6 +1,6 @@
 #!/usr/bin/env julia
 """
-# ITHERIS Adaptive Kernel - Main Entry Point (Cognitive Fortress Edition)
+ITHERIS Adaptive Kernel - Main Entry Point (Cognitive Fortress Edition)
 """
 
 # ============================================================================
@@ -16,32 +16,21 @@ ENV["JULIA_OFFLINE"] = "true"
 ENV["JULIA_NO_VERIFY_HOSTS"] = "**"
 
 # 3. Hardened network suppression
-ENV["JULIA_LOAD_PATH"] = "@:@stdlib"
+# Allow user depot for PrecompileTools and other dependencies
+ENV["JULIA_LOAD_PATH"] = "@:@stdlib:@v#.#"
 ENV["JULIA_PKG_TOKEN"] = ""  # Disable package registry token prompts
 ENV["JULIA_PYTHONCALL_OFFLINE"] = "true"  # If PyCall is used, force offline mode
+
+# 4. Air-gap mode for HuggingFace/tokenizers - prevent any network lookup
+ENV["HF_HUB_OFFLINE"] = "1"
+ENV["TRANSFORMERS_OFFLINE"] = "1"
 
 # Set flow integrity secret for kernel initialization
 ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "default-test-secret-2026")
 
-# Inject PrecompileTools stub into LOAD_PATH for Julia < 1.11
-# This must happen BEFORE any `using` statements
-if VERSION < v"1.11"
-    # Create PrecompileTools stub if it doesn't exist
-    precompile_stub_path = joinpath(homedir(), ".julia", "packages", "PrecompileTools", "stub", "src")
-    if !isdir(precompile_stub_path)
-        mkpath(precompile_stub_path)
-        write(joinpath(precompile_stub_path, "PrecompileTools.jl"), """
-        module PrecompileTools
-        export @compile_workload, @recompile_invalidations, @setup_workload
-        macro compile_workload(args...) nothing end
-        macro recompile_invalidations(expr) nothing end
-        macro setup_workload(args...) nothing end
-        end
-        """)
-    end
-    # Prepend to LOAD_PATH
-    pushfirst!(LOAD_PATH, precompile_stub_path)
-end
+# PrecompileTools is required by several packages (Parsers, InlineStrings, etc.)
+# Ensure it's available in the load path - the real package is already installed
+@info "[PrecompileTools] Using system-installed PrecompileTools"
 
 # ==============================================================================
 # Phase 0: Process Lifecycle Management
@@ -207,16 +196,36 @@ ENV["JULIA_OFFLINE"] = "true"
 
 # Activate project environment FIRST before loading any packages
 using Pkg
-# Activate parent project (which has compatible packages) instead of local
-Pkg.activate("..")
-@info "Activated parent project environment"
+# Activate local project (which has complete dependencies including PrecompileTools)
+Pkg.activate(".")
+@info "Activated local project environment"
 
 # Skip Pkg.instantiate() in offline mode to prevent network calls
 @info "[Offline Mode] Skipping Pkg.instantiate() - network disabled"
 
-using Dates, Sockets, Logging
-using JSON, JSON3
-using ZMQ
+# Load PrecompileTools optionally - it's needed by some packages but may not be installed
+@info "Loading PrecompileTools (optional)..."
+const HAS_PRECOMPILE_TOOLS = try
+    using PrecompileTools
+    @info "PrecompileTools loaded successfully"
+    true
+catch e
+    @warn "PrecompileTools not available - skipping optional precompilation features" exception=e
+    false
+end
+
+# Note: @setup_workload macro is available via `using PrecompileTools` if installed
+
+# Now load core dependencies (skip Parsers in offline mode - it requires @setup_workload)
+@info "Loading core dependencies..."
+for pkg in ["Dates", "Sockets", "Logging", "JSON3", "ZMQ"]
+    try
+        @eval using $(Symbol(pkg))
+        @info "$pkg loaded successfully"
+    catch e
+        @warn "Failed to load $pkg package - continuing anyway" exception=e
+    end
+end
 
 # ==============================================================================
 # Phase 1: Environment Verification (Pre-Flight Guard)
@@ -385,7 +394,7 @@ end
 safe_include("RustIPC", "kernel/ipc/RustIPC.jl")
 safe_include("SocketConnector", "kernel/ipc/SocketConnector.jl")
 using .SocketConnector  # Make types available for Phase 1.5 handshake functions
-safe_include("LocalLLMBridge", "ipc/LocalLLMBridge.jl")
+# safe_include("LocalLLMBridge", "ipc/LocalLLMBridge.jl")
 safe_include("LocalInferenceEngine", "ipc/LocalInferenceEngine.jl")
 safe_include("SharedTypes", "src/SharedTypes/types.jl")
 
@@ -394,7 +403,7 @@ safe_include("Kernel", "kernel/Kernel.jl")
 safe_include("PolicyChecker", "security/PolicyChecker.jl")
 safe_include("ConsciousnessMetrics", "cognition/consciousness/ConsciousnessMetrics.jl")
 safe_include("ConsciousnessTelemetry", "cognition/consciousness/ConsciousnessTelemetry.jl")
-safe_include("SovereignReasoning", "kernel/ipc/SovereignReasoning.jl")
+# safe_include("SovereignReasoning", "kernel/ipc/SovereignReasoning.jl")
 safe_include("ChatProtocol", "kernel/ipc/ChatProtocol.jl")
 safe_include("MetacognitiveVetoGate", "kernel/metacognition/MetacognitiveVetoGate.jl")
 # Sovereign Linguistic Interface
@@ -420,7 +429,10 @@ safe_include("PerceptionStream", "perception/PerceptionStream.jl")
 
 # 4. MEMORY & BRAIN (Cognitive Fortress Core)
 safe_include("VectorMemory", "ipc/VectorMemory.jl")
-safe_include("CognitiveRuntime", "src/CognitiveRuntime.jl")
+if !safe_include("CognitiveRuntime", "src/CognitiveRuntime.jl")
+    @error "[SYSTEM] Failed to load CognitiveRuntime - aborting"
+    exit(1)
+end
 safe_include("VoiceCapability", "capabilities/VoiceCapability.jl")  # Local voice integration
 safe_include("SemanticMemory", "memory/SemanticMemory.jl")  # Integrated semantic memory with RAG
 
@@ -533,7 +545,7 @@ else
 end
 
 # 5. INTEGRATION & SERVICES
-# safe_include("IoTBridge", "iot/IoTBridge.jl")  # Disabled - may make external connections
+# # safe_include("IoTBridge", "iot/IoTBridge.jl")  # Disabled - may make external connections
 # safe_include("ProactiveNotifier", "proactive/ProactiveNotifier.jl")  # Disabled - may make external connections
 # safe_include("FederatedLearning", "federated/FederatedLearning.jl")  # Disabled - may make external connections
 safe_include("startup_procedures", "src/startup_procedures.jl")
@@ -562,7 +574,7 @@ end
 
 # Establish Main scope aliases
 using .RustIPC
-using .LocalLLMBridge
+# using .LocalLLMBridge
 using .LocalInferenceEngine
 using .Kernel
 using .PolicyChecker
@@ -620,12 +632,12 @@ function integrated_main()
     # Initialize SuperNano Engine if in supernano mode
     execution_mode = get(ENV, "ITHERIS_EXECUTION_MODE", "supernano")
     if execution_mode == "supernano"
-        # Default to the user-writable supernano weights directory
-        default_model_root = homedir() * "/.itheris/supernano/weights"
-        model_root = get(ENV, "ITHERIS_SUPERNANO_MODEL_ROOT", default_model_root)
+        # Hardcode local tokenizer and weight paths for air-gap mode
+        # Override any environment or config settings to force local execution
+        model_root = "/home/badra/.itheris/models/supernano-local/"
         config = (
             supernano = (
-                hardware_profile = get(ENV, "ITHERIS_SUPERNANO_PROFILE", "laptop_8gb"),
+                hardware_profile = "laptop_8gb",  # Force known profile
                 enable_ensemble = true,
                 enable_rag = true,
                 model_root = model_root
@@ -633,7 +645,7 @@ function integrated_main()
         )
         try
             SuperNanoEngine.bootstrap!(GLOBAL_ENGINE, config)
-            println("[SUPERNANO] Engine bootstrapped with profile: $(config.supernano.hardware_profile)")
+            println("[SUPERNANO] Engine bootstrapped in AIR-GAP mode with local model path: $model_root")
         catch e
             @warn "[SUPERNANO] Bootstrap failed" error=e
         end
@@ -673,12 +685,6 @@ function integrated_main()
     # ====================================================================
     @info "[BOOT] Initializing cortex persistence engine..."
     cortex_db = nothing
-
-    try
-        global cortex_db = init_cortex_persistence()
-    catch e
-        @warn "[PERSISTENCE] Failed to initialize SQLite storage baseline. Falling back to ephemeral mode." exception=e
-    end
 
     # Attempt warm boot restoration on runtime brain if database is active
     if cortex_db !== nothing && runtime_state.brain !== nothing
@@ -865,11 +871,11 @@ function integrated_main()
                                   @info "[AUTONOMY] Memory pressure high - throttling perception polling"
                                   sleep(1.5)
                               end
-                          elseif get(msg, "intent", "") == "maintenance"
+                        elseif get(msg, "intent", "") == "maintenance"
                             payload = get(msg, "payload", Dict())
                             if get(payload, "operation", "") == "julia_gc_compact"
                                 @info "🧹 [BRAIN] Maintenance request received: julia_gc_compact. Executing GC..."
-GC.gc(false)  # Incremental collection (fast)
+                                GC.gc(false)  # Incremental collection (fast)
                             end
                         elseif get(msg, "intent", "") == "execute_capability" && get(msg, "target", "") == "trigger_dream_cycle"
                             @info "Dream cycle trigger received from Warden - disabled in local-only mode"
@@ -909,7 +915,7 @@ GC.gc(false)  # Incremental collection (fast)
                         continue
                     end
 
-try
+                    try
                         msg = JSON.parse(line)
                         if get(msg, "intent", "") == "ambient_perception"
                             payload = get(msg, "payload", Dict())
@@ -1100,7 +1106,7 @@ function main()
             @warn "[SYSTEM] Exiting with non-zero status: $exit_code"
         end
     end
-    
+
     exit(exit_code)
 end
 

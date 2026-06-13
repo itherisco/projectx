@@ -3,7 +3,12 @@ module ZMQBridge
 using ZMQ, JSON3, Dates, UUIDs
 
 using Main.ChatProtocol
-using Main.SovereignReasoning
+const _has_sovereign_reasoning = try
+    using Main.SovereignReasoning
+    true
+catch
+    false
+end
 
 # Include CognitiveRuntime for trade outcome processing
 const _has_cognitive_runtime = try
@@ -22,7 +27,12 @@ end
 
 const SHUTDOWN_FLAG = getfield(Main, :SHUTDOWN_FLAG)
 
-using Main.LocalLLMBridge
+const _has_local_llm_bridge = try
+    using Main.LocalLLMBridge
+    true
+catch
+    false
+end
 
 const _has_supernano = try
     using Main.SuperNanoEngine
@@ -413,8 +423,8 @@ function handle_message!(bridge::Bridge, msg::ChatProtocol.ChatMessage,
                 msg.content,
                 Dict{Symbol,Any}()
             )
-        elseif LocalLLMBridge.is_available()
-            warden_reply = SovereignReasoning.ask_warden_blocking(msg.content)
+        elseif _has_local_llm_bridge && LocalLLMBridge.is_available()
+            warden_reply = _has_sovereign_reasoning ? SovereignReasoning.ask_warden_blocking(msg.content) : nothing
             if warden_reply !== nothing
                 content = string(warden_reply)
             elseif get(ENV, "ITHERIS_ALLOW_LOCAL_LLM_FALLBACK", "false") == "true"

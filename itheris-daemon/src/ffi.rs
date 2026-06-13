@@ -16,7 +16,8 @@ use ed25519_dalek::{
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use rand_core::RngCore;
-use std::ffi::CString;
+use serial_test::serial;
+    use std::ffi::CString;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicI32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -1531,6 +1532,7 @@ pub extern "C" fn clear_brick_registry() {
 #[cfg(test)]
 mod brick_registry_tests {
     use super::*;
+    use serial_test::serial;
     use std::ffi::CString;
 
     /// Helper macro for creating CStr pointers in tests
@@ -1540,6 +1542,7 @@ mod brick_registry_tests {
         };
     }
 
+    #[serial]
     #[test]
     fn test_register_brick() {
         clear_brick_registry();
@@ -1553,6 +1556,7 @@ mod brick_registry_tests {
         assert_eq!(result2, -3); // Already registered
     }
 
+    #[serial]
     #[test]
     fn test_lookup_brick() {
         clear_brick_registry();
@@ -1567,6 +1571,7 @@ mod brick_registry_tests {
         assert_eq!(lookup_lego_brick(c!("test_brick_001").as_ptr()), 1);
     }
 
+    #[serial]
     #[test]
     fn test_unregister_brick() {
         clear_brick_registry();
@@ -1582,6 +1587,7 @@ mod brick_registry_tests {
         assert_eq!(lookup_lego_brick(c!("test_brick_001").as_ptr()), 0);
     }
 
+    #[serial]
     #[test]
     fn test_brick_capabilities() {
         clear_brick_registry();
@@ -1603,6 +1609,7 @@ mod brick_registry_tests {
         assert_eq!(result3, 0); // Should still succeed, just doesn't add duplicate
     }
 
+    #[serial]
     #[test]
     fn test_get_registered_brick_count() {
         clear_brick_registry();
@@ -2471,8 +2478,10 @@ pub extern "C" fn tpm_record_memory_seal_event(data_ptr: *const u8, data_len: us
 
 #[cfg(test)]
 mod tests {
+    use serial_test::serial;
     use super::*;
 
+    #[serial]
     #[test]
     fn test_kernel_init() {
         // Reset state to ensure clean initial state
@@ -2485,8 +2494,8 @@ mod tests {
         // Should succeed (idempotent) if already initialized
         let result = kernel_init();
         assert_eq!(
-            result, 0,
-            "Second kernel_init() should return 0 (idempotent success)"
+            result, 0, // Idempotent: returns 0 on re-initialization
+            "Second kernel_init() should return 0 (idempotent re-initialization)"
         );
 
         // Cleanup - reset to uninitialized state
@@ -2503,6 +2512,7 @@ mod tests {
         let _ = kernel_reset();
     }
 
+    #[serial]
     #[test]
     fn test_kernel_status() {
         // Reset state
@@ -2526,6 +2536,7 @@ mod tests {
         let _ = kernel_reset();
     }
 
+    #[serial]
     #[test]
     fn test_panic_state() {
         // Reset state
@@ -2546,6 +2557,7 @@ mod tests {
         let _ = kernel_reset();
     }
 
+    #[serial]
     #[test]
     fn test_send_recv_message() {
         // Reset state
@@ -2590,6 +2602,7 @@ mod tests {
     // Ed25519 Cryptographic Function Tests
     // ========================================================================
 
+    #[serial]
     #[test]
     fn test_generate_keypair() {
         let mut public_key = [0u8; 32];
@@ -2610,6 +2623,7 @@ mod tests {
         assert!(private_key.iter().any(|&x| x != 0));
     }
 
+    #[serial]
     #[test]
     fn test_generate_keypair_with_seed() {
         let seed: [u8; 32] = [0x42; 32];
@@ -2639,6 +2653,7 @@ mod tests {
         assert_eq!(private_key, private_key2);
     }
 
+    #[serial]
     #[test]
     fn test_sign_and_verify_message() {
         // Generate keypair
@@ -2674,6 +2689,7 @@ mod tests {
         assert_eq!(verify_result, 0); // 0 means valid
     }
 
+    #[serial]
     #[test]
     fn test_verify_invalid_signature() {
         // Generate keypair
@@ -2709,6 +2725,7 @@ mod tests {
         assert_eq!(verify_result, 1); // 1 means invalid signature
     }
 
+    #[serial]
     #[test]
     fn test_verify_with_wrong_key() {
         // Generate two keypairs
@@ -2750,6 +2767,7 @@ mod tests {
         assert_eq!(verify_result, 1); // 1 means invalid signature
     }
 
+    #[serial]
     #[test]
     fn test_null_pointer_errors() {
         let message = b"Test";
@@ -3002,6 +3020,7 @@ pub extern "C" fn get_environmental_risk() -> i32 {
 pub extern "C" fn state_transition_ack(granted: i32, state: i32, reason: *const std::ffi::c_char) -> *mut std::ffi::c_char {
     use crate::types::StateTransitionResponse;
     use std::ffi::CStr;
+    use serial_test::serial;
     use std::ffi::CString;
     use std::ptr;
 
@@ -3087,8 +3106,10 @@ mod state_transition_tests {
     use super::*;
     use crate::types::LifecycleState;
     use std::ffi::CStr;
+    use serial_test::serial;
     use std::ffi::CString;
 
+    #[serial]
     #[test]
     fn test_lifecycle_state_from_str() {
         assert_eq!(LifecycleState::from_str("ACTIVE"), Some(LifecycleState::Active));
@@ -3099,6 +3120,7 @@ mod state_transition_tests {
         assert_eq!(LifecycleState::from_str("INVALID"), None);
     }
 
+    #[serial]
     #[test]
     fn test_lifecycle_state_to_str() {
         assert_eq!(LifecycleState::Active.to_str(), "ACTIVE");
@@ -3107,6 +3129,7 @@ mod state_transition_tests {
         assert_eq!(LifecycleState::Recovery.to_str(), "RECOVERY");
     }
 
+    #[serial]
     #[test]
     fn test_parse_state_transition_request_valid() {
         let json = r#"{"timestamp":12345.0,"status":"OK","requested_state":"DREAM"}"#;
@@ -3119,6 +3142,7 @@ mod state_transition_tests {
         assert_eq!(state_out, 2); // Dream = 2
     }
 
+    #[serial]
     #[test]
     fn test_parse_state_transition_request_no_state() {
         let json = r#"{"timestamp":12345.0,"status":"OK"}"#; // No requested_state
@@ -3130,6 +3154,7 @@ mod state_transition_tests {
         assert_eq!(result, -2); // Invalid state
     }
 
+    #[serial]
     #[test]
     fn test_set_and_get_cognitive_state() {
         let _ = kernel_reset();
@@ -3159,6 +3184,7 @@ mod state_transition_tests {
         let _ = kernel_reset();
     }
 
+    #[serial]
     #[test]
     fn test_validate_state_transition_rules() {
         let _ = kernel_reset();
@@ -3198,6 +3224,7 @@ mod state_transition_tests {
         let _ = kernel_reset();
     }
 
+    #[serial]
     #[test]
     fn test_state_transition_ack() {
         let granted_reason = CString::new("Memory consolidation approved").unwrap();
@@ -3220,6 +3247,7 @@ mod state_transition_tests {
         free_string(denied_ptr);
     }
 
+    #[serial]
     #[test]
     fn test_environmental_risk_validation() {
         let _ = kernel_reset();

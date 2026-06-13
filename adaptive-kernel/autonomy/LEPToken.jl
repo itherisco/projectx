@@ -13,7 +13,7 @@ using JSON3
 # HMAC implementation using SHA256
 # We implement HMAC ourselves since Nettle.jl requires external OpenSSL
 
-export LEPToken, generate_lep, verify_lep_signature, serialize_lep, deserialize_lep
+export LEPTokenData, generate_lep, verify_lep_signature, serialize_lep, deserialize_lep
 export LEP_TOKEN_TTL_SECS
 
 # Token TTL: 30 seconds (ephemeral for security)
@@ -40,9 +40,6 @@ mutable struct LEPTokenData
     risk_level::String
 end
 
-# Type alias for backward compatibility: the struct is named LEPTokenData inside
-# the module to avoid LEPToken.LEPToken naming collision, but exported as LEPToken
-const LEPToken = LEPTokenData
 
 """
     generate_lep(capability_id::String, params::Dict{String, Any}; risk_level::String="Low") -> LEPToken
@@ -58,7 +55,7 @@ The token is signed using the JARVIS_FLOW_INTEGRITY_SECRET environment variable.
 # Returns
 - `LEPToken`: The generated token
 """
-function generate_lep(capability_id::String, params::Dict{String, Any}; risk_level::String="Low")::LEPToken
+function generate_lep(capability_id::String, params::Dict{String, Any}; risk_level::String="Low")::LEPTokenData
     # Get secret from environment (must be 32 bytes for HMAC-SHA256)
     secret_str = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "default-test-secret-2026")
     secret_bytes = codeunits(secret_str)
@@ -79,7 +76,7 @@ function generate_lep(capability_id::String, params::Dict{String, Any}; risk_lev
     sig_data = "$token_id|$capability_id|$params_hash|$created_at|$expires_at"
     signature = _compute_hmac(secret_bytes, sig_data)
     
-    return LEPToken(
+    return LEPTokenData(
         token_id,
         capability_id,
         params_hash,
@@ -96,7 +93,7 @@ end
 Verify the LEP token signature and expiration.
 Returns true if the token is valid and not expired.
 """
-function verify_lep_signature(token::LEPToken)::Bool
+function verify_lep_signature(token::LEPTokenData)::Bool
     # Check expiration first
     if time() > token.expires_at
         @debug "LEP token expired" expires_at=token.expires_at now=time()
@@ -119,7 +116,7 @@ end
 
 Serialize LEP token to JSON string for transmission.
 """
-function serialize_lep(token::LEPToken)::String
+function serialize_lep(token::LEPTokenData)::String
     return JSON3.write(Dict(
         "token_id" => token.token_id,
         "capability_id" => token.capability_id,
@@ -136,10 +133,10 @@ end
 
 Deserialize LEP token from JSON string.
 """
-function deserialize_lep(data::String)::LEPToken
+function deserialize_lep(data::String)::LEPTokenData
     parsed = JSON3.read(data, Dict{String, Any})
     
-    return LEPToken(
+    return LEPTokenData(
         string(parsed["token_id"]),
         string(parsed["capability_id"]),
         string(parsed["params_hash"]),

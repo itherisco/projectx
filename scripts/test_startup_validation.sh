@@ -23,6 +23,7 @@ source "${ROOT_DIR}/scripts/itheris_env_defaults.sh"
 SOCKET_PATH="${ITHERIS_SOCKET_PATH}"
 ACTION_SOCKET_PATH="${ITHERIS_ACTIONS_SOCKET_PATH}"
 BRIDGE_SOCKET_PATH="${ITHERIS_BRIDGE_SOCKET_PATH}"
+SENSOR_SOCKET_PATH="${ITHERIS_SENSOR_SOCKET_PATH}"
 LEGACY_SOCKET_PATH="${ITHERIS_RUN_DIR}/itheris_legacy.sock"
 HTTP_PORT=8080
 GRPC_PORT=9090
@@ -92,7 +93,7 @@ test_socket_inventory() {
 
     local failed=0
 
-    for socket in "${SOCKET_PATH}" "${ACTION_SOCKET_PATH}" "${BRIDGE_SOCKET_PATH}"; do
+    for socket in "${SOCKET_PATH}" "${ACTION_SOCKET_PATH}" "${BRIDGE_SOCKET_PATH}" "${SENSOR_SOCKET_PATH}"; do
         if [ -S "${socket}" ]; then
             PASS "Socket ready: ${socket}"
         else

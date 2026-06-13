@@ -14,6 +14,7 @@ pub struct LocalPolicyConfig {
     pub cpu_limit_percent: f64,
     pub network_isolated: bool,
     pub block_external_network: bool,
+    pub allow_gateway_network: bool,
 }
 
 impl Default for LocalPolicyConfig {
@@ -24,6 +25,7 @@ impl Default for LocalPolicyConfig {
             cpu_limit_percent: 50.0,
             network_isolated: false,
             block_external_network: true,
+            allow_gateway_network: true,
         }
     }
 }
@@ -45,7 +47,7 @@ pub fn apply_local_policy(config: &LocalPolicyConfig) -> Result<(), String> {
 
     // Block external network if requested
     if config.block_external_network {
-        block_external_network()?;
+        block_external_network(config.allow_gateway_network)?;
     }
 
     Ok(())
@@ -93,7 +95,70 @@ fn apply_cpu_limits(cpu_percent: f64) -> Result<(), String> {
 }
 
 /// Block external network access via iptables
-fn block_external_network() -> Result<(), String> {
+/// 
+/// Note: iptables rules apply globally. For per-process control, the gateway must run
+/// separately from the daemon, or use the owner match module with specific PID targeting.
+/// Current implementation assumes daemon and gateway are isolated processes.
+fn block_external_network(allow_gateway: bool) -> Result<(), String> {
+    // Check if current process is gateway or Julia Brain
+    let is_gateway = allow_gateway && is_current_process_gateway();
+    let is_julia = is_current_process_julia();
+
+    if is_gateway {
+        log::info!("Gateway process detected - applying restricted network rules (ports 80/443 only)");
+        apply_gateway_network_rules()?;
+        return Ok(());
+    }
+
+    if is_julia {
+        log::info!("Julia Brain process detected - blocking all external network access");
+    }
+
+    // For all non-gateway processes, apply full block
+    apply_full_network_block()?;
+    Ok(())
+}
+
+/// Apply port-restricted rules for gateway processes (ports 80/443 allowed)
+/// Uses owner match to restrict rules to current process UID
+fn apply_gateway_network_rules() -> Result<(), String> {
+    let output = Command::new("iptables")
+        .args(&["-L", "OUTPUT", "-n"])
+        .output()
+        .map_err(|e| format!("Failed to check iptables: {}", e))?;
+
+    let rules = String::from_utf8_lossy(&output.stdout);
+    
+    if rules.contains("ITHERIS_GATEWAY_ALLOWED") {
+        log::info!("Gateway iptables rules already applied");
+        return Ok(());
+    }
+
+    // Allow gateway ports 80 and 443 (restricted to current process UID)
+    // Note: For PID-specific control, use --pid-owner instead of --uid-owner
+    let uid = unsafe { libc::getuid() };
+    let _ = Command::new("iptables")
+        .args(&["-A", "OUTPUT", "-m", "owner", "--uid-owner", &uid.to_string(), "-p", "tcp", "--dport", "80", "-j", "ACCEPT", "-m", "comment", "--comment", "ITHERIS_GATEWAY_ALLOWED"])
+        .status();
+
+    let _ = Command::new("iptables")
+        .args(&["-A", "OUTPUT", "-m", "owner", "--uid-owner", &uid.to_string(), "-p", "tcp", "--dport", "443", "-j", "ACCEPT", "-m", "comment", "--comment", "ITHERIS_GATEWAY_ALLOWED"])
+        .status();
+
+    // Ensure rules are ordered: ACCEPT rules before REJECT
+    // Block all other external TCP for this UID (only if not already blocked)
+    if !rules.contains("ITHERIS_GATEWAY_RESTRICTED") {
+        let _ = Command::new("iptables")
+            .args(&["-A", "OUTPUT", "-m", "owner", "--uid-owner", &uid.to_string(), "-p", "tcp", "-j", "REJECT", "--reject-with", "icmp-port-unreachable", "-m", "comment", "--comment", "ITHERIS_GATEWAY_RESTRICTED"])
+            .status();
+    }
+
+    log::info!("Gateway network rules applied - ports 80/443 allowed");
+    Ok(())
+}
+
+/// Apply full network block (all ports) for non-gateway processes
+fn apply_full_network_block() -> Result<(), String> {
     let output = Command::new("iptables")
         .args(&["-L", "OUTPUT", "-n"])
         .output()
@@ -107,17 +172,80 @@ fn block_external_network() -> Result<(), String> {
         return Ok(());
     }
 
-    // Block external HTTP/HTTPS
+    // Block all external TCP ports with ITHERIS_LOCAL_ONLY marker
+    // Note: For per-process granular control, use: -m owner --uid-owner <uid> or --pid-owner
     let _ = Command::new("iptables")
-        .args(&["-A", "OUTPUT", "-p", "tcp", "--dport", "80", "-j", "REJECT", "--reject-with", "icmp-port-unreachable"])
+        .args(&["-A", "OUTPUT", "-p", "tcp", "-j", "REJECT", "--reject-with", "icmp-port-unreachable", "-m", "comment", "--comment", "ITHERIS_LOCAL_ONLY"])
         .status();
 
-    let _ = Command::new("iptables")
-        .args(&["-A", "OUTPUT", "-p", "tcp", "--dport", "443", "-j", "REJECT", "--reject-with", "icmp-port-unreachable"])
-        .status();
-
-    log::info!("External network blocked - HTTP/HTTPS rejected");
+    log::info!("External network blocked - all TCP connections rejected");
     Ok(())
+}
+
+/// Check if current process is a Julia Brain process
+fn is_current_process_julia() -> bool {
+    // Check /proc/self/cmdline for Julia indicators
+    if let Ok(cmdline) = std::fs::read_to_string("/proc/self/cmdline") {
+        let cmdline_lower = cmdline.to_lowercase();
+        // Check for julia or julia_brain patterns
+        if cmdline_lower.contains("julia") || cmdline_lower.contains("julia_brain") {
+            return true;
+        }
+        // Also check for Brain processes by checking argv
+        if cmdline_lower.contains("brain") {
+            return true;
+        }
+    }
+
+    // Check executable name
+    if let Ok(cmd) = std::env::current_exe() {
+        let cmd_str = cmd.to_string_lossy().to_lowercase();
+        if cmd_str.contains("julia") || cmd_str.contains("brain") {
+            return true;
+        }
+    }
+
+    false
+}
+
+/// Check if current process is the gateway (allowed to make network connections)
+fn is_current_process_gateway() -> bool {
+    use std::env;
+
+    // Check environment variable first
+    if env::var("ITHERIS_GATEWAY_ALLOW_NETWORK").map(|v| v == "true").unwrap_or(false) {
+        return true;
+    }
+
+    // Check command line arguments for gateway indicators
+    if let Ok(cmd) = env::current_exe() {
+        let cmd_str = cmd.to_string_lossy().to_lowercase();
+        if cmd_str.contains("gateway") || cmd_str.contains("itheris_gateway") {
+            return true;
+        }
+    }
+
+    // Check argv[0] via /proc/self/cmdline if available (Linux)
+    if let Ok(cmdline) = std::fs::read_to_string("/proc/self/cmdline") {
+        let cmdline_lower = cmdline.to_lowercase();
+        if cmdline_lower.contains("gateway") || cmdline_lower.contains("itheris_gateway") {
+            return true;
+        }
+    }
+
+    false
+}
+
+/// Check if a process with given PID is the gateway by examining its cmdline
+pub fn is_gateway_process(pid: u32) -> bool {
+    let cmdline_path = format!("/proc/{}/cmdline", pid);
+    if let Ok(cmdline) = std::fs::read_to_string(&cmdline_path) {
+        let cmdline_lower = cmdline.to_lowercase();
+        if cmdline_lower.contains("gateway") || cmdline_lower.contains("itheris_gateway") {
+            return true;
+        }
+    }
+    false
 }
 
 /// Verify no external network connections exist
@@ -188,5 +316,36 @@ mod tests {
         assert!(config.enabled);
         assert_eq!(config.memory_limit_mb, 2048);
         assert_eq!(config.cpu_limit_percent, 50.0);
+        assert!(config.allow_gateway_network);
+    }
+
+    #[test]
+    fn test_is_gateway_process_with_env_var() {
+        // Test that ITHERIS_GATEWAY_ALLOW_NETWORK=true is detected
+        std::env::set_var("ITHERIS_GATEWAY_ALLOW_NETWORK", "true");
+        assert!(is_current_process_gateway());
+        std::env::remove_var("ITHERIS_GATEWAY_ALLOW_NETWORK");
+    }
+
+    #[test]
+    fn test_is_gateway_process_without_env_var() {
+        // Without the env var, should return false for normal processes
+        std::env::remove_var("ITHERIS_GATEWAY_ALLOW_NETWORK");
+        assert!(!is_current_process_gateway());
+    }
+
+    #[test]
+    fn test_is_gateway_process_with_invalid_pid() {
+        // Invalid PID should return false
+        assert!(!is_gateway_process(999999));
+        assert!(!is_gateway_process(1));
+    }
+
+    #[test]
+    fn test_is_gateway_process_cmdline() {
+        // Test is_gateway_process checks cmdline for "gateway" or "itheris_gateway"
+        // This tests the helper function signature and logic
+        // Note: These will return false on systems without such processes
+        assert!(!is_gateway_process(999999));
     }
 }

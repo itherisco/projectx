@@ -71,6 +71,7 @@ pub mod scope; // Scope enforcement - Rules of Engagement (RoE)
 pub mod secrets;
 pub mod secure_boot;
 pub mod secure_confirmation;
+pub mod local_policy;
 pub mod secure_session; // Enhanced session management with concurrency and security
 pub mod security; // Hardware root of trust (TPM 2.0)
 pub mod sensor_ingestion;

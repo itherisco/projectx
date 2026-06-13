@@ -1,4 +1,4 @@
--# ProjectX Jarvis - Neuro-Symbolic Autonomous System
+# ProjectX Jarvis - Neuro-Symbolic Autonomous System
 
 > **🟢 System Status: OPERATIONAL**
 > Canonical runtime has been unified to Rust daemon-managed Julia + Unix socket IPC (`ITHERIS_SOCKET_PATH`, default `/run/itheris/itheris.sock`).
