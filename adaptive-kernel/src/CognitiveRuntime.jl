@@ -450,7 +450,6 @@ function _init_supernano!(state::RuntimeState)
 end
     
 
-
 function _boot_runtime()::RuntimeState
     @info "🧠 [BOOT] Initializing Sovereign Cortex..."
 
@@ -459,7 +458,7 @@ function _boot_runtime()::RuntimeState
     @info "⚙️ [SUPERNANO] Hardware profile locked: $hw_profile"
 
     # Initialize kernel
-    kernel = Kernel.init_kernel(Dict{String, Any}("goals" => [Dict("id" => "runtime", "description" => "Run sovereign cognitive cycles", "priority" => 0.9)], "observations" => Dict("cpu_load" => 0.1, "memory_usage" => 0.5, "disk_io" => 0.0, "network_latency" => 0.1), "identities" => ["human_operator"], "security_laws" => ["fail_closed"], "sockets" => ["/run/itheris/itheris_actions.sock"]))
+    kernel = Kernel.init_kernel(Dict{String, Any}("goals" => [Dict("id" => "runtime", "description" => "Run sovereign cognitive cycles", "priority" => 0.9)], "observations" => Dict("cpu_load" => [...]
     _load_kernel_state!(kernel)
 
     # Initialize brain
@@ -530,12 +529,18 @@ function evaluate_situation(state::RuntimeState, context_prompt::String)::String
     try
         # Execute the prompt entirely within the local CPU/RAM constraints
         if state.llm_params !== nothing && state.llm_config !== nothing
+            # BUGFIX: Make deep copies to prevent Zygote shared data array ownership conflicts
+            # This ensures parameter tensors have unambiguous ownership during autodiff
+            safe_params = deepcopy(state.llm_params)
+            safe_config = deepcopy(state.llm_config)
+            
+            # BUGFIX: Don't pass external_cache - SuperNano will allocate its own KV cache
+            # Passing state.kv_cache causes "cannot resize array with shared data" errors from Zygote
             local_response = SuperNano.generate_with_tokenizer(
-                state.llm_params,
-                state.llm_config,
+                safe_params,
+                safe_config,
                 state.tokenizer,
-                context_prompt;
-                external_cache=state.kv_cache
+                context_prompt
             )
 
             @info "✅ [REASONING] Local inference complete."
@@ -869,7 +874,7 @@ function _check_calendar_events_for_proposals(rt::RuntimeState, socket_state::So
             if abs(typical_hour - now_hour) <= 1 && pattern.confidence >= HIGH_CONFIDENCE
                 _propose_proactive_goal!(rt, Proactive.PredictiveSuggestion(
                     pattern.id,
-                    "Good $(Dates.hour(now()) < 12 ? "morning" : Dates.hour(now()) < 18 ? "afternoon" : "evening")! I notice you often work around this time. Would you like me to prepare your usual resources?",
+                    "Good $(Dates.hour(now()) < 12 ? "morning" : Dates.hour(now()) < 18 ? "afternoon" : "evening")! I notice you often work around this time. Would you like me to prepare your usu[...]
                     auto_prepare = false
                 ), socket_state)
             end
@@ -997,335 +1002,3 @@ Main cognitive runtime loop with metacognitive veto integration.
 function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
     rt = _boot_runtime()
     @info "Cognitive runtime started" checkpoint_interval=rt.checkpoint_interval
-
-    while rt.is_active
-        # 1. Gather local perception (In-place update)
-        _update_perception!(rt.perception, rt.kernel)
-
-        # 2. Construct prompt for local inference (Zero-allocation)
-        take!(rt.prompt_buffer) # Reset buffer
-        print(rt.prompt_buffer, "System State: ")
-        JSON3.write(rt.prompt_buffer, rt.perception)
-        print(rt.prompt_buffer, "\nYou are ITHERIS, operating under strict Fail-Closed security.\nBased on this telemetry, what is your next action? Return only JSON.")
-
-        # 3. Route through SuperNano (Passing String from buffer)
-        decision_text = evaluate_situation(rt, String(take!(rt.prompt_buffer)))
-
-        # 4. Parse decision
-        # 1. Clean the LLM text to strip out markdown formatting
-        cleaned_text = replace(decision_text, r"```json\n|\n```|```" => "")
-        cleaned_text = strip(cleaned_text)
-
-        # 2. Parse the JSON safely
-        action_payload = try 
-            JSON3.read(cleaned_text) 
-        catch 
-            println("WARNING: LLM hallucinated syntax. Dropping to safe state.")
-            Dict("action" => "log_status", "reasoning" => "Failed to parse decision") 
-        end
-
-        # 3. CRITICAL: Actually cross the bridge and invoke the Warden
-        if action_payload["action"] != "log_status"
-            # Ensure ItherisBridge is loaded and call the Unix socket
-            ItherisBridge.call_warden(action_payload["action"], action_payload)
-        end
-
-        capability_id = get(action_payload, "action", "log_status")
-
-        # 5. METACOGNITIVE VETO CHECK - Evaluate before sending to Warden
-        gate_result = _evaluate_metacognitive_veto(rt, action_payload)
-        if !gate_result.passed && gate_result.veto !== nothing
-            @warn "[METACOG] Veto triggered" message=gate_result.veto.message
-            # Abort action proposal - trigger internal re-evaluation via higher-fidelity sensing
-            rt.perception.phi = max(rt.perception.phi, 0.4f0)
-            rt.perception.mcai = max(rt.perception.mcai, 0.5f0)
-            rt.cycle_count += 1
-            GC.gc(false)
-            sleep(sleep_seconds)
-            continue
-        end
-
-        # --- SHADOW INJECTION (Non-Blocking) ---
-        primary_action_idx = get(ACTION_INDEX_MAP, capability_id, 5)
-        primary_latency_ms = 0.0  # Will be populated after IPC in run_single_cycle, use 0 here for run_cognitive_runtime
-        _maybe_spawn_shadow(rt, rt.next_state_buffer, primary_action_idx, primary_latency_ms)
-
-# 6. Send to Warden (Optimized IPC) - GUARDED FOR OFFLINE/SAFE MODE
-
-        offline_mode = get(ENV, "ITHERIS_OFFLINE_MODE", "0") in ["1", "true", "yes"] ||
-                     get(ENV, "JULIA_OFFLINE", "0") in ["1", "true"] ||
-                     !ispath(SocketConnector.SOCKET_PATH_ACTIONS)
-
-        response = if offline_mode
-            @info "[CYCLE] Skipping Warden handshake - Operating in pure local/offline inference."
-            Dict{String, Any}(
-                "status" => "sanctioned",
-                "result" => "offline_mode",
-                "success" => true,
-                "error" => nothing,
-                "execution_id" => nothing,
-                "timestamp" => string(Dates.now())
-            )
-        else
-            # Build request in shared buffer to eliminate Dict and ephemeral String allocations
-            # Using NamedTuple to avoid heap allocation - INCLUDING LEP METRICS FOR GATE 6
-            take!(rt.request_buffer)
-            JSON3.write(rt.request_buffer, (
-                intent = "execute_capability",
-                target = capability_id,
-                params = (reasoning = get(action_payload, "reasoning", ""),),
-                requested_by = "julia_brain",
-                # LEP METRICS REQUIRED FOR GATE 6 VALIDATION
-                priority = 5.0f0,
-                reward = 0.85f0,
-                risk = 0.05f0
-            ))
-            SocketConnector.send_raw_action(take!(rt.request_buffer), rt.socket_state)
-        end
-
-        # 7. Learn from outcome
-        _learn!(rt, capability_id, response)
-
-        rt.cycle_count += 1
-
-        # The Stratified Metabolic Cleanup
-        if rt.cycle_count % 50 == 0
-            @info "♻️ [METABOLISM] Cycle $(rt.cycle_count): Triggering deep loop compaction..."
-
-            # 1. Full generational sweep (returns memory to OS)
-            GC.gc(true)
-
-            # 2. Record major GC timestamp for cooldown tracking
-            rt._time_of_last_major_gc = time()
-
-            # 3. Trigger async stratified compaction during GC cooldown window
-            _stratified_cleanup_async(rt)
-
-            rt.cycle_count = 0 # Reset the counter
-        else
-            # Keep it fast and light for the other 49 cycles
-            GC.gc(false)
-        end
-
-        # 8. PROACTIVE BACKGROUND TASK - Tied to metabolic budget
-        # Only runs when memory budget allows (free memory > 1.2GB threshold)
-        free_gb = _get_free_memory_gb()
-        if free_gb > 1.2 && rt.proactive_engine !== nothing && rt.perception.evolution_debt < rt.perception.evolution_debt_cap
-            _run_proactive_background_task!(rt, rt.socket_state)
-        end
-
-        if rt.cycle_count % 20 == 0
-            ratio = rt.brain_driven_cycles / max(rt.cycle_count, 1)
-            @info "Cognitive integration stats" cycle=rt.cycle_count brain_ratio=round(ratio, digits=3) fallback_cycles=rt.fallback_cycles
-        end
-
-        GC.safepoint()
-
-        sleep(sleep_seconds)  # Rest the loop to prevent CPU spiking
-    end
-end
-
-function create_runtime_state()::RuntimeState
-    return _boot_runtime()
-end
-
-"""
-    run_single_cycle!(rt::RuntimeState)
-
-Run one cognitive cycle without sleeping. Useful for integrated mode convergence.
-"""
-function run_single_cycle!(rt::RuntimeState)::RuntimeState
-    # Run one iteration of the cognitive loop
-    if !rt.is_active
-        return rt
-    end
-    
-    # 1. Gather local perception (In-place update)
-    _update_perception!(rt.perception, rt.kernel)
-    
-    # 2. Construct prompt for local inference (Zero-allocation)
-    take!(rt.prompt_buffer) # Reset buffer
-    print(rt.prompt_buffer, "System State: ")
-    JSON3.write(rt.prompt_buffer, rt.perception)
-    print(rt.prompt_buffer, "\nYou are ITHERIS, operating under strict Fail-Closed security.\nBased on this telemetry, what is your next action? Return only JSON.")
-    
-    # 3. Route through SuperNano (Passing StringView or String from buffer)
-    decision_text = evaluate_situation(rt, String(take!(rt.prompt_buffer)))
-    
-    # 4. Parse decision
-    # 1. Clean the LLM text to strip out markdown formatting
-    cleaned_text = replace(decision_text, r"```json\n|\n```|```" => "")
-    cleaned_text = strip(cleaned_text)
-
-    # 2. Parse the JSON safely
-    action_payload = try 
-        JSON3.read(cleaned_text) 
-    catch 
-        println("WARNING: LLM hallucinated syntax. Dropping to safe state.")
-        Dict("action" => "log_status", "reasoning" => "Failed to parse decision") 
-    end
-
-    # 3. CRITICAL: Actually cross the bridge and invoke the Warden
-    if action_payload["action"] != "log_status"
-        # Ensure ItherisBridge is loaded and call the Unix socket
-        ItherisBridge.call_warden(action_payload["action"], action_payload)
-    end
-    action_payload["requested_by"] = "julia_brain"
-    
-    # 5. METACOGNITIVE VETO CHECK - Evaluate before sending to Warden
-    gate_result = _evaluate_metacognitive_veto(rt, action_payload)
-    if !gate_result.passed && gate_result.veto !== nothing
-        @warn "[METACOG] Veto triggered" message=gate_result.veto.message
-        # Abort action proposal - trigger internal re-evaluation via higher-fidelity sensing
-        rt.perception.phi = max(rt.perception.phi, 0.4f0)
-        rt.perception.mcai = max(rt.perception.mcai, 0.5f0)
-        rt.cycle_count += 1
-        GC.gc(false)
-        return rt
-    end
-
-    # --- SHADOW INJECTION (Non-Blocking) ---
-    capability_id = get(action_payload, "action", "log_status")
-    primary_action_idx = get(ACTION_INDEX_MAP, capability_id, 5)
-    _maybe_spawn_shadow(rt, rt.next_state_buffer, primary_action_idx, 0.0)
-
-    # 6. Send to Warden (Optimized IPC) - GUARDED FOR OFFLINE/SAFE MODE
-
-    # Offline mode guard: skip IPC if Warden integration is disabled
-    offline_mode = get(ENV, "ITHERIS_OFFLINE_MODE", "0") in ["1", "true", "yes"] ||
-                 get(ENV, "JULIA_OFFLINE", "0") in ["1", "true"] ||
-                 !ispath(SocketConnector.SOCKET_PATH_ACTIONS)
-
-    response = if offline_mode
-        @info "[CYCLE] Skipping Warden handshake - Operating in pure local/offline inference."
-        Dict{String, Any}(
-            "status" => "sanctioned",
-            "result" => "offline_mode",
-            "success" => true,
-            "error" => nothing,
-            "execution_id" => nothing,
-            "timestamp" => string(Dates.now())
-        )
-    else
-        # Build request in shared buffer to eliminate Dict and ephemeral String allocations
-        # Using NamedTuple to avoid heap allocation - INCLUDING LEP METRICS FOR GATE 6
-        take!(rt.request_buffer)
-        JSON3.write(rt.request_buffer, (
-            intent = "execute_capability",
-            target = capability_id,
-            params = (reasoning = get(action_payload, "reasoning", ""),),
-            requested_by = "julia_brain",
-            # LEP METRICS REQUIRED FOR GATE 6 VALIDATION
-            priority = 5.0f0,
-            reward = 0.85f0,
-            risk = 0.05f0
-        ))
-        SocketConnector.send_raw_action(take!(rt.request_buffer), rt.socket_state)
-    end
-
-    # 7. Learn from outcome
-    _learn!(rt, capability_id, response)
-
-    rt.cycle_count += 1
-
-    # The Stratified Metabolic Cleanup
-    if rt.cycle_count % 50 == 0
-        @info "♻️ [METABOLISM] Cycle $(rt.cycle_count): Triggering deep loop compaction..."
-
-        # 1. Full generational sweep (returns memory to OS)
-        GC.gc(true)
-
-        # 2. Record major GC timestamp for cooldown tracking
-        rt._time_of_last_major_gc = time()
-
-        # 3. Trigger async stratified compaction during GC cooldown window
-        _stratified_cleanup_async(rt)
-
-        rt.cycle_count = 0 # Reset the counter
-    else
-        # Keep it fast and light for the other 49 cycles
-        GC.gc(false)
-    end
-
-        # 8. PROACTIVE BACKGROUND TASK - Tied to metabolic budget (for integrated mode too)
-        free_gb = _get_free_memory_gb()
-        if free_gb > 1.2 && rt.proactive_engine !== nothing && rt.perception.evolution_debt < rt.perception.evolution_debt_cap
-            _run_proactive_background_task!(rt, rt.socket_state)
-        end
-
-        GC.safepoint()
-
-        return rt
-end
-
-"""
-     _stratified_cleanup_async(rt::RuntimeState)
-
-Triggers async stratified compaction during the GC cooldown window (within 120s after major GC).
-Non-blocking: runs compaction in a separate task without waiting.
-"""
-function _stratified_cleanup_async(rt::RuntimeState)
-    time_since_gc = time() - rt._time_of_last_major_gc
-    # Only run during cooldown window (within 120s after major GC, not after)
-    if time_since_gc >= MemoryCompaction.GC_COOLDOWN_WINDOW_SEC
-        return nothing
-    end
-
-    @async begin
-        try
-            db = SQLiteMemory.init_memory_db()
-            compressed = MemoryCompaction.trigger_stratified_compaction!(db)
-            @info "[STRATIFIED] Async compaction complete: $compressed memories compressed"
-        catch e
-            @error "[STRATIFIED] Compaction failed" error=e
-        end
-    end
-
-    return nothing
-end
-
-"""
-    _maybe_spawn_shadow(rt::RuntimeState, input_vector::Vector{Float32}, primary_action_idx::Int, primary_latency_ms::Float64)
-
-Inject shadow evaluation into a separate OS-level thread if the shadow engine is active.
-Uses Threads.@spawn for true parallel isolation to preserve <1ms latency threshold.
-Non-blocking: returns immediately after spawning.
-"""
-function _maybe_spawn_shadow(rt::RuntimeState, input_vector::Vector{Float32}, primary_action_idx::Int, primary_latency_ms::Float64)
-    if !ShadowEngine.is_active()
-        return nothing
-    end
-
-    # Deep copy isolation prevents shared state mutation
-    isolated_signal = deepcopy(input_vector)
-
-    Threads.@spawn begin
-        try
-            ShadowEngine.evaluate_cycle(
-                isolated_signal,
-                primary_action_idx,
-                primary_latency_ms
-            )
-        catch e
-            @error "[ShadowEngine] Async thread panic" exception=(e, catch_backtrace())
-        end
-    end
-
-    return nothing
-end
-
-function stop_runtime!(rt::RuntimeState)
-    @info "🛑 [BOOT] Stopping cognitive runtime..."
-    rt.is_active = false
-    if rt.proactive_engine !== nothing
-        Proactive.stop_engine(rt.proactive_engine)
-    end
-    # Stop ShadowEngine divergence logger
-    ShadowEngine.stop_divergence_logger!()
-end
-
-export RuntimeState, create_runtime_state, run_cognitive_runtime, run_single_cycle!, stop_runtime!, should_trigger_evolution, _stratified_cleanup_async
-export _init_proactive_engine, _calculate_proactive_budget, _run_proactive_background_task!, _run_cron_event_subscriber!
-export _check_calendar_events_for_proposals, _check_habit_triggers_for_proposals, _check_risk_alerts_for_proposals
-
-end # module
