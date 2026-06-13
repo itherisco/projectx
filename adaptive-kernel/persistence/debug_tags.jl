@@ -1,7 +1,7 @@
 #!/usr/bin/env julia
 using SQLite
 using JSON3
-import DBInterface: prepare, execute, close!
+# DBInterface functions available via SQLite.DBInterface
 
 db_path = joinpath(homedir(), ".itheris", "itheris_memory.db")
 db = SQLite.DB(db_path)

@@ -17,7 +17,8 @@ using DataFrames
 using Dates
 using Logging
 using SHA
-import DBInterface: execute
+
+const DBI = SQLite.DBInterface
 
 export init_database!, init_database, save_cortex_state!, load_latest_cortex_state!,
        save_constitutional_goals!, load_constitutional_goals!,

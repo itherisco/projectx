@@ -16,7 +16,6 @@ using Dates
 using JSON3
 using Statistics
 using Base: ReentrantLock, lock
-import DBInterface: prepare, execute, close!
 
 # DBInterface is re-exported by SQLite.jl
 const DBI = SQLite.DBInterface

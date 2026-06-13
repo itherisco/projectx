@@ -7,11 +7,12 @@
 module SqliteJournal
 
 using SQLite
-import DBInterface: prepare, execute, finalize!
+# DBInterface functions available via SQLite.DBInterface
 using Dates
 using UUIDs
 using JSON3
 using Statistics
+const DBI = SQLite.DBInterface
 
 # ============================================================================
 # CONSTANTS & CONFIGURATION

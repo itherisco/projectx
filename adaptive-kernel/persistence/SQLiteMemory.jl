@@ -19,7 +19,6 @@ using JSON3
 using Random
 using Base.Threads
 using Statistics
-import DBInterface: prepare, execute, close!
 
 # DBInterface is re-exported by SQLite.jl
 const DBI = SQLite.DBInterface

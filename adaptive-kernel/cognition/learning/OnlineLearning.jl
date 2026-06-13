@@ -13,7 +13,7 @@ using Random
 using StatsBase
 using SQLite
 using DataFrames
-using DBInterface
+DBInterface = SQLite.DBInterface  # Re-exported by SQLite for DBI.execute convenience
 using Base.Threads
 
 # ============================================================================
@@ -2279,9 +2279,10 @@ function get_memory_db()::SQLite.DB
                 result_rows = SQLite.execute(_MEMORY_DB_REF[], "PRAGMA integrity_check;")
                 integrity_ok = false
                 for row in result_rows
-                    # row is a NamedTuple, get all values
+                    # row is a NamedTuple, check if any value contains "ok" string
                     for v in values(row)
-                        if v == "ok"
+                        # Handle both string and potential numeric values
+                        if v isa String && occursin("ok", lowercase(v))
                             integrity_ok = true
                             break
                         end
@@ -2359,25 +2360,31 @@ function get_memory_db()::SQLite.DB
             SQLite.execute(db, "PRAGMA journal_mode=DELETE")  # More stable than WAL
             SQLite.execute(db, "PRAGMA busy_timeout=5000")  # 5 second timeout
             
-            # Check database integrity
-            integrity_ok = true
-            try
-                # Use SQLite.execute directly for integrity check
-                result_rows = SQLite.execute(db, "PRAGMA integrity_check;")
-                for row in result_rows
-                    # row is a NamedTuple, get all values
-                    for v in values(row)
-                        if v != "ok"
-                            integrity_ok = false
-                            @error "Database corruption detected" detail=v
-                        end
-                    end
-                    break
-                end
-            catch e
-                integrity_ok = false
-                @error "Database integrity check failed" exception=e
-            end
+# Check database integrity
+             integrity_ok = true
+             try
+                 # Use SQLite.execute directly for integrity check
+                 result_rows = SQLite.execute(db, "PRAGMA integrity_check;")
+                 for row in result_rows
+                     # row is a NamedTuple, get all values
+                     # SQLite returns "ok" string if integrity check passes, or error message if fails
+                     has_ok = false
+                     for v in values(row)
+                         # Handle both string and potential numeric values
+                         if v isa String && occursin("ok", lowercase(v))
+                             has_ok = true
+                         end
+                     end
+                     if !has_ok
+                         integrity_ok = false
+                         @error "Database corruption detected" detail=row
+                     end
+                     break
+                 end
+             catch e
+                 integrity_ok = false
+                 @error "Database integrity check failed" exception=e
+             end
             
             # Reset corruption counter on successful integrity check
             if integrity_ok

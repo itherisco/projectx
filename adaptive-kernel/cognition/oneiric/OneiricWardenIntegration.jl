@@ -1143,140 +1143,141 @@ function run_importance_scorer_filtering()::Dict{String, Any}
     end
 
     try
-        # Use memory-efficient streaming approach to avoid loading all experiences at once
-        # Process in batches to keep memory usage low
-        batch_size = 500
-        total_processed = 0
-        deleted_count = 0
+    # Use memory-efficient streaming approach to avoid loading all experiences at once
+    # Process in batches to keep memory usage low
+    batch_size = 500
+    total_processed = 0
+    deleted_count = 0
 
-        # First, get total count to estimate processing
-        stats = SQLiteMemory.getExperienceStats()
-        total_experiences = get(stats, "total_experiences", 0)
+    # First, get total count to estimate processing
+    stats = SQLiteMemory.getExperienceStats()
+    total_experiences = get(stats, "total_experiences", 0)
 
-        if total_experiences == 0
-            return Dict(
-                "experiences_filtered" => 0,
-                "memory_released_mb" => 0.0,
-                "skipped" => true,
-                "reason" => "No experiences found in Hippocampus"
-            )
-        end
-
-        @info "Importance Scorer: Processing $(total_experiences) experiences in batches"
-        memory_log("Importance Scorer started", Dict("experiences_to_process" => total_experiences))
-
-        # Use a priority queue-like approach: keep only top 100 scores
-        # This avoids storing all experiences in memory
-        top_experiences = Tuple{Experience, Float32}[]  # (experience, score)
-        min_score_threshold = 0.0f0
-
-        # Process experiences in batches
-        offset = 0
-        while offset < total_experiences
-            # Get next batch
-            batch = SQLiteMemory.getRecentExperiences(min(batch_size, total_experiences - offset);
-                                                      db_path=SQLiteMemory.DEFAULT_DB_PATH)
-
-            if isempty(batch)
-                break
-            end
-
-            # Process this batch
-            for exp in batch
-                score = calculate_importance_score(exp)
-                total_processed += 1
-
-# Only keep if it's in top 100 or better than current minimum
-                if length(top_experiences) < 100 || score > min_score_threshold
-                    push!(top_experiences, (exp, score))
-
-                    # If we have more than 100, remove the lowest scoring one
-                    if length(top_experiences) > 100
-                        # Calculate into a local variable first, NOT the shared ipc_buffer
-                        local_top_experiences = sort(copy(top_experiences), by = x -> x[2], rev = true)[1:99]
-
-                        # Replace the top_experiences vector with the trimmed version
-                        # (copyto! doesn't work well with vectors of tuples)
-                        empty!(top_experiences)
-                        append!(top_experiences, local_top_experiences)
-                    end
-
-                    # Update minimum score threshold
-                    min_score_threshold = isempty(top_experiences) ? 0.0f0 :
-                                            minimum(x -> x[2], top_experiences)
-                end
-            end
-
-            # Force GC after each batch to prevent memory buildup
-            GC.gc()
-            offset += batch_size
-
-            # Check memory usage during processing
-            current_mem = (Sys.total_memory() - Sys.free_memory()) / 1024^2
-            if current_mem > 900  # Getting close to 1GB limit
-                @warn "Memory usage high during importance scoring: $(round(current_mem, digits=1))MB, stopping early"
-                break
-            elseif current_mem > 800  # Warning threshold
-                @info "Memory usage elevated during importance scoring: $(round(current_mem, digits=1))MB"
-            end
-        end
-
-        # Sort final top experiences by score (descending)
-        sort!(top_experiences, by = x -> x[2], rev = true)
-        keep_count = length(top_experiences)
-
-        # Delete all experiences that are NOT in our top list
-        # This is a simplified approach - in practice we'd need to get all IDs
-        # For now, we'll delete experiences not in our kept list
-        # Note: This is inefficient but avoids loading all experiences
-        all_experiences = SQLiteMemory.getRecentExperiences(10000)  # Get a large batch
-        experiences_to_delete = filter(exp -> !any(kept -> kept[1].id == exp.id, top_experiences), all_experiences)
-
-        for exp in experiences_to_delete
-            try
-                SQLiteMemory.deleteExperience(exp.id)
-                deleted_count += 1
-            catch e
-                @warn "Failed to delete experience $(exp.id): $e"
-            end
-        end
-
-        # Calculate memory released (rough estimate)
-        avg_experience_size_kb = 2.0  # Estimated 2KB per experience
-        memory_released_mb = (deleted_count * avg_experience_size_kb) / 1024.0
-
-        @info "Importance Scorer: Filtered experiences"
-            total_processed=total_processed
-            kept=keep_count
-            deleted=deleted_count
-            memory_released_mb=round(memory_released_mb, digits=2)
-
-        memory_log("Importance Scorer completed",
-            Dict("total_processed" => total_processed,
-                 "retained" => keep_count,
-                 "deleted" => deleted_count,
-                 "memory_released_mb" => round(memory_released_mb, digits=2)))
-
-        # Final memory check
-        GC.gc()
-
+    if total_experiences == 0
         return Dict(
-            "experiences_filtered" => deleted_count,
-            "memory_released_mb" => round(memory_released_mb, digits=2),
-            "total_processed" => total_processed,
-            "retained" => keep_count,
-            "skipped" => false
-        )
-
-    catch e
-        @error "Importance Scorer failed: $e"
-        return Dict(
-            "experiences_filtered" => 0,
-            "memory_released_mb" => 0.0,
-            "skipped" => true,
-            "error" => string(e)
+            "experiences_filtered" => 0, 
+            "memory_released_mb" => 0.0, 
+            "skipped" => true, 
+            "reason" => "No experiences found in Hippocampus"
         )
     end
+
+    @info "Importance Scorer: Processing $(total_experiences) experiences in batches"
+    memory_log("Importance Scorer started", Dict("experiences_to_process" => total_experiences))
+
+    # Use a priority queue-like approach: keep only top 100 scores
+    # This avoids storing all experiences in memory
+    top_experiences = Tuple{Experience, Float32}[]  # (experience, score)
+    min_score_threshold = 0.0f0
+
+    # Process experiences in batches
+    offset = 0
+    while offset < total_experiences
+        # Get next batch
+        batch = SQLiteMemory.getRecentExperiences(min(batch_size, total_experiences - offset);
+                                                  db_path=SQLiteMemory.DEFAULT_DB_PATH)
+
+        if isempty(batch)
+            break
+        end
+
+        # Process this batch
+        for exp in batch
+            score = calculate_importance_score(exp)
+            total_processed += 1
+
+            # Only keep if it's in top 100 or better than current minimum
+            if length(top_experiences) < 100 || score > min_score_threshold
+                push!(top_experiences, (exp, score))
+
+                # If we have more than 100, remove the lowest scoring one
+                if length(top_experiences) > 100
+                    # Sort in place by score (descending) and keep top 99
+                    sort!(top_experiences, by = x -> x[2], rev = true)
+                    if length(top_experiences) > 99
+                        resize!(top_experiences, 99)
+                    end
+                end
+
+                # Update minimum score threshold
+                min_score_threshold = isempty(top_experiences) ? 0.0f0 : 
+                                    minimum(x -> x[2], top_experiences)
+            end
+        end
+
+        # Force GC after each batch to prevent memory buildup
+        GC.gc()
+        offset += batch_size
+
+        # Check memory usage during processing
+        current_mem = (Sys.total_memory() - Sys.free_memory()) / 1024^2
+        if current_mem > 900  # Getting close to 1GB limit
+            @warn "Memory usage high during importance scoring: $(round(current_mem, digits=1))MB, stopping early"
+            break
+        elseif current_mem > 800  # Warning threshold
+            @info "Memory usage elevated during importance scoring: $(round(current_mem, digits=1))MB"
+        end
+    end
+
+    # Sort final top experiences by score (descending)
+    sort!(top_experiences, by = x -> x[2], rev = true)
+    keep_count = length(top_experiences)
+
+    # Delete all experiences that are NOT in our top list
+    # This is a simplified approach - in practice we'd need to get all IDs
+    # For now, we'll delete experiences not in our kept list
+    # Note: This is inefficient but avoids loading all experiences
+    all_experiences = SQLiteMemory.getRecentExperiences(10000)  # Get a large batch
+    experiences_to_delete = filter(exp -> !any(kept -> kept[1].id == exp.id, top_experiences), all_experiences)
+
+    for exp in experiences_to_delete
+        try
+            SQLiteMemory.deleteExperience(exp.id)
+            deleted_count += 1
+        catch e
+            @warn "Failed to delete experience $(exp.id): $e"
+        end
+    end
+
+    # Calculate memory released (rough estimate)
+    avg_experience_size_kb = 2.0  # Estimated 2KB per experience
+    memory_released_mb = (deleted_count * avg_experience_size_kb) / 1024.0
+
+    @info "Importance Scorer: Filtered experiences"
+        total_processed=total_processed
+        kept=keep_count
+        deleted=deleted_count
+        memory_released_mb=round(memory_released_mb, digits=2)
+
+    memory_log("Importance Scorer completed",
+        Dict("total_processed" => total_processed,
+             "retained" => keep_count,
+             "deleted" => deleted_count,
+             "memory_released_mb" => round(memory_released_mb, digits=2)))
+
+    # Final memory check
+    GC.gc()
+
+    return Dict(
+        "experiences_filtered" => deleted_count,
+        "memory_released_mb" => round(memory_released_mb, digits=2),
+        "total_processed" => total_processed,
+        "retained" => keep_count,
+        "skipped" => false
+    )
+
+catch e
+    @error "Error during importance scoring: $e"
+    memory_log("Importance Scorer error", Dict("error" => string(e), "stacktrace" => stacktrace()))
+
+    # Return an error response
+    return Dict(
+        "experiences_filtered" => 0,
+        "memory_released_mb" => 0.0,
+        "error" => true,
+        "error_message" => string(e)
+    )
+end
 end
 
 """
@@ -1286,11 +1287,17 @@ Calculate importance score for an experience based on priority, frequency, and r
 """
 function calculate_importance_score(exp)::Float32
     try
-        # Base score from stored priority
-        base_score = Float32(get(exp.metadata, "priority", 1.0))
-
+        # Base score from stored priority (default 1.0 if not in metadata)
+        base_score = Float32(1.0)
+        if hasproperty(exp, :metadata) && exp.metadata isa Dict
+            base_score = Float32(get(exp.metadata, "priority", 1.0))
+        end
+        
         # Frequency bonus
-        frequency = get(exp.metadata, "frequency", 1)
+        frequency = 1
+        if hasproperty(exp, :metadata) && exp.metadata isa Dict
+            frequency = get(exp.metadata, "frequency", 1)
+        end
         frequency_bonus = min(frequency / 50.0, 2.0)  # Cap at 2.0
 
         # Recency bonus (newer = more important)
