@@ -205,12 +205,11 @@ impl<T: TelemetryWriter> AmbientSensorManager<T> {
 
 async fn get_memory_pressure(&self) -> Option<f64> {
         // Optimization: Reuse the global system instance and only refresh memory stats.
-        // This avoids redundant System object allocations and reduces RAM footprint.
-        let (used, total) = {
-            let mut sys = crate::GLOBAL_SYSTEM.lock();
-            sys.refresh_memory();
-            (sys.used_memory() as f64, sys.total_memory() as f64)
-        };
+        // This avoids re-scanning all system information every 3 seconds and reduces RAM footprint.
+        let mut sys = crate::GLOBAL_SYSTEM.lock();
+        sys.refresh_memory();
+        let used = sys.used_memory() as f64;
+        let total = sys.total_memory() as f64;
 
         if total > 0.0 {
             Some(used / total)

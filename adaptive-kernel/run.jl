@@ -686,12 +686,6 @@ function integrated_main()
     @info "[BOOT] Initializing cortex persistence engine..."
     cortex_db = nothing
 
-                     try
-                         msg = JSON3.parse(line)
-                     catch e
-                         @warn "[AUTONOMY] Failed to parse sensor message" error=e
-                     end
-
     # Attempt warm boot restoration on runtime brain if database is active
     if cortex_db !== nothing && runtime_state.brain !== nothing
         try

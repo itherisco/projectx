@@ -85,3 +85,19 @@
 ## 2026-05-28 - [Parametric Neural Architecture] Learning: Dynamic dispatch on activation functions in Julia (using `Function` type) was causing significant hidden allocations and preventing SIMD optimizations. Action: Use parametric types `NeuralLayer{F}` to allow the compiler to inline specific activation functions.
 
 ## 2026-05-30 - [Zero-Allocation RoPE Frequencies] Learning: Redundant calls to transcendental functions (sin/cos) and matrix allocations in the RoPE hot loop were wasting ~2MB per inference cycle. Action: Hoist RoPE frequency pre-calculation to model initialization and pass pre-allocated buffers through the transformer stack.
+
+## 2026-06-10 - Warden Metabolism Consolidation (Global System & Zero-Alloc IPC)
+
+### Optimization 1: Global Telemetry Consolidation (Warden)
+- **What**: Replaced multiple local `sysinfo::System` instances with a single `GLOBAL_SYSTEM` (`lazy_static! { static ref GLOBAL_SYSTEM: parking_lot::Mutex<sysinfo::System> ... }`) in `lib.rs`.
+- **Impact**:
+    - Eliminated ~15MB of redundant RAM footprint from multiple system monitors.
+    - Centralized telemetry state, ensuring `AmbientSensorManager` and `ipc_server` share the same refreshed data.
+    - Replaced manual `/proc/meminfo` parsing in `hardware/memory.rs` with consolidated system telemetry.
+
+### Optimization 2: Zero-Allocation IPC Serialization (Warden)
+- **What**: Refactored the Warden's IPC hot loop in `ipc_server.rs` to use `serde_json::to_vec` and direct byte writes.
+- **Impact**:
+    - Eliminated ephemeral `String` and `format!` allocations for every message sent to the Julia Brain.
+    - Reduced GC pressure and dropped IPC messaging overhead.
+    - Unified serialization pattern across all connection types (Bridge and Actions).

@@ -3,14 +3,14 @@
 
 module AdaptiveKernel
 
-# Import submodules
-include("./Kernel/Kernel.jl")
-include("./Persistence/Persistence.jl")
-include("./SharedTypes/types.jl")
+# Import submodules using @__DIR__ for reliable path resolution
+include(joinpath(@__DIR__, "..", "kernel", "Kernel.jl"))
+include(joinpath(@__DIR__, "..", "persistence", "PersistenceLayer.jl"))
+include(joinpath(@__DIR__, "SharedTypes", "types.jl"))
 
 # Export important types and functions
 export Kernel
-export Persistence
+export PersistenceLayer
 export SharedTypes
 
 end # module

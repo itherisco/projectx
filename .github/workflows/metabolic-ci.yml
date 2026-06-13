@@ -39,7 +39,7 @@ jobs:
       with:
         workspaces: "itheris-daemon -> target"
 
-    - name: Build Warden Library (Daemon)
+    - name: Build Warden (Release)
       working-directory: itheris-daemon
       run: cargo build --release
 
