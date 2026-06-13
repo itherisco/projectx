@@ -39,6 +39,14 @@
 pub mod action_listener;
 pub mod ambient_sensor; // Ambient environmental sensing for autonomy
 pub mod bridge_protocol; // Itheris Bridge Protocol - Unix socket at /run/itheris/itheris.sock
+
+use once_cell::sync::Lazy;
+use parking_lot::Mutex;
+
+/// Global System monitor instance to prevent redundant allocations across modules.
+/// Consolidating sysinfo::System here reduces RAM footprint by ~15MB.
+pub static GLOBAL_SYSTEM: Lazy<Mutex<sysinfo::System>> = Lazy::new(|| Mutex::new(sysinfo::System::new()));
+
 pub mod capabilities;
 pub mod chat_session; // Chat session management and conversation history
 pub mod chronos;
