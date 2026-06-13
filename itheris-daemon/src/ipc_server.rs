@@ -182,7 +182,6 @@ pub async fn trigger_julia_compaction_gc() {
 /// Memory telemetry monitor using sysinfo
 /// Periodically checks memory pressure and broadcasts to Julia when thresholds crossed
 pub async fn start_memory_telemetry() {
-    let mut sys = sysinfo::System::new();
     let pressure_threshold = 0.85_f64; // 85% memory pressure threshold
     let cooldown_threshold = 0.70_f64; // Return to normal below 70%
     let mut in_cooldown = false;
@@ -197,9 +196,11 @@ pub async fn start_memory_telemetry() {
     loop {
         interval.tick().await;
 
-        sys.refresh_memory();
-        let used_mem = sys.used_memory() as f64;
-        let total_mem = sys.total_memory() as f64;
+        let (used_mem, total_mem) = {
+            let mut sys = crate::GLOBAL_SYSTEM.lock();
+            sys.refresh_memory();
+            (sys.used_memory() as f64, sys.total_memory() as f64)
+        };
 
         if total_mem > 0.0 {
             let load_ratio = used_mem / total_mem;

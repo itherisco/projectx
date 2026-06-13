@@ -87,17 +87,11 @@ impl MemoryMonitor {
                 return Some(sim_mem);
             }
         }
-        if let Ok(content) = fs::read_to_string("/proc/meminfo") {
-            for line in content.lines() {
-                if line.starts_with("MemAvailable:") {
-                    let parts: Vec<&str> = line.split_whitespace().collect();
-                    if parts.len() >= 2 {
-                        return parts[1].parse::<u64>().ok();
-                    }
-                }
-            }
-        }
-        None
+        // Use the global sysinfo instance for consistency and performance.
+        // Falls back to MemAvailable in KB.
+        let mut sys = crate::GLOBAL_SYSTEM.lock();
+        sys.refresh_memory();
+        Some(sys.available_memory() / 1024)
     }
 
     pub fn check_memory_pressure() -> bool {
