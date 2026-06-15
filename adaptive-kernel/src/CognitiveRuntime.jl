@@ -524,8 +524,8 @@ end
 function evaluate_situation(state::RuntimeState, context_prompt::String)::String
     @info "🔍 [REASONING] Executing offline local inference..."
 
-    # Force Julia's Garbage Collector to run before heavy math to protect your RAM
-    GC.gc()
+    # Redundant GC.gc() call removed to eliminate reasoning jitter and latency.
+    # The kernel uses stratified GC maintenance every 50 cycles for protection.
 
     try
         # Execute the prompt entirely within the local CPU/RAM constraints

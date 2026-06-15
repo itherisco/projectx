@@ -99,11 +99,6 @@ pub mod warden;
 pub mod zmq_server; // ZeroMQ server for GUI communication // Capability modules (subprocess_manager, recon)
 pub mod veto_gate; // Cryptographic Action Manifest - Trusted execution for physical devices
 
-lazy_static::lazy_static! {
-    /// Global system monitoring instance shared across Warden modules.
-    /// Consolidating this eliminates redundant heap allocations and reduces RAM footprint.
-    pub static ref GLOBAL_SYSTEM: parking_lot::Mutex<sysinfo::System> = parking_lot::Mutex::new(sysinfo::System::new());
-}
 
 // Re-export orchestrator types
 pub use bridge_protocol::{BridgeAction, BridgeResult, LegoManifest};
@@ -150,8 +145,5 @@ pub use veto_gate::{CortexAction, DeviceEndpoint, ActionResult};
 
 // Utility functions
 pub async fn is_port_available(port: u16) -> bool {
-    match tokio::net::TcpListener::bind(format!("127.0.0.1:{}", port)).await {
-        Ok(_) => true,
-        Err(_) => false,
-    }
+    tokio::net::TcpListener::bind(format!("127.0.0.1:{}", port)).await.is_ok()
 }
