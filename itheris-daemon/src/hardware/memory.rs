@@ -1,4 +1,3 @@
-use std::fs;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -92,7 +91,8 @@ impl MemoryMonitor {
         // This avoids redundant parsing of /proc/meminfo.
         let mut sys = crate::GLOBAL_SYSTEM.lock();
         sys.refresh_memory();
-        Some(sys.available_memory())
+        // sysinfo 0.31 available_memory() returns bytes, convert to KB for kernel compatibility.
+        Some(sys.available_memory() / 1024)
     }
 
     pub fn check_memory_pressure() -> bool {
@@ -115,35 +115,19 @@ impl MemoryMonitor {
         }
 
         // Secondary check: Swap usage (zram-aware)
-        if let Ok(content) = fs::read_to_string("/proc/meminfo") {
-            let mut swap_total = 0u64;
-            let mut swap_free = 0u64;
+        // Optimization: Use global system instance for swap telemetry to eliminate redundant I/O.
+        let mut sys = crate::GLOBAL_SYSTEM.lock();
+        sys.refresh_memory();
+        let swap_total = sys.total_swap();
 
-            for line in content.lines() {
-                if line.starts_with("SwapTotal:") {
-                    swap_total = line
-                        .split_whitespace()
-                        .nth(1)
-                        .and_then(|s| s.parse().ok())
-                        .unwrap_or(0);
-                } else if line.starts_with("SwapFree:") {
-                    swap_free = line
-                        .split_whitespace()
-                        .nth(1)
-                        .and_then(|s| s.parse().ok())
-                        .unwrap_or(0);
-                }
-            }
+        if swap_total > 0 {
+            let swap_used = sys.used_swap();
+            let swap_usage_percent = (swap_used as f32 / swap_total as f32) * 100.0;
+            let threshold = state.get_swap_threshold();
 
-            if swap_total > 0 {
-                let swap_used = swap_total - swap_free;
-                let swap_usage_percent = (swap_used as f32 / swap_total as f32) * 100.0;
-                let threshold = state.get_swap_threshold();
-
-                if swap_usage_percent > threshold {
-                    state.record_gc_trigger();
-                    return true;
-                }
+            if swap_usage_percent > threshold {
+                state.record_gc_trigger();
+                return true;
             }
         }
 
