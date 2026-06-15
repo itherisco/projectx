@@ -2,7 +2,7 @@
 
 julia_version = "1.10.5"
 manifest_format = "2.0"
-project_hash = "2ca6245f38241f40641e85bc49761795df50a7f1"
+project_hash = "516133005771bb8f1058cbd33ea24820a5655f79"
 
 [[deps.Adapt]]
 deps = ["LinearAlgebra"]
@@ -475,8 +475,6 @@ uuid = "2dfb63ee-cc39-5dd5-95bd-886bf059d720"
 version = "1.4.3"
 
 [[deps.PrecompileTools]]
-deps = ["Preferences"]
-git-tree-sha1 = "5aa36f7049a63a1528fe8f7c3f2113413ffd4e1f"
 uuid = "aea7be01-6a6a-4083-8856-8a6e6704d82a"
 version = "1.2.1"
 

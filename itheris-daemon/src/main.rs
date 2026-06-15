@@ -2036,6 +2036,7 @@ use std::net::SocketAddr;
         let request = serde_json::json!({
             "intent": "execute_capability",
             "target": "recon",
+            "requested_by": "JuliaBrain_Bridge",
             "params": { "target": target }
         });
         let request_line = format!("{}\n", request);
@@ -2538,6 +2539,8 @@ use std::net::SocketAddr;
         // Security
         .route("/api/security/blacklist", get(api_security_blacklist))
         .route("/api/security/ip-ban", post(api_security_ip_ban))
+        // Reconnaissance task (Warden duty)
+        .route("/api/task/recon", post(trigger_recon))
         // Brain configuration
         .route(
             "/api/brain/config",

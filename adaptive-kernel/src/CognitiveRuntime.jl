@@ -640,13 +640,13 @@ function _run_evolution_async(snapshot::NamedTuple)
         Base.include(Main, joinpath(@__DIR__, "..", "evolution", "EvolutionAgent.jl"))
 
         ctx = Dict{String, Any}(
-            :evolution_cycle_count => snapshot.cycle_count,
-            :reflection_events => [Dict("success" => snapshot.actual_reward > 0.5f0, "reason" => "async_evolution_trigger")],
+            "evolution_cycle_count" => snapshot.cycle_count,
+            "reflection_events" => [Dict("success" => snapshot.actual_reward > 0.5f0, "reason" => "async_evolution_trigger")],
         )
 
         # Check if EvolutionAgent.maybe_propose_modification! was defined
         if isdefined(Main, :EvolutionAgent) && isdefined(Main.EvolutionAgent, :maybe_propose_modification!)
-            Main.EvolutionAgent.maybe_propose_modification!(ctx)
+            Base.invokelatest(Main.EvolutionAgent.maybe_propose_modification!, ctx)
         end
     catch e
         @error "[EVOLUTION] Async evolution worker failed" error=string(e)

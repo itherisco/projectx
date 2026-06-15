@@ -8,11 +8,11 @@
 # - KV-cache for fast inference
 # - Runs fully local once trained (no cloud inference dependency)
 #
-# Deps: NNlib, LinearAlgebra, Random, Statistics, StatsBase
+# Deps: JLD2, NNlib, LinearAlgebra, Random, Statistics, StatsBase
 
 module SuperNano
 
-using NNlib, LinearAlgebra, Random, Statistics, StatsBase
+using JLD2, NNlib, LinearAlgebra, Random, Statistics, StatsBase
 import Base: show, size
 
 export SuperNanoConfig, init_params, forward, generate, count_params
@@ -22,7 +22,7 @@ export Tokenizer, encode, decode, load_tokenizer, save_tokenizer
 export save_params, load_params
 
 # Include BPE tokenizer
-include("tokenizer/bpe.jl")
+include(joinpath(@__DIR__, "tokenizer", "bpe.jl"))
 using .BPETokenizer
 
 # Define sigmoid for SwiGLU (NNlib exports this but we ensure it's available)
@@ -737,23 +737,17 @@ function generate_with_tokenizer(ps, config::SuperNanoConfig, tokenizer,
 # 11. MODEL PERSISTENCE (save/load params)
 # ══════════════════════════════════════════════════════════════════════════════
 
-# Optional JLD2 dependency for persistence (loaded at module level if available)
-try
-    using JLD2
-catch
-end
+const _has_jld2 = true
 
-export save_params, load_params
-
-# Save requires JLD2 - use tuple syntax for macro compatibility
+# Save requires JLD2
 save_params(ps, config::SuperNanoConfig, path::String) = begin
     mkpath(dirname(path))
-    if !@isdefined(JLD2.@save)
+    if !_has_jld2
         @error "JLD2 not available. Install with: ] add JLD2"
         return false
     end
     try
-        @save path ps config
+        JLD2.@save path ps config
         println("✅ Model saved to $path")
         true
     catch e
@@ -762,15 +756,15 @@ save_params(ps, config::SuperNanoConfig, path::String) = begin
     end
 end
 
-# Load requires JLD2 - returns NamedTuple and SuperNanoConfig
+# Load requires JLD2 - returns (ps, config) tuple
 load_params(path::String) = begin
     if !isfile(path)
         error("Model file not found: $path")
     end
-    if !@isdefined(JLD2.@load)
+    if !_has_jld2
         error("JLD2 not available. Install with: ] add JLD2")
     end
-    @load path ps config
+    ps, config = JLD2.@load path ps config
     println("✅ Model loaded from $path")
     ps, config
 end

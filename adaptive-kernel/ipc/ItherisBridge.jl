@@ -151,6 +151,37 @@ end
 # Backward compatibility aliases
 fetch_emails(payload::Dict) = fetch_recent_emails(payload)
 
+# Add Dict-accepting overload for proper action dispatch
+function call_warden(action::String, payload::Dict; speak::Bool=false)::Dict
+    request = Dict(
+        "intent" => "execute_capability",
+        "target" => action,
+        "params" => payload
+    )
+    
+    wardenaction = Dict(
+        "intent" => "LEGACY_ACTION",
+        "target" => "itheris_bridge",
+        "params" => request
+    )
+    
+    socket_state = SocketConnector.SocketState()
+    response = SocketConnector.send_action(wardenaction, socket_state)
+    
+    if get(response, "status", "error") == "sanctioned"
+        result = get(response, "result", nothing)
+        if result !== nothing
+            return result
+        else
+            @warn "Warden returned empty result for legacy action"
+            return Dict("error" => "Empty result from Warden")
+        end
+    else
+        @warn "Failed to send legacy action to Warden: $(get(response, "error", "Unknown error"))"
+        return Dict("error" => get(response, "error", "Unknown error"))
+    end
+end
+
 # Global shared memory bus reference (initialized on first use)
 const _agent_bus_state = Ref{Union{SharedMemoryAgentBusState, Nothing}}(nothing)
 

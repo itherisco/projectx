@@ -1,6 +1,7 @@
 #!/usr/bin/env julia
 # harness/run.jl - Main event loop orchestrator
 
+using PrecompileTools
 using JSON
 using Dates
 using Statistics

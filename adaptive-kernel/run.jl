@@ -28,10 +28,6 @@ ENV["TRANSFORMERS_OFFLINE"] = "1"
 # Set flow integrity secret for kernel initialization
 ENV["JARVIS_FLOW_INTEGRITY_SECRET"] = get(ENV, "JARVIS_FLOW_INTEGRITY_SECRET", "default-test-secret-2026")
 
-# PrecompileTools is required by several packages (Parsers, InlineStrings, etc.)
-# Ensure it's available in the load path - the real package is already installed
-@info "[PrecompileTools] Using system-installed PrecompileTools"
-
 # ==============================================================================
 # Phase 0: Process Lifecycle Management
 # Purpose: Prevent zero-exit failures and watchdog timeouts in concurrent architectures
@@ -203,20 +199,17 @@ Pkg.activate(".")
 # Skip Pkg.instantiate() in offline mode to prevent network calls
 @info "[Offline Mode] Skipping Pkg.instantiate() - network disabled"
 
-# Load PrecompileTools optionally - it's needed by some packages but may not be installed
-@info "Loading PrecompileTools (optional)..."
+# Load PrecompileTools early - required by Parsers/JSON3 cached dependencies
 const HAS_PRECOMPILE_TOOLS = try
     using PrecompileTools
     @info "PrecompileTools loaded successfully"
     true
 catch e
-    @warn "PrecompileTools not available - skipping optional precompilation features" exception=e
+    @warn "PrecompileTools not available - some packages may fail" exception=e
     false
 end
 
-# Note: @setup_workload macro is available via `using PrecompileTools` if installed
-
-# Now load core dependencies (skip Parsers in offline mode - it requires @setup_workload)
+# Load core dependencies now that PrecompileTools is available
 @info "Loading core dependencies..."
 for pkg in ["Dates", "Sockets", "Logging", "JSON3", "ZMQ"]
     try

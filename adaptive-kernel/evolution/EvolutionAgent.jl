@@ -52,40 +52,40 @@ and if so, runs the full proposal → analysis → sandbox → approval → prom
 
 This function is called every cognitive cycle but only acts every 100 cycles.
 """
-function maybe_propose_modification!(ctx::Dict)
+function maybe_propose_modification!(ctx::AbstractDict)
     # Get or initialize evolution cycle count
-    evolution_count = get(ctx, :evolution_cycle_count, 0)
+    evolution_count = get(ctx, "evolution_cycle_count", 0)
     evolution_count += 1
-    ctx[:evolution_cycle_count] = evolution_count
+    ctx["evolution_cycle_count"] = evolution_count
     
-    # Only proceed every 100 cycles
+# Only proceed every 100 cycles
     evolution_count % EVOLUTION_CYCLE_INTERVAL != 0 && return nothing
-    
+
     @info "EvolutionAgent: Running periodic check" cycle=evolution_count
-    
+
     # Check for failure patterns
-    reflection_events = get(ctx, :reflection_events, [])
+    reflection_events = get(ctx, "reflection_events", [])
     length(reflection_events) < MIN_REFLECTION_EVENTS && return nothing
-    
+
     # Calculate failure rate from recent events
     recent = reflection_events[max(1, end-MIN_REFLECTION_EVENTS+1):end]
     failures = count(e -> get(e, "success", true) == false, recent)
     failure_rate = failures / length(recent)
-    
+
     @info "EvolutionAgent: Failure analysis" 
         failure_rate=round(failure_rate, digits=2)
         threshold=FAILURE_RATE_THRESHOLD
         failures=failures
         total=length(recent)
-    
+
     # Only proceed if failure rate exceeds threshold
     failure_rate < FAILURE_RATE_THRESHOLD && return nothing
-    
+
     @warn "EvolutionAgent: High failure rate detected - triggering self-modification"
         failure_rate=round(failure_rate, digits=2)
-    
+
     # Get the module that failed most recently
-    last_failed = get(ctx, :last_failed_module, :brain_inference)
+    last_failed = get(ctx, "last_failed_module", :brain_inference)
     
     # Try to generate and validate a fix
     return try_propose_fix(ctx, last_failed, recent)
@@ -96,7 +96,7 @@ end
 
 Attempt to propose, validate, and potentially deploy a fix for the identified issue.
 """
-function try_propose_fix(ctx::Dict, target::Symbol, recent_events::Vector{Dict})
+function try_propose_fix(ctx::AbstractDict, target::Symbol, recent_events::Vector{Dict})
     # 1. Generate candidate code (using LLM or heuristic)
     candidate_code = generate_candidate_code(target, recent_events, ctx)
     
@@ -186,7 +186,7 @@ function try_propose_fix(ctx::Dict, target::Symbol, recent_events::Vector{Dict})
         shadow_until=promotion_result.live_module.shadow_until
     
     # Record the evolution event
-    push!(get!(ctx, :evolution_history, []), Dict(
+    push!(get!(ctx, "evolution_history", []), Dict(
         "proposal_id" => proposal.id,
         "target" => string(target),
         "promoted_at" => now(),
@@ -210,7 +210,7 @@ end
 Generate improved code for the target module. In production, this would call an LLM.
 For MVP, returns a template that improves error handling.
 """
-function generate_candidate_code(target::Symbol, recent_events::Vector{Dict}, ctx::Dict)::String
+function generate_candidate_code(target::Symbol, recent_events::Vector{Dict}, ctx::AbstractDict)::String
     # Describe the failure pattern from recent events
     failure_patterns = describe_failure_patterns(recent_events)
     
@@ -326,9 +326,9 @@ end
 
 Build historical test data from context for sandbox validation.
 """
-function build_test_cycles(ctx::Dict, n::Int)::Vector{SandboxRunner.CognitiveCycleSnapshot}
+function build_test_cycles(ctx::AbstractDict, n::Int)::Vector{SandboxRunner.CognitiveCycleSnapshot}
     # Get recent cognitive history
-    history = get(ctx, :decision_history, [])
+    history = get(ctx, "decision_history", [])
     
     # Create synthetic test cycles if no history available
     if length(history) < n
@@ -458,7 +458,7 @@ This version:
 3. Shares successful proposals to federation automatically
 4. Integrates peer-validated improvements
 """
-function maybe_propose_modification!(ctx::Dict, bridge_state::Any)
+function maybe_propose_modification!(ctx::AbstractDict, bridge_state::Any)
     # Check if federation bridge is available (loaded at module init time)
     if !HAS_FEDERATION_BRIDGE
         @warn "EvolutionAgent: Federation bridge not available, falling back to local only"
@@ -466,17 +466,17 @@ function maybe_propose_modification!(ctx::Dict, bridge_state::Any)
     end
     
     # Get or initialize evolution cycle count
-    evolution_count = get(ctx, :evolution_cycle_count, 0)
+    evolution_count = get(ctx, "evolution_cycle_count", 0)
     evolution_count += 1
-    ctx[:evolution_cycle_count] = evolution_count
-    
+    ctx["evolution_cycle_count"] = evolution_count
+
     # Only proceed every 100 cycles
     evolution_count % EVOLUTION_CYCLE_INTERVAL != 0 && return nothing
-    
+
     @info "EvolutionAgent: Running federation-aware periodic check" cycle=evolution_count
-    
+
     # Check for failure patterns
-    reflection_events = get(ctx, :reflection_events, [])
+    reflection_events = get(ctx, "reflection_events", [])
     length(reflection_events) < MIN_REFLECTION_EVENTS && return nothing
     
     # Calculate local failure rate
@@ -533,7 +533,7 @@ function maybe_propose_modification!(ctx::Dict, bridge_state::Any)
         @warn "EvolutionAgent: High failure rate detected - triggering federated self-modification"
             local_failure_rate=round(local_failure_rate, digits=2)
         
-        last_failed = get(ctx, :last_failed_module, :brain_inference)
+        last_failed = get(ctx, "last_failed_module", :brain_inference)
         
         # Use federation-aware fix generation
         return try_propose_federated_fix(ctx, last_failed, recent, bridge_state, collective_patterns)
@@ -543,7 +543,7 @@ function maybe_propose_modification!(ctx::Dict, bridge_state::Any)
 end
 
 """
-    try_propose_federated_fix(ctx::Dict, target::Symbol, recent_events::Vector{Dict}, 
+    try_propose_federated_fix(ctx::AbstractDict, target::Symbol, recent_events::Vector{Dict}, 
                               bridge_state::Any,
                               collective_patterns::Vector{Dict{String, Any}}) -> Union{Nothing, Dict}
 
@@ -555,9 +555,9 @@ This enhanced version:
 3. Tracks proposal through peer validation process
 4. Integrates peer feedback before promotion
 """
-function try_propose_federated_fix(ctx::Dict, target::Symbol, recent_events::Vector{Dict},
-                                     bridge_state::Any,
-                                     collective_patterns::Vector{Dict{String, Any}})
+function try_propose_federated_fix(ctx::AbstractDict, target::Symbol, recent_events::Vector{Dict},
+                                      bridge_state::Any,
+                                      collective_patterns::Vector{Dict{String, Any}})
     # 1. Generate code using collective patterns
     candidate_code = generate_federated_candidate_code(target, recent_events, ctx, collective_patterns)
     
@@ -661,7 +661,7 @@ function try_propose_federated_fix(ctx::Dict, target::Symbol, recent_events::Vec
         shadow_mode=promotion_with_shadow
     
     # Record with federation metadata
-    push!(get!(ctx, :evolution_history, []), Dict(
+    push!(get!(ctx, "evolution_history", []), Dict(
         "proposal_id" => proposal.id,
         "target" => string(target),
         "promoted_at" => now(),
@@ -682,8 +682,8 @@ end
 
 """
     generate_federated_candidate_code(target::Symbol, recent_events::Vector{Dict}, 
-                                      ctx::Dict, 
-                                      collective_patterns::Vector{Dict{String, Any}})::String
+                                       ctx::AbstractDict, 
+                                       collective_patterns::Vector{Dict{String, Any}})::String
 
 Generate code using collective intelligence from the federation.
 
@@ -693,7 +693,7 @@ Incorporates:
 3. Federation success rates by target module
 """
 function generate_federated_candidate_code(target::Symbol, recent_events::Vector{Dict},
-                                             ctx::Dict,
+                                             ctx::AbstractDict,
                                              collective_patterns::Vector{Dict{String, Any}})::String
     # Start with standard failure pattern description
     failure_patterns = describe_failure_patterns(recent_events)

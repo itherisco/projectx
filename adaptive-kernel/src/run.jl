@@ -7,6 +7,7 @@
 # Phase 1: Imports & Includes
 # ==============================================================================
 
+using PrecompileTools
 using Profile
 using Mmap
 using JSON3

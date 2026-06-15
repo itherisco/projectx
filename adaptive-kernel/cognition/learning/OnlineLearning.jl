@@ -1823,19 +1823,6 @@ function compute_ppo_objective(
     return result
 end
 
-# ModelFreePolicy dispatch
-function compute_ppo_objective(
-    brain::IncrementalBrain,
-    states::Vector{Vector{Float32}},
-    actions::Vector{Int},
-    old_log_probs::Vector{Float32},
-    advantages::Vector{Float32};
-    clip_epsilon::Float32=Float32(0.2)
-)::Dict
-    # Already implemented above for IncrementalBrain
-    return compute_ppo_objective(brain, states, actions, old_log_probs, advantages; clip_epsilon=clip_epsilon)
-end
-
 # ModelBasedPolicy dispatch (placeholder for future implementation)
 function compute_ppo_objective(
     brain::Any,

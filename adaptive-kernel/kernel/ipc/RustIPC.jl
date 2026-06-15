@@ -1572,6 +1572,23 @@ end
 # ============================================================================
 
 """
+    ShmRingBufferHeader - Ring buffer metadata header matching Rust kernel
+
+    Layout mirrors Rust's ShmRingBufferHeader at offset 0 of shared memory.
+    Total size: 1048 bytes
+    
+    Fields ordered for natural alignment - no implicit padding.
+"""
+struct ShmRingBufferHeader
+    magic::UInt32                  # Offset 0x00 - "ITHR" (0x49544852)
+    version::UInt16                  # Offset 0x04 - Protocol version (0x0001)
+    _pad::UInt16                     # Offset 0x06 - Explicit padding to align head to 8 bytes
+    head::UInt64                     # Offset 0x08 - Producer cursor
+    tail::UInt64                     # Offset 0x10 - Consumer cursor
+    occupied::NTuple{1024, UInt8}   # Offset 0x18 - Per-slot claim flags
+end
+
+"""
     IPCEntry - Ring buffer entry format matching Rust kernel
     
     This struct MUST match Rust's `#[repr(C, packed)]` IPCEntry exactly.
@@ -1613,6 +1630,21 @@ end
 
 # Verify at module load time (will throw error if size mismatch)
 const _IPCENTRY_SIZE_CHECK = _verify_ipcentry_size()
+
+"""
+    Verify ShmRingBufferHeader struct size matches Rust kernel (1048 bytes)
+"""
+function _verify_ring_buffer_header_size()
+    expected_size = 1048
+    actual_size = sizeof(ShmRingBufferHeader)
+    if actual_size != expected_size
+        error("ShmRingBufferHeader size mismatch! Expected $expected_size bytes, got $actual_size bytes")
+    end
+    println("[IPC] ShmRingBufferHeader size verified: $actual_size bytes (matches Rust layout)")
+    actual_size
+end
+
+const _RING_BUFFER_HEADER_SIZE_CHECK = _verify_ring_buffer_header_size()
 
 """
     Connection state to Rust kernel
@@ -1692,6 +1724,11 @@ function connect_kernel()::KernelConnection
     
     if mapped == C_NULL
         error("Failed to map shared memory: $(Base.Libc.errno())")
+    end
+    
+    # Validate header magic number to detect corruption
+    if !verify_segment(mapped)
+        error("[IPC] Shared memory segment validation failed - magic header mismatch")
     end
     
     # Log security confirmation
@@ -1924,6 +1961,64 @@ const SHM_OCCUPIED_OFFSET = 24 # Offset of occupied flags array
 const SHM_PAYLOAD_OFFSET = SHM_HEADER_SIZE
 const IPC_ENTRY_SIZE = 4240   # Must match Rust IPCEntry::SIZE
 const IPCEntry_OFFSET_PAYLOAD = 140  # Offset from slot start to payload field
+
+# ============================================================================
+# Shared Memory Header Validation
+# ============================================================================
+# 
+# Validates shared memory segment integrity by checking magic header.
+# Layout: magic at offset 0, head at offset 8, tail at offset 16
+
+function verify_segment(shm_ptr::Ptr{Cvoid})::Bool
+    head_offset = 8  # Offset of head cursor in shared memory
+    tail_offset = 16  # Offset of tail cursor in shared memory
+    
+    magic = unsafe_load(convert(Ptr{UInt32}, shm_ptr))
+    version_val = unsafe_load(convert(Ptr{UInt16}, shm_ptr + 4))
+    
+    if magic != IPC_MAGIC
+        @warn "[IPC] Shared memory segment appears corrupted - try restarting the daemon"
+        return false
+    end
+    
+    if version_val != IPC_VERSION
+        @warn "[IPC] Protocol version mismatch - got $version_val, expected $IPC_VERSION"
+        return false
+    end
+    
+    head = atomic_load_acquire(convert(Ptr{UInt64}, shm_ptr + head_offset))
+    tail = atomic_load_acquire(convert(Ptr{UInt64}, shm_ptr + tail_offset))
+    
+    if head > RING_BUFFER_ENTRIES || tail > RING_BUFFER_ENTRIES
+        @warn "[IPC] Shared memory segment bounds tracking corrupted"
+        return false
+    end
+    
+    return true
+end
+
+"""
+    verify_and_map(shm_ptr::Ptr{Cvoid}) -> (header_ptr, entries_ptr)
+
+Two-stage pointer mapping for shared memory access:
+1. Cast base pointer to ShmRingBufferHeader for metadata validation
+2. Calculate entries array offset (immediately after 1048-byte header)
+3. Return validated pointers for safe access
+
+Returns tuple of (header pointer, entries pointer) or throws on validation failure.
+"""
+function verify_and_map(shm_ptr::Ptr{Cvoid})
+    header_ptr = convert(Ptr{ShmRingBufferHeader}, shm_ptr)
+    
+    if !verify_segment(shm_ptr)
+        error("[IPC] Corrupted Header: Magic mismatch - try restarting the daemon")
+    end
+    
+    entries_base_ptr = shm_ptr + sizeof(ShmRingBufferHeader)
+    entries_ptr = convert(Ptr{IPCEntry}, entries_base_ptr)
+    
+    header_ptr, entries_ptr
+end
 
 """
     shm_send_to_kernel(conn::KernelConnection, payload::Vector{UInt8})::Bool
@@ -2974,6 +3069,9 @@ export detect_platform, get_platform_shm_path, supports_native_shm, get_shm_size
 
 # Network Bootstrap Status Query exports
 export get_network_bootstrap_status, is_network_allowed, NETWORK_BOOTSTRAP_SECS
+
+# Header validation export
+export verify_segment, verify_and_map, ShmRingBufferHeader
 
 # ============================================================================
 # Module Initialization
