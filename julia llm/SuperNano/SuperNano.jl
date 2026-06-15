@@ -19,10 +19,14 @@ export SuperNanoConfig, init_params, forward, generate, count_params
 export KVCache, generate_cached, clear_cache
 export HardwareProfile, detect_hardware, adaptive_config
 export Tokenizer, encode, decode, load_tokenizer, save_tokenizer
+export save_params, load_params
 
 # Include BPE tokenizer
 include("tokenizer/bpe.jl")
 using .BPETokenizer
+
+# Define sigmoid for SwiGLU (NNlib exports this but we ensure it's available)
+sigmoid(x) = 1.0f0 ./ (1.0f0 .+ exp.(-x))
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 1. HARDWARE DETECTION & ADAPTIVE CONFIGURATION
@@ -260,11 +264,10 @@ function init_params(rng::AbstractRNG, config::SuperNanoConfig)
     d, V, L = config.embed_dim, config.vocab_size, config.num_layers
     
     # Metabolic Optimization: Hoist RoPE frequencies to parameter initialization
-    # This eliminates ~2MB of heap allocations per inference cycle.
     head_dim = d ÷ config.num_heads
     rope_cos, rope_sin = _rope_frequencies(head_dim, config.rope_theta, config.max_seq_len)
-
-    return (
+    
+    params = (
         embed = _glorot(rng, d, V) .* 0.02f0,  # Smaller init for embed
         blocks = Tuple(_init_block(rng, config) for _ in 1:L),
         norm_final = ones(Float32, d),
@@ -272,7 +275,12 @@ function init_params(rng::AbstractRNG, config::SuperNanoConfig)
         rope_cos = rope_cos,
         rope_sin = rope_sin,
     )
-end
+    
+    # Diagnostic: check initialization scale
+    @info "Model init: embed norm=$(maximum(abs, params.embed)), lm_head norm=$(maximum(abs, params.lm_head))"
+    
+    return params
+ end
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 4. MODERN ARCHITECTURE PRIMITIVES
@@ -286,8 +294,35 @@ function _rope_frequencies(head_dim::Int, theta::Float64, max_len::Int=2048)
     freqs = 1.0f0 ./ (Float32(theta) .^ (Float32.(0:2:head_dim_safe-1) ./ Float32(head_dim_safe)))
     t = reshape(Float32.(0:max_len-1), :, 1)
     angles = t * freqs'  # (max_len, head_dim/2)
+    @debug "RoPE frequencies: head_dim=$head_dim, freqs_shape=$(size(freqs)), angles_shape=$(size(angles))"
     return cos.(angles), sin.(angles)
 end
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 4. ROTARY POSITION EMBEDDING
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Non-mutating version (for clean isolation)
+function _apply_rope(x::AbstractArray, cos_θ::AbstractArray, sin_θ::AbstractArray, seq_pos::Int)
+    x_copy = copy(x)
+    head_dim = size(x_copy, 1)
+    half_dim = head_dim ÷ 2
+    
+    # Bounds check
+    if seq_pos > size(cos_θ, 1) || seq_pos > size(sin_θ, 1)
+        @warn "RoPE: seq_pos=$seq_pos exceeds frequency table size=$(size(cos_θ, 1))"
+        return x_copy
+    end
+    
+    for b in 1:size(x_copy, 3), h in 1:size(x_copy, 2), i in 1:half_dim
+        idx1, idx2 = i, i + half_dim
+        v1, v2 = x_copy[idx1, h, b], x_copy[idx2, h, b]
+        c, s = cos_θ[seq_pos, i], sin_θ[seq_pos, i]
+        x_copy[idx1, h, b] = v1 * c - v2 * s
+        x_copy[idx2, h, b] = v1 * s + v2 * c
+    end
+    return x_copy
+ end
 
 """
     _apply_rope!(x, cos_θ, sin_θ, seq_pos)
@@ -296,12 +331,11 @@ Metabolic in-place Rotary Position Embedding.
 Eliminates heap churn by mutating the tensor directly.
 Preserves "split-half" layout for architectural weight compatibility.
 """
-@views function _apply_rope!(x::AbstractArray, cos_θ::AbstractArray, sin_θ::AbstractArray, seq_pos::Int)
+function _apply_rope!(x::AbstractArray, cos_θ::AbstractArray, sin_θ::AbstractArray, seq_pos::Int)
     head_dim = size(x, 1)
     half_dim = head_dim ÷ 2
     
-@inbounds for b in 1:size(x, 3), h in 1:size(x, 2), i in 1:half_dim
-         # Split-half layout: x1 = x[1:half_dim], x2 = x[half_dim+1:end]
+    for b in 1:size(x, 3), h in 1:size(x, 2), i in 1:half_dim
         idx1, idx2 = i, i + half_dim
         v1, v2 = x[idx1, h, b], x[idx2, h, b]
         c, s = cos_θ[seq_pos, i], sin_θ[seq_pos, i]
@@ -309,7 +343,7 @@ Preserves "split-half" layout for architectural weight compatibility.
         x[idx2, h, b] = v1 * s + v2 * c
     end
     return x
-end
+ end
 
 # SwiGLU activation
 @views function _swiglu(x::AbstractArray)
@@ -319,39 +353,52 @@ end
 end
 
 # RMSNorm
-@views function _rms_norm(x::AbstractArray, scale::AbstractArray; eps::Float32=1.0f-6)
-     # Metabolic RMSNorm: uses mean(abs2, ...) to avoid temporary array for x.^2
-    rms = sqrt.(mean(abs2, x, dims=1) .+ eps)
-    return x .* (reshape(scale, :, 1, 1) ./ rms)
-end
+ function _rms_norm(x::AbstractArray, scale::AbstractArray; eps::Float32=1.0f-6)
+    x_copy = copy(x)  # Copy to prevent parameter mutation
+    rms = sqrt.(mean(abs2, x_copy, dims=1) .+ eps)
+    return x_copy .* (reshape(scale, :, 1, 1) ./ rms)
+ end
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 5. GROUPED QUERY ATTENTION WITH ROPE
 # ══════════════════════════════════════════════════════════════════════════════
 
-@views function _gqa_attention(x::AbstractArray, ps_attn, config::SuperNanoConfig,
+function _gqa_attention(x::AbstractArray, ps_attn, config::SuperNanoConfig,
                          rope_cos, rope_sin, kv_cache=nothing, cache_offset::Int=0)
     d, h, h_kv = config.embed_dim, config.num_heads, config.num_kv_heads
     head_dim = d ÷ h
     S, B = size(x, 2), size(x, 3)
     
-    # RoPE frequencies are now passed in from the hoisted parameter set
-    # to eliminate redundant allocations in the attention hot loop.
-    
     # Projections
-    q = ps_attn.q * reshape(x, d, S*B)  # (d, S*B)
-    k = ps_attn.k * reshape(x, d, S*B)  # (h_kv*head_dim, S*B)
-    v = ps_attn.v * reshape(x, d, S*B)  # (h_kv*head_dim, S*B)
+    q = ps_attn.q * reshape(copy(x), d, S*B)  # (d, S*B) - copy to prevent mutation
+    k = ps_attn.k * reshape(copy(x), d, S*B)  # (h_kv*head_dim, S*B)
+    v = ps_attn.v * reshape(copy(x), d, S*B)  # (h_kv*head_dim, S*B)
+    
+    @debug "After projection: Q min=$(minimum(q)), max=$(maximum(q))"
     
     # Reshape to heads
     q = reshape(q, head_dim, h, S, B)           # (head_dim, h, S, B)
     k = reshape(k, head_dim, h_kv, S, B)        # (head_dim, h_kv, S, B)
     v = reshape(v, head_dim, h_kv, S, B)
     
-    # Apply RoPE to Q and K in-place using views
+    # Apply RoPE to Q and K (using non-mutating version)
     for pos in 1:S
-        _apply_rope!(view(q, :, :, pos, :), rope_cos, rope_sin, cache_offset + pos)
-        _apply_rope!(view(k, :, :, pos, :), rope_cos, rope_sin, cache_offset + pos)
+        old_q = sum(abs2, q[:, :, pos, :])
+        old_k = sum(abs2, k[:, :, pos, :])
+        q[:, :, pos, :] = _apply_rope(q[:, :, pos, :], rope_cos, rope_sin, cache_offset + pos)
+        k[:, :, pos, :] = _apply_rope(k[:, :, pos, :], rope_cos, rope_sin, cache_offset + pos)
+        new_q = sum(abs2, q[:, :, pos, :])
+        new_k = sum(abs2, k[:, :, pos, :])
+        @debug "RoPE pos=$pos: Q norm $(old_q)->$(new_q), K norm $(old_k)->$(new_k)"
+    end
+    
+    # If using KV cache for autoregressive decoding
+    if kv_cache !== nothing && cache_offset > 0
+        # Only the last token is new - query from it
+        q_new = q[:, :, end, :]  # (head_dim, h, 1, B) - only query the new position
+        # Retrieve cached K, V (already computed for previous positions)
+        # For now, fall back to full attention since cache isn't being stored in this path
+        # This is a simplified version - the full fix would require cache storage logic
     end
     
     # Expand K, V to match Q heads (GQA: repeat KV heads)
@@ -367,6 +414,9 @@ end
     scale = Float32(1 / sqrt(head_dim))
     scores = batched_mul(batched_adjoint(k), q) .* scale  # (S, S, h*B)
     
+    # Diagnostic: Check score distribution
+    @debug "Attention scores: min=$(minimum(scores)), max=$(maximum(scores)), mean=$(mean(scores))"
+    
     # Causal mask
     if cache_offset == 0
         mask = _causal_mask(S)
@@ -381,9 +431,9 @@ end
     out = permutedims(out, (1, 3, 2, 4))  # (head_dim, S, h, B)
     out = reshape(out, d, S, B)
     
-    # Output projection
-    return reshape(ps_attn.o * reshape(out, d, S*B), d, S, B)
-end
+# Output projection
+     return reshape(ps_attn.o * reshape(out, d, S*B), d, S, B)
+ end
 
 function _causal_mask(seq_len::Int)
     # Create causal mask (upper triangular with -Inf)
@@ -398,13 +448,8 @@ end
 # 6. FEED-FORWARD WITH SWIGLU
 # ══════════════════════════════════════════════════════════════════════════════
 
-@views function _ffn_swiglu(x::AbstractArray, ps_ff, config::SuperNanoConfig)
-    d, dff = config.embed_dim, config.embed_dim * config.ff_mult
-    S, B = size(x, 2), size(x, 3)
-    
-    # SwiGLU: silu(xW) * (xV)
-    # where silu(x) = x * sigmoid(x)
-    x_flat = reshape(x, d, S*B)
+function _ffn_swiglu(x::AbstractArray, ps_ff, config::SuperNanoConfig)
+    x_flat = reshape(copy(x), size(x, 1), size(x, 2) * size(x, 3))  # Copy to prevent mutation
     
     # Gate branch
     gate = ps_ff.w1 * x_flat
@@ -413,30 +458,30 @@ end
     # Value branch
     value = ps_ff.v * x_flat
     
-    # Multiply and project
+# Multiply and project
     hidden = gate .* value
     out = ps_ff.w2 * hidden
     
-    return reshape(out, d, S, B)
-end
+    return reshape(out, size(x, 1), size(x, 2), size(x, 3))
+ end
 
-@views function _ffn_standard(x::AbstractArray, ps_ff, config::SuperNanoConfig)
+function _ffn_standard(x::AbstractArray, ps_ff, config::SuperNanoConfig)
     d, dff = config.embed_dim, config.embed_dim * config.ff_mult
     S, B = size(x, 2), size(x, 3)
     
-    x_flat = reshape(x, d, S*B)
+    x_flat = reshape(copy(x), d, S*B)  # Copy to prevent mutation
     hidden = gelu.(ps_ff.w1 * x_flat)
     out = ps_ff.w2 * hidden
     
     return reshape(out, d, S, B)
-end
+ end
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 7. TRANSFORMER BLOCK
-# ══════════════════════════════════════════════════════════════════════════════
-
-@views function _transformer_block(x::AbstractArray, ps_block, config::SuperNanoConfig,
-                            rope_cos, rope_sin, kv_cache=nothing, cache_offset::Int=0)
+ # 7. TRANSFORMER BLOCK
+ # ══════════════════════════════════════════════════════════════════════════════
+ 
+ function _transformer_block(x::AbstractArray, ps_block, config::SuperNanoConfig,
+                           rope_cos, rope_sin, kv_cache=nothing, cache_offset::Int=0)
     # Pre-norm architecture
     normed = _rms_norm(x, ps_block.norm1)
     
@@ -454,30 +499,74 @@ end
     end
     
     return x .+ ff_out
-end
+ end
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 8. FULL FORWARD PASS
 # ══════════════════════════════════════════════════════════════════════════════
 
-@views function forward(token_ids::AbstractMatrix{<:Integer}, ps, config::SuperNanoConfig;
-                  kv_cache=nothing, cache_offset::Int=0)
+# ══════════════════════════════════════════════════════════════════════════════
+ # 8. FULL FORWARD PASS
+ # ══════════════════════════════════════════════════════════════════════════════
+  
+function forward(token_ids::AbstractMatrix{<:Integer}, ps, config::SuperNanoConfig;
+                   kv_cache=nothing, cache_offset::Int=0)
     d, S, B = config.embed_dim, size(token_ids, 1), size(token_ids, 2)
     
+    # Validate embedding matrix dimensions
+    embed_d, embed_V = size(ps.embed)
+    if embed_d != d
+        @error "Embedding dimension mismatch: embed has $embed_d rows, config expects $d"
+        error("Embedding dimension mismatch - model may be incompatible")
+    end
+    
+    # Validate RoPE frequency dimensions
+    head_dim = d ÷ config.num_heads
+    rope_max_len, rope_half_dim = size(ps.rope_cos)
+    expected_max_len = config.max_seq_len
+    expected_half_dim = head_dim ÷ 2
+    if rope_max_len != expected_max_len || rope_half_dim != expected_half_dim
+        @error "RoPE dimension mismatch: rope_cos has ($rope_max_len, $rope_half_dim), expected ($expected_max_len, $expected_half_dim)"
+        error("RoPE frequency dimensions incompatible - model may be from different config")
+    end
+    
     # Embedding lookup: (vocab_size, d)' * onehot -> (d, S, B)
-    x = reshape(ps.embed[:, vec(token_ids)], d, S, B)
+    x = copy(reshape(ps.embed[:, vec(token_ids)], d, S, B))  # Copy to prevent weight mutation
+    
+    @debug "After embedding: min=$(minimum(x)), max=$(maximum(x))"
     
     # Transformer blocks with optional KV caching
-    # RoPE frequencies are extracted from the parameter set once per forward pass
+    # RoPE frequencies are extracted from the hoisted parameter set once per forward pass
     x = foldl((acc, blk) -> _transformer_block(acc, blk, config, ps.rope_cos, ps.rope_sin, kv_cache, cache_offset),
               ps.blocks; init=x)
     
+    @debug "After transformer blocks: min=$(minimum(x)), max=$(maximum(x))"
+    
     # Final norm and LM head
     x_normed = _rms_norm(x, ps.norm_final)
+    
+    # Validate LM head dimensions
+    lm_V, lm_d = size(ps.lm_head)
+    if lm_d != d
+        @error "LM head dimension mismatch: lm_head has $lm_d cols, expected $d"
+        error("LM head dimension mismatch - model may be incompatible")
+    end
+    
     logits = reshape(ps.lm_head * reshape(x_normed, d, S*B), config.vocab_size, S, B)
     
+    @debug "After LM head: min=$(minimum(logits)), max=$(maximum(logits))"
+    
+    # NaN/Inf diagnostic probe
+    if any(isnan, logits)
+        @error "💥 CRITICAL: NaNs detected in logits!"
+    elseif any(isinf, logits)
+        @error "💥 CRITICAL: Infinities detected in logits!"
+    else
+        @info "📊 Numerical Sanity: Logits clean. Min: $(minimum(logits)), Max: $(maximum(logits))"
+    end
+    
     return logits
-end
+ end
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 9. KV-CACHE FOR FAST INFERENCE
@@ -507,20 +596,20 @@ function clear_cache(cache::KVCache)
     cache.cache_len = 0
 end
 
-@views function generate_cached(ps, config::SuperNanoConfig, prompt_tokens::Vector{Int};
-                          max_tokens::Int=128, temperature::Float32=0.8f0,
-                          top_k::Int=50, top_p::Float32=0.9f0, external_cache=nothing)
-    
+function generate_cached(ps, config::SuperNanoConfig, prompt_tokens::Vector{Int};
+                           max_tokens::Int=128, temperature::Float32=0.8f0,
+                           top_k::Int=50, top_p::Float32=0.9f0, external_cache=nothing)
+
     if external_cache !== nothing
         cache = external_cache
         clear_cache(cache)
     else
         cache = KVCache(config, 1)
     end
-    tokens = copy(prompt_tokens)
+    tokens = collect(Int, prompt_tokens)
     
     # Initial forward pass to fill cache
-    logits = forward(reshape(tokens, :, 1), ps, config; kv_cache=cache, cache_offset=0)
+    logits = forward(reshape(copy(tokens), :, 1), ps, config; kv_cache=cache, cache_offset=0)
     cache.cache_len = length(tokens)
     
     for i in 1:max_tokens
@@ -532,17 +621,17 @@ end
             next_logits = next_logits ./ temperature
         end
         
-        # Top-k filtering
+# Top-k filtering
         if top_k > 0
             kth_val = partialsort(next_logits, top_k, rev=true)
             next_logits[next_logits .< kth_val] .= -Inf32
         end
         
         # Top-p (nucleus) sampling
-if top_p < 1.0f0
-             sorted = sort(next_logits, rev=true)
-             cumsum_probs = cumsum(softmax(sorted))
-             cutoff_idx = findfirst(cumsum_probs .>= top_p)
+        if top_p < 1.0f0
+            sorted = sort(next_logits, rev=true)
+            cumsum_probs = cumsum(softmax(sorted))
+            cutoff_idx = findfirst(cumsum_probs .>= top_p)
             if cutoff_idx !== nothing
                 cutoff_val = sorted[cutoff_idx]
                 next_logits[next_logits .< cutoff_val] .= -Inf32
@@ -552,9 +641,12 @@ if top_p < 1.0f0
         # Sample with safe probability handling
         probs = softmax(next_logits)
         probs_vec = Vector(probs)
-
+        
+        # Diagnostic: Check probability distribution
+        @debug "Prob distribution: min=$(minimum(probs_vec)), max=$(maximum(probs_vec)), sum=$(sum(probs_vec))"
+        @debug "Top 10 tokens: $(sort(collect(enumerate(probs_vec)), by=x->x[2], rev=true)[1:min(10, end)])"
+        
         # Replace any NaN/Inf with uniform distribution fallback
-        # This handles cases where softmax receives all -Inf values (e.g., from top-k/top-p filtering)
         if any(isnan.(probs_vec)) || any(isinf.(probs_vec))
             probs_vec = fill(1.0f0 / length(probs_vec), length(probs_vec))
         end
@@ -563,15 +655,14 @@ if top_p < 1.0f0
         
         push!(tokens, next_token)
         
-        # Stop on EOS (assuming EOS token is 0 or 2)
+# Stop on EOS (assuming EOS token is 0 or 2)
         if next_token in [0, 2]
             break
         end
-        
+
         # Forward only new token with cache
         new_token_matrix = reshape([next_token], :, 1)
-        logits = forward(new_token_matrix, ps, config; 
-                        kv_cache=cache, cache_offset=cache.cache_len)
+        logits = forward(new_token_matrix, ps, config; kv_cache=cache, cache_offset=cache.cache_len)
         cache.cache_len += 1
     end
     
@@ -582,9 +673,9 @@ end
 # 10. HIGH-LEVEL GENERATION API
 # ══════════════════════════════════════════════════════════════════════════════
 
-@views function generate(ps, config::SuperNanoConfig, prompt::String;
-                  max_tokens::Int=128, temperature::Float32=0.8f0,
-                  tokenizer::Union{Nothing, BPETokenizer.Tokenizer}=nothing)
+function generate(ps, config::SuperNanoConfig, prompt::String;
+                   max_tokens::Int=128, temperature::Float32=0.8f0,
+                   tokenizer::Union{Nothing, BPETokenizer.Tokenizer}=nothing)
     """
     Generate text from a prompt using BPE tokenization.
     
@@ -618,19 +709,74 @@ end
 end
 
 function generate_with_tokenizer(ps, config::SuperNanoConfig, tokenizer,
-                                 prompt::String; max_tokens::Int=128, 
-                                 temperature::Float32=0.8f0, external_cache=nothing)
+                                   prompt::String; max_tokens::Int=128, 
+                                   temperature::Float32=0.8f0, external_cache=nothing)
     """
     Convenience function that always uses the provided BPE tokenizer.
+    Returns decoded string output.
     """
+    # 1. Fallback to generate() if tokenizer is missing
+    if tokenizer === nothing
+        return generate(ps, config, prompt; max_tokens=max_tokens, temperature=temperature)
+    end
+
+    # 2. Encode
     tokens = encode(tokenizer, prompt; add_special=true)
-    return generate_cached(ps, config, tokens;
-                           max_tokens=max_tokens, temperature=temperature,
-                           external_cache=external_cache)
+
+    # 3. Generate (Returns full sequence: prompt + generated)
+    output_tokens = generate_cached(ps, config, tokens; 
+                                    max_tokens=max_tokens, temperature=temperature,
+                                    external_cache=external_cache)
+
+    # 4. Decode (The Fix: Isolate generated tokens and decode)
+    new_tokens = output_tokens[length(tokens)+1:end]
+    return decode(tokenizer, new_tokens; skip_special=true)
+  end
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 11. MODEL PERSISTENCE (save/load params)
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Optional JLD2 dependency for persistence (loaded at module level if available)
+try
+    using JLD2
+catch
+end
+
+export save_params, load_params
+
+# Save requires JLD2 - use tuple syntax for macro compatibility
+save_params(ps, config::SuperNanoConfig, path::String) = begin
+    mkpath(dirname(path))
+    if !@isdefined(JLD2.@save)
+        @error "JLD2 not available. Install with: ] add JLD2"
+        return false
+    end
+    try
+        @save path ps config
+        println("✅ Model saved to $path")
+        true
+    catch e
+        @error "Failed to save model: $e"
+        false
+    end
+end
+
+# Load requires JLD2 - returns NamedTuple and SuperNanoConfig
+load_params(path::String) = begin
+    if !isfile(path)
+        error("Model file not found: $path")
+    end
+    if !@isdefined(JLD2.@load)
+        error("JLD2 not available. Install with: ] add JLD2")
+    end
+    @load path ps config
+    println("✅ Model loaded from $path")
+    ps, config
 end
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 11. TOKENIZER INTEGRATION HELPERS
+# 12. TOKENIZER INTEGRATION HELPERS
 # ══════════════════════════════════════════════════════════════════════════════
 
 function load_or_train_tokenizer(corpus_path::String, vocab_size::Int=32000;

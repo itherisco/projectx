@@ -7,15 +7,12 @@
 module Promoter
 
 using Dates
+import Main.PromotionGate
+import Main.ModuleProposal
 
-# Import evolution types - support both relative (submodule) and Main scope loading
-try
-    using ..ModuleProposal: Proposal, ModuleTarget
-    using ..PromotionGate: ApprovalRequest
-catch
-    import ModuleProposal: Proposal, ModuleTarget
-    import PromotionGate: ApprovalRequest
-end
+# Types: Use duck typing (Any) for external module types (Proposal, ModuleTarget, ApprovalRequest)
+# These are resolved at runtime when the functions are called
+# The actual types come from Main.PromotionGate and Main.ModuleProposal when loaded via CognitiveRuntime.jl
 
 export PromotionResult, LiveModule, promote!, rollback!, is_in_shadow_period, get_remaining_shadow_time
 
@@ -37,7 +34,7 @@ Represents a module currently running in production.
 """
 struct LiveModule
     id::String
-    target::ModuleTarget
+    target::Any  # Duck type - ModuleTarget from ModuleProposal
     source_path::String
     promoted_at::DateTime
     shadow_until::DateTime              # 48h shadow period
@@ -74,19 +71,21 @@ end
 # ============================================================================
 
 """
-    promote!(proposal::Proposal,
-             target_path::String;
-             verify_checksum::Bool=true) -> PromotionResult
+    promote!(proposal, target_path::String; verify_checksum::Bool=true) -> PromotionResult
 
 Promote an approved module to production with shadow period.
+Uses duck typing for proposal type.
 """
-function promote!(proposal::Proposal,
-                  target_path::String;
-                  verify_checksum::Bool=true)::PromotionResult
+function promote!(proposal, target_path::String; verify_checksum::Bool=true)::PromotionResult
+    # Duck type: expect proposal.id, proposal.candidate_code, proposal.code_hash, proposal.target
+    proposal_id = getfield(proposal, :id)
+    candidate_code = getfield(proposal, :candidate_code)
+    code_hash = getfield(proposal, :code_hash)
+    target = getfield(proposal, :target)
 
     try
         # Create archive path for current module
-        archive_path = target_path * ARCHIVE_SUFFIX * "$(proposal.id).bak"
+        archive_path = target_path * ARCHIVE_SUFFIX * "$(proposal_id).bak"
 
         # Checkpoint the current module before touching anything
         if isfile(target_path)
@@ -96,12 +95,12 @@ function promote!(proposal::Proposal,
 
         # Write new module atomically — write to temp, then rename
         temp_path = tempname() * ".jl"
-        write(temp_path, proposal.candidate_code)
+        write(temp_path, candidate_code)
         
         # Verify checksum if requested
         if verify_checksum
-            code_hash = bytes2hex(sha256(proposal.candidate_code))
-            if code_hash != proposal.code_hash
+            computed_hash = bytes2hex(sha256(candidate_code))
+            if computed_hash != code_hash
                 rm(temp_path; force=true)
                 return PromotionResult(
                     false, nothing,
@@ -119,18 +118,18 @@ function promote!(proposal::Proposal,
 
         # Create live module record
         live_module = LiveModule(
-            proposal.id,
-            proposal.target,
+            proposal_id,
+            target,
             target_path,
             now(),
             shadow_until,
-            proposal.code_hash,
+            code_hash,
             isfile(archive_path) ? archive_path : nothing
         )
 
         @info "Module promoted successfully" 
-            target=proposal.target
-            id=proposal.id
+            target=target
+            id=proposal_id
             shadow_until=shadow_until
 
         return PromotionResult(
@@ -150,14 +149,15 @@ function promote!(proposal::Proposal,
 end
 
 """
-    promote_with_approval(approval::PromotionGate.ApprovalRequest,
-                          target_path::String) -> PromotionResult
+    promote_with_approval(approval, target_path::String) -> PromotionResult
 
 Promote a module that has already received human approval.
+Uses duck typing for approval type.
 """
-function promote_with_approval(approval::PromotionGate.ApprovalRequest,
-                              target_path::String)::PromotionResult
-    return promote!(approval.proposal, target_path)
+function promote_with_approval(approval, target_path::String)::PromotionResult
+    # Duck type: expect approval.proposal to exist
+    proposal = getfield(approval, :proposal)
+    return promote!(proposal, target_path)
 end
 
 # ============================================================================
@@ -165,13 +165,11 @@ end
 # ============================================================================
 
 """
-    rollback!(live_module::LiveModule;
-              force::Bool=false) -> RollbackResult
+    rollback!(live_module::LiveModule; force::Bool=false) -> RollbackResult
 
 Rollback to the previous module version.
 """
-function rollback!(live_module::LiveModule;
-                    force::Bool=false)::RollbackResult
+function rollback!(live_module::LiveModule; force::Bool=false)::RollbackResult
 
     try
         # Check if we're still in shadow period

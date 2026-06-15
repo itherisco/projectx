@@ -425,103 +425,27 @@ function _init_supernano!(state::RuntimeState)
     state.hardware_profile = hw_profile
     @info "⚙️ [SUPERNANO] Hardware profile locked: $hw_profile"
     
-    # Load tokenizer FIRST to get vocab_size (needed for model config)
-    state.tokenizer = nothing
-    tokenizer_paths = [
-        joinpath(@__DIR__, "..", "..", "julia llm", "tokenizer_trained.json"),
-        joinpath(@__DIR__, "..", "..", "julia llm", "SuperNano", "tokenizer.json"),
-    ]
-    
-    tokenizer_vocab_size = nothing
-    for tokenizer_path in tokenizer_paths
-        if isfile(tokenizer_path)
-            try
-                if @isdefined(SuperNano)
-                    state.tokenizer = SuperNano.BPETokenizer.load_tokenizer(tokenizer_path)
-                    tokenizer_vocab_size = maximum(values(state.tokenizer.vocab)) + 1
-                    @info "✅ [SUPERNANO] Loaded tokenizer from $tokenizer_path ($tokenizer_vocab_size tokens)"
-                    break
-                end
-            catch e
-                @debug "Failed to load tokenizer from $tokenizer_path: $e"
-            end
-        end
-    end
-    
-    if state.tokenizer === nothing
-        @warn "🧠 [SUPERNANO] No trained tokenizer found — will use byte-level fallback"
-    end
-    
-    # Create config based on hardware, then adjust vocab_size
+    # Create config based on hardware
     config = _adaptive_config(hw_profile)
-    
-    # Adjust vocab_size to match tokenizer BEFORE loading model
-    if tokenizer_vocab_size !== nothing && tokenizer_vocab_size != config.vocab_size
-        @info "🔧 [SUPERNANO] Adjusting vocab_size: $(config.vocab_size) → $tokenizer_vocab_size"
-        config = SuperNano.SuperNanoConfig(
-            vocab_size=tokenizer_vocab_size,
-            max_seq_len=config.max_seq_len,
-            embed_dim=config.embed_dim,
-            num_heads=config.num_heads,
-            num_kv_heads=config.num_kv_heads,
-            num_layers=config.num_layers,
-            ff_mult=config.ff_mult,
-            use_rope=config.use_rope,
-            use_swiglu=config.use_swiglu,
-            use_rmsnorm=config.use_rmsnorm,
-            use_gqa=config.use_gqa,
-            rope_theta=config.rope_theta,
-            rope_scaling=config.rope_scaling,
-            dropout=config.dropout,
-            num_threads=config.num_threads
-        )
-    end
-    
     state.llm_config = config
-    @info "⚙️ [SUPERNANO] Model config: $(config.embed_dim)d, $(config.num_layers)L, $(config.num_heads)h, vocab=$(config.vocab_size)"
+    @info "⚙️ [SUPERNANO] Model config: $(config.embed_dim)d, $(config.num_layers)L, $(config.num_heads)h"
     
-    # Initialize or load params
-    params = nothing
-    model_path = joinpath(@__DIR__, "..", "..", "julia llm", "itheris_cortex.jld2")
-    if isfile(model_path)
-        try
-            params, loaded_config = SuperNano.load_params(model_path)
-            
-            # Validate loaded model structure compatibility
-            has_rope = hasproperty(params, :rope_cos) && hasproperty(params, :rope_sin)
-            
-            if !has_rope
-                @warn "Loaded model missing RoPE frequencies - incompatible format. Using fresh initialization."
-                params = nothing
-            end
-            
-            if params !== nothing && params.embed !== nothing
-                d_loaded, V_loaded = size(params.embed)
-                # Verify dimensions match expected config
-                if d_loaded != loaded_config.embed_dim || V_loaded != loaded_config.vocab_size
-                    @warn "Model config mismatch: saved ($d_loaded×$V_loaded) vs config ($(loaded_config.embed_dim)×$(loaded_config.vocab_size))"
-                end
-                # Use loaded config dimensions (must match saved weights)
-                config = loaded_config
-                state.llm_config = config
-                @info "✅ [SUPERNANO] Loaded trained weights from $model_path"
-            end
-        catch e
-            @warn "Failed to load trained model: $e Using random initialization."
-            params = nothing
-        end
-    else
-        @info "🧠 [SUPERNANO] No trained checkpoint found, using random initialization"
-    end
-    
-    if params === nothing
-        rng = Random.MersenneTwister(42)
-        params = SuperNano.init_params(rng, config)
-    end
+    # Initialize random params for testing (replace with model loading in production)
+    rng = Random.MersenneTwister(42)
+    params = SuperNano.init_params(rng, config)
     state.llm_params = params
     
+    # Initialize tokenizer (BPE - will use byte fallback if not trained)
+    state.tokenizer = nothing
+    try
+        tokenizer_path = joinpath(@__DIR__, "..", "..", "julia llm", "SuperNano", "tokenizer.json")
+        state.tokenizer = load_tokenizer(tokenizer_path)
+    catch e
+        @warn "Failed to load tokenizer from $tokenizer_path: $e Falling back to byte-level tokenization."
+    end
+    
     state.llm_interface = config
-    state.kv_cache = nothing
+    state.kv_cache = nothing  # Initialize KV cache as nothing; will be updated by generate_with_tokenizer if needed
     @info "✅ [SUPERNANO] Local inference engine initialized"
 end
     
@@ -606,17 +530,12 @@ function evaluate_situation(state::RuntimeState, context_prompt::String)::String
     try
         # Execute the prompt entirely within the local CPU/RAM constraints
         if state.llm_params !== nothing && state.llm_config !== nothing
-            # Make deep copies to prevent Zygote shared data array ownership conflicts
-            safe_params = deepcopy(state.llm_params)
-            safe_config = deepcopy(state.llm_config)
-
             local_response = SuperNano.generate_with_tokenizer(
-                safe_params,
-                safe_config,
+                state.llm_params,
+                state.llm_config,
                 state.tokenizer,
                 context_prompt;
-                max_tokens=128,
-                temperature=0.3f0  # Constrained temperature for stable JSON output
+                external_cache=state.kv_cache
             )
 
             @info "✅ [REASONING] Local inference complete."
@@ -1087,7 +1006,7 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
         take!(rt.prompt_buffer) # Reset buffer
         print(rt.prompt_buffer, "System State: ")
         JSON3.write(rt.prompt_buffer, rt.perception)
-print(rt.prompt_buffer, "\nYou are ITHERIS, operating under strict Fail-Closed security.\nBased on this telemetry, what is your next action? Return ONLY a valid JSON object with 'action' and 'reasoning' keys. Do NOT include markdown, code blocks, or any explanatory text. Absolute compliance required.")
+        print(rt.prompt_buffer, "\nYou are ITHERIS, operating under strict Fail-Closed security.\nBased on this telemetry, what is your next action? Return only JSON.")
 
         # 3. Route through SuperNano (Passing String from buffer)
         decision_text = evaluate_situation(rt, String(take!(rt.prompt_buffer)))
@@ -1228,7 +1147,7 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
     take!(rt.prompt_buffer) # Reset buffer
     print(rt.prompt_buffer, "System State: ")
     JSON3.write(rt.prompt_buffer, rt.perception)
-    print(rt.prompt_buffer, "\nYou are ITHERIS, operating under strict Fail-Closed security.\nBased on this telemetry, what is your next action? Return ONLY a valid JSON object with 'action' and 'reasoning' keys. Do NOT include markdown, code blocks, or any explanatory text. Absolute compliance required.")
+    print(rt.prompt_buffer, "\nYou are ITHERIS, operating under strict Fail-Closed security.\nBased on this telemetry, what is your next action? Return only JSON.")
     
     # 3. Route through SuperNano (Passing StringView or String from buffer)
     decision_text = evaluate_situation(rt, String(take!(rt.prompt_buffer)))

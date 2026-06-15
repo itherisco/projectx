@@ -194,8 +194,8 @@ function prefill_cache(model::CachedModel, token_ids::Vector{Int})
     h_kv = config.num_kv_heads
     head_dim = d ÷ h
     
-    # Embedding
-    x = reshape(ps.embed[:, token_ids], d, S, 1)
+# Embedding
+     x = reshape(copy(ps.embed[:, token_ids]), d, S, 1)
     
     # Precompute RoPE frequencies
     cos_θ, sin_θ = _rope_frequencies(head_dim, config.rope_theta, config.max_seq_len)
@@ -297,12 +297,12 @@ function generate_cached(model::CachedModel, prompt_tokens::Vector{Int};
     config = model.config
     ps = model.params
     cache = model.cache
-    
+
     # Clear cache and prefill
     clear_cache!(model)
     logits = prefill_cache(model, prompt_tokens)
-    
-    tokens = copy(prompt_tokens)
+
+    tokens = collect(Int, prompt_tokens)
     d = config.embed_dim
     h = config.num_heads
     h_kv = config.num_kv_heads
@@ -460,8 +460,8 @@ function _rms_norm(x::AbstractArray, scale::AbstractArray; eps::Float32=1.0f-6)
 end
 
 function _rope_frequencies(head_dim::Int, theta::Float64, max_len::Int=2048)
-    freqs = 1.0 ./ (theta .^ (0:2:head_dim-1) ./ head_dim)
-    t = reshape(0:max_len-1, :, 1)
+    freqs = 1.0f0 ./ (Float32(theta) .^ (Float32.(0:2:head_dim-1) ./ Float32(head_dim)))
+    t = reshape(Float32.(0:max_len-1), :, 1)
     angles = t * freqs'
     return cos.(angles), sin.(angles)
 end

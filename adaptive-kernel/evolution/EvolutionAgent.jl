@@ -15,28 +15,20 @@ module EvolutionAgent
 
 using Dates, SHA, Serialization, UUIDs
 
-# Include required evolution modules (in dependency order)
+# Modules are loaded as top-level (Main scope), reference them directly
+# No relative imports since we're not a submodule of Evolution
+# Federation bridge is loaded dynamically - use duck typing for function signatures
+
+# These modules are included as top-level modules (for Main scope access)
+# They will be available after being included
 include(joinpath(@__DIR__, "ModuleProposal.jl"))
 include(joinpath(@__DIR__, "PromotionGate.jl"))
 include(joinpath(@__DIR__, "StaticAnalyzer.jl"))
 include(joinpath(@__DIR__, "SandboxRunner.jl"))
 include(joinpath(@__DIR__, "Promoter.jl"))
 
-# Import sibling modules - use relative imports for submodule access
-using .ModuleProposal
-using .PromotionGate
-using .StaticAnalyzer
-using .SandboxRunner
-using .Promoter
-
-# Check for federation bridge availability at module load time
-const HAS_FEDERATION_BRIDGE = try
-    include(joinpath(@__DIR__, "..", "integration", "EvolutionFederationBridge.jl"))
-    isdefined(Main, :EvolutionFederationBridge) || isdefined(@__MODULE__, :EvolutionFederationBridge)
-catch e
-    @warn "EvolutionAgent: Federation bridge not available, will use local only" error=e
-    false
-end
+# Determine federation availability at runtime (EvolutionFederationBridge is loaded at Main scope)
+const HAS_FEDERATION_BRIDGE = isdefined(Main, :EvolutionFederationBridge)
 
 export maybe_propose_modification!, request_human_approval
 
@@ -419,16 +411,16 @@ Convert symbol to ModuleTarget enum.
 """
 function symbol_to_target(sym::Symbol)::ModuleProposal.ModuleTarget
     mapping = Dict(
-        :brain_inference => brain_inference,
-        :world_model_updater => world_model_updater,
-        :goal_generator => goal_generator,
-        :attention_scorer => attention_scorer,
-        :reflection_logic => reflection_logic,
-        :sleep_consolidation => sleep_consolidation,
-        :causal_network_updater => causal_network_updater
+        :brain_inference => ModuleProposal.brain_inference,
+        :world_model_updater => ModuleProposal.world_model_updater,
+        :goal_generator => ModuleProposal.goal_generator,
+        :attention_scorer => ModuleProposal.attention_scorer,
+        :reflection_logic => ModuleProposal.reflection_logic,
+        :sleep_consolidation => ModuleProposal.sleep_consolidation,
+        :causal_network_updater => ModuleProposal.causal_network_updater
     )
     
-    return get(mapping, sym, brain_inference)
+    return get(mapping, sym, ModuleProposal.brain_inference)
 end
 
 """
@@ -455,7 +447,7 @@ end
 # ============================================================================
 
 """
-    maybe_propose_modification!(ctx::Dict, bridge_state::EvolutionFederationState)
+    maybe_propose_modification!(ctx::Dict, bridge_state::Any)
 
 Federation-aware version of maybe_propose_modification that integrates with
 EvolutionFederationBridge for collective self-improvement.
@@ -466,7 +458,7 @@ This version:
 3. Shares successful proposals to federation automatically
 4. Integrates peer-validated improvements
 """
-function maybe_propose_modification!(ctx::Dict, bridge_state::EvolutionFederationState)
+function maybe_propose_modification!(ctx::Dict, bridge_state::Any)
     # Check if federation bridge is available (loaded at module init time)
     if !HAS_FEDERATION_BRIDGE
         @warn "EvolutionAgent: Federation bridge not available, falling back to local only"
@@ -497,7 +489,7 @@ function maybe_propose_modification!(ctx::Dict, bridge_state::EvolutionFederatio
         threshold=FAILURE_RATE_THRESHOLD
     
     # Step 1: Aggregate peer metrics to see if this is a federation-wide issue
-    federation_metrics = EvolutionFederationBridge.aggregate_peer_evolution_metrics(bridge_state)
+    federation_metrics = Main.EvolutionFederationBridge.aggregate_peer_evolution_metrics(bridge_state)
     federation_failure_rate = 1.0f0 - federation_metrics.average_success_rate
     
     @info "EvolutionAgent: Federation-wide analysis"
@@ -505,7 +497,7 @@ function maybe_propose_modification!(ctx::Dict, bridge_state::EvolutionFederatio
         peer_contributions=length(federation_metrics.peer_contributions)
     
     # Step 2: Collect collective failure patterns
-    collective_patterns = EvolutionFederationBridge.collect_collective_patterns(bridge_state)
+    collective_patterns = Main.EvolutionFederationBridge.collect_collective_patterns(bridge_state)
     
     if !isempty(collective_patterns)
         top_pattern = collective_patterns[1]
@@ -524,7 +516,7 @@ function maybe_propose_modification!(ctx::Dict, bridge_state::EvolutionFederatio
         # Federation has better solutions, run integration cycle
         @info "EvolutionAgent: Federation has better solutions, prioritizing integration"
         
-        results = EvolutionFederationBridge.federated_evolution_cycle(ctx, bridge_state)
+        results = Main.EvolutionFederationBridge.federated_evolution_cycle(ctx, bridge_state)
         
         if results["proposals_integrated"] > 0
             @info "EvolutionAgent: Integrated peer proposals"
@@ -552,7 +544,7 @@ end
 
 """
     try_propose_federated_fix(ctx::Dict, target::Symbol, recent_events::Vector{Dict}, 
-                              bridge_state::EvolutionFederationState,
+                              bridge_state::Any,
                               collective_patterns::Vector{Dict{String, Any}}) -> Union{Nothing, Dict}
 
 Generate and validate a fix using collective intelligence from the federation.
@@ -564,7 +556,7 @@ This enhanced version:
 4. Integrates peer feedback before promotion
 """
 function try_propose_federated_fix(ctx::Dict, target::Symbol, recent_events::Vector{Dict},
-                                     bridge_state::EvolutionFederationState,
+                                     bridge_state::Any,
                                      collective_patterns::Vector{Dict{String, Any}})
     # 1. Generate code using collective patterns
     candidate_code = generate_federated_candidate_code(target, recent_events, ctx, collective_patterns)
@@ -620,7 +612,7 @@ function try_propose_federated_fix(ctx::Dict, target::Symbol, recent_events::Vec
     # 8. Share to federation BEFORE human approval
     @info "EvolutionAgent: Sharing proposal to federation for peer validation"
     
-    fed_proposal = EvolutionFederationBridge.share_proposal_to_federation(
+    fed_proposal = Main.EvolutionFederationBridge.share_proposal_to_federation(
         proposal, 
         bridge_state,
         privacy_budget=0.05  # Low budget for code sharing

@@ -1,4 +1,5 @@
-"""
+module ItherisBridge
+
 # SuperNano Integration Bridge for Itheris System
 #
 # Connects SuperNano LLM to:
@@ -6,8 +7,6 @@
 # - RAG knowledge base
 # - Tool registry
 # - Voice pipeline
-
-module ItherisBridge
 
 export SuperNanoInterface, initialize_supernano, chat_with_supernano
 export integrate_with_daemon, create_supernano_handler

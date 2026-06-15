@@ -57,24 +57,44 @@ This fulfills the Warden-Proxy security pattern:
 - Rust makes authenticated HTTPS calls and returns sanitized data
 """
 function dispatch_workspace_intent(intent::String, payload::Dict; timeout::Int=10000)::Dict
-    zmq_socket = get(ENV, "ITHERIS_ZMQ_WORKSPACE_SOCKET", "tcp://127.0.0.1:5555")
-    
+    zmq_socket_endpoint = get(ENV, "ITHERIS_ZMQ_WORKSPACE_SOCKET", "tcp://127.0.0.1:5555")
     intent_request = Dict("intent" => intent, "payload" => payload)
     
+    # ... rest of the function body ...
+    # 💡 ARCHITECTURE NOTE: Reusing a global context/socket is vastly superior 
+    # to initializing a new context on every single function call.
+    ctx = ZMQ.Context()
+    sock = ZMQ.Socket(ctx, ZMQ.REQ)
+    
     try
+        # Enforce transport layer timeouts (values in milliseconds)
+        ZMQ.set_rcvtimeo(sock, timeout)
+        ZMQ.set_sndtimeo(sock, timeout)
+        
+        ZMQ.connect(sock, zmq_socket_endpoint)
+        
+        # Serialize outbound intent payload
         req_json = JSON3.write(intent_request)
-        
-        # ZMQ is available in Main scope from run.jl
-        ctx = ZMQ.Context()
-        sock = ZMQ.Socket(ctx, ZMQ.REQ)
-        ZMQ.connect(sock, zmq_socket)
-        ZMQ.set_timeout(sock, timeout)
         ZMQ.send(sock, req_json)
-        response = ZMQ.recv(sock)
-        ZMQ.close(sock)
         
-        return is Dict ? JSON3.read(String(response)) : Dict("error" => "Invalid response format")
+        # Block until response or timeout exception triggers
+        raw_response = ZMQ.recv(sock)
+        
+        # Cleanly release socket before processing data to avoid leaks on parse errors
+        ZMQ.close(sock)
+        ZMQ.context_terminate(ctx)
+        
+        # Cast raw string directly into a standard Julia Dict framework
+        return JSON3.read(String(raw_response), Dict)
+        
     catch e
+        # Prevent resource leak if error happens after connection but before close
+        isopen(sock) && ZMQ.close(sock)
+        
+        @error "❌ [IPC] Workspace intent dispatch failed" intent=intent exception=(e, catch_backtrace())
+        return Dict("status" => "error", "message" => string(e))
+    end
+
         @warn "Workspace intent dispatch failed: $e (falling back to ZMQBridge if available)"
         # Fallback to ZMQBridge if available
         if isdefined(Main, :ZMQBridge)
@@ -87,7 +107,7 @@ function dispatch_workspace_intent(intent::String, payload::Dict; timeout::Int=1
             return Dict("error" => string(e), "status" => "failed")
         end
     end
-end
+
 
 # ============================================================================
 # GOOGLE WORKSPACE CAPABILITY FUNCTIONS (Upgrade 2.1)
