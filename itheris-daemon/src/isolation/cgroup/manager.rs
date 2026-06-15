@@ -180,10 +180,12 @@ impl CgroupManager {
 }
 
 /// CgroupQuarantineManager - High-level API for agent termination with telemetry
+#[allow(dead_code)]
 pub struct CgroupQuarantineManager {
     manager: CgroupManager,
 }
 
+#[allow(dead_code)]
 impl CgroupQuarantineManager {
     pub fn new(config: CgroupConfig) -> Self {
         Self {

@@ -53,6 +53,7 @@ pub fn is_shutting_down() -> bool {
 }
 
 /// Get default socket path from environment or fallback
+#[allow(dead_code)]
 fn get_default_socket_path() -> String {
     itheris::ipc_server::ipc_socket_path()
 }
@@ -545,6 +546,7 @@ pub struct ItherisDaemon {
     policy_kill_triggered: Arc<AtomicBool>,
 }
 
+#[allow(dead_code)]
 impl ItherisDaemon {
     /// Create new daemon
     pub fn new(config: DaemonConfig) -> Self {
@@ -934,9 +936,9 @@ impl ItherisDaemon {
         };
         
         cmd.arg(format!("--heap-size-hint={}", heap_hint))
-            .arg("--threads=1") // Single thread on i3 dual-core to prevent GC thread panic
-            .env("JULIA_NUM_THREADS", "1") // Prevent context-switching overhead
-            .env("JULIA_NUM_GC_THREADS", "1") // Force single-threaded GC to avoid gc-stock.c crash on memory pressure
+            .arg("--threads=2") // ShadowEngine requires 2 threads for zero-impact execution
+            .env("JULIA_NUM_THREADS", "2")
+            .env("JULIA_NUM_GC_THREADS", "2")
             .env("JULIA_GC_HEAP_SIZE_HINT", &gc_hint) // Conservative GC triggers for 4GB RAM
             .env("JULIA_OFFLINE", "true") // Prevent Pkg from writing to manifest log files
             .env("ITHERIS_DAEMON_MODE", "true") // Signal to Julia that it's daemon-managed
@@ -2473,6 +2475,7 @@ use std::net::SocketAddr;
     }
 
     #[derive(Debug, Deserialize)]
+    #[allow(dead_code)]
     struct BrainConfigRequest {
         training_enabled: Option<bool>,
     }
@@ -2715,7 +2718,6 @@ async fn async_main() -> Result<(), String> {
         kernel.initialize().await.map_err(|e| format!("Kernel init failed: {}", e))?;
 
         // Send dream cycle trigger via IPC to Julia brain
-        let socket_path = itheris::ipc_server::ipc_socket_path();
         let action = KernelAction {
             priority: Some(0.5),
             reward: Some(0.3),

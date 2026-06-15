@@ -35,6 +35,19 @@ using .SQLiteMemory
 include("../runtime/ShadowEngine.jl")
 using .ShadowEngine
 
+# Include KnowledgeBase for symbolic reasoning
+include(joinpath(@__DIR__, "..", "knowledge", "KnowledgeBase.jl"))
+using .KnowledgeBase: SymbolicKnowledgeBase, init_knowledge_base!, query_symbolic_rules, check_symbolic_constraints
+
+# =============================================================================
+# Neuro-Symbolic Integration Modules
+# =============================================================================
+include(joinpath(@__DIR__, "..", "neuro-symbolic", "NeuroSymbolicIntegration.jl"))
+using .NeuroSymbolicIntegration: 
+    NeuroSymbolicSystem, initialize!, process_neural_output!, 
+    apply_symbolic_to_neural!, train_step!,
+    NeuralSymbolicBridge, SymbolicAssertion, NeuralBias
+
 # =============================================================================
 # Proactive Intelligence Integration - PatternDetector & ProactiveGoalEngine
 # =============================================================================
@@ -167,6 +180,12 @@ mutable struct RuntimeState
     # --- PROACTIVE ENGINE STATE ---
     proactive_engine::Union{Proactive.ProactiveEngine.ProactiveEngineState, Nothing}
     proactive_pattern_detector::Union{Proactive.PatternDetectorState, Nothing}
+    
+    # --- SYMBOLIC KNOWLEDGE BASE ---
+    knowledge_base::Union{SymbolicKnowledgeBase, Nothing}
+    
+    # --- NEURO-SYMBOLIC INTEGRATION ---
+    neuro_symbolic_system::Union{NeuroSymbolicSystem, Nothing}
 end
 
 _state_dir() = get(ENV, "ITHERIS_STATE_DIR", DEFAULT_STATE_DIR)
@@ -509,11 +528,17 @@ function _boot_runtime()::RuntimeState
         hw_profile,  # hardware_profile
         nothing,  # kv_cache
         Proactive.ProactiveEngine.ProactiveEngineState(Proactive.ProactiveEngine.EngineConfig()),  # proactive_engine
-        Proactive.PatternDetectorState()  # proactive_pattern_detector
+        Proactive.PatternDetectorState(),  # proactive_pattern_detector
+        SymbolicKnowledgeBase(),  # symbolic knowledge base
+        nothing  # neuro_symbolic_system (initialized on demand)
     )
 
-    _init_supernano!(rt_state)
-
+_init_supernano!(rt_state)
+    
+    # Initialize neuro-symbolic integration system
+    rt_state.neuro_symbolic_system = NeuroSymbolicSystem()
+    initialize!(rt_state.neuro_symbolic_system)
+    
     return rt_state
 end
 
@@ -656,6 +681,16 @@ end
 
 function get_integration_stats(rt::RuntimeState)::Dict{String, Any}
     cycles = max(rt.cycle_count, 1)
+    
+    neuro_symbolic_metrics = Dict{String, Any}()
+    if rt.neuro_symbolic_system !== nothing && rt.neuro_symbolic_system.trainer !== nothing
+        neuro_symbolic_metrics = Dict{String, Any}(
+            "trainer_cycles" => rt.neuro_symbolic_system.trainer.cycle_count,
+            "neural_loss" => get(rt.neuro_symbolic_system.trainer.neural_metrics, "last_loss", 0.0f0),
+            "symbolic_loss" => get(rt.neuro_symbolic_system.trainer.symbolic_metrics, "last_loss", 0.0f0)
+        )
+    end
+    
     return Dict{String, Any}(
         "cycles" => rt.cycle_count,
         "brain_driven_cycles" => rt.brain_driven_cycles,
@@ -664,6 +699,7 @@ function get_integration_stats(rt::RuntimeState)::Dict{String, Any}
         "learning_attempts" => rt.learning_attempts,
         "learning_successes" => rt.learning_successes,
         "learning_success_ratio" => rt.learning_successes / max(rt.learning_attempts, 1),
+        "neuro_symbolic" => neuro_symbolic_metrics
     )
 end
 
@@ -1001,6 +1037,31 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
     while rt.is_active
         # 1. Gather local perception (In-place update)
         _update_perception!(rt.perception, rt.kernel)
+        
+        # 1.5 NEURO-SYMBOLIC INTEGRATION: Extract symbolic assertions from perception
+        if rt.neuro_symbolic_system !== nothing
+            # Generate simple logits from perception for neuro-symbolic translation
+            perception_vector = Float32[
+                rt.perception.cpu_load, rt.perception.memory_usage, rt.perception.disk_io,
+                rt.perception.network_latency, rt.perception.overall_severity,
+                rt.perception.threats, Float32(rt.perception.file_count) / 1000.0f0,
+                Float32(rt.perception.process_count) / 200.0f0, rt.perception.energy_level,
+                rt.perception.confidence, rt.perception.system_uptime_hours / 24.0f0,
+                rt.perception.user_activity_level
+            ]
+            
+            attention = Float32[1.0, 1.0, 1.0, 1.0]
+            symbolic_assertions = process_neural_output!(rt.neuro_symbolic_system, 
+                                                        perception_vector, attention)
+            
+            # Log if significant assertions are generated
+            if !isempty(symbolic_assertions) && any(a -> a.confidence > 0.7, symbolic_assertions)
+                @debug "[NEURO-SYMBOLIC] Generated $(length(symbolic_assertions)) assertions" 
+                for a in symbolic_assertions
+                    @debug "  - $(a.symbol): $(round(a.confidence, digits=2))"
+                end
+            end
+        end
 
         # 2. Construct prompt for local inference (Zero-allocation)
         take!(rt.prompt_buffer) # Reset buffer
@@ -1324,8 +1385,80 @@ function stop_runtime!(rt::RuntimeState)
     ShadowEngine.stop_divergence_logger!()
 end
 
+# =============================================================================
+# Knowledge Base Initialization and Integration
+# =============================================================================
+
+"""
+    init_knowledge_base!(rt::RuntimeState)
+Initialize the symbolic knowledge base with default rules.
+"""
+function init_knowledge_base!(rt::RuntimeState)
+    if rt.knowledge_base === nothing
+        rt.knowledge_base = SymbolicKnowledgeBase()
+    end
+    
+    kb = rt.knowledge_base
+    
+    # Load default rules from knowledge/default_rules.json
+    default_rules_path = joinpath(@__DIR__, "..", "knowledge", "default_rules.json")
+    if isfile(default_rules_path)
+        try
+            rules_json = JSON.parsefile(default_rules_path)
+            
+            # Load rules
+            for rule_data in get(rules_json, "rules", [])
+                add_rule!(kb, rule_data["head"], rule_data["body"];
+                         priority=Float32(get(rule_data, "priority", 0.5)),
+                         description=get(rule_data, "description", ""))
+            end
+            
+            # Load facts
+            for fact_data in get(rules_json, "facts", [])
+                add_fact!(kb, fact_data["predicate"], fact_data["args"];
+                         confidence=Float32(get(fact_data, "confidence", 1.0)),
+                         source=get(fact_data, "source", "default"))
+            end
+            
+            @info "Knowledge base initialized with $(length(kb.rules)) rules and $(length(kb.facts)) facts"
+        catch e
+            @warn "Failed to load default rules, using empty knowledge base" error=string(e)
+        end
+    end
+    
+    return kb
+end
+
+"""
+    query_symbolic_rules(rt::RuntimeState, context::Dict{String, Any})::Vector{Dict{String, Any}}
+Query symbolic rules relevant to current context for neural-symbolic integration.
+"""
+function query_symbolic_rules(rt::RuntimeState, context::Dict{String, Any})::Vector{Dict{String, Any}}
+    rt.knowledge_base === nothing && return Dict{String, Any}[]
+    
+    relevant_rules = get_relevant_rules(rt.knowledge_base, context)
+    return [Dict{String, Any}(
+        "head" => r.head,
+        "body" => r.body,
+        "priority" => r.priority,
+        "description" => r.description
+    ) for r in relevant_rules]
+end
+
+"""
+    check_symbolic_constraints(rt::RuntimeState, action_proposal::Dict{String, Any})::Tuple{Bool, Float32, Vector{String}}
+Check symbolic constraints for an action proposal.
+Returns (compliant, risk_score, veto_reasons).
+"""
+function check_symbolic_constraints(rt::RuntimeState, action_proposal::Dict{String, Any})::Tuple{Bool, Float32, Vector{String}}
+    rt.knowledge_base === nothing && return (true, 0.5f0, String[])
+    
+    return check_action_compliance(rt.knowledge_base, action_proposal)
+end
+
 export RuntimeState, create_runtime_state, run_cognitive_runtime, run_single_cycle!, stop_runtime!, should_trigger_evolution, _stratified_cleanup_async
 export _init_proactive_engine, _calculate_proactive_budget, _run_proactive_background_task!, _run_cron_event_subscriber!
 export _check_calendar_events_for_proposals, _check_habit_triggers_for_proposals, _check_risk_alerts_for_proposals
+export init_knowledge_base!, query_symbolic_rules, check_symbolic_constraints
 
 end # module

@@ -16,7 +16,6 @@ use ed25519_dalek::{
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use rand_core::RngCore;
-use serial_test::serial;
     use std::ffi::CString;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicI32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -3020,7 +3019,6 @@ pub extern "C" fn get_environmental_risk() -> i32 {
 pub extern "C" fn state_transition_ack(granted: i32, state: i32, reason: *const std::ffi::c_char) -> *mut std::ffi::c_char {
     use crate::types::StateTransitionResponse;
     use std::ffi::CStr;
-    use serial_test::serial;
     use std::ffi::CString;
     use std::ptr;
 

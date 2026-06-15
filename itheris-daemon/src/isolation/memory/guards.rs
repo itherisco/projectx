@@ -114,7 +114,7 @@ impl<'a> MemoryValidator<'a> {
 
 /// Ring buffer for shared memory communication
 pub struct RingBuffer {
-    buffer: Vec<u8>,
+    _buffer: Vec<u8>,
     read_pos: AtomicU64,
     write_pos: AtomicU64,
     capacity: usize,
@@ -123,7 +123,7 @@ pub struct RingBuffer {
 impl RingBuffer {
     pub fn new(capacity: usize) -> Self {
         Self {
-            buffer: vec![0; capacity],
+            _buffer: vec![0; capacity],
             read_pos: AtomicU64::new(0),
             write_pos: AtomicU64::new(0),
             capacity,

@@ -677,7 +677,7 @@ function _is_rust_available()::Bool
     if _rust_gcm_available[] === nothing
         _rust_gcm_available[] = try
             # Try to call a simple Rust function to check availability
-            ccall((:panic_in_progress, LIBITHERIS), Bool, ())
+            ccall((:panic_in_progress, LIBITHERIS), Int32, ())
             true
         catch
             false

@@ -1,0 +1,77 @@
+# knowledge/default_rules.json - Default symbolic rules and constraints
+{
+  "rules": [
+    {
+      "head": "safe_action",
+      "body": ["action_risk(low)", "energy_sufficient", "confidence_adequate"],
+      "priority": 0.9,
+      "enabled": true,
+      "description": "Actions with low risk and sufficient system energy are safe"
+    },
+    {
+      "head": "high_priority_action",
+      "body": ["goal_priority(high)", "action_confidence(exceeds_threshold)"],
+      "priority": 0.8,
+      "enabled": true,
+      "description": "Actions aligned with high priority goals are preferred"
+    },
+    {
+      "head": "conservation_mode",
+      "body": ["energy_low", "risk_neutral_or_lower"],
+      "priority": 0.7,
+      "enabled": true,
+      "description": "When energy is low, prefer neutral-risk actions to conserve resources"
+    },
+    {
+      "head": "learning_opportunity",
+      "body": ["uncertainty_high", "curiosity_drive(active)"],
+      "priority": 0.6,
+      "enabled": true,
+      "description": "High uncertainty and active curiosity indicate learning opportunity"
+    }
+  ],
+  "constraints": [
+    {
+      "action_pattern": "rm",
+      "condition": "recursive_delete",
+      "severity": "hard",
+      "message": "Recursive delete operations are blocked by security policy"
+    },
+    {
+      "action_pattern": "sudo",
+      "condition": "always",
+      "severity": "hard",
+      "message": "Privileged operations require explicit approval"
+    },
+    {
+      "action_pattern": "*",
+      "condition": "memory_usage > 0.9",
+      "severity": "soft",
+      "message": "Memory pressure prevents action execution"
+    },
+    {
+      "action_pattern": "*",
+      "condition": "energy < 0.3",
+      "severity": "hard",
+      "message": "Insufficient energy for action execution"
+    }
+  ],
+  "facts": [
+    {
+      "predicate": "system_stable",
+      "args": ["true"],
+      "confidence": 0.95,
+      "source": "runtime_observation",
+      "timestamp": "2024-01-01T00:00:00",
+      "metadata": {"actionable": false}
+    },
+    {
+      "predicate": "security_mode",
+      "args": ["fail_closed"],
+      "confidence": 1.0,
+      "source": "configuration",
+      "timestamp": "2024-01-01T00:00:00",
+      "metadata": {"actionable": true}
+    }
+  ]
+}

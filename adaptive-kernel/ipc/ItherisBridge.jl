@@ -87,26 +87,12 @@ function dispatch_workspace_intent(intent::String, payload::Dict; timeout::Int=1
         # Cast raw string directly into a standard Julia Dict framework
         return JSON3.read(String(raw_response), Dict)
         
-    catch e
-        # Prevent resource leak if error happens after connection but before close
+catch e
         isopen(sock) && ZMQ.close(sock)
-        
         @error "❌ [IPC] Workspace intent dispatch failed" intent=intent exception=(e, catch_backtrace())
         return Dict("status" => "error", "message" => string(e))
     end
-
-        @warn "Workspace intent dispatch failed: $e (falling back to ZMQBridge if available)"
-        # Fallback to ZMQBridge if available
-        if isdefined(Main, :ZMQBridge)
-            try
-                return Main.ZMQBridge.send_workspace_intent(intent, payload)
-            catch
-                return Dict("error" => string(e), "status" => "failed")
-            end
-        else
-            return Dict("error" => string(e), "status" => "failed")
-        end
-    end
+end
 
 
 # ============================================================================
@@ -182,11 +168,7 @@ function call_warden(action::String, payload::Dict; speak::Bool=false)::Dict
     end
 end
 
-# Global shared memory bus reference (initialized on first use)
-const _agent_bus_state = Ref{Union{SharedMemoryAgentBusState, Nothing}}(nothing)
-
-# Global socket connection for Warden handoff
-const _warden_socket = Ref{Union{SocketConnector.MultiplexedConnection, Nothing}}(nothing)
+# Backward compatibility aliases
 
 """
     call_warden(command::String; timeout::Int=5000) -> Dict

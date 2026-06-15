@@ -233,7 +233,7 @@ function try_load_rust_library()::Bool
     # Now try to call a function to verify it works
     try
         # Try to call a simple function to verify library is loadable
-        ccall((:panic_in_progress, LIBITHERIS), Bool, ())
+        ccall((:panic_in_progress, LIBITHERIS), Int32, ())
         _rust_available[] = true
         println("[IPC] Rust libitheris library loaded and verified successfully")
         _init_error[] = nothing
@@ -358,7 +358,7 @@ function is_rust_panicking()::Bool
     end
     
     try
-        ccall((:panic_in_progress, LIBITHERIS), Bool, ())
+        ccall((:panic_in_progress, LIBITHERIS), Int32, ()) == 1
     catch e
         # If we can't call the function, assume not panicking
         println("[IPC] Warning: Could not check Rust panic state: $e")
