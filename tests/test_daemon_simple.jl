@@ -5,7 +5,7 @@
 using Sockets
 using Dates
 
-const SOCKET_PATH = joinpath(homedir(), ".itheris", "run", "itheris.sock")
+const SOCKET_PATH = joinpath(homedir(), ".itheris", "run", "itheris_actions.sock")
 
 function socket_exists(path::String)::Bool
     try
@@ -43,7 +43,7 @@ function test_heartbeat_blocking()::Bool
         
         close(sock)
         
-        println("  Received: $(length(response) > 100 ? response[1:100]*"..." : response)")
+        println("  Received: $(length(response) > 100 ? response[1:100] * "..." : response)")
         
         # Check if sanctioned
         is_sanctioned = occursin("sanctioned", response)
@@ -102,7 +102,7 @@ function test_action_execution()::Bool
         
         close(sock)
         
-        println("  Received: $(length(response) > 100 ? response[1:100]*"..." : response)")
+        println("  Received: $(length(response) > 100 ? response[1:100] * "..." : response)")
         
         # Should be sanctioned, executed, or vetoed
         has_status = occursin("sanctioned", response) || 
@@ -113,7 +113,7 @@ function test_action_execution()::Bool
             println("  ✅ PASS: Got valid action response")
             return true
         else
-            println("  ⚠️ Response missing expected status (may still be valid)")
+            println("  WARNING Response missing expected status (may still be valid)")
             return true  # Soft pass - got response at least
         end
         

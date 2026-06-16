@@ -18,11 +18,11 @@ const TEST_START_TIME = now()
 # Test result storage
 const TEST_RESULTS = Dict{String, Any}[]
 
-# Daemon socket paths (in order of preference)
+# Daemon socket paths (in order of preference) - UPDATED: Use itheris_actions.sock for action proposals
 const SOCKET_PATHS = [
-    joinpath(homedir(), ".itheris", "run", "itheris.sock"),
-    "/run/itheris/itheris.sock",
-    "joinpath(homedir(), ".itheris/run/itheris.sock"
+    joinpath(homedir(), ".itheris", "run", "itheris_actions.sock"),
+    "/run/itheris/itheris_actions.sock",
+    joinpath(homedir(), ".itheris", "run", "itheris_actions.sock")
 ]
 
 # HTTP API endpoint

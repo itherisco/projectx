@@ -18,7 +18,7 @@ catch e
 end
 
 # Test configuration
-const TEST_SOCKET_PATH = "/run/itheris/itheris.sock"
+const TEST_SOCKET_PATH = "/run/itheris/itheris_actions.sock"
 const AUDIT_LOG_PATH = "joinpath(homedir(), ".itheris/logs/security_audit.log"
 
 # Dangerous commands that SHOULD be blocked

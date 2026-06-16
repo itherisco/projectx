@@ -89,8 +89,8 @@ function run_comprehensive_audit()
         mkdir(REPORT_DIR)
     end
     
-    # Check daemon is running - use stat for Unix sockets
-    socket_path = joinpath(homedir(), ".itheris", "run", "itheris.sock")
+    # Check daemon is running - use stat for Unix sockets - UPDATED: Use itheris_actions.sock
+    socket_path = joinpath(homedir(), ".itheris", "run", "itheris_actions.sock")
     socket_exists = try
         s = stat(socket_path)
         ispath(s)
@@ -261,7 +261,7 @@ function generate_master_report(all_results::Vector{Dict{String, Any}})
             "report_file" => MASTER_REPORT_FILE,
             "fixes_file" => FIXES_FILE,
             "tests_executed" => length(all_results),
-            "daemon_socket" => joinpath(homedir(), ".itheris", "run", "itheris.sock")
+            "daemon_socket" => joinpath(homedir(), ".itheris", "run", "itheris_actions.sock")
         ),
         "executive_summary" => Dict(
             "overall_status" => health_score >= 80 ? "HEALTHY" : (health_score >= 60 ? "DEGRADED" : "CRITICAL"),

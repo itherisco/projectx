@@ -60,7 +60,7 @@ const TEST_REPORT_FILE = joinpath(@__DIR__, "test_results", "performance_audit_r
 const TEST_START_TIME = now()
 const TEST_RESULTS = Dict{String, Any}[]
 
-const SOCKET_PATH = joinpath(homedir(), ".itheris", "run", "itheris.sock")
+const SOCKET_PATH = joinpath(homedir(), ".itheris", "run", "itheris_actions.sock")
 
 # =============================================================================
 # Test Infrastructure
@@ -134,28 +134,6 @@ function send_message(msg::Dict)::Dict{String, Any}
         end
     catch e
         return Dict("error" => "Socket error: $e")
-    end
-end
-            # Check for complete JSON
-            if occursin("}", response) && count("{", response) <= count("}", response)
-                sleep(0.05)  # Allow for any trailing data
-                if bytesavailable(sock) > 0
-                    response *= String(readavailable(sock))
-                end
-                break
-            end
-            sleep(0.01)
-        end
-        
-        close(sock)
-        
-        try
-            return simple_json_parse(response)
-        catch
-            return Dict("error" => "Parse failed", "raw" => response)
-        end
-    catch e
-        return Dict("error" => string(e))
     end
 end
 

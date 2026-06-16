@@ -537,7 +537,7 @@ async fn handle_request(request: BrainRequest, kernel: Arc<ItherisDaemonKernel>)
     }
 }
 
-async fn handle_connection(stream: UnixStream, kernel: Arc<ItherisDaemonKernel>) {
+async fn handle_connection(stream: UnixStream, kernel: Arc<ItherisDaemonKernel>, is_bridge_socket: bool) {
     let _connection_id = CONNECTION_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
     ACTIVE_CONNECTIONS.fetch_add(1, Ordering::Relaxed);
 
@@ -571,8 +571,9 @@ async fn handle_connection(stream: UnixStream, kernel: Arc<ItherisDaemonKernel>)
                                 if let Ok(request) = serde_json::from_str::<BrainRequest>(trimmed) {
                                     TOTAL_REQUESTS.fetch_add(1, Ordering::Relaxed);
 
-                                    // Identification logic: connections from "julia_brain" own the bridge
-                                    if request.requested_by == "julia_brain" {
+                                    // Identification logic: only connections on the bridge socket can claim bridge ownership
+                                    // This prevents race conditions where clients on other sockets incorrectly claim the bridge
+                                    if request.requested_by == "julia_brain" && is_bridge_socket {
                                         // This connection is the brain. We need its writer to be globally accessible
                                         // for relaying messages from other clients.
                                         let mut bridge = get_julia_bridge().lock().await;
@@ -746,6 +747,9 @@ async fn create_socket_listener(
     kernel: Arc<ItherisDaemonKernel>,
     gate: Arc<Semaphore>,
 ) {
+    // Determine if this is the bridge socket - only bridge socket connections can claim bridge ownership
+    let is_bridge_socket = socket_path == socket_path_bridge();
+
     let path = PathBuf::from(socket_path);
 
     // Wait for parent directory to exist (with backoff) - ensure IPC directory is ready
@@ -817,7 +821,7 @@ async fn create_socket_listener(
                 let gate = gate.clone();
                 tokio::spawn(async move {
                     let _permit = gate.acquire().await;
-                    handle_connection(stream, kernel).await;
+                    handle_connection(stream, kernel, is_bridge_socket).await;
                 });
             }
             Err(e) => log::error!("Accept error on {}: {}", socket_path, e),

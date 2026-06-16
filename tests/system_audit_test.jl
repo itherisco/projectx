@@ -63,9 +63,9 @@ const TEST_REPORT_FILE = joinpath(@__DIR__, "test_results", "system_audit_report
 const TEST_START_TIME = now()
 const TEST_RESULTS = Dict{String, Any}[]
 
-# Socket paths
+# Socket paths - UPDATED: Use itheris_actions.sock for action proposals requiring Warden sanction
 const SOCKET_PATHS = Dict(
-    "main" => joinpath(homedir(), ".itheris", "run", "itheris.sock"),
+    "main" => joinpath(homedir(), ".itheris", "run", "itheris_actions.sock"),
     "actions" => joinpath(homedir(), ".itheris", "run", "itheris_actions.sock"),
     "bridge" => joinpath(homedir(), ".itheris", "run", "itheris_bridge.sock")
 )

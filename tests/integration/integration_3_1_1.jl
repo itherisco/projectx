@@ -8,7 +8,7 @@ using SHA
 include(joinpath(@__DIR__, "..", "..", "adaptive-kernel", "ipc", "ItherisBridge.jl"))
 using .ItherisBridge
 
-const SOCKET_PATH = "/run/itheris/itheris.sock"
+const SOCKET_PATH = "/run/itheris/itheris_actions.sock"
 const TRANSITION_LOG = Any[]
 
 function log_transition!(phase::String, status::String, details::Dict=Dict())

@@ -60,7 +60,7 @@ const TEST_REPORT_FILE = joinpath(@__DIR__, "test_results", "e2e_workflow_report
 const TEST_START_TIME = now()
 const TEST_RESULTS = Dict{String, Any}[]
 
-const SOCKET_PATH = joinpath(homedir(), ".itheris", "run", "itheris.sock")
+const SOCKET_PATH = joinpath(homedir(), ".itheris", "run", "itheris_actions.sock")
 
 # =============================================================================
 # Test Infrastructure
