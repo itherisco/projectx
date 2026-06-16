@@ -99,6 +99,9 @@ pub mod warden;
 pub mod zmq_server; // ZeroMQ server for GUI communication // Capability modules (subprocess_manager, recon)
 pub mod veto_gate; // Cryptographic Action Manifest - Trusted execution for physical devices
 
+// Re-export WardenDaemon and ipc_types for external access
+pub use ipc_server::{WardenDaemon, Identity, SecurityContext, IPCEntry};
+
 
 
 // Re-export orchestrator types

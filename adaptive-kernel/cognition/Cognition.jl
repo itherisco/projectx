@@ -11,6 +11,15 @@ using SHA
 
 # Export all components
 export
+    # Canonical Types - Unified Type System
+    CanonicalTypes,
+    CognitiveState,
+    TaskRequest,
+    MemoryFragment,
+    GoalJournalEntry,
+    IPCEntry,
+    ShmRingBufferHeader,
+    
     # Types
     CognitionTypes,
     Perception,  # Typed perception
@@ -171,6 +180,9 @@ export
 # Submodules
 include("types.jl")
 using .CognitionTypes
+
+include("Types/CanonicalTypes.jl")
+using .CanonicalTypes
 
 include("spine/DecisionSpine.jl")
 using .DecisionSpine

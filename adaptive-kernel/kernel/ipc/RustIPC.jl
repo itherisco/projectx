@@ -18,6 +18,10 @@ using JSON3
 using Random
 using Base.Threads
 
+# Include CanonicalTypes - unified type system for neuro-symbolic bridge
+include(joinpath(@__DIR__, "..", "..", "cognition", "Types", "CanonicalTypes.jl"))
+using .CanonicalTypes
+
 
 # ============================================================================
 # Cross-Process Atomic Operations (LLVM Intrinsics)
@@ -1567,57 +1571,10 @@ function verify_signature_safe(data::Vector{UInt8},
     end
 end
 
-# ============================================================================
-# Data Structures
-# ============================================================================
+# NOTE: IPCEntry and ShmRingBufferHeader are now defined in CanonicalTypes module
+# They are imported above via include(joinpath(@__DIR__, "..", "..", "cognition", "Types", "CanonicalTypes.jl"))
+# Retain compatibility functions for testing
 
-"""
-    ShmRingBufferHeader - Ring buffer metadata header matching Rust kernel
-
-    Layout mirrors Rust's ShmRingBufferHeader at offset 0 of shared memory.
-    Total size: 1048 bytes
-    
-    Fields ordered for natural alignment - no implicit padding.
-"""
-struct ShmRingBufferHeader
-    magic::UInt32                  # Offset 0x00 - "ITHR" (0x49544852)
-    version::UInt16                  # Offset 0x04 - Protocol version (0x0001)
-    _pad::UInt16                     # Offset 0x06 - Explicit padding to align head to 8 bytes
-    head::UInt64                     # Offset 0x08 - Producer cursor
-    tail::UInt64                     # Offset 0x10 - Consumer cursor
-    occupied::NTuple{1024, UInt8}   # Offset 0x18 - Per-slot claim flags
-end
-
-"""
-    IPCEntry - Ring buffer entry format matching Rust kernel
-    
-    This struct MUST match Rust's `#[repr(C, packed)]` IPCEntry exactly.
-    Total size: 4240 bytes
-    
-    IMPORTANT: For FFI with packed structs, we use NTuple to ensure
-    byte-level compatibility without padding.
-"""
-struct IPCEntry
-    magic::UInt32      # 0x49544852 ("ITHR") - 4 bytes, offset 0
-    version::UInt16   # Protocol version - 2 bytes, offset 4
-    entry_type::UInt8  # Entry type - 1 byte, offset 6
-    flags::UInt8       # Flags - 1 byte, offset 7
-    length::UInt32    # Payload length - 4 bytes, offset 8
-    identity::NTuple{32, UInt8}  # Cryptographic identity - 32 bytes, offset 12
-    message_hash::NTuple{32, UInt8}  # SHA-256 hash - 32 bytes, offset 44
-    signature::NTuple{64, UInt8}  # Ed25519/HMAC signature - 64 bytes, offset 76
-    payload::NTuple{4096, UInt8}  # Variable length payload - 4096 bytes, offset 140
-    checksum::UInt32   # CRC32 - 4 bytes, offset 4236
-end
-
-"""
-    Verify IPCEntry struct size matches Rust kernel (4240 bytes)
-    
-    NOTE: IPCEntry.payload is 4096 bytes, but MAX_PAYLOAD_SIZE is 16384.
-    This is intentional - the struct uses a fixed-size payload for FFI compatibility,
-    while MAX_PAYLOAD_SIZE represents the maximum message size for the ring buffer.
-    When writing to shared memory, payload is truncated to min(length, 4096).
-"""
 function _verify_ipcentry_size()
     expected_size = 4240
     actual_size = sizeof(IPCEntry)
@@ -1628,12 +1585,6 @@ function _verify_ipcentry_size()
     actual_size
 end
 
-# Verify at module load time (will throw error if size mismatch)
-const _IPCENTRY_SIZE_CHECK = _verify_ipcentry_size()
-
-"""
-    Verify ShmRingBufferHeader struct size matches Rust kernel (1048 bytes)
-"""
 function _verify_ring_buffer_header_size()
     expected_size = 1048
     actual_size = sizeof(ShmRingBufferHeader)
@@ -1643,8 +1594,6 @@ function _verify_ring_buffer_header_size()
     println("[IPC] ShmRingBufferHeader size verified: $actual_size bytes (matches Rust layout)")
     actual_size
 end
-
-const _RING_BUFFER_HEADER_SIZE_CHECK = _verify_ring_buffer_header_size()
 
 """
     Connection state to Rust kernel

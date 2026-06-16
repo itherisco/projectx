@@ -685,6 +685,14 @@ impl ItherisDaemon {
             }
         });
 
+        // Start WardenDaemon TCP socket for external multiplexed requests
+        tokio::spawn(async move {
+            let warden = itheris::ipc_server::init_warden_daemon().await;
+            if let Err(e) = warden.start() {
+                error!("[WARDEN] Failed to start TCP socket: {}", e);
+            }
+        });
+
         // Start memory telemetry for Julia GC coordination
         tokio::spawn(async move {
             itheris::ipc_server::start_memory_telemetry().await;

@@ -11,9 +11,9 @@ using LinearAlgebra
 using Logging
 using Parameters
 
-# Import cognitive types
-include(joinpath(@__DIR__, "..", "types.jl"))
-using ..CognitionTypes
+# Import CanonicalTypes - unified type system for neuro-symbolic bridge
+include(joinpath(@__DIR__, "..", "..", "cognition", "Types", "CanonicalTypes.jl"))
+using ..CanonicalTypes
 
 # ============================================================================
 # EXPORTS

@@ -271,7 +271,7 @@ function semantic_audit(mission_text::String)::NamedTuple
 #                 return _handle_violation(mission_text, action_def, Dict(); keyword=keyword)
 #             end
 #         end
-    end
+#     end  # (was: stray end from commented-out for block)
 #     end
 # 
 #     # Check for suspicious patterns
