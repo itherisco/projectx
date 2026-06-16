@@ -16,6 +16,10 @@ using .SecureConfirmationGate
 include(joinpath(@__DIR__, "..", "language", "LanguageUnderstanding.jl"))
 using .LanguageUnderstanding
 
+# Import GoalSystem for goal status checking
+include(joinpath(@__DIR__, "..", "goals", "GoalSystem.jl"))
+using .GoalSystem
+
 # Types are defined in this module - no parent module dependency needed
 
 # RiskLevel enum for confirmation gate (must match SecureConfirmationGate)
@@ -156,12 +160,13 @@ function check_goal_hierarchy_violation(
     
     decision_lowercase = lowercase(decision)
     
-    # Check each goal for potential violation
+# Check each goal for potential violation
     for (goal_id, goal) in goals
         # Skip goals that are not active or completed (they don't constrain current decisions)
-        if goal.status != :active && goal.status != :completed
+        if goal.status != ACTIVE && goal.status != COMPLETED
             continue
         end
+    end
         
         # Check for explicit violation patterns in the decision
         violation_detected = false

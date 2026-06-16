@@ -41,6 +41,15 @@ using .ShadowEngine
 include(joinpath(@__DIR__, "..", "proactive", "Proactive.jl"))
 using .Proactive
 
+# =============================================================================
+# Neuro-Symbolic Integration - Memory to Goal & Neural Explainability
+# =============================================================================
+include(joinpath(@__DIR__, "..", "cognition", "memory", "MemoryToGoal.jl"))
+using .MemoryToGoal
+
+include(joinpath(@__DIR__, "..", "cognition", "explainability", "NeuralExplainability.jl"))
+using .NeuralExplainability
+
 const DEFAULT_STATE_DIR = joinpath(homedir(), ".itheris", "state")
 
 const CAPABILITY_CANDIDATES = Dict{String, Dict{String, Any}}(
@@ -1324,8 +1333,36 @@ function stop_runtime!(rt::RuntimeState)
     ShadowEngine.stop_divergence_logger!()
 end
 
+# =============================================================================
+# Neuro-Symbolic Explainability Integration
+# =============================================================================
+
+"""
+    explain_runtime_cycle(rt::RuntimeState, cycle_data::Dict) -> NeuralExplainability.Explanation
+
+Generate an explanation for the current cognitive cycle.
+Integrates NeuralExplainability into the runtime loop.
+"""
+function explain_runtime_cycle(rt::RuntimeState, action_payload::Dict)::NeuralExplainability.Explanation
+    cycle_data = Dict{String, Any}(
+        "cycle" => rt.cycle_count,
+        "action" => get(action_payload, "action", "unknown"),
+        "confidence" => rt.perception.confidence,
+        "perception" => Dict(
+            "cpu_load" => rt.perception.cpu_load,
+            "memory_usage" => rt.perception.memory_usage,
+            "energy_level" => rt.perception.energy_level,
+            "threats" => rt.perception.threats,
+            "evolution_debt" => rt.perception.evolution_debt
+        ),
+        "learning" => rt.learning_attempts > 0
+    )
+    return NeuralExplainability.explain_runtime_cycle(cycle_data)
+end
+
 export RuntimeState, create_runtime_state, run_cognitive_runtime, run_single_cycle!, stop_runtime!, should_trigger_evolution, _stratified_cleanup_async
 export _init_proactive_engine, _calculate_proactive_budget, _run_proactive_background_task!, _run_cron_event_subscriber!
 export _check_calendar_events_for_proposals, _check_habit_triggers_for_proposals, _check_risk_alerts_for_proposals
+export explain_runtime_cycle, MemoryToGoal, NeuralExplainability
 
 end # module

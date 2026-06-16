@@ -159,15 +159,29 @@ export
     start_feedback_listener,
     reflect_on_veto,
     
-    # PassiveObserver - Network Topology Discovery for Normalcy
+# PassiveObserver - Network Topology Discovery for Normalcy
     PassiveObserver,
     pulse_check,
     analyze_sweep,
     on_chronos_tick,
     get_observer_status,
     NetworkDevice,
-    ObservationResult
+    ObservationResult,
 
+    # Neuro-Symbolic exports
+    MemoryToGoal,
+    NeuralExplainability,
+    explain_decision,
+    explain_plan,
+    trace_attention_evidence,
+    generate_causal_chain,
+    format_explanation,
+    get_explanation_summary,
+    extract_patterns_from_memory,
+    transform_memory_to_goals,
+    apply_constraint_checking,
+    score_goal_proposal,
+    get_memory_based_suggestions
 # Submodules
 include("types.jl")
 using .CognitionTypes
@@ -250,6 +264,16 @@ using .ResponseListener
 # Integrates with Chronos scheduler for 30-minute periodic sweeps
 include(joinpath(@__DIR__, "..", "..", "legos", "PassiveObserver.jl"))
 using .PassiveObserver
+
+# ============================================================================
+# NEURO-SYMBOLIC INTEGRATION - Memory to Goal & Explainability
+# ============================================================================
+
+include(joinpath(@__DIR__, "memory", "MemoryToGoal.jl"))
+using .MemoryToGoal
+
+include(joinpath(@__DIR__, "explainability", "NeuralExplainability.jl"))
+using .NeuralExplainability
 
 # ============================================================================
 # FLOW INTEGRITY - Cryptographic Approval Tokens (Phase 4)

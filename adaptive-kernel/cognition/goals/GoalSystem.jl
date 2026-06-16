@@ -9,11 +9,9 @@ using Dates
 using Statistics
 using LinearAlgebra
 
+# GoalSystem.jl - Autonomous Goal Formation
 include(joinpath(@__DIR__, "..", "..", "persistence", "GoalJournal.jl"))
 using .GoalJournal
-
-include(joinpath(@__DIR__, "..", "..", "memory", "GoalLedger.jl"))
-using .GoalLedger
 
 # ============================================================================
 # EXPORTS
@@ -53,13 +51,7 @@ export
 """
     GoalStatus - Enum for goal lifecycle states
 """
-@enum GoalStatus begin
-    pending    # Goal created, not yet activated
-    active     # Goal is being pursued
-    completed # Goal successfully achieved
-    abandoned # Goal given up
-    suspended # Goal temporarily paused
-end
+@enum GoalStatus PENDING ACTIVE COMPLETED ABANDONED SUSPENDED
 
 """
     Goal - Autonomous goal with curiosity-driven intrinsic reward
@@ -95,7 +87,7 @@ mutable struct Goal
             current_state,
             priority,
             intrinsic_reward,
-            :pending,
+            PENDING,
             time(),
             deadline,
             parent_id,
@@ -149,28 +141,30 @@ function create_goal!(
     target_state::Vector{Float32}=Float32[],
     current_state::Vector{Float32}=Float32[],
     priority::Float32=0.5f0,
+    intrinsic_reward::Float32=0.0f0,
     deadline::Union{Float64, Nothing}=nothing,
     parent_id::Union{UUID, Nothing}=nothing
 )::Goal
-    
+
     goal = Goal(
         description;
         target_state=target_state,
         current_state=current_state,
         priority=priority,
+        intrinsic_reward=intrinsic_reward,
         deadline=deadline,
         parent_id=parent_id
     )
-    
+
     graph.goals[goal.id] = goal
-    
+
     # Handle hierarchy
     if parent_id !== nothing && haskey(graph.goals, parent_id)
         push!(graph.goals[parent_id].child_ids, goal.id)
     else
         push!(graph.root_goals, goal.id)
     end
-    
+
     return goal
 end
 
@@ -182,17 +176,17 @@ function activate_goal!(graph::GoalGraph, goal_id::UUID)::Bool
         return false
     end
     
-    goal = graph.goals[goal_id]
-    
-    if goal.status != :pending
+goal = graph.goals[goal_id]
+
+    if goal.status != PENDING
         return false
     end
-    
+
     if length(graph.active_goals) >= graph.max_active
         return false
     end
-    
-    goal.status = :active
+
+    goal.status = ACTIVE
     push!(graph.active_goals, goal_id)
     
     return true
@@ -207,7 +201,7 @@ function complete_goal!(graph::GoalGraph, goal_id::UUID)::Bool
     end
     
     goal = graph.goals[goal_id]
-    goal.status = :completed
+    goal.status = COMPLETED
     goal.progress = 1.0f0
     
     # Remove from active
@@ -226,14 +220,14 @@ function suspend_goal!(graph::GoalGraph, goal_id::UUID)::Bool
     if !haskey(graph.goals, goal_id)
         return false
     end
-    
+
     goal = graph.goals[goal_id]
-    
-    if goal.status != :active
+
+    if goal.status != ACTIVE
         return false
     end
-    
-    goal.status = :suspended
+
+    goal.status = SUSPENDED
     filter!(id -> id != goal_id, graph.active_goals)
     
     return true
@@ -323,7 +317,7 @@ function should_activate_goal(
 )::Bool
     
     # Must be pending status
-    if goal.status != :pending
+    if goal.status != GoalStatus.pending
         return false
     end
     
@@ -361,7 +355,7 @@ function should_abandon_goal(goal::Goal)::Bool
     end
     
     # Abandon if deadline passed and not completed
-    if goal.deadline !== nothing && time() > goal.deadline && goal.status != :completed
+    if goal.deadline !== nothing && time() > goal.deadline && goal.status != GoalStatus.completed
         return true
     end
     
@@ -382,10 +376,10 @@ function abandon_goal!(graph::GoalGraph, goal_id::UUID)::Bool
     end
     
     goal = graph.goals[goal_id]
-    
+
     # Set status to abandoned
-    goal.status = :abandoned
-    
+    goal.status = ABANDONED
+
     # Remove from active goals if present
     filter!(id -> id != goal_id, graph.active_goals)
     
@@ -698,7 +692,7 @@ end
 function get_pending_goals(graph::GoalGraph)::Vector{Goal}
     pending = Goal[]
     for (id, goal) in graph.goals
-        if goal.status == :pending
+        if goal.status == PENDING
             push!(pending, goal)
         end
     end

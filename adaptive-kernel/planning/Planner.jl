@@ -1,10 +1,20 @@
 module Planner
 
-export PlanProposal, propose_plans, score_plan
-
 using Dates
 using Statistics
 
+"""
+PlanProposal - Represents a candidate multi-step plan
+
+# Fields
+- `id::String`: Unique identifier for the plan
+- `steps::Vector{String}`: List of capability IDs to execute
+- `cumulative_cost::Float32`: Total estimated cost
+- `cumulative_risk::String`: Maximum risk level across all steps
+- `expected_reward::Float32`: Total expected reward
+- `uncertainty::Float32`: Average uncertainty across steps
+- `justification::String`: Human-readable explanation of the plan
+"""
 struct PlanProposal
     id::String
     steps::Vector{String}
@@ -15,9 +25,12 @@ struct PlanProposal
     justification::String
 end
 
-# wrapper entrypoints using `invokelatest` to avoid world-age warnings
-propose_plans(args...)=invokelatest(_propose_plans, args...)
-score_plan(args...)=invokelatest(_score_plan, args...)
+# Wrapper entrypoints using invokelatest to avoid world-age warnings
+propose_plans(capabilities::Vector{Dict{String,Any}}, memory_adjust::Function=(_)->Dict(:cost_multiplier=>1.0f0, :reward_multiplier=>1.0f0, :uncertainty_offset=>0.0f0); min_steps::Int=2, max_steps::Int=4) =
+    invokelatest(_propose_plans, capabilities, memory_adjust; min_steps=min_steps, max_steps=max_steps)
+
+score_plan(plan::PlanProposal; cost_weight::Float32=1.0f0, risk_penalty::Float32=0.2f0) =
+    invokelatest(_score_plan, plan; cost_weight=cost_weight, risk_penalty=risk_penalty)
 
 """
 propose_plans(capabilities::Vector{Dict}, memory_adjust::Function; min_steps=2, max_steps=5)
