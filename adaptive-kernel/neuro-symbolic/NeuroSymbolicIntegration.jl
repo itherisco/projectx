@@ -67,12 +67,13 @@ end
                               )::Any
 
 Apply symbolic constraints to neural inference.
+Uses apply_symbolic_constraints_to_brain! for BrainCore integration.
 """
 function apply_symbolic_to_neural!(system::NeuroSymbolicSystem,
                                     brain_core::Any,
                                     rules::Vector
                                     )::Any
-    return apply_symbolic_constraints!(brain_core, rules, system.action_map)
+    return apply_symbolic_constraints_to_brain!(brain_core, rules)
 end
 
 """
@@ -94,6 +95,7 @@ end
 
 export NeuroSymbolicSystem, initialize!, process_neural_output!, apply_symbolic_to_neural!
 export train_step!, ACTION_STRING_TO_IDX_DEFAULT, NeuralSymbolicBridge
-export SymbolicAssertion, NeuralBias
+export SymbolicAssertion, NeuralBias, apply_symbolic_constraints_to_brain!
+export Perception  # Re-exported from PerceptionPipeline
 
 end # module NeuroSymbolicIntegration

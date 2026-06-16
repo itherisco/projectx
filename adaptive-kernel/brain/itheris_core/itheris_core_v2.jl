@@ -23,7 +23,7 @@ export BrainCore, BrainHealth, Experience, Thought, Obsession, Plan, MetaGoal, M
         generate_meta_goals!, select_action_meta!, adapt_meta_goals!,
         imagine_scenarios!, enhance_planning_with_imagination!,
         reflect, get_brain_health, update_narrative!, counterfactual_infer,
-        NeuralLayer, forward_pass
+        NeuralLayer, forward_pass, apply_policy_bias!, reset_policy_bias!
 
 # ============================================================================
 # CONSTANTS
@@ -436,6 +436,7 @@ mutable struct BrainCore <: AbstractBrainCore
     dream_buffer::DreamBuffer                # Pre-allocated for zero-GC dream cycles
     goal_queue::GoalQueue                   # Goal Engine: priority queue for active goals
     pressures::WorldPressures               # Reality feedback: pressure signals from world state
+    policy_bias::Vector{Float32}           # Neuro-symbolic bias injection for action constraints
 end
 
 # ============================================================================
@@ -559,7 +560,8 @@ function initialize_brain(input_size::Int=10, hidden_size::Int=64,
         GradientFailureTracker(),
         DreamBuffer(input_size, hidden_size),
         GoalQueue(),
-        WorldPressures()
+        WorldPressures(),
+        zeros(Float32, 4)  # policy_bias for neuro-symbolic action constraints
     )
 end
 
@@ -677,13 +679,18 @@ function infer(brain::BrainCore, encoded_input::Vector{Float32}, p_hash::UInt64)
     forward_pass!(brain.predictor_buffer, brain.predictor_net, h2)
     predicted_next_state = brain.predictor_buffer
 
+    # Apply neuro-symbolic policy bias (forbidden/preferred action constraints)
+    action_probs = apply_policy_bias!(brain, brain.policy_buffer)
+    # Apply obsession bias after policy bias
+    action_probs = apply_obsession_bias!(brain, action_probs)
+
     exploration_factor = brain.policy_temperature
     scaled = exp.(log.(action_probs .+ 1f-8) ./ exploration_factor)
     scaled ./= sum(scaled)
 
     action_idx = sample_categorical(scaled)
     confidence = clamp(Float64(maximum(action_probs)), 0.05, 0.95)
-    
+
     # Increment cycle count on each inference
     brain.cycle_count += 1
 
@@ -691,6 +698,23 @@ function infer(brain::BrainCore, encoded_input::Vector{Float32}, p_hash::UInt64)
         action_idx, copy(action_probs), value, confidence,
         copy(predicted_next_state), p_hash, brain.cycle_count
     )
+end
+
+function apply_policy_bias!(brain::BrainCore, action_probs::Vector{Float32})
+    # Apply symbolic constraints as bias to action logits
+    for i in 1:length(action_probs)
+        if brain.policy_bias[i] == -Inf32
+            action_probs[i] = 0.0f0  # Block forbidden actions
+        elseif brain.policy_bias[i] > 0
+            action_probs[i] += brain.policy_bias[i]  # Boost preferred actions
+        end
+    end
+    # Renormalize
+    total = sum(action_probs)
+    if total > 0
+        action_probs ./= total
+    end
+    return action_probs
 end
 
 function apply_obsession_bias!(brain::BrainCore, action_probs::Vector{Float32})
@@ -704,6 +728,11 @@ function apply_obsession_bias!(brain::BrainCore, action_probs::Vector{Float32})
         top_obs.horizon <= 0 && pop!(brain.memory.obsessions)
     end
     return action_probs
+end
+
+function reset_policy_bias!(brain::BrainCore)
+    brain.policy_bias .= 0.0f0
+    nothing
 end
 
 # ============================================================================

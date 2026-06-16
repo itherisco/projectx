@@ -13,6 +13,7 @@ struct NeuralSymbolicBridge
     confidence_threshold::Float32
     attention_projection::Matrix{Float32}  # Neural→symbol projection
     belief_smoothing::Float32              # Exponential smoothing factor
+    action_map::Dict{String, Int}          # Action string to index mapping
 end
 
 """
@@ -57,38 +58,38 @@ end
 
 """
     translate_neural_to_symbolic(bridge::NeuralSymbolicBridge, 
-                                  logits::Vector{Float32}, 
-                                  attention::Vector{Float32})::Vector{SymbolicAssertion}
+                                   logits::Vector{Float32}, 
+                                   attention::Vector{Float32})::Vector{SymbolicAssertion}
 
 Convert neural logits to symbolic assertions with confidence propagation.
 Uses top-k selection with threshold for discrete decisions.
+Includes full attention modulation.
 """
 function translate_neural_to_symbolic(bridge::NeuralSymbolicBridge, 
-                                      logits::Vector{Float32}, 
-                                      attention::Vector{Float32})::Vector{SymbolicAssertion}
+                                       logits::Vector{Float32}, 
+                                       attention::Vector{Float32})::Vector{SymbolicAssertion}
     assertions = SymbolicAssertion[]
     
+    # Apply attention modulation first
+    modulated_logits = apply_attention_modulation(bridge, logits, attention)
+    
     # Softmax for probability distribution
-    probs = softmax(logits)
+    probs = softmax(modulated_logits)
     
     # Top-k with threshold
     top_k = 5
-    indices = sortperm(probs, rev=true)[1:min(top_k, length(probs))]
+    indices = top_k_selection(probs, top_k)
     
     for idx in indices
         symbol = get(bridge.reverse_map, idx, "unknown")
         confidence = clamp(probs[idx], 0.0f0, 1.0f0)
         
-        # Apply attention modulation
-        attention_factor = get(attention, idx, 1.0f0)
-        adjusted_confidence = confidence * attention_factor
-        
         # Only assert if above threshold
-        if adjusted_confidence > bridge.confidence_threshold
+        if confidence > bridge.confidence_threshold
             push!(assertions, SymbolicAssertion(
                 symbol = Symbol(symbol),
                 value = true,
-                confidence = adjusted_confidence,
+                confidence = confidence,
                 source = :neural_assertion,
                 timestamp = now()
             ))
@@ -203,18 +204,70 @@ function create_neural_symbolic_bridge(symbols::Vector{String}, embedding_dim::I
     # Initialize projection matrix with random values
     attention_projection = rand(Float32, embedding_dim, length(symbols)) .* 0.1f0
     
+    # Create action map for neuro-symbolic bias injection
+    action_map = Dict{String, Int}(
+        "analyze" => 1,
+        "optimize" => 2,
+        "protect" => 3,
+        "explore" => 4,
+        "log_status" => 5
+    )
+    
     return NeuralSymbolicBridge(
         embedding_dim,
         symbol_space,
         reverse_map,
         confidence_threshold,
         attention_projection,
-        0.3f0
+        0.3f0,
+        action_map
     )
+end
+
+"""
+    softmax_attention(logits::Vector{Float32})::Vector{Float32}
+
+Compute softmax attention weights over logits.
+"""
+function softmax_attention(logits::Vector{Float32})::Vector{Float32}
+    max_x = maximum(logits)
+    exp_x = exp.(logits .- max_x)
+    return exp_x ./ sum(exp_x)
+end
+
+"""
+    top_k_selection(probs::Vector{Float32}, k::Int)::Vector{Int}
+
+Select top-k indices from probability distribution.
+"""
+function top_k_selection(probs::Vector{Float32}, k::Int)::Vector{Int}
+    indices = sortperm(probs, rev=true)
+    return indices[1:min(k, length(indices))]
+end
+
+"""
+    apply_attention_modulation(bridge::NeuralSymbolicBridge, 
+                               logits::Vector{Float32}, 
+                               attention::Vector{Float32})::Vector{Float32}
+
+Apply full attention modulation to logits.
+Uses projection matrix to map attention to action space.
+"""
+function apply_attention_modulation(bridge::NeuralSymbolicBridge, 
+                                      logits::Vector{Float32}, 
+                                      attention::Vector{Float32})::Vector{Float32}
+    # Project attention to action space via attention_projection
+    if !isempty(attention) && size(bridge.attention_projection, 1) == length(attention)
+        projection_weights = bridge.attention_projection' * attention
+        adjusted_logits = logits .* (1.0f0 .+ 0.2f0 .* projection_weights)
+        return adjusted_logits
+    end
+    return logits
 end
 
 export NeuralSymbolicBridge, SymbolicAssertion, NeuralBias, NeuroSymbolicUncertainty
 export softmax, translate_neural_to_symbolic, translate_symbolic_to_neural
 export fuse_uncertainties, compute_agreement, create_neural_symbolic_bridge
+export softmax_attention, top_k_selection, apply_attention_modulation
 
 end # module NeuralSymbolicTranslator

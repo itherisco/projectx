@@ -9,7 +9,8 @@ using Dates
 export SymbolicKnowledgeBase, Rule, Fact, Constraint, QueryResult,
        add_fact!, add_rule!, query, check_constraint,
        get_relevant_rules, get_related_facts, update_belief_confidence!,
-       check_action_compliance, suggest_actions, serialize_kb, deserialize_kb
+       check_action_compliance, suggest_actions, serialize_kb, deserialize_kb,
+       evolve_rules_from_experience!, extract_facts_from_state, extract_state_symbols_from_vector
 
 # ============================================================================
 # RULE AND FACT STRUCTURES
@@ -297,6 +298,113 @@ function update_belief_confidence!(kb::SymbolicKnowledgeBase, predicate::String,
         kb.facts[idx].confidence = clamp(kb.facts[idx].confidence + delta, 0.0f0, 1.0f0)
     end
     nothing
+end
+
+# ============================================================================
+# RULE EVOLUTION FROM EXPERIENCE
+# ============================================================================
+
+"""
+    evolve_rules_from_experience!(kb::SymbolicKnowledgeBase, experience::Dict{String, Any})
+
+Evolve symbolic rules based on experience. Rules applicable to the state get their 
+priority increased on positive reward, decreased on negative reward.
+"""
+function evolve_rules_from_experience!(kb::SymbolicKnowledgeBase, experience::Dict{String, Any})
+    state = get(experience, "state", Dict{String, Any}())
+    reward = Float32(get(experience, "reward", 0.0))
+    
+    # Extract symbols from state vector
+    state_vec = if isa(state, Vector{Float32})
+        state
+    elseif isa(state, Dict{String, Any})
+        Float32[
+            get(state, "cpu_load", 0.5)...
+            get(state, "memory_usage", 0.5)...
+            get(state, "disk_io", 0.3)...
+            get(state, "network_latency", 50.0)...
+            get(state, "overall_severity", 0.0)...
+            0.0...
+            0.5...
+            0.5...
+            0.8...
+            0.5...
+        ]
+    else
+        Float32[]
+    end
+    
+    state_symbols = extract_state_symbols_from_vector(state_vec)
+    
+    applicable_rules = Vector{Rule}()
+    for rule in kb.rules
+        if rule.enabled
+            for sym in state_symbols
+                if occursin(sym, rule.head)
+                    push!(applicable_rules, rule)
+                    break
+                end
+            end
+        end
+    end
+    
+    for rule in applicable_rules
+        if reward > 0
+            rule.priority = min(1.0f0, rule.priority + 0.05f0)
+        else
+            rule.priority = max(0.0f0, rule.priority - 0.1f0)
+        end
+    end
+    
+    return kb
+end
+
+"""
+    extract_state_symbols_from_vector(state::Vector{Float32})::Vector{String}
+
+Extract symbolic condition names from state vector based on thresholds.
+"""
+function extract_state_symbols_from_vector(state::Vector{Float32})::Vector{String}
+    symbols = String[]
+    length(state) >= 1 && state[1] > 0.8f0 && push!(symbols, "high_cpu_load")
+    length(state) >= 2 && state[2] > 0.9f0 && push!(symbols, "memory_pressure")
+    length(state) >= 7 && state[7] < 0.3f0 && push!(symbols, "low_energy")
+    length(state) >= 6 && state[6] > 0.5f0 && push!(symbols, "threat_detected")
+    return symbols
+end
+
+"""
+    extract_facts_from_state(state::Vector{Float32})::Vector{Fact}
+
+Convert numeric state features to symbolic facts using thresholding.
+"""
+function extract_facts_from_state(state::Vector{Float32})::Vector{Fact}
+    facts = Fact[]
+    
+    # CPU load facts
+    if length(state) >= 1 && state[1] > 0.8f0
+        push!(facts, Fact("high_cpu_load", String[]; confidence=state[1]))
+    end
+    
+    # Memory facts
+    if length(state) >= 2 && state[2] > 0.9f0
+        push!(facts, Fact("memory_pressure", String[]; confidence=state[2]))
+    end
+    
+    # Energy facts (derived from system load)
+    if length(state) >= 7
+        energy = state[7]
+        if energy < 0.3f0
+            push!(facts, Fact("low_energy", String[]; confidence=1.0f0 - energy))
+        end
+    end
+    
+    # Threat detection
+    if length(state) >= 6 && state[6] > 0.5f0
+        push!(facts, Fact("threat_detected", String[]; confidence=state[6]))
+    end
+    
+    return facts
 end
 
 # ============================================================================

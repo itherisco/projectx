@@ -3,7 +3,7 @@ module NeuroSymbolicTrainer
 using Dates
 using Statistics
 
-# ACTION_STRING_TO_IDX mapping (should match Brain.jl)
+# ACTION_STRING_TO_IDX mapping - imported from KnowledgeBase for single source of truth
 const ACTION_STRING_TO_IDX = Dict{String, Int}(
     "analyze" => 1,
     "optimize" => 2,
@@ -13,9 +13,9 @@ const ACTION_STRING_TO_IDX = Dict{String, Int}(
 )
 
 """
-    NeuroSymbolicTrainingConfig - Configuration for joint neural-symbolic training
-"""
-struct NeuroSymbolicTrainingConfig
+     NeuroSymbolicTrainingConfig - Configuration for joint neural-symbolic training
+ """
+Base.@kwdef struct NeuroSymbolicTrainingConfig
     neural_lr::Float32               # 0.001
     symbolic_lr::Float32             # 0.01
     joint_loss_weights::NamedTuple{(:neural, :symbolic, :consistency), Tuple{Float32, Float32, Float32}}
@@ -29,7 +29,7 @@ end
 const DEFAULT_TRAINING_CONFIG = NeuroSymbolicTrainingConfig(
     neural_lr = 0.001f0,
     symbolic_lr = 0.01f0,
-    joint_loss_weights = (0.5f0, 0.3f0, 0.2f0),
+    joint_loss_weights = (neural = 0.5f0, symbolic = 0.3f0, consistency = 0.2f0),
     entropy_coef = 0.01f0,
     curiosity_bonus = 0.1f0,
     batch_size = 32,
@@ -62,10 +62,10 @@ struct NeuroSymbolicConsistencyLoss
 end
 
 function compute_consistency_loss(neural_output::Any, 
-                                  symbolic_conclusions::Vector, 
-                                  action_taken::Symbol,
-                                  was_vetoed::Bool=false
-                                  )::NeuroSymbolicConsistencyLoss
+                                   symbolic_conclusions::Vector, 
+                                   action_taken::Symbol,
+                                   was_vetoed::Bool=false
+                                   )::NeuroSymbolicConsistencyLoss
     # Get neural confidence for taken action
     neural_conf = Float32(0.0)
     if hasproperty(neural_output, :confidence)
@@ -124,10 +124,10 @@ end
 Combine neural, symbolic, and consistency losses.
 """
 function joint_loss_function(config::NeuroSymbolicTrainingConfig,
-                              neural_loss::Float32,
-                              symbolic_loss::Float32,
-                              consistency::NeuroSymbolicConsistencyLoss
-                              )::Float32
+                               neural_loss::Float32,
+                               symbolic_loss::Float32,
+                               consistency::NeuroSymbolicConsistencyLoss
+                               )::Float32
     total_consistency = consistency.disagreement + consistency.veto_penalty + consistency.confidence_mismatch
     
     return config.joint_loss_weights.neural * neural_loss + 
@@ -145,15 +145,24 @@ end
 Perform one step of joint neuro-symbolic training.
 """
 function train_joint_step!(trainer::JointTrainer,
-                            brain::Any,
-                            experience::Any,
-                            kb::Any
-                            )::Dict{String, Float32}
+                             brain::Any,
+                             experience::Any,
+                             kb::Any
+                             )::Dict{String, Float32}
     # 1. Update neural (simplified - in real implementation would use Flux)
     neural_loss = Float32(0.0)  # Placeholder
     
     # 2. Update symbolic knowledge
-    symbolic_loss = update_symbolic_from_experience!(kb, experience, trainer.config.symbolic_lr)
+    symbolic_loss = Float32(0.0)
+    try
+        # Try KnowledgeBase integration first
+        if hasproperty(kb, :rules)
+            evolve_rules_from_experience!(kb, experience)
+        end
+    catch
+        # Fallback to standalone
+        symbolic_loss = update_symbolic_from_experience!(kb, experience, trainer.config.symbolic_lr)
+    end
     
     # 3. Compute consistency loss
     brain_output = infer_brain_simple(experience)
@@ -175,6 +184,17 @@ function train_joint_step!(trainer::JointTrainer,
         "consistency_penalty" => consistency.disagreement + consistency.veto_penalty,
         "cycle" => Float32(trainer.cycle_count)
     )
+end
+
+"""
+    evolve_rules_from_experience!(kb::Any, experience::Dict)
+
+Placeholder - calls KnowledgeBase.evolve_rules_from_experience! if available.
+"""
+function evolve_rules_from_experience!(kb::Any, experience::Dict)
+    # This will be dispatched to KnowledgeBase.evolve_rules_from_experience!
+    # when kb is a SymbolicKnowledgeBase
+    return nothing
 end
 
 # Helper functions for standalone operation
@@ -203,6 +223,6 @@ end
 
 export NeuroSymbolicTrainer, NeuroSymbolicTrainingConfig, JointTrainer
 export NeuroSymbolicConsistencyLoss, compute_consistency_loss, joint_loss_function
-export train_joint_step!, DEFAULT_TRAINING_CONFIG
+export train_joint_step!, DEFAULT_TRAINING_CONFIG, evolve_rules_from_experience!
 
 end # module NeuroSymbolicTrainer

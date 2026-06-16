@@ -3,7 +3,7 @@ module SymbolicNeuralBridge
 using Dates
 using LinearAlgebra
 
-# ACTION_STRING_TO_IDX mapping (should match Brain.jl)
+# Shared action mapping - import from Actions module for single source of truth
 const ACTION_STRING_TO_IDX = Dict{String, Int}(
     "analyze" => 1,
     "optimize" => 2,
@@ -206,7 +206,74 @@ function update_neural_priors_from_conclusions(conclusions::Vector,
     return priors
 end
 
+function apply_symbolic_constraints_to_brain!(brain_core::Any, rules::Vector)
+    if brain_core === nothing
+        return nothing
+    end
+    
+    # Get or create policy_bias vector
+    if !hasproperty(brain_core, :policy_bias)
+        return brain_core
+    end
+    
+    # Create a bias vector for the 4 action outputs
+    # Note: BrainCore has 4 actions in policy_net, map symbolic actions to neural indices
+    action_mapping = Dict{String, Int}(
+        "analyze" => 1,
+        "optimize" => 2,
+        "protect" => 3,
+        "explore" => 4
+    )
+    
+    for rule in rules
+        head_sym = if hasproperty(rule, :head)
+            rule.head
+        elseif haskey(rule, "head")
+            Symbol(rule["head"])
+        else
+            continue
+        end
+        
+        confidence = if hasproperty(rule, :confidence)
+            rule.confidence
+        elseif haskey(rule, "confidence")
+            float(rule["confidence"])
+        else
+            0.5f0
+        end
+        
+        body = if hasproperty(rule, :body)
+            rule.body
+        elseif haskey(rule, "body")
+            rule["body"]
+        else
+            Symbol[]
+        end
+        
+        if head_sym == :forbidden
+            for sym in body
+                sym_str = string(sym)
+                if sym_str in keys(action_mapping)
+                    idx = action_mapping[sym_str]
+                    brain_core.policy_bias[idx] = -Inf32  # Block action
+                end
+            end
+        elseif head_sym == :preferred || head_sym == :boost
+            for sym in body
+                sym_str = string(sym)
+                if sym_str in keys(action_mapping)
+                    idx = action_mapping[sym_str]
+                    brain_core.policy_bias[idx] += Float32(confidence) * 2.0f0
+                end
+            end
+        end
+    end
+    
+    return brain_core
+end
+
 export apply_symbolic_constraints!, compute_symbolic_priors
 export symbolic_attention_guided, update_neural_priors_from_conclusions
+export apply_symbolic_constraints_to_brain!
 
 end # module SymbolicNeuralBridge

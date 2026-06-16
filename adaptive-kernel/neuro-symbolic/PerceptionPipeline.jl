@@ -1,11 +1,64 @@
-# PerceptionPipeline module - standalone version (Perception struct from CognitiveRuntime)
-# NOTE: Perception struct is defined in CognitiveRuntime.jl - imported via using statement
+# PerceptionPipeline module - standalone version
+# NOTE: Perception struct is defined here to avoid circular dependency with CognitiveRuntime
 
 module PerceptionPipeline
 
 using Dates
 using Statistics
 using LinearAlgebra
+
+# =============================================================================
+# Perception Struct (Standalone Definition)
+# Moved here to avoid circular dependency with CognitiveRuntime
+# =============================================================================
+
+mutable struct Perception
+    cpu_load::Float32
+    memory_usage::Float32
+    disk_io::Float32
+    network_latency::Float32
+    overall_severity::Float32
+    threats::Float32
+    file_count::Int
+    process_count::Int
+    energy_level::Float32
+    confidence::Float32
+    system_uptime_hours::Float32
+    user_activity_level::Float32
+    goal_context::Vector{Float32}
+    recent_rewards::Vector{Float32}
+    time_budget_ms::Float32
+    # --- Metacognitive metrics (Float32 primitives, zero-allocation) ---
+    phi::Float32
+    mcai::Float32
+
+    # --- EVOLUTION TRIGGER METRICS (EMA primitives, zero-allocation) ---
+    cascade_ema::Float32
+    cascade_count::Int32
+    cascade_peak::Float32
+
+    confidence_delta::Float32
+    reward_delta::Float32
+    cumulative_surprise::Float32
+
+    evolution_cycle_counter::Int32
+    evolution_pulse_modulo::Int32
+    evolution_debt::Float32
+    evolution_debt_cap::Float32
+
+    proactive_budget::Float32
+    last_proactive_check::DateTime
+    proactive_cycle_counter::Int32
+    proactive_pulse_modulo::Int32
+
+    function Perception()
+        new(0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, 0, 0, 1.0f0, 0.8f0, 0.0f0, 0.5f0, zeros(Float32, 8), zeros(Float32, 10), 100.0f0, 0.45f0, 0.60f0,
+            0.0f0, 0, 0.0f0,
+            0.0f0, 0.0f0, 0.0f0,
+            0, 60, 0.0f0, 10.0f0,
+            0.3f0, now() - Day(1), 0, 30)
+    end
+end
 
 """
     PerceptualProcessor - Manages all sensory input streams with cross-modal fusion
@@ -22,18 +75,8 @@ end
 PerceptualProcessor() = PerceptualProcessor(0.25f0, 0.25f0, 0.25f0, 0.25f0, 1000, 0)
 
 """
-    VisualFeatures - Processed visual input
-"""
-struct VisualFeatures
-    raw::Vector{Float32}
-    salience_score::Float32
-    objects_detected::Int
-    timestamp::DateTime
-end
-
-"""
-    VisualFeatures - Processed visual input
-"""
+     VisualFeatures - Processed visual input
+ """
 struct VisualFeatures
     raw::Vector{Float32}
     salience_score::Float32
@@ -202,7 +245,7 @@ struct PerceptualSnapshot
     timestamp::DateTime
 end
 
-export PerceptualProcessor, VisualFeatures, AudioFeatures, TextFeatures, SystemTelemetry
+export PerceptualProcessor, Perception, VisualFeatures, AudioFeatures, TextFeatures, SystemTelemetry
 export PerceptualSnapshot, process_system_telemetry, compute_visual_salience
 export compute_audio_salience, fuse_modalities
 

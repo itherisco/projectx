@@ -37,16 +37,17 @@ using .ShadowEngine
 
 # Include KnowledgeBase for symbolic reasoning
 include(joinpath(@__DIR__, "..", "knowledge", "KnowledgeBase.jl"))
-using .KnowledgeBase: SymbolicKnowledgeBase, init_knowledge_base!, query_symbolic_rules, check_symbolic_constraints
+using .KnowledgeBase: SymbolicKnowledgeBase, evolve_rules_from_experience!, check_action_compliance
 
 # =============================================================================
 # Neuro-Symbolic Integration Modules
+# (Perception struct is now defined in PerceptionPipeline to avoid circular dependency)
 # =============================================================================
 include(joinpath(@__DIR__, "..", "neuro-symbolic", "NeuroSymbolicIntegration.jl"))
 using .NeuroSymbolicIntegration: 
     NeuroSymbolicSystem, initialize!, process_neural_output!, 
     apply_symbolic_to_neural!, train_step!,
-    NeuralSymbolicBridge, SymbolicAssertion, NeuralBias
+    Perception, NeuralSymbolicBridge, SymbolicAssertion, NeuralBias
 
 # =============================================================================
 # Proactive Intelligence Integration - PatternDetector & ProactiveGoalEngine
@@ -80,64 +81,6 @@ const ACTION_INDEX_MAP = Dict{String, Int}(
     "optimize_disk" => 4,
     "log_status" => 5,
 )
-
-# =============================================================================
-# Metabolic Optimization: Pre-allocated Perception Struct
-# =============================================================================
-
-mutable struct Perception
-    cpu_load::Float32
-    memory_usage::Float32
-    disk_io::Float32
-    network_latency::Float32
-    overall_severity::Float32
-    threats::Float32
-    file_count::Int
-    process_count::Int
-    energy_level::Float32
-    confidence::Float32
-    system_uptime_hours::Float32
-    user_activity_level::Float32
-    goal_context::Vector{Float32}
-    recent_rewards::Vector{Float32}
-    time_budget_ms::Float32
-    # --- Metacognitive metrics (Float32 primitives, zero-allocation) ---
-    phi::Float32
-    mcai::Float32
-
-    # --- EVOLUTION TRIGGER METRICS (EMA primitives, zero-allocation) ---
-    # Trajectory & Cascade Tracking: Exponential Moving Average of failures
-    # EMA_ALPHA is implicit at α=0.3 (smoothing factor)
-    cascade_ema::Float32           # EMA of consecutive failures (0.0=none, 1.0=always failing)
-    cascade_count::Int32           # Consecutive failure streak counter (bounded)
-    cascade_peak::Float32          # Peak EMA value for detecting compounding patterns
-
-    # Cognitive Discrepancy (Deltas): Predicted vs Actual confidence/reward gap
-    confidence_delta::Float32        # prediction_confidence - actual_confidence (biased positive = overconfident)
-    reward_delta::Float32            # predicted_reward - actual_reward (negative = pain signal)
-    cumulative_surprise::Float32     # Running sum of |confidence_delta| for pattern detection
-
-    # Metabolic Pacing: Deterministic counters for Evolution Agent throttling
-    evolution_cycle_counter::Int32     # Counts cycles since last evolution check
-    evolution_pulse_modulo::Int32      # Pulse gate: only evaluate on specific cycle multiples
-    evolution_debt::Float32           # Accumulated "work debt" for controlled thrashing prevention
-    evolution_debt_cap::Float32        # Hard cap on debt before mandatory idle (-1.0 = unlimited)
-
-    # --- PROACTIVE INTELLIGENCE METRICS ---
-    # Metabolic budget for proactive operations (0.0=none, 1.0=full)
-    proactive_budget::Float32         # Available metabolic budget for proactive tasks
-    last_proactive_check::DateTime    # Last time proactive engine checked for triggers
-    proactive_cycle_counter::Int32    # Proactive check interval counter
-    proactive_pulse_modulo::Int32     # Proactive pulse gate (default: check every 30 cycles)
-
-    function Perception()
-        new(0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, 0.0f0, 0, 0, 1.0f0, 0.8f0, 0.0f0, 0.5f0, zeros(Float32, 8), zeros(Float32, 10), 100.0f0, 0.45f0, 0.60f0,
-            0.0f0, 0, 0.0f0,          # cascade fields
-            0.0f0, 0.0f0, 0.0f0,      # delta fields
-            0, 60, 0.0f0, 10.0f0,     # metabolic pacing
-            0.3f0, now() - Day(1), 0, 30)  # proactive intelligence: budget, last_check, counter, modulo
-    end
-end
 
 # =============================================================================
 # Runtime State with SuperNano Integration
@@ -621,6 +564,17 @@ function _learn!(rt::RuntimeState, action_id::String, result::Dict{String, Any})
 
     if learned
         rt.learning_successes += 1
+        
+        # NEURO-SYMBOLIC INTEGRATION: Evolve symbolic rules from experience
+        if rt.neuro_symbolic_system !== nothing && rt.knowledge_base !== nothing
+            experience = Dict{String, Any}(
+                "state" => copy(rt.prev_state_buffer),
+                "action" => action_id,
+                "reward" => reward,
+                "next_state" => copy(rt.next_state_buffer)
+            )
+            evolve_rules_from_experience!(rt.knowledge_base, experience)
+        end
     end
 end
 
@@ -1459,6 +1413,6 @@ end
 export RuntimeState, create_runtime_state, run_cognitive_runtime, run_single_cycle!, stop_runtime!, should_trigger_evolution, _stratified_cleanup_async
 export _init_proactive_engine, _calculate_proactive_budget, _run_proactive_background_task!, _run_cron_event_subscriber!
 export _check_calendar_events_for_proposals, _check_habit_triggers_for_proposals, _check_risk_alerts_for_proposals
-export init_knowledge_base!, query_symbolic_rules, check_symbolic_constraints
+export init_knowledge_base!
 
 end # module

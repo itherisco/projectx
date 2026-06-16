@@ -284,6 +284,6 @@ end
 
 export NeuralPatternAnalyzer, extract_rules_from_neural_patterns, generate_antecedent
 export generate_safety_rules_from_vetoes, extract_facts, most_frequent_actions
-export Rule, Fact, SymbolicContext
+export Rule, Fact, SymbolicContext, ACTION_STRING_TO_IDX_DEFAULT
 
 end # module NeuralPatternAnalyzer
