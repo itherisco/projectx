@@ -900,8 +900,11 @@ pub unsafe extern "C" fn shm_send_to_kernel(msg_type: u8, payload: *const u8, pa
 }
 
 /// Receive message from kernel (C ABI)
+///
+/// # Safety
+/// This function dereferences raw pointers and must be called with valid buffers.
 #[no_mangle]
-pub extern "C" fn shm_recv_from_kernel(
+pub unsafe extern "C" fn shm_recv_from_kernel(
     _msg_type: *mut u8,
     _payload: *mut u8,
     _max_payload_size: usize,
