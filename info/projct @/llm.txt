@@ -1,7 +1,7 @@
 import requests
 import os
 
-GROQ_API_KEY = os.getenv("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")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 def call_llm(user_input, sim_state, memory):

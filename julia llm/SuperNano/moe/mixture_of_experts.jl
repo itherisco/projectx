@@ -1,9 +1,9 @@
 """
-# Mixture of Experts (MoE) for SuperNano
-#
-# 8 experts, 2 active per token = 4x model capacity
-# Total params: ~80M, Active params: ~20M (same memory as dense 20M)
+Mixture of Experts (MoE) for SuperNano
 
+- 8 experts, 2 active per token = 4x model capacity
+- Total params: ~80M, Active params: ~20M (same memory as dense 20M)
+"""
 module MixtureOfExperts
 
 export MoEConfig, MoELayer, MoEModel, moe_forward, load_balancing_loss
@@ -61,10 +61,7 @@ function Expert(id::Int, d::Int, dff::Int)
 end
 
 function expert_forward(expert::Expert, x::AbstractArray)
-    """
-    Forward through single expert.
-    x: (d, seq, batch)
-    """
+    # Forward through single expert.
     d, S, B = size(x)
     dff = size(expert.w1, 1)
     
@@ -114,15 +111,6 @@ function ExpertRouter(num_experts::Int, experts_per_token::Int, embed_dim::Int;
 end
 
 function route(router::ExpertRouter, x::AbstractArray; training::Bool=false)
-    """
-    Route tokens to experts.
-    
-    x: (d, seq, batch)
-    Returns:
-    - expert_indices: (experts_per_token, seq, batch) - which experts
-    - expert_weights: (experts_per_token, seq, batch) - routing weights
-    - router_probs: (num_experts, seq, batch) - full routing distribution
-    """
     d, S, B = size(x)
     
     # Compute routing scores
@@ -170,12 +158,6 @@ function route(router::ExpertRouter, x::AbstractArray; training::Bool=false)
 end
 
 function load_balancing_loss(router_probs::AbstractArray)
-    """
-    Auxiliary loss to encourage balanced expert usage.
-    
-    router_probs: (num_experts, seq, batch)
-    Returns: scalar loss
-    """
     num_experts = size(router_probs, 1)
     
     # Fraction of router probability assigned to each expert
@@ -220,12 +202,6 @@ function MoELayer(config::MoEConfig)
 end
 
 function moe_forward(moe::MoELayer, x::AbstractArray; training::Bool=false)
-    """
-    Forward through MoE layer.
-    
-    x: (d, seq, batch)
-    Returns: (d, seq, batch)
-    """
     d, S, B = size(x)
     
     # Route tokens to experts
@@ -327,10 +303,7 @@ function MoEModel(config::MoEConfig)
 end
 
 function moe_model_forward(model::MoEModel, token_ids::AbstractMatrix{<:Integer};
-                           training::Bool=false)
-    """
-    Full forward pass through MoE model.
-    """
+                            training::Bool=false)
     d, S, B = model.config.embed_dim, size(token_ids, 1), size(token_ids, 2)
     L = model.config.num_layers
     
@@ -379,9 +352,6 @@ end
 
 function create_moe_model(embed_dim::Int=256, num_layers::Int=6;
                           num_experts::Int=8, experts_per_token::Int=2)
-    """
-    Create MoE model with specified configuration.
-    """
     config = MoEConfig(
         num_experts = num_experts,
         experts_per_token = experts_per_token,
@@ -418,28 +388,22 @@ function create_moe_model(embed_dim::Int=256, num_layers::Int=6;
 end
 
 function get_expert_usage_stats(moe::MoELayer)
-    """
-    Get statistics on expert usage patterns.
-    """
     usage = moe.router.expert_usage
     total = sum(usage)
-    
+
     stats = Dict(
         "total_tokens_routed" => total,
         "expert_usage_counts" => usage,
         "expert_usage_percentages" => [
-            round(100 * u / total, digits=1) for u in usage
+            round(100 * u / max(total, 1), digits=1) for u in usage
         ],
-        "balance_score" => 1.0 - std(usage) / mean(usage),  # 1.0 = perfect balance
+        "balance_score" => total > 0 ? 1.0 - std(usage) / mean(usage) : 0.0,
     )
-    
+
     return stats
 end
 
 function print_expert_routing_stats(model::MoEModel)
-    """
-    Print expert routing statistics for all layers.
-    """
     println("\nExpert Routing Statistics:")
     println("="^60)
     
@@ -465,9 +429,6 @@ struct ExpertCapacity
 end
 
 function compute_expert_capacity(config::MoEConfig, seq_len::Int, batch_size::Int)
-    """
-    Compute capacity per expert to prevent overflow.
-    """
     # Expected tokens per expert (uniform distribution)
     expected = seq_len * batch_size * config.experts_per_token / config.num_experts
     

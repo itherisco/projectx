@@ -30,21 +30,21 @@ using ZMQ
 GC.gc()
 
 # 1. CORE INFRASTRUCTURE (Shared/IPC)
-include("../kernel/ipc/RustIPC.jl")
-include("../kernel/ipc/SocketConnector.jl")
-include("../ipc/LocalLLMBridge.jl")
-include("../src/SharedTypes/types.jl")
+include("kernel/ipc/RustIPC.jl")
+include("kernel/ipc/SocketConnector.jl")
+include("ipc/LocalLLMBridge.jl")
+include("src/SharedTypes/types.jl")
 
 # 2. COGNITIVE MODULES
-include("../kernel/Kernel.jl")
-include("../kernel/security/PolicyChecker.jl")
+include("kernel/Kernel.jl")
+include("kernel/security/PolicyChecker.jl")
 # include("../cognition/consciousness/ConsciousnessMetrics.jl")
 # include("../cognition/consciousness/ConsciousnessTelemetry.jl")
-include("../kernel/ipc/SovereignReasoning.jl")
-include("../kernel/ipc/ChatProtocol.jl")
+include("kernel/ipc/SovereignReasoning.jl")
+include("kernel/ipc/ChatProtocol.jl")
 # Sovereign Linguistic Interface
-include("../autonomy/LinguisticInterface.jl")
-include("../autonomy/MissionDecomposer.jl")
+include("autonomy/LinguisticInterface.jl")
+include("autonomy/MissionDecomposer.jl")
 
 # 3. PERCEPTION & SENSORS (disabled - external connections)
 # include("../perception/PerceptionStream.jl")
@@ -55,8 +55,8 @@ include("../autonomy/MissionDecomposer.jl")
 # include("../perception/voice/VoiceIO.jl")
 
 # 4. MEMORY & BRAIN (Cognitive Fortress Core)
-include("../ipc/VectorMemory.jl")
-include("../src/CognitiveRuntime.jl")
+include("ipc/VectorMemory.jl")
+include("src/CognitiveRuntime.jl")
 
 # Proactive and user modeling systems (lazy loaded)
 # include("../../cognition/goals/ProactiveGoalEngine.jl")
@@ -101,10 +101,10 @@ end
 
 # 5. INTEGRATION & SERVICES
 # include("../iot/IoTBridge.jl")  # Disabled - may make external connections
-include("../kernel/ipc/ZMQBridge.jl")
+include("kernel/ipc/ZMQBridge.jl")
 # include("../proactive/ProactiveNotifier.jl")  # Disabled - may make external connections
 # include("../federated/FederatedLearning.jl")  # Disabled - may make external connections
-include("../src/startup_procedures.jl")
+include("src/startup_procedures.jl")
 
 # Establish Main scope aliases
 using .RustIPC
@@ -155,7 +155,7 @@ function integrated_main()
 
     # Lazy load sensory buffer if perception is available
     try
-        include("../perception/PerceptionStream.jl")
+        include("perception/PerceptionStream.jl")
         ctx.sensory_buffer = PerceptionStream.SensoryRingBuffer(512)
         @info "Perception system loaded"
     catch e
@@ -230,8 +230,7 @@ function integrated_main()
                             payload = get(msg, "payload", Dict())
                             text = get(payload, "text", "")
                             if !isempty(text)
-                                println("
-[Cognitive] Received TUI message: $text")
+                                println("[Cognitive] Received TUI message: $text")
                                 # Process through Sovereign Linguistic Interface
                                 try
                                     # Step 1: Security audit
@@ -340,8 +339,6 @@ function main()
             CognitiveRuntime.run_cognitive_runtime()
         end
     end
-end
-
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__

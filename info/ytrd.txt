@@ -1,6 +1,6 @@
-import socket, json, openai
+import socket, json, openai, os
 
-openai.api_key = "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"
+openai.api_key = os.getenv("OPENAI_API_KEY", "")
 
 HOST = "127.0.0.1"
 PORT = 9003  # Julia Cortex IPC port

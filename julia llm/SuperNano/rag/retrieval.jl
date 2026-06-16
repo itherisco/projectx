@@ -1,9 +1,8 @@
-"""
 # Retrieval-Augmented Generation (RAG) for SuperNano
 #
 # Gives the model perfect memory of Itheris documentation,
 # Julia ecosystem, and general programming knowledge.
-
+# =================================================================================
 module RAGSystem
 
 export DocumentStore, embed_document, retrieve_context, add_document, search
@@ -11,9 +10,9 @@ export build_index, save_index, load_index
 
 using LinearAlgebra, JSON, Statistics
 
-# ══════════════════════════════════════════════════════════════════════════════
+# =================================================================================
 # 1. DOCUMENT STORE
-# ══════════════════════════════════════════════════════════════════════════════
+# =================================================================================
 
 struct Document
     id::String
@@ -40,15 +39,15 @@ function Base.show(io::IO, store::DocumentStore)
     print(io, "DocumentStore($n documents, $indexed)")
 end
 
-# ══════════════════════════════════════════════════════════════════════════════
+# =================================================================================
 # 2. EMBEDDING (SIMPLIFIED - WOULD USE PROPER MODEL)
-# ══════════════════════════════════════════════════════════════════════════════
+# =================================================================================
 
 function embed_document(content::String; dim::Int=384)
     """
     Create document embedding using simple bag-of-ngrams approach.
     In production, this would use a proper sentence transformer model
-    like 'all-MiniLM-L6-v2' or similar.
+    like "all-MiniLM-L6-v2" or similar.
     
     For now, we use a deterministic hash-based embedding that's:
     - Fast to compute
@@ -84,9 +83,9 @@ function embed_query(query::String; dim::Int=384)
     return embed_document(query, dim=dim)
 end
 
-# ══════════════════════════════════════════════════════════════════════════════
+# =================================================================================
 # 3. INDEXING
-# ══════════════════════════════════════════════════════════════════════════════
+# =================================================================================
 
 function add_document(store::DocumentStore, content::String, source::String;
                       doc_type::String="text", metadata::Dict=Dict())
@@ -130,9 +129,9 @@ function build_index(store::DocumentStore)
     println("Built index: $n documents, $(size(index, 1)) dimensions")
 end
 
-# ══════════════════════════════════════════════════════════════════════════════
+# =================================================================================
 # 4. RETRIEVAL
-# ══════════════════════════════════════════════════════════════════════════════
+# =================================================================================
 
 function cosine_similarity(a::Vector{Float32}, b::Vector{Float32})
     dot(a, b) / (norm(a) * norm(b))
@@ -187,9 +186,9 @@ function search(store::DocumentStore, query::String; top_k::Int=5)
     return [doc.content for (doc, score) in results]
 end
 
-# ══════════════════════════════════════════════════════════════════════════════
+# =================================================================================
 # 5. RAG-AUGMENTED PROMPT
-# ══════════════════════════════════════════════════════════════════════════════
+# =================================================================================
 
 function rag_augment(store::DocumentStore, query::String;
                      top_k::Int=5, max_context_len::Int=2000)
@@ -245,9 +244,9 @@ function rag_augment(store::DocumentStore, query::String;
     return augmented, sources
 end
 
-# ══════════════════════════════════════════════════════════════════════════════
+# =================================================================================
 # 6. CORPUS LOADING
-# ══════════════════════════════════════════════════════════════════════════════
+# =================================================================================
 
 function load_itheris_corpus(base_path::String)
     """
@@ -319,9 +318,9 @@ function load_from_directory(store::DocumentStore, dir::String;
     end
 end
 
-# ══════════════════════════════════════════════════════════════════════════════
+# =================================================================================
 # 7. SAVE / LOAD
-# ══════════════════════════════════════════════════════════════════════════════
+# =================================================================================
 
 function save_index(store::DocumentStore, path::String)
     """
@@ -377,9 +376,9 @@ function load_index(path::String)::DocumentStore
     return store
 end
 
-# ══════════════════════════════════════════════════════════════════════════════
+# =================================================================================
 # 8. QUERY EXAMPLES
-# ══════════════════════════════════════════════════════════════════════════════
+# =================================================================================
 
 function demo_queries(store::DocumentStore)
     """

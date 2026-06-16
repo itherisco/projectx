@@ -73,6 +73,9 @@ using Dates
 using UUIDs
 using JSON3
 
+using ..SocketConnector
+using ..SQLiteMemory
+
 export execute_command, validate_command, log_execution
 
 """
@@ -384,37 +387,34 @@ function build_recon_command(tool::String, target::String, params::Dict)::String
         return "echo 'Invalid target'"
     end
 
-    case tool
-        "nmap_sim"
-            # Simulated nmap - safe, read-only
-            top_ports = get(params, "top_ports", 20)
-            return "echo 'Starting simulated Nmap scan of $sanitized_target'; echo 'Top $top_ports ports: 22/ssh 80/http 443/https 3306/mysql 8080/http-proxy'; echo 'Scan complete'"
+    if tool == "nmap_sim"
+        top_ports = get(params, "top_ports", 20)
+        return "echo 'Starting simulated Nmap scan of $sanitized_target'; echo 'Top $top_ports ports: 22/ssh 80/http 443/https 3306/mysql 8080/http-proxy'; echo 'Scan complete'"
 
-        "port_scan"
-            # Simple port check using bash
-            ports = get(params, "ports", "22,80,443")
-            return "echo 'Port scan: $sanitized_target'; for port in $(echo $ports | tr ',' ' '); do (echo > /dev/tcp/$sanitized_target/\$port) 2>/dev/null && echo \"Port \$port: open\" || echo \"Port \$port: closed\"; done 2>/dev/null || echo 'Port scan simulation complete'"
+    elseif tool == "port_scan"
+        ports = get(params, "ports", "22,80,443")
+        return raw"echo 'Port scan: $sanitized_target'; for port in $(echo $ports | tr ',' ' '); do (echo > /dev/tcp/$sanitized_target/$port) 2>/dev/null && echo 'Port $port: open' || echo 'Port $port: closed'; done 2>/dev/null || echo 'Port scan simulation complete'"
 
-        "vuln_scan"
-            return "echo 'Vulnerability scan: $sanitized_target'; echo 'Simulated CVE check: no critical vulnerabilities found'"
+    elseif tool == "vuln_scan"
+        return "echo 'Vulnerability scan: $sanitized_target'; echo 'Simulated CVE check: no critical vulnerabilities found'"
 
-        "service_enum"
-            return "echo 'Service enumeration: $sanitized_target'; echo 'Services: SSH(22), HTTP(80), HTTPS(443)'"
+    elseif tool == "service_enum"
+        return "echo 'Service enumeration: $sanitized_target'; echo 'Services: SSH(22), HTTP(80), HTTPS(443)'"
 
-        "ping_sweep"
-            return "echo 'Ping sweep: $sanitized_target - host reachable'"
+    elseif tool == "ping_sweep"
+        return "echo 'Ping sweep: $sanitized_target - host reachable'"
 
-        "dns_enum"
-            return "echo 'DNS enumeration: $sanitized_target'; host $sanitized_target 2>/dev/null || echo 'DNS lookup simulated'"
+    elseif tool == "dns_enum"
+        return "echo 'DNS enumeration: $sanitized_target'; host $sanitized_target 2>/dev/null || echo 'DNS lookup simulated'"
 
-        "whois"
-            return "echo 'WHOIS lookup: $sanitized_target - registration info simulated'"
+    elseif tool == "whois"
+        return "echo 'WHOIS lookup: $sanitized_target - registration info simulated'"
 
-        "ssl_check"
-            return "echo 'SSL/TLS check: $sanitized_target - cert validity simulated'"
+    elseif tool == "ssl_check"
+        return "echo 'SSL/TLS check: $sanitized_target - cert validity simulated'"
 
-        _  # Unknown tool
-            return "echo 'Unknown recon tool: $tool - no action taken'"
+    else
+        return "echo 'Unknown recon tool: $tool - no action taken'"
     end
 end
 

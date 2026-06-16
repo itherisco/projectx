@@ -17,7 +17,7 @@ import openai
 from duckduckgo_search import DDGS
 
 # === CONFIGURATION ===
-OPENAI_KEY = os.getenv("OPENAI_API_KEY", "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")
+OPENAI_KEY = os.getenv("OPENAI_API_KEY", "")
 client = openai.OpenAI(
     api_key=OPENAI_KEY,
     base_url="https://api.groq.com/openai/v1"

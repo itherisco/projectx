@@ -3144,7 +3144,7 @@ nano .env
 Add the key inside:
 
 Plaintext
-GROQ_API_KEY=your_actual_api_key_here
+GROQ_API_KEY=YOUR_API_KEY_HERE
 Save and exit (Ctrl+O, Enter, Ctrl+X).
 
 Do you have your Groq API key handy, or do you need help locating where to generate one?
@@ -3404,7 +3404,7 @@ Stop the Python client (if it's still running) with Ctrl+C.
 Set your API Key:
 
 Bash
-export GROQ_API_KEY="your_gsk_key_here"
+export GROQ_API_KEY="YOUR_API_KEY_HERE"
 Run the client again:
 
 Bash

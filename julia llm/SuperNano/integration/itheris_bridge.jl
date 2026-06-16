@@ -1,4 +1,5 @@
-"""
+module ItherisBridge
+
 # SuperNano Integration Bridge for Itheris System
 #
 # Connects SuperNano LLM to:
@@ -6,8 +7,6 @@
 # - RAG knowledge base
 # - Tool registry
 # - Voice pipeline
-
-module ItherisBridge
 
 export SuperNanoInterface, initialize_supernano, chat_with_supernano
 export integrate_with_daemon, create_supernano_handler
@@ -365,9 +364,9 @@ function integrate_with_daemon(interface::SuperNanoInterface;
     handler = create_supernano_handler(interface)
     
     # Create ZMQ context and socket
-    ctx = Context()
-    socket = Socket(ctx, REP)
-    bind(socket, "tcp://*:$zmq_port")
+    ctx = ZMQ.Context()
+    socket = ZMQ.Socket(ctx, ZMQ.REP)
+    ZMQ.bind(socket, "tcp://*:$zmq_port")
     
     println("  ✓ ZMQ server listening on port $zmq_port")
     println("  Waiting for daemon connections...")
@@ -375,7 +374,7 @@ function integrate_with_daemon(interface::SuperNanoInterface;
     try
         while true
             # Receive message
-            msg_str = String(recv(socket))
+            msg_str = String(ZMQ.recv(socket))
             
             try
                 message = JSON.parse(msg_str)
@@ -384,14 +383,14 @@ function integrate_with_daemon(interface::SuperNanoInterface;
                 response = handler(message)
                 
                 # Send response
-                send(socket, JSON.json(response))
+                ZMQ.send(socket, JSON.json(response))
                 
             catch e
                 error_response = Dict(
                     "type" => "error",
                     "error" => "Failed to process message: $e",
                 )
-                send(socket, JSON.json(error_response))
+                ZMQ.send(socket, JSON.json(error_response))
             end
         end
         
@@ -402,8 +401,8 @@ function integrate_with_daemon(interface::SuperNanoInterface;
             rethrow(e)
         end
     finally
-        close(socket)
-        close(ctx)
+        ZMQ.close(socket)
+        ZMQ.close(ctx)
     end
 end
 

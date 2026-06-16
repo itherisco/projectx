@@ -14,7 +14,7 @@
 #   - Pulse: State synchronization in format "STATE:GOAL_NAME:PROGRESS_PERCENT"
 
 using Dates
-include("../../kernel/ipc/SocketConnector.jl")
+include("../kernel/ipc/SocketConnector.jl")
 
 # Include the Goal Journal module
 push!(LOAD_PATH, joinpath(@__DIR__, "persistence"))
@@ -104,6 +104,7 @@ end
 Resume the cognitive state from the journal on startup.
 This is the "Dream System" resumption - loading the last thought.
 """
+function resume_cognitive_state()
     println("\n" * "=" ^ 60)
     println("  DREAM SYSTEM - Resuming Cognitive State")
     println("=" ^ 60)
@@ -147,65 +148,72 @@ function get_journal_status()
 end
 
 # ============================================================================
-# SIMULATION LOOP - Demonstrates the Brain-to-Warden communication
+# MAIN - Simulation Loop Demonstrates the Brain-to-Warden Communication
 # ============================================================================
 
-println("=" ^ 60)
-println("  ITHERIS BRAIN SUBSTRATE - Julia to Rust UDS Bridge")
-println("  Stage 4: Dream System - Persistence & Memory")
-println("=" ^ 60)
-println()
-println("Brain Substrate: ACTIVE")
-println("Socket Path: ", SOCKET_PATH)
-println("Journal Path: ", JOURNAL_PATH)
-println()
+function main()
+    println("=" ^ 60)
+    println("  ITHERIS BRAIN SUBSTRATE - Julia to Rust UDS Bridge")
+    println("  Stage 4: Dream System - Persistence & Memory")
+    println("=" ^ 60)
+    println()
+    println("Brain Substrate: ACTIVE")
+    println("Socket Path: ", SOCKET_PATH)
+    println("Journal Path: ", JOURNAL_PATH)
+    println()
 
-# Resume cognitive state from previous session
-previous_state = resume_cognitive_state()
+    # Resume cognitive state from previous session
+    previous_state = resume_cognitive_state()
 
-println()
-println("Waiting for Rust Warden connection...")
-println("(Start the TUI in another terminal: cargo run --package itherys-tui)")
-println()
+    println()
+    println("Waiting for Rust Warden connection...")
+    println("(Start the TUI in another terminal: cargo run --package itherys-tui)")
+    println()
 
-# Send PID as the first handshake - critical for the Warden's Kill Switch
-send_to_warden("PID:$(getpid())")
-println(">>> PID handshake sent: $(getpid())")
+    # Send PID as the first handshake - critical for the Warden's Kill Switch
+    send_to_warden("PID:$(getpid())")
+    println(">>> PID handshake sent: $(getpid())")
 
-# Show journal status
-status = get_journal_status()
-println(">>> Journal Status: $(status.size_mb) MB, $(status.entry_count) entries")
+    # Show journal status
+    status = get_journal_status()
+    println(">>> Journal Status: $(status.size_mb) MB, $(status.entry_count) entries")
 
-# Simulated cognitive messages with state pulses
-# These demonstrate the "Pulse" mechanism for state synchronization
-cognitive_goals = [
-    ("System Initialization", 10),
-    ("Security Validation", 30),
-    ("Neural Path Optimization", 50),
-    ("Goal Engine Activation", 70),
-    ("Autonomy Verification", 90),
-    ("Sovereignty Established", 100)
-]
+    # Simulated cognitive messages with state pulses
+    # These demonstrate the "Pulse" mechanism for state synchronization
+    cognitive_goals = [
+        ("System Initialization", 10),
+        ("Security Validation", 30),
+        ("Neural Path Optimization", 50),
+        ("Goal Engine Activation", 70),
+        ("Autonomy Verification", 90),
+        ("Sovereignty Established", 100)
+    ]
 
-# Main simulation loop with state pulses
-for (goal, progress) in cognitive_goals
-    # Send state pulse (this writes to journal AND sends to Warden)
-    send_state_pulse(goal, progress)
-    
-    # Wait between pulses (simulating cognitive cycle)
-    sleep(2)
+    # Main simulation loop with state pulses
+    for (goal, progress) in cognitive_goals
+        # Send state pulse (this writes to journal AND sends to Warden)
+        send_state_pulse(goal, progress)
+        
+        # Wait between pulses (simulating cognitive cycle)
+        sleep(2)
+    end
+
+    # Final status update
+    send_to_warden("STATUS:Goal Journal Synced")
+    send_to_warden("STATUS:$(status.size_mb) MB journal size")
+
+    println()
+    println("=" ^ 60)
+    println("  Brain Substrate: TRANSMISSION COMPLETE")
+    println("  Dream System: Persistence Active")
+    println("=" ^ 60)
+
+    # Print final journal status
+    final_status = get_journal_size()
+    println("\nFinal Journal Status: ", final_status / 1024, " KB")
 end
 
-# Final status update
-send_to_warden("STATUS:Goal Journal Synced")
-send_to_warden("STATUS:$(status.size_mb) MB journal size")
-
-println()
-println("=" ^ 60)
-println("  Brain Substrate: TRANSMISSION COMPLETE")
-println("  Dream System: Persistence Active")
-println("=" ^ 60)
-
-# Print final journal status
-final_status = get_journal_size()
-println("\nFinal Journal Status: ", final_status / 1024, " KB")
+# Run main if executed as script
+if abspath(PROGRAM_FILE) == @__FILE__
+    main()
+end

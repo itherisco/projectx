@@ -1,6 +1,7 @@
 import socket
 import json
 import threading
+import os
 from datetime import datetime
 from openai import OpenAI
 
@@ -12,7 +13,7 @@ JULIA_PORT = 9002        # Julia sends messages here
 PYTHON_PORT = 9003       # Python listens for Julia thoughts
 LLM_MODEL = "gpt-4"      # Or whichever model you have access to
 
-client = OpenAI(api_key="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")
+client = OpenAI(api_key=os.getenv("GROQ_API_KEY", ""))
 
 # ----------------------------
 # SIMPLE PYTHON SERVER (LISTEN FOR JULIA)

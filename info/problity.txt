@@ -1,6 +1,7 @@
 import socket
 import json
 import threading
+import os
 import time
 import openai  # Or any Python LLM library
 
@@ -11,7 +12,7 @@ HOST = "127.0.0.1"
 PORT = 9003  # Must match Julia send_ipc port
 
 # Your OpenAI API key
-openai.api_key = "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"
+openai.api_key = os.getenv("OPENAI_API_KEY", "")
 
 # ----------------------------
 # LLM QUERY FUNCTION

@@ -21,7 +21,7 @@ SOCKET_DIR="/home/badra/.itheris/run"
 LOG_DIR="/home/badra/.itheris/logs"
 DAEMON_PID_FILE="$LOG_DIR/daemon.pid"
 
-GROQ_API_KEY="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"
+GROQ_API_KEY="${GROQ_API_KEY:-}"  # Set via environment
 
 GREEN='\033[0;32m'
 BLUE='\033[0;34m'
@@ -74,8 +74,8 @@ do_start() {
         return 0
     fi
     
-    # Start daemon with GROQ API key
-    export GROQ_API_KEY="$GROQ_API_KEY"
+# Start daemon (GROQ_API_KEY from environment)
+     export GROQ_API_KEY="${GROQ_API_KEY:-}"
     log_info "Starting Warden daemon..."
     exec ./itheris-daemon/target/release/itheris-daemon > "$LOG_DIR/daemon.log" 2>&1 &
     DAEMON_PID=$!

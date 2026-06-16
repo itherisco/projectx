@@ -98,7 +98,7 @@ echo ""
 
 API_KEY_SET=false
 if grep -q "gsk_" main_v2.py 2>/dev/null; then
-    if ! grep -q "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" main_v2.py; then
+    if ! grep -q "gsk_YOUR_API_KEY_HERE" main_v2.py; then
         API_KEY_SET=true
         print_success "API key configured in main_v2.py"
     fi
@@ -118,7 +118,7 @@ if [ "$API_KEY_SET" = false ]; then
         
         # Update main_v2.py with API key
         if [ -f "main_v2.py" ]; then
-            sed -i.bak "s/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/$API_KEY/" main_v2.py
+            sed -i.bak "s/gsk_YOUR_API_KEY_HERE/$API_KEY/" main_v2.py
             print_success "API key configured"
         else
             print_warning "main_v2.py not found. Please add your API key manually."

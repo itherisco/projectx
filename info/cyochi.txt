@@ -1,10 +1,11 @@
 import socket
 import json
+import os
 import threading
 from groq import Groq
 
 # --- CONFIGURATION ---
-GROQ_API_KEY = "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"
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 JULIA_IP = "127.0.0.1"
 JULIA_PORT = 9002
 LISTEN_PORT = 9003
