@@ -97,6 +97,7 @@ pub mod voice;
 pub mod voice_service; // STT/TTS voice integration service
 pub mod warden;
 pub mod zmq_server; // ZeroMQ server for GUI communication // Capability modules (subprocess_manager, recon)
+pub mod perception; // Multimodal perception pipeline for RT-DETR and Whisper
 pub mod veto_gate; // Cryptographic Action Manifest - Trusted execution for physical devices
 
 // Re-export WardenDaemon and ipc_types for external access
@@ -146,6 +147,9 @@ pub use voice_service::start_voice_service;
 
 // Re-export veto gate types for physical device control
 pub use veto_gate::{CortexAction, DeviceEndpoint, ActionResult};
+
+// Re-export perception types for multimodal sensory fusion
+pub use perception::{Detection, PerceptionPayload, SensorySynchronizer, EdgePerceptionPipeline};
 
 // Utility functions
 pub async fn is_port_available(port: u16) -> bool {

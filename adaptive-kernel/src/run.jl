@@ -419,7 +419,13 @@ try
     include(joinpath(@__DIR__, "..", "cognition", "oneiric", "OneiricWardenIntegration.jl"))
     using .OneiricWardenIntegration
 
-    @info "[SYSTEM] SQLiteMemory and OneiricWardenIntegration loaded successfully."
+    # Epistemic Memory Cache for neuro-symbolic state persistence
+    include(joinpath(@__DIR__, "Persistence", "EpistemicMemory.jl"))
+    using .EpistemicMemory
+
+    @info "[SYSTEM] Initializing Epistemic SQLite Layer..."
+    epistemic_db = EpistemicMemory.init_epistemic_db!()
+    @info "[SYSTEM] Epistemic Memory cache bound to Write-Ahead Log (WAL) mode."
 
 # ==============================================================================
 # Phase 5: Dream-State Initialization

@@ -1719,6 +1719,7 @@ dependencies = [
  "clap",
  "constant_time_eq",
  "core_affinity",
+ "crc32fast",
  "dashmap",
  "dirs",
  "ed25519-dalek",

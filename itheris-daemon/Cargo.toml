@@ -136,6 +136,7 @@ tower-http = { version = "0.5", features = ["compression-full", "timeout"] }
 
 # Time-based scheduling
 tokio-cron-scheduler = "0.13"
+crc32fast = "1.4"
 
 # scallop = "0.2"  # For Linux seccomp (optional)
 libseccomp = { version = "0.1", optional = true }
