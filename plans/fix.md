@@ -1,4 +1,4 @@
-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
+API_KEY_REDACTED
 
 
 This is a hardware reality check, not a failure. The solution is a **free API tier** — Groq gives you llama3 inference that is faster than local, completely free, no credit card, and your data is not used for training. It gets ITHERIS running today on exactly the hardware you have.---
@@ -20,7 +20,7 @@ const BACKEND    = get(ENV, "ITHERIS_LLM_BACKEND", "groq")
 const GROQ_URL   = "https://api.groq.com/openai/v1"
 const OLLAMA_URL = get(ENV, "OLLAMA_BASE_URL", "http://localhost:11434")
 const MODEL      = get(ENV, "ITHERIS_LOCAL_LLM_MODEL", "llama-3.1-8b-instant")
-const API_KEY    = get(ENV, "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", "")
+const API_KEY    = get(ENV, "GROQ_API_KEY", "")
 
 # Replace the query() function body:
 function query(prompt::String;
@@ -86,7 +86,7 @@ end
 
 ```bash
 # Add to ~/.bashrc or ~/.profile
-export GROQ_API_KEY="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
+export GROQ_API_KEY="your_groq_api_key_here
 
 # Apply immediately
 source ~/.bashrc
