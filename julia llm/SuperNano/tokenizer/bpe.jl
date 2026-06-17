@@ -99,7 +99,9 @@ end
 
 function decode_bytes(tokens::Vector{String})
     # Convert tokens back to text
-    text = join(tokens)
+    # Strip </w> markers before byte decoding
+    cleaned_tokens = [replace(t, "</w>" => "") for t in tokens]
+    text = join(cleaned_tokens)
     bytes = UInt8[]
     for c in text
         if haskey(BYTE_DECODER, c)

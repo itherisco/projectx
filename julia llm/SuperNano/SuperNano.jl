@@ -673,7 +673,7 @@ end
 # ══════════════════════════════════════════════════════════════════════════════
 
 function generate(ps, config::SuperNanoConfig, prompt::String;
-                   max_tokens::Int=128, temperature::Float32=0.8f0,
+                   max_tokens::Int=128, temperature::Float32=0.8f0, top_p::Float32=0.9f0,
                    tokenizer::Union{Nothing, BPETokenizer.Tokenizer}=nothing)
     """
     Generate text from a prompt using BPE tokenization.
@@ -693,7 +693,7 @@ function generate(ps, config::SuperNanoConfig, prompt::String;
     
     # Generate new tokens
     output_tokens = generate_cached(ps, config, tokens;
-                                   max_tokens=max_tokens, temperature=temperature)
+                                   max_tokens=max_tokens, temperature=temperature, top_p=top_p)
     
     # Decode output
     new_tokens = output_tokens[length(tokens)+1:end]
@@ -709,14 +709,15 @@ end
 
 function generate_with_tokenizer(ps, config::SuperNanoConfig, tokenizer,
                                    prompt::String; max_tokens::Int=128, 
-                                   temperature::Float32=0.8f0, external_cache=nothing)
+                                   temperature::Float32=0.8f0, top_p::Float32=0.9f0,
+                                   external_cache=nothing)
     """
     Convenience function that always uses the provided BPE tokenizer.
     Returns decoded string output.
     """
     # 1. Fallback to generate() if tokenizer is missing
     if tokenizer === nothing
-        return generate(ps, config, prompt; max_tokens=max_tokens, temperature=temperature)
+        return generate(ps, config, prompt; max_tokens=max_tokens, temperature=temperature, top_p=top_p)
     end
 
     # 2. Encode
@@ -725,6 +726,7 @@ function generate_with_tokenizer(ps, config::SuperNanoConfig, tokenizer,
     # 3. Generate (Returns full sequence: prompt + generated)
     output_tokens = generate_cached(ps, config, tokens; 
                                     max_tokens=max_tokens, temperature=temperature,
+                                    top_p=top_p,
                                     external_cache=external_cache)
 
     # 4. Decode (The Fix: Isolate generated tokens and decode)

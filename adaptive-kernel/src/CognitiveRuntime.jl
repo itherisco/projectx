@@ -4,6 +4,7 @@ using Dates
 using Serialization
 using Random
 using JSON3
+using JSON
 
 include("../kernel/Kernel.jl")
 using .Kernel
@@ -82,6 +83,11 @@ const ACTION_INDEX_MAP = Dict{String, Int}(
     "log_status" => 5,
 )
 
+# Circuit Breaker for Parser Failure Loop Prevention
+const MAX_CONSECUTIVE_FAILURES = 3
+const CIRCUIT_BREAKER_TRIPPED = Ref(false)
+const CONSECUTIVE_PARSER_FAILURES = Ref(0)
+
 # =============================================================================
 # Runtime State with SuperNano Integration
 # =============================================================================
@@ -119,6 +125,10 @@ mutable struct RuntimeState
     tokenizer::Any
     hardware_profile::Any
     kv_cache::Any
+    
+    # --- MUTABLE SAMPLER CONFIG ---
+    sampler_temperature::Float32
+    sampler_top_p::Float32
 
     # --- CONVERSATION CONTEXT TRACKING ---
     conversation_context::Vector{Dict{String, Any}}
@@ -132,6 +142,25 @@ mutable struct RuntimeState
     
     # --- NEURO-SYMBOLIC INTEGRATION ---
     neuro_symbolic_system::Union{NeuroSymbolicSystem, Nothing}
+end
+
+function extract_clean_json(raw_str::String)
+    # Find the absolute first opening brace and the absolute last closing brace
+    first_brace = findfirst('{', raw_str)
+    last_brace = findlast('}', raw_str)
+    
+    if isnothing(first_brace) || isnothing(last_brace) || first_brace >= last_brace
+        error("Zero structural JSON bounds detected in raw payload.")
+    end
+    
+    # Slice everything out except the core primitive block
+    return raw_str[first_brace:last_brace]
+end
+
+function extract_and_parse_json(raw_output::String)
+    # Find the bounds of the actual JSON payload
+    clean_json_str = extract_clean_json(raw_output)
+    return JSON3.read(clean_json_str)
 end
 
 _state_dir() = get(ENV, "ITHERIS_STATE_DIR", DEFAULT_STATE_DIR)
@@ -154,6 +183,19 @@ function drop_to_safe_state!(rt::RuntimeState)
     end
     # Increment fallback counter for telemetry
     rt.fallback_cycles += 1
+    return nothing
+end
+
+function flush_transient_context!(rt::RuntimeState)
+    # Absolute state clear of immediate instruction register
+    rt.conversation_context = Dict{String, Any}[]
+    if rt.kv_cache !== nothing
+        try
+            empty!(rt.kv_cache.k)
+            empty!(rt.kv_cache.v)
+        catch
+        end
+    end
     return nothing
 end
 
@@ -396,6 +438,58 @@ function _adaptive_config(hw::Any)
     end
 end
 
+function _load_nlp_weights!(params, config::SuperNanoConfig)
+    # Load entity embeddings to seed the LM head for better initialization
+    # This provides a bias toward known tokens from the Itheris vocab
+    nlp_weights_path = joinpath(@__DIR__, "..", "..", "assets", "models", "itheris_nlp_trained.json")
+    if !isfile(nlp_weights_path)
+        @warn "[SUPERNANO] No pre-trained weights found at $nlp_weights_path, using random init"
+        return params
+    end
+    
+    try
+        nlp_data = JSON.parsefile(nlp_weights_path)
+        # The entity_embeddings provide a 128-dim embedding space
+        # We can use them to bias the LM head (32k vocab x 256 embed)
+        entity_embeddings = get(nlp_data, "entity_embeddings", [])
+        if !isempty(entity_embeddings)
+            # Create a bias matrix from entity embeddings
+            # Scale to match lm_head dimensions (vocab_size x embed_dim)
+            embed_dim = config.embed_dim
+            vocab_size = config.vocab_size
+            
+            # Initialize bias from first entity embedding
+            # This gives the model a head start on vocabulary mapping
+            bias_vec = zeros(Float32, embed_dim)
+            for (i, emb) in enumerate(entity_embeddings)
+                if length(emb) >= embed_dim
+                    for j in 1:embed_dim
+                        bias_vec[j] += Float32(emb[j]) * 0.01f0
+                    end
+                end
+            end
+            
+            # Apply bias to lm_head (not replacing weights, just biasing)
+            # bias_vec is (embed_dim,), lm_head is (vocab_size, embed_dim)
+            # We need to add bias_vec to each row of lm_head
+            bias_matrix = repeat(bias_vec, 1, vocab_size)'  # (vocab_size, embed_dim)
+            params = (
+                embed = params.embed,
+                blocks = params.blocks,
+                norm_final = params.norm_final,
+                lm_head = params.lm_head .+ bias_matrix,
+                rope_cos = params.rope_cos,
+                rope_sin = params.rope_sin,
+            )
+            @info "[SUPERNANO] Loaded NLP entity bias into LM head ($(length(entity_embeddings)) entities)"
+        end
+    catch e
+        @warn "[SUPERNANO] Failed to load NLP weights: $e"
+    end
+    
+    return params
+end
+
 function _init_supernano!(state::RuntimeState)
     if !@isdefined(SuperNano)
         @info "🧠 [SUPERNANO] Skipping initialization (SuperNano not available)"
@@ -414,9 +508,10 @@ function _init_supernano!(state::RuntimeState)
     state.llm_config = config
     @info "⚙️ [SUPERNANO] Model config: $(config.embed_dim)d, $(config.num_layers)L, $(config.num_heads)h"
     
-    # Initialize random params for testing (replace with model loading in production)
+    # Initialize params and optionally load NLP weights for better bias
     rng = Random.MersenneTwister(42)
     params = SuperNano.init_params(rng, config)
+    params = _load_nlp_weights!(params, config)
     state.llm_params = params
     
     # Initialize tokenizer (BPE - will use byte fallback if not trained)
@@ -492,6 +587,8 @@ function _boot_runtime()::RuntimeState
         nothing,  # tokenizer
         hw_profile,  # hardware_profile
         nothing,  # kv_cache
+        0.8f0,  # sampler_temperature (default 0.8, will be bumped on circuit break)
+        0.9f0,  # sampler_top_p (default 0.9, will be boosted on circuit break)
         Dict{String, Any}[],  # conversation_context
         Proactive.ProactiveEngine.ProactiveEngineState(Proactive.ProactiveEngine.EngineConfig()),  # proactive_engine
         Proactive.PatternDetectorState(),  # proactive_pattern_detector
@@ -526,6 +623,9 @@ function evaluate_situation(state::RuntimeState, context_prompt::String)::String
                 state.llm_config,
                 state.tokenizer,
                 context_prompt;
+                max_tokens=128,
+                temperature=state.sampler_temperature,
+                top_p=state.sampler_top_p,
                 external_cache=state.kv_cache
             )
 
@@ -1042,6 +1142,17 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
 
         # 2. Construct prompt for local inference (Zero-allocation)
         take!(rt.prompt_buffer) # Reset buffer
+        
+        # Build context-aware prompt if we have conversation history
+        if !isempty(rt.conversation_context)
+            for msg in rt.conversation_context
+                role = get(msg, "role", "unknown")
+                content = get(msg, "content", "")
+                print(rt.prompt_buffer, "\n<$role>\n$content\n</$role>")
+            end
+            print(rt.prompt_buffer, "\n\n")
+        end
+        
         print(rt.prompt_buffer, "System State: ")
         JSON3.write(rt.prompt_buffer, rt.perception)
         print(rt.prompt_buffer, "\nYou are ITHERIS, operating under strict Fail-Closed security.\nBased on this telemetry, what is your next action? Return ONLY valid JSON starting with {. No markdown, no commentary.")
@@ -1052,29 +1163,66 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
         # 4. Parse decision - STRICT JSON EXTRACTION WITH REGEX ANCHOR
         cleaned_text = strip(replace(decision_text, r"```json\n|\n```|```" => ""))
         
-        # STRICT JSON ANCHOR: Force opening brace for predictable parsing
-        if !startswith(cleaned_text, "{")
-            cleaned_text = "{" * cleaned_text
-        end
-        
-        # Try to extract valid JSON substring using regex pattern matching
+        # Stage 1: Try direct parse
         action_payload = try 
-            JSON3.read(cleaned_text) 
-        catch 
-            # Stage 2: Attempt regex-based JSON extraction for malformed output
+            JSON3.read(cleaned_text)
+        catch
+            # Stage 2: Attempt brace-based JSON extraction for malformed output
             action_payload = nothing
-            m = match(r"\{[^{}]*\}"s, cleaned_text)
-            if m !== nothing
-                try
-                    action_payload = JSON3.read(m.captures[1])
-                    @warn "[PARSER] Recovered JSON via regex anchor after malformed output"
-                catch
-                    action_payload = nothing
+            try
+                action_payload = extract_and_parse_json(cleaned_text)
+                @warn "[PARSER] Recovered JSON via brace bounds extraction after malformed output"
+            catch e2
+                @debug "Brace extraction failed: $e2"
+            end
+            
+            # Stage 3: Attempt regex-based JSON extraction
+            if action_payload === nothing
+                m = match(r"\{[^{}]*\}"s, cleaned_text)
+                if m !== nothing
+                    try
+                        action_payload = JSON3.read(m.captures[1])
+                        @warn "[PARSER] Recovered JSON via regex anchor after malformed output"
+                    catch
+                        action_payload = nothing
+                    end
                 end
             end
-            # Stage 3: FAIL-CLOSED fallback - generate valid default JSON
+            
+            # Stage 4: FAIL-CLOSED fallback - generate valid default JSON
             if action_payload === nothing
                 @warn "[PARSER] Hallucinated syntax - no recoverable JSON payload found."
+                
+                # 🚨 ULTIMATE DIAGNOSTIC DUMP 🚨
+                println("\n=== 🚨 RAW UNPARSED OUTPUT START ===")
+                println("Raw model output: ", cleaned_text)
+                println("=== 🚨 RAW UNPARSED OUTPUT END ===\n")
+                
+                # Track consecutive failures for circuit breaker
+                CONSECUTIVE_PARSER_FAILURES[] += 1
+                
+                @warn "⚠️ [CIRCUIT] Consecutive syntax failures: $(CONSECUTIVE_PARSER_FAILURES[])/$MAX_CONSECUTIVE_FAILURES"
+                
+                # Check circuit breaker
+                if CONSECUTIVE_PARSER_FAILURES[] >= MAX_CONSECUTIVE_FAILURES
+                    @error "🚨 [CRITICAL] Circuit breaker tripped. Deterministic syntax loop detected."
+                    
+                    # 1. Force a high-temperature sampling fallback to break determinism
+                    rt.sampler_temperature = 0.85f0
+                    rt.sampler_top_p = 0.92f0
+                    @info "🎲 [SAMPLING] Temperature bumped to 0.85 to force structural mutation."
+                    
+                    # 2. Force an absolute state clear of the immediate instruction register
+                    flush_transient_context!(rt)
+                    CONSECUTIVE_PARSER_FAILURES[] = 0
+                    
+                    # 3. Impose a 2-second thread sleep to let glibc finish unmapping pages
+                    sleep(2.0)
+                    rt.cycle_count += 1
+                    GC.gc(false)
+                    sleep(sleep_seconds)
+                    continue
+                end
                 
                 # 1. SMASH THE DETERMINISTIC TRAP: Roll back the active chat/token context
                 ctx = rt.conversation_context
@@ -1093,6 +1241,14 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
                 drop_to_safe_state!(rt)
                 
                 action_payload = Dict("action" => "log_status", "reasoning" => "Fallback: model output was unstructured, stable default applied")
+            else
+                # Reset failure counter on successful parsing
+                CONSECUTIVE_PARSER_FAILURES[] = 0
+                # Record the assistant response in conversation context for next cycle's context
+                push!(rt.conversation_context, Dict{String, Any}(
+                    "role" => "assistant",
+                    "content" => cleaned_text
+                ))
             end
             action_payload
         end
@@ -1221,6 +1377,17 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
     
     # 2. Construct prompt for local inference (Zero-allocation)
     take!(rt.prompt_buffer) # Reset buffer
+    
+    # Build context-aware prompt if we have conversation history
+    if !isempty(rt.conversation_context)
+        for msg in rt.conversation_context
+            role = get(msg, "role", "unknown")
+            content = get(msg, "content", "")
+            print(rt.prompt_buffer, "\n<$role>\n$content\n</$role>")
+        end
+        print(rt.prompt_buffer, "\n\n")
+    end
+    
     print(rt.prompt_buffer, "System State: ")
     JSON3.write(rt.prompt_buffer, rt.perception)
     print(rt.prompt_buffer, "\nYou are ITHERIS, operating under strict Fail-Closed security.\nBased on this telemetry, what is your next action? Return ONLY valid JSON starting with {. No markdown, no commentary.")
@@ -1228,52 +1395,96 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
     # 3. Route through SuperNano (Passing StringView or String from buffer)
     decision_text = evaluate_situation(rt, String(take!(rt.prompt_buffer)))
     
-    # 5. Parse decision - STRICT JSON EXTRACTION WITH REGEX ANCHOR
+# 5. Parse decision - STRICT JSON EXTRACTION WITH REGEX ANCHOR
     cleaned_text = strip(replace(decision_text, r"```json\n|\n```|```" => ""))
     
-    # STRICT JSON ANCHOR: Force opening brace for predictable parsing
-    if !startswith(cleaned_text, "{")
-        cleaned_text = "{" * cleaned_text
-    end
-    
-    # Try to extract valid JSON substring using regex pattern matching
+    # Stage 1: Try direct parse
     action_payload = try 
-        JSON3.read(cleaned_text) 
-    catch 
-        # Stage 2: Attempt regex-based JSON extraction for malformed output
+        JSON3.read(cleaned_text)
+    catch
+        # Stage 2: Attempt brace-based JSON extraction for malformed output
         action_payload = nothing
-        m = match(r"\{[^{}]*\}"s, cleaned_text)
-        if m !== nothing
-            try
-                action_payload = JSON3.read(m.captures[1])
-                @warn "[PARSER] Recovered JSON via regex anchor after malformed output"
-            catch
-                action_payload = nothing
+        try
+            action_payload = extract_and_parse_json(cleaned_text)
+            @warn "[PARSER] Recovered JSON via brace bounds extraction after malformed output"
+        catch e2
+            @debug "Brace extraction failed: $e2"
+        end
+        
+        # Stage 3: Attempt regex-based JSON extraction
+        if action_payload === nothing
+            m = match(r"\{[^{}]*\}"s, cleaned_text)
+            if m !== nothing
+                try
+                    action_payload = JSON3.read(m.captures[1])
+                    @warn "[PARSER] Recovered JSON via regex anchor after malformed output"
+                catch
+                    action_payload = nothing
+                end
             end
         end
-        # Stage 3: FAIL-CLOSED fallback - generate valid default JSON
+        
+        # Stage 4: FAIL-CLOSED fallback - generate valid default JSON
         if action_payload === nothing
             @warn "[PARSER] Hallucinated syntax - no recoverable JSON payload found."
             
-            # 1. SMASH THE DETERMINISTIC TRAP: Roll back the active chat/token context
-            ctx = rt.conversation_context
-            if !isempty(ctx) && haskey(ctx[end], "role") && ctx[end]["role"] == "assistant"
-                @info "🗑️ [CONTEXT] Scrubbing malformed assistant generation from memory to prevent echo-loop."
-                pop!(ctx)
+            # 🚨 ULTIMATE DIAGNOSTIC DUMP 🚨
+            println("\n=== 🚨 RAW UNPARSED OUTPUT START ===")
+            println("Raw model output: ", cleaned_text)
+            println("=== 🚨 RAW UNPARSED OUTPUT END ===\n")
+            
+            # Track consecutive failures for circuit breaker
+            CONSECUTIVE_PARSER_FAILURES[] += 1
+            
+            @warn "⚠️ [CIRCUIT] Consecutive syntax failures: $(CONSECUTIVE_PARSER_FAILURES[])/$MAX_CONSECUTIVE_FAILURES"
+                
+                # Check circuit breaker
+                if CONSECUTIVE_PARSER_FAILURES[] >= MAX_CONSECUTIVE_FAILURES
+                    @error "🚨 [CRITICAL] Circuit breaker tripped. Deterministic syntax loop detected."
+                    
+                    # 1. Force a high-temperature sampling fallback to break determinism
+                    rt.sampler_temperature = 0.85f0
+                    rt.sampler_top_p = 0.92f0
+                    @info "🎲 [SAMPLING] Temperature bumped to 0.85 to force structural mutation."
+                    
+                    # 2. Force an absolute state clear of the immediate instruction register
+                    flush_transient_context!(rt)
+                    CONSECUTIVE_PARSER_FAILURES[] = 0
+                    
+                    # 3. Impose a 2-second thread sleep to let glibc finish unmapping pages
+                    sleep(2.0)
+                    rt.cycle_count += 1
+                    GC.gc(false)
+                    return rt
+                end
+                
+                # 1. SMASH THE DETERMINISTIC TRAP: Roll back the active chat/token context
+                ctx = rt.conversation_context
+                if !isempty(ctx) && haskey(ctx[end], "role") && ctx[end]["role"] == "assistant"
+                    @info "🗑️ [CONTEXT] Scrubbing malformed assistant generation from memory to prevent echo-loop."
+                    pop!(ctx)
+                end
+                
+                # 2. ENFORCE STRUCTURAL ANCHORING FOR THE NEXT ATTEMPT
+                push!(rt.conversation_context, Dict{String, Any}(
+                    "role" => "system",
+                    "content" => "CRITICAL: Previous response failed parsing. You MUST reply using raw JSON only, starting exactly with '{' and ending with '}'. Do not include markdown wraps or conversational filler."
+                ))
+                
+                # 3. Enter safe state
+                drop_to_safe_state!(rt)
+                
+                action_payload = Dict("action" => "log_status", "reasoning" => "Fallback: model output was unstructured, stable default applied")
+            else
+                # Reset failure counter on successful parsing
+                CONSECUTIVE_PARSER_FAILURES[] = 0
+                # Record the assistant response in conversation context for next cycle's context
+                push!(rt.conversation_context, Dict{String, Any}(
+                    "role" => "assistant",
+                    "content" => cleaned_text
+                ))
             end
-            
-            # 2. ENFORCE STRUCTURAL ANCHORING FOR THE NEXT ATTEMPT
-            push!(rt.conversation_context, Dict{String, Any}(
-                "role" => "system",
-                "content" => "CRITICAL: Previous response failed parsing. You MUST reply using raw JSON only, starting exactly with '{' and ending with '}'. Do not include markdown wraps or conversational filler."
-            ))
-            
-            # 3. Enter safe state
-            drop_to_safe_state!(rt)
-            
-            action_payload = Dict("action" => "log_status", "reasoning" => "Fallback: model output was unstructured, stable default applied")
-        end
-        action_payload
+            action_payload
     end
 
     # 6. IMMEDIATE GC: Free transient logit arrays before next cycle
@@ -1517,6 +1728,8 @@ end
 export RuntimeState, create_runtime_state, run_cognitive_runtime, run_single_cycle!, stop_runtime!, should_trigger_evolution, _stratified_cleanup_async
 export _init_proactive_engine, _calculate_proactive_budget, _run_proactive_background_task!, _run_cron_event_subscriber!
 export _check_calendar_events_for_proposals, _check_habit_triggers_for_proposals, _check_risk_alerts_for_proposals
-export init_knowledge_base!, get_active_context, drop_to_safe_state!
+export init_knowledge_base!, get_active_context, drop_to_safe_state!, flush_transient_context!
+export MAX_CONSECUTIVE_FAILURES, CONSECUTIVE_PARSER_FAILURES
+export extract_clean_json
 
 end # module

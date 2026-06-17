@@ -19,12 +19,12 @@ end
 """
     SymbolicAssertion - A discrete fact derived from neural inference
 """
-struct SymbolicAssertion
-    symbol::Symbol
-    value::Bool
-    confidence::Float32
-    source::Symbol            # :neural_assertion, :human_taught, :derived
-    timestamp::DateTime
+Base.@kwdef struct SymbolicAssertion
+    symbol::Symbol = :unknown
+    value::Bool = true
+    confidence::Float32 = 0.5f0
+    source::Symbol = :neural_assertion            # :neural_assertion, :human_taught, :derived
+    timestamp::DateTime = now()
 end
 
 """

@@ -18,6 +18,10 @@ function _get_model()
     return get(ENV, "ITHERIS_LOCAL_LLM_MODEL", DEFAULT_MODEL)
 end
 
+function _get_ollama_socket()::String
+    return get(ENV, "ITHERIS_OLLAMA_SOCKET", "/run/itheris/ollama.socket")
+end
+
 function _get_ollama_url()
     return get(ENV, "ITHERIS_OLLAMA_URL", DEFAULT_OLLAMA_URL)
 end
@@ -26,7 +30,7 @@ function is_available()::Bool
     if BACKEND == "ollama"
         # SECURITY: Only check socket file, no HTTP call to prevent DNS/DNS-over-HTTPS
         # that would violate local-only policy after bootstrap grace period
-        socket_path = get(ENV, "ITHERIS_OLLAMA_SOCKET", "")
+        socket_path = _get_ollama_socket()
         if !isempty(socket_path) && isfile(socket_path)
             return true
         end

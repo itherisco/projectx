@@ -23,8 +23,15 @@ cargo test --manifest-path itheris-daemon/Cargo.toml
 cd adaptive-kernel && julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
 ```
 
+### Clean Boot Command
+```bash
+cd adaptive-kernel && julia --project=. -e 'include("src/CognitiveRuntime.jl"); CognitiveRuntime.run_cognitive_runtime(sleep_seconds=2.0)'
+```
+
 ## Recent Fixes
 
 - 2026-06-06: Fixed syntax error in OnlineLearning.jl line 2349 - unindented `rm()` call wrapped in try/catch for WAL/SHM file cleanup during database recovery
 - 2026-06-07: Fixed method overwriting error in types.jl - BrainConfig struct converted to @kwdef to support both positional and keyword constructors without precompilation conflicts
 - 2026-06-08: Fixed BrainCore parametric type error in itheris_core_v2.jl - removed {L,V,P,PR,GQ,WP} type parameters that prevented default constructor generation
+- 2026-06-17: Fixed SymbolicAssertion struct in NeuralSymbolicTranslator.jl - converted to @kwdef to support keyword argument construction for neural-symbolic integration
+- 2026-06-17: Added Circuit Breaker pattern in CognitiveRuntime.jl with brace-based JSON extraction and raw output diagnostics for autoregressive trap prevention
