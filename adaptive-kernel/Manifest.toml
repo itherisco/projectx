@@ -2,7 +2,7 @@
 
 julia_version = "1.12.6"
 manifest_format = "2.0"
-project_hash = "4ea469f36784446bea87196585bb153bcc6907ac"
+project_hash = "5a6f5da929a4ae9577acb0ddc1facc5d380c3250"
 
 [[deps.Adapt]]
 deps = ["LinearAlgebra"]
@@ -16,7 +16,7 @@ weakdeps = ["SparseArrays", "StaticArrays"]
     AdaptStaticArraysExt = "StaticArrays"
 
 [[deps.AdaptiveKernel]]
-deps = ["ArgParse", "Base64", "DBInterface", "DataFrames", "Dates", "HTTP", "JLD2", "JSON", "JSON3", "LinearAlgebra", "Logging", "NNlib", "Nettle", "Parameters", "PrecompileTools", "Preferences", "Random", "SHA", "SQLite", "Serialization", "Sockets", "Statistics", "StatsBase", "UUIDs", "Unicode", "WebSockets", "ZMQ"]
+deps = ["ArgParse", "Base64", "DBInterface", "DataFrames", "Dates", "HTTP", "JLD2", "JSON", "JSON3", "LinearAlgebra", "Logging", "NNlib", "Nettle", "Parameters", "PrecompileTools", "Preferences", "Random", "SHA", "SQLite", "Serialization", "Sockets", "Statistics", "StatsBase", "StructTypes", "UUIDs", "Unicode", "WebSockets", "ZMQ"]
 path = "."
 uuid = "48aa7c6a-e1e2-4391-8954-1d5f964a09f9"
 version = "2.0.0"
@@ -502,7 +502,8 @@ uuid = "2dfb63ee-cc39-5dd5-95bd-886bf059d720"
 version = "1.4.3"
 
 [[deps.PrecompileTools]]
-path = "/home/badra/.julia/packages/PrecompileTools/stub"
+deps = ["Preferences"]
+git-tree-sha1 = "5aa36f7049a63a1528fe8f7c3f2113413ffd4e1f"
 uuid = "aea7be01-6a6a-4083-8856-8a6e6704d82a"
 version = "1.2.1"
 

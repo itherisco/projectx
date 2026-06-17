@@ -101,7 +101,7 @@ pub mod perception; // Multimodal perception pipeline for RT-DETR and Whisper
 pub mod veto_gate; // Cryptographic Action Manifest - Trusted execution for physical devices
 
 // Re-export WardenDaemon and ipc_types for external access
-pub use ipc_server::{WardenDaemon, Identity, SecurityContext, IPCEntry};
+pub use ipc_server::{WardenDaemon, Identity, SecurityContext, IPCEntry, allocate_client_id, route_response_to_client};
 
 
 

@@ -2261,15 +2261,13 @@ function get_memory_db()::SQLite.DB
         if !needs_reset
             # Check integrity of cached connection
             try
-                # Use SQLite.execute directly for integrity check
-                # This returns the actual string values from SQLite
-                result_rows = SQLite.execute(_MEMORY_DB_REF[], "PRAGMA integrity_check;")
+                # Use DBInterface.execute for proper Query iterator with string results
+                # SQLite.execute returns Int32(100) directly, which cannot be iterated as rows
+                q = DBInterface.execute(_MEMORY_DB_REF[], "PRAGMA integrity_check;")
                 integrity_ok = false
-                for row in result_rows
-                    # row is a NamedTuple, check if any value contains "ok" string
+                for row in q
                     for v in values(row)
-                        # Handle both string and potential numeric values
-                        if v isa String && occursin("ok", lowercase(v))
+                        if v isa String && v == "ok"
                             integrity_ok = true
                             break
                         end
@@ -2347,31 +2345,27 @@ function get_memory_db()::SQLite.DB
             SQLite.execute(db, "PRAGMA journal_mode=DELETE")  # More stable than WAL
             SQLite.execute(db, "PRAGMA busy_timeout=5000")  # 5 second timeout
             
-# Check database integrity
-             integrity_ok = true
-             try
-                 # Use SQLite.execute directly for integrity check
-                 result_rows = SQLite.execute(db, "PRAGMA integrity_check;")
-                 for row in result_rows
-                     # row is a NamedTuple, get all values
-                     # SQLite returns "ok" string if integrity check passes, or error message if fails
-                     has_ok = false
-                     for v in values(row)
-                         # Handle both string and potential numeric values
-                         if v isa String && occursin("ok", lowercase(v))
-                             has_ok = true
-                         end
-                     end
-                     if !has_ok
-                         integrity_ok = false
-                         @error "Database corruption detected" detail=row
-                     end
-                     break
-                 end
-             catch e
-                 integrity_ok = false
-                 @error "Database integrity check failed" exception=e
-             end
+            # Check database integrity using DBInterface for proper string results
+            integrity_ok = false
+            try
+                # Use DBInterface.execute for proper Query iterator with string results
+                # SQLite.execute returns Int32(100), which iterates as chars '1','0','0'
+                q = DBInterface.execute(db, "PRAGMA integrity_check;")
+                for row in q
+                    for v in values(row)
+                        if v isa String && v == "ok"
+                            integrity_ok = true
+                            break
+                        end
+                    end
+                    if integrity_ok
+                        break
+                    end
+                end
+            catch e
+                integrity_ok = false
+                @error "Database integrity check failed" exception=e
+            end
             
             # Reset corruption counter on successful integrity check
             if integrity_ok

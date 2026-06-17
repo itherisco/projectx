@@ -8,6 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicBool, Ordering};
 use std::sync::Arc;
@@ -15,7 +16,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
-use tokio::sync::{broadcast, Mutex, Semaphore};
+use tokio::sync::{broadcast, Mutex, Semaphore, mpsc};
 use tokio::time::timeout;
 
 use crate::kernel::{ActionType, ItherisDaemonKernel, KernelAction, RiskLevel};
@@ -198,7 +199,52 @@ fn get_julia_bridge() -> &'static Mutex<Option<tokio::io::WriteHalf<UnixStream>>
     JULIA_BRIDGE.get_or_init(|| Mutex::new(None))
 }
 
-/// Broadcast a flattened message to all connected IPC TUIs
+// ==============================================================================
+// 2b. EXPLICIT CONNECTION TRACKING - Thread-safe registry for correlated routing
+// ==============================================================================
+
+/// Connection registry for tracking client response channels
+static CLIENT_REGISTRY: OnceLock<Mutex<HashMap<u64, mpsc::UnboundedSender<Vec<u8>>>>> = OnceLock::new();
+static CLIENT_ID_COUNTER: OnceLock<AtomicU64> = OnceLock::new();
+
+/// Get or initialize the client registry
+fn get_client_registry() -> &'static Mutex<HashMap<u64, mpsc::UnboundedSender<Vec<u8>>>> {
+    CLIENT_REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Get or initialize the client ID counter
+fn get_client_id_counter() -> &'static AtomicU64 {
+    CLIENT_ID_COUNTER.get_or_init(|| AtomicU64::new(1))
+}
+
+/// Allocate a unique client ID for connection correlation
+pub fn allocate_client_id() -> u64 {
+    get_client_id_counter().fetch_add(1, Ordering::Relaxed)
+}
+
+/// Register a client's response channel for later routing
+pub async fn register_client_response(client_id: u64, tx: mpsc::UnboundedSender<Vec<u8>>) {
+    let mut registry = get_client_registry().lock().await;
+    registry.insert(client_id, tx);
+}
+
+/// Unregister a client's response channel (cleanup on disconnect)
+pub async fn unregister_client_response(client_id: u64) {
+    let mut registry = get_client_registry().lock().await;
+    registry.remove(&client_id);
+}
+
+/// Route a binary frame back to the originating client via correlation ID
+pub async fn route_response_to_client(client_id: u64, frame_bytes: &[u8]) -> bool {
+    let registry = get_client_registry().lock().await;
+    if let Some(client_tx) = registry.get(&client_id) {
+        client_tx.send(frame_bytes.to_vec()).is_ok()
+    } else {
+        eprintln!("[IPC_SERVER][WARN] No active channel for client {}", client_id);
+        false
+    }
+}
+
 pub fn broadcast_alert(category: &str, message: &str) {
     let tx = get_ipc_broadcast();
     let flattened = serde_json::json!({
@@ -863,10 +909,15 @@ pub async fn start_ipc_server(kernel: Arc<ItherisDaemonKernel>) -> Result<(), St
 // 3. MULTIPLEXED SOCKET DAEMON (TCP Listener for external requests)
 // ==============================================================================
 
+/// Response channel for routing Julia bridge replies back to TCP clients
+type ResponseRegistry = Arc<Mutex<HashMap<u64, mpsc::UnboundedSender<Vec<u8>>>>>;
+
 /// WardenDaemon - Secure gateway and frame deserializer for multiplexed socket IPC
+/// Refactored to use explicit connection tracking via correlation IDs
 pub struct WardenDaemon {
     bind_address: String,
     running: Arc<AtomicBool>,
+    response_registry: ResponseRegistry,
 }
 
 impl WardenDaemon {
@@ -874,6 +925,7 @@ impl WardenDaemon {
         WardenDaemon {
             bind_address: addr.to_string(),
             running: Arc::new(AtomicBool::new(false)),
+            response_registry: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -882,6 +934,8 @@ impl WardenDaemon {
 
         let addr = self.bind_address.clone();
         let running = self.running.clone();
+        let registry = self.response_registry.clone();
+
         tokio::spawn(async move {
             match tokio::net::TcpListener::bind(&addr).await {
                 Ok(listener) => {
@@ -893,9 +947,9 @@ impl WardenDaemon {
                         match listener.accept().await {
                             Ok((stream, peer_addr)) => {
                                 log::info!("[WARDEN] Incoming connection multiplexed from: {}", peer_addr);
-                                let running_clone = running.clone();
+                                let registry_clone = registry.clone();
                                 tokio::spawn(async move {
-                                    if let Err(e) = Self::handle_client(stream, running_clone).await {
+                                    if let Err(e) = Self::handle_client(stream, registry_clone).await {
                                         log::error!("[WARDEN][ERROR] IPC Channel exception: {}", e);
                                     }
                                 });
@@ -920,22 +974,52 @@ impl WardenDaemon {
         log::info!("[WARDEN] Shutdown hook triggered. Resources released.");
     }
 
-    async fn handle_client(stream: tokio::net::TcpStream, running: Arc<AtomicBool>) -> std::io::Result<()> {
+    /// Handle individual TCP client connections with isolated read/write loops
+    async fn handle_client(
+        stream: tokio::net::TcpStream,
+        registry: ResponseRegistry,
+    ) -> std::io::Result<()> {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-        let mut buffer = [0u8; std::mem::size_of::<IPCEntry>()];
-        let mut stream = stream;
+        // 1. Allocate unique client ID for correlation
+        let client_id = allocate_client_id();
+        let (tx, mut rx) = mpsc::unbounded_channel::<Vec<u8>>();
 
-        loop {
-            if !running.load(Ordering::SeqCst) {
-                break;
+        // Register client with the global registry
+        {
+            let mut reg = registry.lock().await;
+            reg.insert(client_id, tx);
+        }
+        log::info!("[WARDEN] Ephemeral client session tracking activated: ID {}", client_id);
+
+        // 2. Split the stream into dedicated read and write halves
+        let (mut reader, writer) = stream.into_split();
+
+        // 3. Writer task: Route responses back to this specific client
+        // Clone registry before spawn to avoid move issues
+        let registry_for_cleanup = registry.clone();
+        tokio::spawn(async move {
+            let mut writer = writer;
+            while let Some(response_bytes) = rx.recv().await {
+                if writer.write_all(&response_bytes).await.is_err() {
+                    break; // Connection broken
+                }
             }
+            // Cleanup registry upon disconnect
+            let mut reg = registry_for_cleanup.lock().await;
+            reg.remove(&client_id);
+            log::info!("[WARDEN] Cleaned up registry entries for client ID {}", client_id);
+        });
 
-            match stream.read_exact(&mut buffer).await {
+        // 4. Reader loop: Process incoming IPCEntry frames
+        // Clone registry for reader loop
+        let mut buffer = [0u8; std::mem::size_of::<IPCEntry>()];
+        loop {
+            match reader.read_exact(&mut buffer).await {
                 Ok(_) => {
                     let ipc_frame: IPCEntry = unsafe { std::ptr::read_unaligned(buffer.as_ptr() as *const IPCEntry) };
 
-                    // Extract identity token from payload (bytes 140-172 per IPCEntry offset layout)
+                    // Extract identity token from payload (bytes 0-31)
                     let auth_token = String::from_utf8_lossy(&ipc_frame.payload[0..32])
                         .trim_matches(char::from(0))
                         .to_string();
@@ -951,18 +1035,29 @@ impl WardenDaemon {
                             let response_bytes = unsafe {
                                 std::slice::from_raw_parts(&response as *const IPCEntry as *const u8, std::mem::size_of::<IPCEntry>())
                             };
-                            stream.write_all(response_bytes).await?;
+                            // Send to self via channel - the writer task will handle it
+                            let reg = registry.lock().await;
+                            if let Some(ref client_tx) = reg.get(&client_id) {
+                                let _ = client_tx.send(response_bytes.to_vec());
+                            }
                             continue;
                         }
                         log::info!("[WARDEN][AUTH] Recon request verified for identity: {:?}", context.identity);
                     }
 
+                    // For all other requests, create response and route back via channel
+                    // Note: entry_type is PRESERVED to maintain message semantics
                     let mut response = ipc_frame;
                     response.flags = 0x01;
                     let response_bytes = unsafe {
                         std::slice::from_raw_parts(&response as *const IPCEntry as *const u8, std::mem::size_of::<IPCEntry>())
                     };
-                    stream.write_all(response_bytes).await?;
+                    
+                    // Route response back through the registry to this client
+                    let reg = registry.lock().await;
+                    if let Some(ref client_tx) = reg.get(&client_id) {
+                        let _ = client_tx.send(response_bytes.to_vec());
+                    }
                 }
                 Err(ref e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
                     log::info!("[WARDEN] Client disconnected from multiplexed stream.");
@@ -1041,5 +1136,35 @@ mod tests {
         std::env::remove_var("JARVIS_EVENT_LOG_KEY");
         let ctx = SecurityContext::authenticate("invalid_token");
         assert_eq!(ctx.identity, Identity::Anonymous);
+    }
+
+    #[test]
+    fn test_client_id_allocation() {
+        let id1 = allocate_client_id();
+        let id2 = allocate_client_id();
+        assert_ne!(id1, id2);
+        assert!(id2 > id1);
+    }
+
+    #[tokio::test]
+    async fn test_client_registry_flow() {
+        let client_id = allocate_client_id();
+        let (tx, mut rx) = mpsc::unbounded_channel::<Vec<u8>>();
+        
+        // Register client
+        register_client_response(client_id, tx).await;
+        
+        // Send test data
+        let test_data = vec![0x42; 100];
+        let result = route_response_to_client(client_id, &test_data).await;
+        assert!(result);
+        
+        // Verify it was received
+        let received = rx.recv().await.unwrap();
+        assert_eq!(received.len(), 100);
+        assert_eq!(received[0], 0x42);
+        
+        // Cleanup
+        unregister_client_response(client_id).await;
     }
 }

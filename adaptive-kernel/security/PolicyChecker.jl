@@ -14,8 +14,12 @@ include(joinpath(@__DIR__, "..", "kernel", "kernel_interface.jl"))
 using .KernelInterface
 
 # Import SocketConnector for Warden communication (optional)
-include(joinpath(@__DIR__, "..", "kernel", "ipc", "SocketConnector.jl"))
-using .SocketConnector
+# NOTE: SocketConnector is loaded by run.jl before this module, so we use it directly from Main
+try
+    using .SocketConnector
+catch
+    @debug "[PolicyChecker] SocketConnector not available - continuing without Warden integration"
+end
 
 # Import logging
 include(joinpath(@__DIR__, "..", "src", "Logging.jl"))
@@ -572,5 +576,6 @@ Simple boolean check for action allowance.
 function is_action_allowed(intent::String; context::Dict=Dict())::Bool
     result = check_policy(intent; context=context)
     return result.allowed
+end
 
-end  # module PolicyChecker
+end # module PolicyChecker

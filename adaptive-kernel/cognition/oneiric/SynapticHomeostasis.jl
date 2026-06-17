@@ -13,7 +13,7 @@ using Parameters
 
 # Import CanonicalTypes - unified type system for neuro-symbolic bridge
 include(joinpath(@__DIR__, "..", "..", "cognition", "Types", "CanonicalTypes.jl"))
-using ..CanonicalTypes
+using .CanonicalTypes
 
 # ============================================================================
 # EXPORTS

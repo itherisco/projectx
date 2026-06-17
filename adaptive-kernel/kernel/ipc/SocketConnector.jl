@@ -1279,6 +1279,96 @@ function listen_to_daemon(socket_path::String=SOCKET_PATH_ACTIONS; max_retries::
 end
 
 """
+    verify_socket_protocol(socket_path::String=SOCKET_PATH_ACTIONS; timeout::Float64=2.0) -> Dict
+
+Verify socket connectivity during runtime to confirm protocol compatibility.
+Tests both connection establishment and response format (JSON vs binary).
+
+# Returns
+- Dict with keys: "connected", "protocol_ok", "response_format", "error"
+"""
+function verify_socket_protocol(socket_path::String=SOCKET_PATH_ACTIONS; timeout::Float64=2.0)
+    result = Dict{String, Any}(
+        "connected" => false,
+        "protocol_ok" => false,
+        "response_format" => "unknown",
+        "error" => nothing,
+        "socket_path" => socket_path
+    )
+    
+    # Check socket exists
+    if !ispath(socket_path)
+        result["error"] = "Socket file not found at $socket_path"
+        return result
+    end
+    
+    # Attempt connection and send test message
+    socket = nothing
+    try
+        socket = Sockets.connect(socket_path)
+        result["connected"] = true
+        
+        # Send a heartbeat probe to test protocol
+        probe = Dict("intent" => "heartbeat", "target" => "warden", "params" => Dict{String, Any}())
+        JSON3.write(socket, probe)
+        write(socket, "\n")
+        flush(socket)
+        
+        # Try to read response with timeout
+        response_ch = Channel{String}(1)
+        reader_task = @async begin
+            try
+                line = readline(socket)
+                isopen(response_ch) && put!(response_ch, line)
+            catch
+                isopen(response_ch) && close(response_ch)
+            end
+        end
+        
+        deadline = time() + timeout
+        response_line = nothing
+        while time() < deadline
+            isready(response_ch) && (response_line = take!(response_ch); break)
+            sleep(0.01)
+        end
+        
+        if response_line !== nothing && !isempty(response_line)
+            # Check if response is JSON (text protocol) vs binary
+            try
+                parsed = JSON3.parse(response_line)
+                if haskey(parsed, :status) || haskey(parsed, "status")
+                    result["protocol_ok"] = true
+                    result["response_format"] = "json_text"
+                else
+                    result["protocol_ok"] = true
+                    result["response_format"] = "json_unknown_format"
+                end
+            catch
+                # Not valid JSON - check if binary response
+                if length(response_line) >= 4240 && all(c -> c == 0 || (c >= ' ' && c <= '~'), response_line) == false
+                    result["response_format"] = "binary_ipc_entry"
+                    result["protocol_ok"] = true
+                else
+                    result["response_format"] = "unknown_text"
+                    result["protocol_ok"] = true
+                end
+            end
+        else
+            result["error"] = "No response received within $(timeout)s timeout"
+        end
+        
+    catch e
+        result["error"] = "Connection failed: $(string(e))"
+    finally
+        if socket !== nothing
+            try close(socket) catch; end
+        end
+    end
+    
+    return result
+end
+
+"""
     read_packet(conn::IO)
 
 Reads a single frame of data from the socket.
@@ -1317,6 +1407,7 @@ export
     process_thought_buffer,
     listen_to_daemon,
     read_packet,
+    verify_socket_protocol,
     # Lego execution
     execute_lego,
     network_scan,

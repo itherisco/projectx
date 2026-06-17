@@ -139,7 +139,7 @@ Enables live telemetry comparison with primary inference.
 """
 function init_shadow_engine_if_enabled()
     # Checkpoints are at project root level, not adaptive-kernel level
-    checkpoint_path = joinpath(@__DIR__, "..", "assets", "checkpoints", "v1_0_0_stable")
+    checkpoint_path = joinpath(SCRIPT_DIR, "..", "assets", "checkpoints", "v1_0_0_stable")
     checkpoint_path = abspath(checkpoint_path)
     
     if isdir(checkpoint_path) && isfile(joinpath(checkpoint_path, "best_brain.json"))
@@ -193,7 +193,10 @@ ENV["JULIA_OFFLINE"] = "true"
 # Activate project environment FIRST before loading any packages
 using Pkg
 # Activate local project (which has complete dependencies including PrecompileTools)
-Pkg.activate(".")
+# Use script directory to ensure correct project activation regardless of cwd
+# Resolve symlinks to get actual script directory (ItherisCore.jl is a symlink to adaptive-kernel/run.jl)
+script_dir = abspath(dirname(realpath(@__FILE__)))
+Pkg.activate(script_dir)
 @info "Activated local project environment"
 
 # Skip Pkg.instantiate() in offline mode to prevent network calls
@@ -253,10 +256,11 @@ function verify_environment()
     end
 
     # 2. Critical Module Verification
-    # Define paths relative to the current script location
+    # Resolve symlinks to get actual script directory (ItherisCore.jl is a symlink to adaptive-kernel/run.jl)
+    script_dir = abspath(dirname(realpath(@__FILE__)))
     critical_modules = Dict(
-        "PolicyChecker" => joinpath(@__DIR__, "security", "PolicyChecker.jl"),
-        "SocketConnector" => joinpath(@__DIR__, "kernel", "ipc", "SocketConnector.jl")
+        "PolicyChecker" => joinpath(script_dir, "security", "PolicyChecker.jl"),
+        "SocketConnector" => joinpath(script_dir, "kernel", "ipc", "SocketConnector.jl")
     )
 
     for (name, path) in critical_modules
@@ -360,10 +364,15 @@ end
 
 
 # 3. Resilient Module Loader with Enhanced Diagnostics
+# Resolve symlinks to get actual script directory (ItherisCore.jl is a symlink to adaptive-kernel/run.jl)
+const SCRIPT_DIR = abspath(dirname(realpath(@__FILE__)))
+
 function safe_include(module_name::String, path::String)
     try
-        @info "[SYSTEM] Loading module: $module_name from $path"
-        include(path)
+        # Resolve path relative to script directory for symlink compatibility
+        full_path = isabspath(path) ? path : joinpath(SCRIPT_DIR, path)
+        @info "[SYSTEM] Loading module: $module_name from $full_path"
+        include(full_path)
         @info "[SYSTEM] Successfully loaded: $module_name"
         return true
     catch e
@@ -451,7 +460,7 @@ safe_include("PersistenceLayer", "persistence/PersistenceLayer.jl")
 using .PersistenceLayer
 
 # Include integration functions
-include(joinpath(@__DIR__, "persistence", "persistence_integration.jl"))
+include(joinpath(SCRIPT_DIR, "persistence", "persistence_integration.jl"))
 
 # End pre-flight check
 
