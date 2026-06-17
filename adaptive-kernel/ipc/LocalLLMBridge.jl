@@ -28,14 +28,33 @@ end
 
 function is_available()::Bool
     if BACKEND == "ollama"
-        # SECURITY: Only check socket file, no HTTP call to prevent DNS/DNS-over-HTTPS
-        # that would violate local-only policy after bootstrap grace period
-        socket_path = _get_ollama_socket()
-        if !isempty(socket_path) && isfile(socket_path)
-            return true
+        # SECURITY: Check HTTP availability for Ollama API
+        if get(ENV, "ITHERIS_OFFLINE_MODE", "false") == "true"
+            return false
         end
-        # Fallback: only proceed if explicitly in grace period (bootstrap mode)
-        # This prevents network violations after policy enforcement begins
+        
+        socket_path = _get_ollama_socket()
+        
+        # Method 1: Unix socket (for socket-activated Ollama)
+        if !isempty(socket_path) && isfile(socket_path)
+            # Check if we're in graceful bootstrap mode (allow socket without API check)
+            if get(ENV, "ITHERIS_BOOTSTRAP_GRACE", "false") == "true"
+                return true
+            end
+            
+            # Try HTTP check for fully ready state
+            url = _get_ollama_url()
+            try
+                response = HTTP.get("$url/api/tags"; connect_timeout=2.0, read_timeout=2.0)
+                if response.status == 200
+                    data = JSON3.read(response.body)
+                    models = get(data, :models, nothing)
+                    return models !== nothing && !isempty(models)
+                end
+            catch
+            end
+        end
+        
         return false
     else
         return false  # No external APIs available

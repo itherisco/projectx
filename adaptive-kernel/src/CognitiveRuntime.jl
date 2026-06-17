@@ -1,10 +1,11 @@
 module CognitiveRuntime
-  
+   
 using Dates
 using Serialization
 using Random
 using JSON3
 using JSON
+using Statistics
 
 include("../kernel/Kernel.jl")
 using .Kernel
@@ -17,6 +18,9 @@ using .Brain
 
 include("../kernel/ipc/SocketConnector.jl")
 using .SocketConnector
+
+include("../ipc/LocalLLMBridge.jl")
+using .LocalLLMBridge
 
 # Include SuperNano for local inference - optional (requires NNlib)
 const _has_supernano_runtime = try
@@ -449,23 +453,32 @@ function _load_nlp_weights!(params, config::SuperNanoConfig)
     
     try
         nlp_data = JSON.parsefile(nlp_weights_path)
-        # The entity_embeddings provide a 128-dim embedding space
-        # We can use them to bias the LM head (32k vocab x 256 embed)
         entity_embeddings = get(nlp_data, "entity_embeddings", [])
         if !isempty(entity_embeddings)
-            # Create a bias matrix from entity embeddings
-            # Scale to match lm_head dimensions (vocab_size x embed_dim)
-            embed_dim = config.embed_dim
-            vocab_size = config.vocab_size
+            embed_dim = config.embed_dim  # 256
+            vocab_size = config.vocab_size  # 32000
+            entity_dim = length(entity_embeddings[1])  # 128
             
-            # Initialize bias from first entity embedding
-            # This gives the model a head start on vocabulary mapping
+            # Create bias vector by averaging and projecting entity embeddings
+            # Entity embeddings are (n_entities, entity_dim), we need (embed_dim,)
             bias_vec = zeros(Float32, embed_dim)
-            for (i, emb) in enumerate(entity_embeddings)
-                if length(emb) >= embed_dim
-                    for j in 1:embed_dim
-                        bias_vec[j] += Float32(emb[j]) * 0.01f0
-                    end
+            
+            # Average all entity embeddings and project via stride pooling
+            entity_matrix = reduce(hcat, [Float32.(e) for e in entity_embeddings])  # (entity_dim, n_entities)
+            entity_mean = vec(mean(entity_matrix, dims=2))  # (entity_dim,)
+            
+            # Project 128-dim to 256-dim with amplified bias (~0.0015 init * 5 = 0.0075)
+            # This creates meaningful logit differences for vocabulary mapping
+            for i in 1:min(entity_dim, embed_dim)
+                bias_vec[i] = entity_mean[i] * 0.15f0  # Amplified bias
+            end
+            for i in entity_dim+1:embed_dim
+                # Mirror-negative pattern for remaining dims
+                src_idx = i - entity_dim
+                if src_idx <= entity_dim
+                    bias_vec[i] = -entity_mean[src_idx] * 0.15f0
+                else
+                    bias_vec[i] = rand(Float32) * 0.05f0 .- 0.025f0
                 end
             end
             
@@ -473,6 +486,9 @@ function _load_nlp_weights!(params, config::SuperNanoConfig)
             # bias_vec is (embed_dim,), lm_head is (vocab_size, embed_dim)
             # We need to add bias_vec to each row of lm_head
             bias_matrix = repeat(bias_vec, 1, vocab_size)'  # (vocab_size, embed_dim)
+            
+            @info "[SUPERNANO] Loading NLP entity bias: $(length(entity_embeddings)) entities, $(entity_dim) dims → $(embed_dim) dims"
+            
             params = (
                 embed = params.embed,
                 blocks = params.blocks,
@@ -481,7 +497,8 @@ function _load_nlp_weights!(params, config::SuperNanoConfig)
                 rope_cos = params.rope_cos,
                 rope_sin = params.rope_sin,
             )
-            @info "[SUPERNANO] Loaded NLP entity bias into LM head ($(length(entity_embeddings)) entities)"
+            
+            @info "[SUPERNANO] LM head bias applied. Logit range check: min=$(minimum(params.lm_head)), max=$(maximum(params.lm_head))"
         end
     catch e
         @warn "[SUPERNANO] Failed to load NLP weights: $e"
@@ -610,7 +627,23 @@ end
 # =============================================================================
 
 function evaluate_situation(state::RuntimeState, context_prompt::String)::String
-    @info "🔍 [REASONING] Executing offline local inference..."
+    # Hybrid Bridge Strategy: Try Ollama first, fall back to SuperNano
+    
+    # Check Ollama availability
+    if LocalLLMBridge.is_available()
+        @info "🔍 [REASONING] Using Ollama backend for inference..."
+        try
+            response = LocalLLMBridge.query(context_prompt; max_tokens=256, temperature=0.7)
+            if !startswith(response, "LLM unavailable")
+                @info "✅ [REASONING] Ollama inference complete."
+                return response
+            end
+        catch e
+            @warn "[REASONING] Ollama failed, falling back to SuperNano" error=string(e)
+        end
+    end
+    
+    @info "🔍 [REASONING] Executing local SuperNano inference..."
 
     # Force Julia's Garbage Collector to run before heavy math to protect your RAM
     GC.gc()
@@ -1256,6 +1289,21 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
         # 5. IMMEDIATE GC: Free transient logit arrays before next cycle
         GC.gc(true)
 
+        # 🛡️ Type-safety guard: Ensure action_payload is a Dict before indexing
+        if !(action_payload isa Dict{String, Any} || action_payload isa JSON3.Object)
+            @error "🚨 Downstream received $(typeof(action_payload)) instead of executable payload Dict. Raw value: $(action_payload)"
+            CONSECUTIVE_PARSER_FAILURES[] += 1
+            push!(rt.conversation_context, Dict{String, Any}(
+                "role" => "system",
+                "content" => "CRITICAL: Previous response was not valid JSON structure (got $(typeof(action_payload))). You MUST reply using raw JSON object with 'action' key, starting exactly with '{' and ending with '}'."
+            ))
+            drop_to_safe_state!(rt)
+            rt.cycle_count += 1
+            GC.gc(false)
+            sleep(sleep_seconds)
+            continue
+        end
+
         # 3. CRITICAL: Actually cross the bridge and invoke the Warden
         if action_payload["action"] != "log_status"
             # Ensure ItherisBridge is loaded and call the Unix socket
@@ -1485,17 +1533,31 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
                 ))
             end
             action_payload
-    end
+        end
 
-    # 6. IMMEDIATE GC: Free transient logit arrays before next cycle
-    GC.gc(true)
+        # 6. IMMEDIATE GC: Free transient logit arrays before next cycle
+        GC.gc(true)
 
-    # 3. CRITICAL: Actually cross the bridge and invoke the Warden
-    if action_payload["action"] != "log_status"
-        # Ensure ItherisBridge is loaded and call the Unix socket
-        ItherisBridge.call_warden(action_payload["action"], action_payload)
-    end
-    action_payload["requested_by"] = "julia_brain"
+        # 🛡️ Type-safety guard: Ensure action_payload is a Dict before indexing
+        if !(action_payload isa Dict{String, Any} || action_payload isa JSON3.Object)
+            @error "🚨 Downstream received $(typeof(action_payload)) instead of executable payload Dict. Raw value: $(action_payload)"
+            CONSECUTIVE_PARSER_FAILURES[] += 1
+            push!(rt.conversation_context, Dict{String, Any}(
+                "role" => "system",
+                "content" => "CRITICAL: Previous response was not valid JSON structure (got $(typeof(action_payload))). You MUST reply using raw JSON object with 'action' key, starting exactly with '{' and ending with '}'."
+            ))
+            drop_to_safe_state!(rt)
+            rt.cycle_count += 1
+            GC.gc(false)
+            return rt
+        end
+
+        # 3. CRITICAL: Actually cross the bridge and invoke the Warden
+        if action_payload["action"] != "log_status"
+            # Ensure ItherisBridge is loaded and call the Unix socket
+            ItherisBridge.call_warden(action_payload["action"], action_payload)
+        end
+        action_payload["requested_by"] = "julia_brain"
     
     # 5. METACOGNITIVE VETO CHECK - Evaluate before sending to Warden
     gate_result = _evaluate_metacognitive_veto(rt, action_payload)
