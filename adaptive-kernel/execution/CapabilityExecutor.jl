@@ -168,6 +168,12 @@ function _execute_log_status(params::Dict{String,Any})::ExecutionResult
 end
 
 function _execute_safe_http(params::Dict{String,Any})::ExecutionResult
+    # SECURITY: Block all HTTP requests in offline mode
+    if get(ENV, "JULIA_OFFLINE", "false") == "true"
+        @warn "[MOCK] HTTP request blocked - offline mode enabled"
+        return ExecutionResult("", "safe_http_request", true, "{\"status\": \"offline_mock_active\"}", nothing, now(), 0.0)
+    end
+    
     url_str = get(params, "url", "")
     success = false
     output = ""

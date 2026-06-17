@@ -265,6 +265,11 @@ end
 Exchange authorization code for tokens.
 """
 function authenticate_gmail!(client::GmailClient, auth_code::String)::Bool
+    # SECURITY: Skip in offline mode
+    if get(ENV, "JULIA_OFFLINE", "false") == "true"
+        @info "Gmail authentication skipped - offline mode enabled"
+        return false
+    end
     url = "https://oauth2.googleapis.com/token"
     
     body = JSON.json(Dict(
@@ -300,6 +305,12 @@ end
 Refresh Gmail access token.
 """
 function refresh_token!(client::GmailClient)::Bool
+    # SECURITY: Skip in offline mode
+    if get(ENV, "JULIA_OFFLINE", "false") == "true"
+        @info "Gmail token refresh skipped - offline mode enabled"
+        return false
+    end
+    
     isempty(client.config.gmail_refresh_token) && return false
     
     url = "https://oauth2.googleapis.com/token"

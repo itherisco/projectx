@@ -120,6 +120,9 @@ mutable struct RuntimeState
     hardware_profile::Any
     kv_cache::Any
 
+    # --- CONVERSATION CONTEXT TRACKING ---
+    conversation_context::Vector{Dict{String, Any}}
+
     # --- PROACTIVE ENGINE STATE ---
     proactive_engine::Union{Proactive.ProactiveEngine.ProactiveEngineState, Nothing}
     proactive_pattern_detector::Union{Proactive.PatternDetectorState, Nothing}
@@ -134,6 +137,25 @@ end
 _state_dir() = get(ENV, "ITHERIS_STATE_DIR", DEFAULT_STATE_DIR)
 _kernel_state_file() = joinpath(_state_dir(), "kernel_state.enc")
 _brain_buffer_file() = joinpath(_state_dir(), "brain_experience.bin")
+
+# Context management for autoregressive trap prevention
+function get_active_context(rt::RuntimeState)::Vector{Dict{String, Any}}
+    return rt.conversation_context
+end
+
+function drop_to_safe_state!(rt::RuntimeState)
+    # Reset generation context to prevent echo-loop
+    if rt.kv_cache !== nothing
+        try
+            empty!(rt.kv_cache.k)
+            empty!(rt.kv_cache.v)
+        catch
+        end
+    end
+    # Increment fallback counter for telemetry
+    rt.fallback_cycles += 1
+    return nothing
+end
 
 function _ensure_state_dir()
     mkpath(_state_dir())
@@ -470,6 +492,7 @@ function _boot_runtime()::RuntimeState
         nothing,  # tokenizer
         hw_profile,  # hardware_profile
         nothing,  # kv_cache
+        Dict{String, Any}[],  # conversation_context
         Proactive.ProactiveEngine.ProactiveEngineState(Proactive.ProactiveEngine.EngineConfig()),  # proactive_engine
         Proactive.PatternDetectorState(),  # proactive_pattern_detector
         SymbolicKnowledgeBase(),  # symbolic knowledge base
@@ -1021,23 +1044,61 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
         take!(rt.prompt_buffer) # Reset buffer
         print(rt.prompt_buffer, "System State: ")
         JSON3.write(rt.prompt_buffer, rt.perception)
-        print(rt.prompt_buffer, "\nYou are ITHERIS, operating under strict Fail-Closed security.\nBased on this telemetry, what is your next action? Return only JSON.")
+        print(rt.prompt_buffer, "\nYou are ITHERIS, operating under strict Fail-Closed security.\nBased on this telemetry, what is your next action? Return ONLY valid JSON starting with {. No markdown, no commentary.")
 
         # 3. Route through SuperNano (Passing String from buffer)
         decision_text = evaluate_situation(rt, String(take!(rt.prompt_buffer)))
 
-        # 4. Parse decision
-        # 1. Clean the LLM text to strip out markdown formatting
-        cleaned_text = replace(decision_text, r"```json\n|\n```|```" => "")
-        cleaned_text = strip(cleaned_text)
-
-        # 2. Parse the JSON safely
+        # 4. Parse decision - STRICT JSON EXTRACTION WITH REGEX ANCHOR
+        cleaned_text = strip(replace(decision_text, r"```json\n|\n```|```" => ""))
+        
+        # STRICT JSON ANCHOR: Force opening brace for predictable parsing
+        if !startswith(cleaned_text, "{")
+            cleaned_text = "{" * cleaned_text
+        end
+        
+        # Try to extract valid JSON substring using regex pattern matching
         action_payload = try 
             JSON3.read(cleaned_text) 
         catch 
-            println("WARNING: LLM hallucinated syntax. Dropping to safe state.")
-            Dict("action" => "log_status", "reasoning" => "Failed to parse decision") 
+            # Stage 2: Attempt regex-based JSON extraction for malformed output
+            action_payload = nothing
+            m = match(r"\{[^{}]*\}"s, cleaned_text)
+            if m !== nothing
+                try
+                    action_payload = JSON3.read(m.captures[1])
+                    @warn "[PARSER] Recovered JSON via regex anchor after malformed output"
+                catch
+                    action_payload = nothing
+                end
+            end
+            # Stage 3: FAIL-CLOSED fallback - generate valid default JSON
+            if action_payload === nothing
+                @warn "[PARSER] Hallucinated syntax - no recoverable JSON payload found."
+                
+                # 1. SMASH THE DETERMINISTIC TRAP: Roll back the active chat/token context
+                ctx = rt.conversation_context
+                if !isempty(ctx) && haskey(ctx[end], "role") && ctx[end]["role"] == "assistant"
+                    @info "🗑️ [CONTEXT] Scrubbing malformed assistant generation from memory to prevent echo-loop."
+                    pop!(ctx)
+                end
+                
+                # 2. ENFORCE STRUCTURAL ANCHORING FOR THE NEXT ATTEMPT
+                push!(rt.conversation_context, Dict{String, Any}(
+                    "role" => "system",
+                    "content" => "CRITICAL: Previous response failed parsing. You MUST reply using raw JSON only, starting exactly with '{' and ending with '}'. Do not include markdown wraps or conversational filler."
+                ))
+                
+                # 3. Enter safe state
+                drop_to_safe_state!(rt)
+                
+                action_payload = Dict("action" => "log_status", "reasoning" => "Fallback: model output was unstructured, stable default applied")
+            end
+            action_payload
         end
+
+        # 5. IMMEDIATE GC: Free transient logit arrays before next cycle
+        GC.gc(true)
 
         # 3. CRITICAL: Actually cross the bridge and invoke the Warden
         if action_payload["action"] != "log_status"
@@ -1162,23 +1223,61 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
     take!(rt.prompt_buffer) # Reset buffer
     print(rt.prompt_buffer, "System State: ")
     JSON3.write(rt.prompt_buffer, rt.perception)
-    print(rt.prompt_buffer, "\nYou are ITHERIS, operating under strict Fail-Closed security.\nBased on this telemetry, what is your next action? Return only JSON.")
+    print(rt.prompt_buffer, "\nYou are ITHERIS, operating under strict Fail-Closed security.\nBased on this telemetry, what is your next action? Return ONLY valid JSON starting with {. No markdown, no commentary.")
     
     # 3. Route through SuperNano (Passing StringView or String from buffer)
     decision_text = evaluate_situation(rt, String(take!(rt.prompt_buffer)))
     
-    # 4. Parse decision
-    # 1. Clean the LLM text to strip out markdown formatting
-    cleaned_text = replace(decision_text, r"```json\n|\n```|```" => "")
-    cleaned_text = strip(cleaned_text)
-
-    # 2. Parse the JSON safely
+    # 5. Parse decision - STRICT JSON EXTRACTION WITH REGEX ANCHOR
+    cleaned_text = strip(replace(decision_text, r"```json\n|\n```|```" => ""))
+    
+    # STRICT JSON ANCHOR: Force opening brace for predictable parsing
+    if !startswith(cleaned_text, "{")
+        cleaned_text = "{" * cleaned_text
+    end
+    
+    # Try to extract valid JSON substring using regex pattern matching
     action_payload = try 
         JSON3.read(cleaned_text) 
     catch 
-        println("WARNING: LLM hallucinated syntax. Dropping to safe state.")
-        Dict("action" => "log_status", "reasoning" => "Failed to parse decision") 
+        # Stage 2: Attempt regex-based JSON extraction for malformed output
+        action_payload = nothing
+        m = match(r"\{[^{}]*\}"s, cleaned_text)
+        if m !== nothing
+            try
+                action_payload = JSON3.read(m.captures[1])
+                @warn "[PARSER] Recovered JSON via regex anchor after malformed output"
+            catch
+                action_payload = nothing
+            end
+        end
+        # Stage 3: FAIL-CLOSED fallback - generate valid default JSON
+        if action_payload === nothing
+            @warn "[PARSER] Hallucinated syntax - no recoverable JSON payload found."
+            
+            # 1. SMASH THE DETERMINISTIC TRAP: Roll back the active chat/token context
+            ctx = rt.conversation_context
+            if !isempty(ctx) && haskey(ctx[end], "role") && ctx[end]["role"] == "assistant"
+                @info "🗑️ [CONTEXT] Scrubbing malformed assistant generation from memory to prevent echo-loop."
+                pop!(ctx)
+            end
+            
+            # 2. ENFORCE STRUCTURAL ANCHORING FOR THE NEXT ATTEMPT
+            push!(rt.conversation_context, Dict{String, Any}(
+                "role" => "system",
+                "content" => "CRITICAL: Previous response failed parsing. You MUST reply using raw JSON only, starting exactly with '{' and ending with '}'. Do not include markdown wraps or conversational filler."
+            ))
+            
+            # 3. Enter safe state
+            drop_to_safe_state!(rt)
+            
+            action_payload = Dict("action" => "log_status", "reasoning" => "Fallback: model output was unstructured, stable default applied")
+        end
+        action_payload
     end
+
+    # 6. IMMEDIATE GC: Free transient logit arrays before next cycle
+    GC.gc(true)
 
     # 3. CRITICAL: Actually cross the bridge and invoke the Warden
     if action_payload["action"] != "log_status"
@@ -1290,6 +1389,11 @@ function _stratified_cleanup_async(rt::RuntimeState)
         try
             db = SQLiteMemory.init_memory_db()
             compressed = MemoryCompaction.trigger_stratified_compaction!(db)
+            if compressed == 0
+                @info "♻️ [METABOLISM] No semantic targets. Forcing hard runtime sweep..."
+                GC.gc(true)
+                ccall(:malloc_trim, Cint, (Cint,), 0)
+            end
             @info "[STRATIFIED] Async compaction complete: $compressed memories compressed"
         catch e
             @error "[STRATIFIED] Compaction failed" error=e
@@ -1413,6 +1517,6 @@ end
 export RuntimeState, create_runtime_state, run_cognitive_runtime, run_single_cycle!, stop_runtime!, should_trigger_evolution, _stratified_cleanup_async
 export _init_proactive_engine, _calculate_proactive_budget, _run_proactive_background_task!, _run_cron_event_subscriber!
 export _check_calendar_events_for_proposals, _check_habit_triggers_for_proposals, _check_risk_alerts_for_proposals
-export init_knowledge_base!
+export init_knowledge_base!, get_active_context, drop_to_safe_state!
 
 end # module

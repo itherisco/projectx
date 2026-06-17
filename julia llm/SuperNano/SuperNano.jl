@@ -374,23 +374,18 @@ function _gqa_attention(x::AbstractArray, ps_attn, config::SuperNanoConfig,
     k = ps_attn.k * reshape(copy(x), d, S*B)  # (h_kv*head_dim, S*B)
     v = ps_attn.v * reshape(copy(x), d, S*B)  # (h_kv*head_dim, S*B)
     
-    @debug "After projection: Q min=$(minimum(q)), max=$(maximum(q))"
-    
-    # Reshape to heads
-    q = reshape(q, head_dim, h, S, B)           # (head_dim, h, S, B)
-    k = reshape(k, head_dim, h_kv, S, B)        # (head_dim, h_kv, S, B)
-    v = reshape(v, head_dim, h_kv, S, B)
-    
-    # Apply RoPE to Q and K (using non-mutating version)
-    for pos in 1:S
-        old_q = sum(abs2, q[:, :, pos, :])
-        old_k = sum(abs2, k[:, :, pos, :])
-        q[:, :, pos, :] = _apply_rope(q[:, :, pos, :], rope_cos, rope_sin, cache_offset + pos)
-        k[:, :, pos, :] = _apply_rope(k[:, :, pos, :], rope_cos, rope_sin, cache_offset + pos)
-        new_q = sum(abs2, q[:, :, pos, :])
-        new_k = sum(abs2, k[:, :, pos, :])
-        @debug "RoPE pos=$pos: Q norm $(old_q)->$(new_q), K norm $(old_k)->$(new_k)"
-    end
+@debug "After projection: Q min=$(minimum(q)), max=$(maximum(q))"
+
+        # Reshape to heads
+        q = reshape(q, head_dim, h, S, B)           # (head_dim, h, S, B)
+        k = reshape(k, head_dim, h_kv, S, B)        # (head_dim, h_kv, S, B)
+        v = reshape(v, head_dim, h_kv, S, B)
+
+        # Apply RoPE to Q and K (using non-mutating version)
+        for pos in 1:S
+            q[:, :, pos, :] = _apply_rope(q[:, :, pos, :], rope_cos, rope_sin, cache_offset + pos)
+            k[:, :, pos, :] = _apply_rope(k[:, :, pos, :], rope_cos, rope_sin, cache_offset + pos)
+        end
     
     # If using KV cache for autoregressive decoding
     if kv_cache !== nothing && cache_offset > 0
@@ -414,17 +409,14 @@ function _gqa_attention(x::AbstractArray, ps_attn, config::SuperNanoConfig,
     scale = Float32(1 / sqrt(head_dim))
     scores = batched_mul(batched_adjoint(k), q) .* scale  # (S, S, h*B)
     
-    # Diagnostic: Check score distribution
-    @debug "Attention scores: min=$(minimum(scores)), max=$(maximum(scores)), mean=$(mean(scores))"
-    
-    # Causal mask
-    if cache_offset == 0
-        mask = _causal_mask(S)
-        scores = scores .+ mask
-    end
-    
-    attn_weights = softmax(scores, dims=1)
+attn_weights = softmax(scores, dims=1)
     out = batched_mul(v, attn_weights)  # (head_dim, S, h*B)
+
+    # Diagnostic: Check attention scores (suppressed - anomaly only)
+    scores_min, scores_max = minimum(scores), maximum(scores)
+    if scores_min < -10.0 || scores_max > 10.0
+        @warn "Attention scores anomaly: min=$scores_min, max=$scores_max"
+    end
     
     # Reshape back: (head_dim, S, h*B) -> (d, S, B)
     out = reshape(out, head_dim, h, S, B)
@@ -533,14 +525,14 @@ function forward(token_ids::AbstractMatrix{<:Integer}, ps, config::SuperNanoConf
     # Embedding lookup: (vocab_size, d)' * onehot -> (d, S, B)
     x = copy(reshape(ps.embed[:, vec(token_ids)], d, S, B))  # Copy to prevent weight mutation
     
-    @debug "After embedding: min=$(minimum(x)), max=$(maximum(x))"
-    
-    # Transformer blocks with optional KV caching
-    # RoPE frequencies are extracted from the hoisted parameter set once per forward pass
-    x = foldl((acc, blk) -> _transformer_block(acc, blk, config, ps.rope_cos, ps.rope_sin, kv_cache, cache_offset),
-              ps.blocks; init=x)
-    
-    @debug "After transformer blocks: min=$(minimum(x)), max=$(maximum(x))"
+@debug "After embedding: min=$(minimum(x)), max=$(maximum(x))"
+
+        # Transformer blocks with optional KV caching (RoPE applied inside)
+        # RoPE frequencies are extracted from the hoisted parameter set once per forward pass
+        x = foldl((acc, blk) -> _transformer_block(acc, blk, config, ps.rope_cos, ps.rope_sin, kv_cache, cache_offset),
+                ps.blocks; init=x)
+     
+        @debug "After transformer blocks: min=$(minimum(x)), max=$(maximum(x))"
     
     # Final norm and LM head
     x_normed = _rms_norm(x, ps.norm_final)
@@ -556,13 +548,17 @@ function forward(token_ids::AbstractMatrix{<:Integer}, ps, config::SuperNanoConf
     
     @debug "After LM head: min=$(minimum(logits)), max=$(maximum(logits))"
     
-    # NaN/Inf diagnostic probe
+    # NaN/Inf diagnostic probe (Noise Suppression: Only warn on anomalies)
+    min_logit = minimum(logits)
+    max_logit = maximum(logits)
     if any(isnan, logits)
         @error "💥 CRITICAL: NaNs detected in logits!"
     elseif any(isinf, logits)
         @error "💥 CRITICAL: Infinities detected in logits!"
+    elseif min_logit < -5.0 || max_logit > 5.0
+        @warn "⚠️ [ANOMALY] Logits drifting dangerously! Min: $min_logit, Max: $max_logit"
     else
-        @info "📊 Numerical Sanity: Logits clean. Min: $(minimum(logits)), Max: $(maximum(logits))"
+        @debug "Numerical Sanity clean."
     end
     
     return logits
@@ -642,9 +638,12 @@ function generate_cached(ps, config::SuperNanoConfig, prompt_tokens::Vector{Int}
         probs = softmax(next_logits)
         probs_vec = Vector(probs)
         
-        # Diagnostic: Check probability distribution
-        @debug "Prob distribution: min=$(minimum(probs_vec)), max=$(maximum(probs_vec)), sum=$(sum(probs_vec))"
-        @debug "Top 10 tokens: $(sort(collect(enumerate(probs_vec)), by=x->x[2], rev=true)[1:min(10, end)])"
+        # Diagnostic: Check probability distribution (Suppressed to debug - too noisy per token)
+        # Top 10 tokens logged only on anomaly
+        probs_sum = sum(probs_vec)
+        if probs_sum < 0.5 || probs_sum > 1.5
+            @warn "Prob sum anomaly: min=$(minimum(probs_vec)), max=$(maximum(probs_vec)), sum=$probs_sum"
+        end
         
         # Replace any NaN/Inf with uniform distribution fallback
         if any(isnan.(probs_vec)) || any(isinf.(probs_vec))

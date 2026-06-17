@@ -2667,6 +2667,35 @@ fn main() -> Result<(), String> {
 }
 
 async fn async_main() -> Result<(), String> {
+    // ===========================================================================
+    // Phase 0: Environment Configuration Loading
+    // ===========================================================================
+    // Load .env file BEFORE any other initialization for secure boot
+    if let Err(e) = dotenvy::dotenv() {
+        if e.not_found() {
+            info!("[BOOT] .env file not found - using environment variables only");
+        } else {
+            warn!("[BOOT] Failed to load .env file: {}", e);
+        }
+    }
+    
+    // Validate critical security secrets
+    let log_key = match std::env::var("JARVIS_EVENT_LOG_KEY") {
+        Ok(key) if !key.is_empty() => key,
+        Ok(_) => {
+            error!("[CRITICAL] JARVIS_EVENT_LOG_KEY is empty - secure boot aborted");
+            return Err("JARVIS_EVENT_LOG_KEY must be set for secure boot authorization".to_string());
+        }
+        Err(_) => {
+            info!("[BOOT] JARVIS_EVENT_LOG_KEY not set - using development defaults");
+            String::new()
+        }
+    };
+    
+    if !log_key.is_empty() {
+        info!("[BOOT] Security matrix loaded - Warden initialization ready");
+    }
+
     let cli = Cli::parse();
 
     if let Some(Commands::Recovery { reason }) = cli.command {

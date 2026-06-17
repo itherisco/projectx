@@ -240,7 +240,7 @@ impl Default for FlowConfig {
 /// Flow Integrity Gate - Kernel-side token issuer
 pub struct FlowIntegrityGate {
     /// HMAC secret (kernel-only, never exposed)
-    secret_key: Option<[u8; 32]>,
+    pub secret_key: Option<[u8; 32]>,
     /// Active tokens (not yet used or expired)
     active_tokens: HashMap<String, FlowToken>,
     /// Used tokens (for replay protection)
@@ -265,9 +265,39 @@ pub struct FlowStats {
 
 impl FlowIntegrityGate {
     /// Create new flow integrity gate
+    ///
+    /// Loads the secret key from JARVIS_FLOW_INTEGRITY_SECRET environment variable
+    /// for cryptographic parity with Julia Brain. Falls back to random key with warning.
     pub fn new() -> Self {
+        // Initialize with secret key from JARVIS_FLOW_INTEGRITY_SECRET environment variable
+        // for cryptographic parity with Julia Brain
+        let binding_key = if let Ok(secret) = std::env::var("JARVIS_FLOW_INTEGRITY_SECRET") {
+            if secret.len() >= 32 {
+                // Try hex decode first
+                let mut key = [0u8; 32];
+                let hex_bytes = hex::decode(&secret).unwrap_or_else(|_| {
+                    // If not hex, use raw bytes
+                    secret.as_bytes().to_vec()
+                });
+                for (i, &b) in hex_bytes.iter().enumerate().take(32) {
+                    key[i] = b;
+                }
+                key
+            } else {
+                log::warn!("[SECURITY] JARVIS_FLOW_INTEGRITY_SECRET too short ({} bytes), using random key", secret.len());
+                let mut key = [0u8; 32];
+                getrandom::getrandom(&mut key).expect("CSPRNG failure");
+                key
+            }
+        } else {
+            log::warn!("[SECURITY] JARVIS_FLOW_INTEGRITY_SECRET not set - using random key (will break IPC crypto parity!)");
+            let mut key = [0u8; 32];
+            getrandom::getrandom(&mut key).expect("CSPRNG failure");
+            key
+        };
+
         Self {
-            secret_key: None,
+            secret_key: Some(binding_key),
             active_tokens: HashMap::new(),
             used_tokens: HashSet::new(),
             config: FlowConfig::default(),

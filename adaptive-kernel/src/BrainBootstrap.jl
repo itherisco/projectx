@@ -34,6 +34,12 @@ import HTTP
 import UUIDs
 import ZMQ
 
+# Include and import HTTPInterceptor for air-gap mode
+include(joinpath(@__DIR__, "HTTPInterceptor.jl"))
+using .HTTPInterceptor
+
+# Re-export HTTP for convenience (already imported at top level)
+
 # Re-export DateTime for convenience
 export DateTime
 
@@ -1010,6 +1016,19 @@ function __init__()
     println("  Platform: $(_config.platform)")
     println("  Socket: $(_config.warden_socket_path)")
     println("  SHM: $(_config.warden_shm_path)")
+    
+    # Install HTTP interceptor if in offline mode (catches unprotected egress in Vision, VoiceIO, etc.)
+    # Must save original HTTP functions BEFORE installing interceptor to avoid recursion
+    if HTTPInterceptor.is_offline_mode()
+        # Save original HTTP functions to the HTTP module's namespace
+        # These are captured before any override methods are injected
+        Core.eval(HTTP, quote
+            const ORIGINAL_HTTP_REQUEST = $HTTP.request
+        end)
+        
+        # Now install the interceptor
+        HTTPInterceptor.install_interceptor()
+    end
 end
 
 end  # module

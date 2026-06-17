@@ -87,9 +87,19 @@ end
 # WEATHER API
 # ============================================================================
 
+"""
+     get_current_weather(config::ExternalAPIConfig, city::String;
+                             lat::Union{Float64,Nothing}=nothing,
+                             lon::Union{Float64,Nothing}=nothing)::Dict{String,Any}
+"""
 function get_current_weather(config::ExternalAPIConfig, city::String;
-                            lat::Union{Float64,Nothing}=nothing,
-                            lon::Union{Float64,Nothing}=nothing)::Dict{String,Any}
+                             lat::Union{Float64,Nothing}=nothing,
+                             lon::Union{Float64,Nothing}=nothing)::Dict{String,Any}
+    # SECURITY: Block in offline mode
+    if get(ENV, "JULIA_OFFLINE", "false") == "true"
+        @warn "[MOCK] Weather request blocked - offline mode enabled"
+        return Dict("error" => "offline_mock_active")
+    end
     
     if config.weather_provider == openweathermap
         return weather_openweathermap(config, city; lat=lat, lon=lon, endpoint="weather")
@@ -237,12 +247,25 @@ end
 # NEWS API
 # ============================================================================
 
+"""
+     get_top_headlines(config::ExternalAPIConfig;
+                           country::String="us",
+                           category::Union{String,Nothing}=nothing,
+                           sources::Vector{String}=String[],
+                           query::String="",
+                           page_size::Int=20)::Vector{Dict{String,Any}}
+"""
 function get_top_headlines(config::ExternalAPIConfig;
-                          country::String="us",
-                          category::Union{String,Nothing}=nothing,
-                          sources::Vector{String}=String[],
-                          query::String="",
-                          page_size::Int=20)::Vector{Dict{String,Any}}
+                           country::String="us",
+                           category::Union{String,Nothing}=nothing,
+                           sources::Vector{String}=String[],
+                           query::String="",
+                           page_size::Int=20)::Vector{Dict{String,Any}}
+    # SECURITY: Block in offline mode
+    if get(ENV, "JULIA_OFFLINE", "false") == "true"
+        @warn "[MOCK] News request blocked - offline mode enabled"
+        return Dict{String,Any}[Dict("error" => "offline_mock_active")]
+    end
     
     if config.news_provider == newsapi
         return news_newsapi(config; country=country, category=category, 
@@ -370,7 +393,16 @@ end
 # STOCKS API
 # ============================================================================
 
+"""
+     get_stock_quote(config::ExternalAPIConfig, symbol::String)::Dict{String,Any}
+"""
 function get_stock_quote(config::ExternalAPIConfig, symbol::String)::Dict{String,Any}
+    # SECURITY: Block in offline mode
+    if get(ENV, "JULIA_OFFLINE", "false") == "true"
+        @warn "[MOCK] Stock request blocked - offline mode enabled"
+        return Dict("error" => "offline_mock_active")
+    end
+    
     if config.stock_provider == alphavantage
         return stock_alphavantage(config, symbol; function_type="GLOBAL_QUOTE")
     else
@@ -454,7 +486,16 @@ end
 # WIKIPEDIA API
 # ============================================================================
 
+"""
+     search_wikipedia(query::String; language::String="en", limit::Int=10)::Vector{Dict{String,Any}}
+"""
 function search_wikipedia(query::String; language::String="en", limit::Int=10)::Vector{Dict{String,Any}}
+    # SECURITY: Block in offline mode
+    if get(ENV, "JULIA_OFFLINE", "false") == "true"
+        @warn "[MOCK] Wikipedia request blocked - offline mode enabled"
+        return Dict{String,Any}[Dict("error" => "offline_mock_active")]
+    end
+    
     url = "https://$(language).wikipedia.org/w/api.php?action=query&list=search&srsearch=$(HTTP.escapeuri(query))&srlimit=$(limit)&format=json"
     
     try

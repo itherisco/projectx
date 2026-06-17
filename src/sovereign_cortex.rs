@@ -5,6 +5,7 @@
 
 use llama_cpp::{LlamaModel, LlamaParams, SessionParams};
 use llama_cpp::standard_sampler::StandardSampler;
+use std::cmp::min;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
@@ -67,26 +68,33 @@ impl SovereignCortex {
             .advance_context(context_prompt)
             .map_err(|e| format!("Failed to advance context: {}", e))?;
 
-        let mut sampler = StandardSampler::default();
         // Use config value for max_tokens, with fallback to default
         let max_tokens = std::env::var("ITHERIS_MAX_TOKENS")
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(128);
+
+        // Get available tokens for generation (remaining context size)
+        let available_tokens = model.train_len().saturating_sub(session.context_size());
+        let tokens_to_generate = min(max_tokens, available_tokens);
+
+        // Use start_completing_with to generate tokens with the sampler
+        let completions = session
+            .start_completing_with(StandardSampler::default(), tokens_to_generate)
+            .map_err(|e| format!("Failed to start completion: {}", e))?;
+
+        let eos_token = model.eos();
         let mut response = String::new();
 
-        // Token generation loop
-        for _ in 0..max_tokens {
-            let token = session
-                .next_token(&mut sampler)
-                .map_err(|e| format!("Failed to get next token: {}", e))?;
-
+        // Iterate over the CompletionHandle to get generated tokens
+        for token in completions {
             // Break if the model signals completion
-            if token.is_eog() {
+            if token == eos_token {
                 break;
             }
 
-            let piece = session.token_to_piece(token);
+            // Convert the token to its text string representation via the MODEL
+            let piece = model.token_to_piece(token);
             response.push_str(&piece);
         }
 
@@ -155,9 +163,9 @@ mod tests {
         assert!(!cortex.is_ready());
     }
 
-    #[test]
-    fn test_async_wrapper() {
+    #[tokio::test]
+    async fn test_async_wrapper() {
         let async_cortex = AsyncSovereignCortex::new("/tmp/test-model.gguf");
-        assert!(!async_cortex.is_ready());
+        assert!(!async_cortex.is_ready().await);
     }
 }

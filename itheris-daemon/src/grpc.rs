@@ -118,23 +118,21 @@ pub struct FlowTokenVerifier {
 
 impl FlowTokenVerifier {
     /// Create a new FlowTokenVerifier
+    ///
+    /// The FlowIntegrityGate is initialized with the secret key from
+    /// JARVIS_FLOW_INTEGRITY_SECRET environment variable for cryptographic parity.
     pub fn new() -> Self {
-        let mut flow_gate = FlowIntegrityGate::new();
+        // FlowIntegrityGate::new() now loads the key from JARVIS_FLOW_INTEGRITY_SECRET
+        let flow_gate = FlowIntegrityGate::new();
 
-        // Initialize with a secret key (in production, this would come from secure config)
-        // For now, we generate a random key
-        let mut binding_key = [0u8; 32];
-        use aes_gcm::aead::OsRng;
-        use rand_core::RngCore;
-        OsRng.fill_bytes(&mut binding_key);
-
-        flow_gate.initialize(&binding_key);
+        // Get the binding key from the gate (for HMAC verification in check_token)
+        let binding_key = flow_gate.secret_key;
 
         Self {
             flow_gate: Arc::new(RwLock::new(flow_gate)),
             timestamp_tolerance_secs: 300, // 5 minutes
             seen_token_ids: Arc::new(RwLock::new(std::collections::HashSet::new())),
-            binding_key: Some(binding_key),
+            binding_key,
         }
     }
 

@@ -345,7 +345,14 @@ impl Orchestrator {
         let entry_path = Path::new(&self.project_path).join(&manifest.claw.entry);
 
         let mut cmd = Command::new("julia");
-        cmd.args(["--project=.", entry_path.to_str().unwrap()])
+        let heap_hint = format!("{}M", manifest.claw.max_ram_mb.saturating_sub(100).max(128));
+        cmd.arg("--startup-file=no")
+            .arg("--compile=min")
+            .arg("-t")
+            .arg("1")
+            .arg(format!("--heap-size-hint={}", heap_hint))
+            .arg("--project=.".to_string())
+            .arg(entry_path.to_str().unwrap())
             .arg(format!("--claw={}", manifest.claw.id))
             .arg(format!("--token={}", token_json))
             .arg(format!("--task={}", task_json))
