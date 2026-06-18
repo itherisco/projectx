@@ -2,6 +2,7 @@ module ItherisBridge
 
 using JSON3
 using Dates
+using ZMQ
 
 # Import SocketConnector from parent
 include(joinpath(@__DIR__, "..", "kernel", "ipc", "SocketConnector.jl"))

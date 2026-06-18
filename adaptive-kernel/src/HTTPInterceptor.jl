@@ -4,7 +4,15 @@
 
 module HTTPInterceptor
 
-using HTTP
+# HTTP is optional - may not be available in offline mode without MbedTLS
+const _has_http = try
+    using HTTP
+    true
+catch
+    @warn "[HTTPInterceptor] HTTP package not available - network interception disabled"
+    false
+end
+
 using Sockets
 
 """
@@ -30,13 +38,19 @@ function http_guard(url)
 end
 
 """
-    mock_response() -> HTTP.Response
+    mock_response() -> Dict
 
-Return a mock HTTP response for blocked requests.
+Return a mock response for blocked requests when HTTP is unavailable.
 """
 function mock_response()
-    return HTTP.Response(200, ["Content-Type" => "application/json"],
-                        "{\"status\":\"offline_mock_active\",\"msg\":\"Air-gap active\"}")
+    if _has_http
+        return HTTP.Response(200, ["Content-Type" => "application/json"],
+                            "{\"status\":\"offline_mock_active\",\"msg\":\"Air-gap active\"}")
+    else
+        # Return a simple dict when HTTP is not available
+        return Dict("status" => 200, "headers" => ["Content-Type" => "application/json"],
+                  "body" => "{\"status\":\"offline_mock_active\",\"msg\":\"Air-gap active\"}")
+    end
 end
 
 """
@@ -46,30 +60,48 @@ This is used as a workaround to avoid recursion when calling localhost URLs.
 Since we override HTTP.request, calling it would cause infinite recursion.
 """
 function _local_request(method::String, url_str::String; kwargs...)
-    # Parse URL
-    parsed = HTTP.URI(url_str)
-    host = if contains(url_str, "localhost")
-        "127.0.0.1"  # Use 127.0.0.1 for socket connection
+    # Parse URL manually without HTTP.URI dependency
+    scheme_end = findfirst("://", url_str)
+    if scheme_end === nothing
+        scheme = "http"
+        rest = url_str
     else
-        string(parsed.host)
+        scheme = url_str[1:first(scheme_end)-1]
+        rest = url_str[first(scheme_end)+3:end]
     end
-    # Port is SubString{String} - convert to Int, default to 80/443
-    port_str = parsed.port
-    port = if !isempty(port_str)
-        parse(Int, port_str)
+    
+    # Split host and path
+    path_idx = findfirst('/', rest)
+    if path_idx === nothing
+        host_port = rest
+        path = "/"
     else
-        string(parsed.scheme) == "https" ? 443 : 80
+        host_port = rest[1:first(path_idx)-1]
+        path = rest[first(path_idx):end]
+    end
+    
+    # Split port if present
+    port_idx = findfirst(':', host_port)
+    if port_idx === nothing
+        host = host_port
+        port = scheme == "https" ? 443 : 80
+    else
+        host = host_port[1:first(port_idx)-1]
+        port = parse(Int, host_port[first(port_idx)+1:end])
+    end
+    
+    # Convert localhost to 127.0.0.1
+    if host == "localhost"
+        host = "127.0.0.1"
     end
     
     # Connect and make request
     io = Sockets.connect(host, port)
-    path = parsed.path
-    path = isempty(path) ? "/" : path
     
     # Build HTTP request
     request_line = "$method $path HTTP/1.1\r\n"
     write(io, request_line)
-    write(io, "Host: $(parsed.host)\r\n")
+    write(io, "Host: $host_port\r\n")
     
     # Add custom headers
     if haskey(kwargs, :headers)
@@ -88,9 +120,6 @@ function _local_request(method::String, url_str::String; kwargs...)
             write(io, "Content-Length: $(length(body))\r\n")
         end
     end
-    
-    # Add timeout
-    timeout = get(kwargs, :connect_timeout, 30.0)
     
     write(io, "Connection: close\r\n")
     write(io, "\r\n")
@@ -112,7 +141,7 @@ function _local_request(method::String, url_str::String; kwargs...)
     response_data = read(io, String)
     close(io)
     
-    # Parse response into HTTP.Response
+    # Parse response into HTTP.Response or simple dict
     lines = split(response_data, "\r\n")
     status_line = lines[1]
     status_match = match(r"HTTP/1\.[01] (\d+)", status_line)
@@ -123,19 +152,23 @@ function _local_request(method::String, url_str::String; kwargs...)
     body_start_idx = body_start !== nothing ? first(body_start) + 4 : length(response_data) + 1
     body_content = response_data[nextind(response_data, body_start_idx):end]
     
-    # Extract headers
-    headers = Pair{String,String}[]
-    for line in lines[2:end]
-        if isempty(line) || occursin(":", line) === false
-            break
+    if _has_http
+        # Extract headers
+        headers = Pair{String,String}[]
+        for line in lines[2:end]
+            if isempty(line) || occursin(":", line) === false
+                break
+            end
+            parts = split(line, ":", limit=2)
+            if length(parts) == 2
+                push!(headers, strip(parts[1]) => strip(parts[2]))
+            end
         end
-        parts = split(line, ":", limit=2)
-        if length(parts) == 2
-            push!(headers, strip(parts[1]) => strip(parts[2]))
-        end
+        return HTTP.Response(status, headers, body_content)
+    else
+        # Return a simple dict when HTTP is not available
+        return Dict("status" => status, "headers" => Dict{String,String}(), "body" => body_content)
     end
-    
-    return HTTP.Response(status, headers, body_content)
 end
 
 """
@@ -150,12 +183,16 @@ function install_interceptor!()
         return false
     end
     
+    if !_has_http
+        println("[HTTPInterceptor] HTTP package not available - cannot install interceptor (MbedTLS_jll may be missing)")
+        return false
+    end
+    
     @info "[SECURITY] HTTPInterceptor: Installing global HTTP guards for air-gap mode"
     
     guard = http_guard
     mock_func = mock_response
     uri_type = HTTP.URI
-    resp_type = HTTP.Response
     local_request = _local_request
     
     # Inject override methods into HTTP module

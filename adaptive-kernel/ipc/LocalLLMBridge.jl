@@ -29,7 +29,8 @@ end
 function is_available()::Bool
     if BACKEND == "ollama"
         # SECURITY: Check HTTP availability for Ollama API
-        if get(ENV, "ITHERIS_OFFLINE_MODE", "false") == "true"
+        # Check both JULIA_OFFLINE (primary) and ITHERIS_OFFLINE_MODE (legacy)
+        if get(ENV, "JULIA_OFFLINE", "false") == "true" || get(ENV, "ITHERIS_OFFLINE_MODE", "false") == "true"
             return false
         end
         

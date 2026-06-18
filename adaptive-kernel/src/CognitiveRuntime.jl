@@ -19,6 +19,10 @@ using .Brain
 include("../kernel/ipc/SocketConnector.jl")
 using .SocketConnector
 
+# Include ItherisBridge for Warden communication (required for call_warden in cognitive loop)
+include(joinpath(@__DIR__, "..", "ipc", "ItherisBridge.jl"))
+using .ItherisBridge
+
 include("../ipc/LocalLLMBridge.jl")
 using .LocalLLMBridge
 
