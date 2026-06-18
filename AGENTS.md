@@ -35,3 +35,5 @@ cd adaptive-kernel && julia --project=. -e 'include("src/CognitiveRuntime.jl"); 
 - 2026-06-08: Fixed BrainCore parametric type error in itheris_core_v2.jl - removed {L,V,P,PR,GQ,WP} type parameters that prevented default constructor generation
 - 2026-06-17: Fixed SymbolicAssertion struct in NeuralSymbolicTranslator.jl - converted to @kwdef to support keyword argument construction for neural-symbolic integration
 - 2026-06-17: Added Circuit Breaker pattern in CognitiveRuntime.jl with brace-based JSON extraction and raw output diagnostics for autoregressive trap prevention
+- 2026-06-17: Resolved package dependency issues - ran Pkg.instantiate() and cleaned stale cache directories, all AdaptiveKernel tests passing
+- 2026-06-18: Fixed PrecompileTools source file error - corrected UUID typo in Project.toml (aea7ce01→aea7be01), cleaned corrupted precompile caches in ~/.julia/compiled/v1.10/

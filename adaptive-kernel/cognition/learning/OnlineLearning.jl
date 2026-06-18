@@ -2370,28 +2370,48 @@ function get_memory_db()::SQLite.DB
             # Reset corruption counter on successful integrity check
             if integrity_ok
                 global _CONSECUTIVE_CORRUPTION_COUNT[] = 0
+                
+                # Create table if it doesn't exist
+                SQLite.execute(db, """
+                    CREATE TABLE IF NOT EXISTS action_logs (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+                        action_type TEXT,
+                        target TEXT,
+                        success INTEGER,
+                        result_summary TEXT
+                    )
+                """)
+                
+                # Create index for faster queries
+                SQLite.execute(db, """
+                    CREATE INDEX IF NOT EXISTS idx_action_type 
+                    ON action_logs(action_type, success, timestamp DESC)
+                """)
+                
+                _MEMORY_DB_REF[] = db
+            else
+                # SECOND integrity check failed (NEW connection is corrupt)
+                global _CONSECUTIVE_CORRUPTION_COUNT[] += 1
+                
+                # Close the corrupt NEW connection we just created
+                try
+                    SQLite.close(db)
+                catch e
+                    @warn "Failed to close corrupted database connection" exception=e
+                end
+                
+                # Check if we've exceeded max consecutive corruptions
+                if _CONSECUTIVE_CORRUPTION_COUNT[] >= MAX_CONSECUTIVE_CORRUPTIONS
+                    @error "Too many consecutive corruptions ($(_CONSECUTIVE_CORRUPTION_COUNT[])). Stopping automatic recovery to prevent data loss."
+                    error("Persistent database corruption detected - check filesystem health (disk space, hardware, permissions)")
+                else
+                    # Throw error so callers can retry (they have retry logic in log_outcome, etc.)
+                    error("Database integrity check failed")
+                end
             end
-            
-            # Create table if it doesn't exist
-            SQLite.execute(db, """
-                CREATE TABLE IF NOT EXISTS action_logs (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
-                    action_type TEXT,
-                    target TEXT,
-                    success INTEGER,
-                    result_summary TEXT
-                )
-            """)
-            
-            # Create index for faster queries
-            SQLite.execute(db, """
-                CREATE INDEX IF NOT EXISTS idx_action_type 
-                ON action_logs(action_type, success, timestamp DESC)
-            """)
-            
-            _MEMORY_DB_REF[] = db
         end
+        # If we get here, integrity check passed and db was cached - return it
         return _MEMORY_DB_REF[]::SQLite.DB
     end
 end

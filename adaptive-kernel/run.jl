@@ -21,6 +21,10 @@ ENV["JULIA_LOAD_PATH"] = "@:@stdlib:@v#.#"
 ENV["JULIA_PKG_TOKEN"] = ""  # Disable package registry token prompts
 ENV["JULIA_PYTHONCALL_OFFLINE"] = "true"  # If PyCall is used, force offline mode
 
+# Add deps directory to LOAD_PATH for compatibility stubs (PrecompileTools, etc.)
+const DEPS_DIR = abspath(joinpath(@__DIR__, "..", "deps"))
+push!(LOAD_PATH, DEPS_DIR)
+
 # 4. Air-gap mode for HuggingFace/tokenizers - prevent any network lookup
 ENV["HF_HUB_OFFLINE"] = "1"
 ENV["TRANSFORMERS_OFFLINE"] = "1"
@@ -202,7 +206,7 @@ Pkg.activate(script_dir)
 # Skip Pkg.instantiate() in offline mode to prevent network calls
 @info "[Offline Mode] Skipping Pkg.instantiate() - network disabled"
 
-# Load PrecompileTools early - required by Parsers/JSON3 cached dependencies
+# Load PrecompileTools early - required by Parsers/JSON3 cached dependencies (non-fatal if missing)
 const HAS_PRECOMPILE_TOOLS = try
     using PrecompileTools
     @info "PrecompileTools loaded successfully"
