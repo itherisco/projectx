@@ -649,8 +649,8 @@ function evaluate_situation(state::RuntimeState, context_prompt::String)::String
     
     @info "🔍 [REASONING] Executing local SuperNano inference..."
 
-    # Force Julia's Garbage Collector to run before heavy math to protect your RAM
-    GC.gc()
+    # Metabolic: Redundant GC removed. Stratified GC handles cleanup during cycle transitions.
+    # GC.gc()
 
     try
         # Execute the prompt entirely within the local CPU/RAM constraints
