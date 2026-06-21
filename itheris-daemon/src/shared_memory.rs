@@ -850,8 +850,11 @@ impl FFI_IPC_Message {
 }
 
 /// Initialize shared memory (C ABI)
+///
+/// # Safety
+/// This function initializes shared memory and maps it into the process.
 #[no_mangle]
-pub extern "C" fn shm_init() -> i32 {
+pub unsafe extern "C" fn shm_init() -> i32 {
     let ipc = create_shared_memory_ipc();
     match ipc.initialize() {
         Ok(()) => 0,
@@ -860,16 +863,23 @@ pub extern "C" fn shm_init() -> i32 {
 }
 
 /// Check if shared memory is initialized (C ABI)
+///
+/// # Safety
+/// This function checks if shared memory is initialized.
 #[no_mangle]
-pub extern "C" fn shm_is_initialized() -> i32 {
+pub unsafe extern "C" fn shm_is_initialized() -> i32 {
     // This would need a static to track initialization
     // For now, return 0 to indicate not initialized
     0
 }
 
 /// Send message to kernel (C ABI)
+///
+/// # Safety
+/// This function dereferences a raw pointer to a payload byte array.
+/// The caller must ensure `payload` is valid for `payload_size` bytes.
 #[no_mangle]
-pub extern "C" fn shm_send_to_kernel(msg_type: u8, payload: *const u8, payload_size: usize) -> i32 {
+pub unsafe extern "C" fn shm_send_to_kernel(msg_type: u8, payload: *const u8, payload_size: usize) -> i32 {
     // Validate inputs
     if payload.is_null() || payload_size > MAX_PAYLOAD_SIZE {
         return -1;
@@ -897,8 +907,12 @@ pub extern "C" fn shm_send_to_kernel(msg_type: u8, payload: *const u8, payload_s
 }
 
 /// Receive message from kernel (C ABI)
+///
+/// # Safety
+/// This function writes to raw pointers provided by the caller.
+/// The caller must ensure `_msg_type`, `_payload`, and `_actual_size` are valid.
 #[no_mangle]
-pub extern "C" fn shm_recv_from_kernel(
+pub unsafe extern "C" fn shm_recv_from_kernel(
     _msg_type: *mut u8,
     _payload: *mut u8,
     _max_payload_size: usize,
@@ -911,8 +925,12 @@ pub extern "C" fn shm_recv_from_kernel(
 
 /// Send claw result notification to Julia via shared memory ring buffer
 /// Called after Claw execution completes successfully
+///
+/// # Safety
+/// This function dereferences a raw pointer to a C string.
+/// The caller must ensure `result_json` is a valid, null-terminated C string.
 #[no_mangle]
-pub extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_char) -> i32 {
+pub unsafe extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_char) -> i32 {
     use std::ffi::CStr;
 
     if result_json.is_null() {
