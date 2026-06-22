@@ -745,44 +745,40 @@ impl ItherisDaemon {
     /// Check available system memory before spawning Julia brain
     /// Returns Ok(()) if sufficient memory is available, Err with reason otherwise
     async fn check_spawn_memory_availability(&self) -> Result<(), String> {
-        match tokio::fs::read_to_string("/proc/meminfo").await {
-            Ok(meminfo) => {
-                let mem_available = meminfo
-                    .lines()
-                    .find(|line| line.starts_with("MemAvailable:"))
-                    .and_then(|line| line.split_whitespace().nth(1))
-                    .and_then(|s| s.parse::<u64>().ok())
-                    .unwrap_or(0);
+        // Optimization: Standardized on MemoryMonitor (GLOBAL_SYSTEM) to eliminate redundant /proc/meminfo parsing.
+        if let Some(mem_available) = hardware::memory::MemoryMonitor::get_free_memory_kb() {
+            let (_mem_total, usage_percent) = {
+                let mut sys = itheris::GLOBAL_SYSTEM.lock();
+                sys.refresh_memory();
+                let total = sys.total_memory() / 1024;
+                let usage = if total > 0 {
+                    100.0 - (mem_available as f64 / total as f64 * 100.0)
+                } else {
+                    0.0
+                };
+                (total, usage)
+            };
 
-                let mem_total = meminfo
-                    .lines()
-                    .find(|line| line.starts_with("MemTotal:"))
-                    .and_then(|line| line.split_whitespace().nth(1))
-                    .and_then(|s| s.parse::<u64>().ok())
-                    .unwrap_or(1);
-
-                let usage_percent = 100.0 - (mem_available as f64 / mem_total as f64 * 100.0);
-
-                // Critical: Less than 256MB available - abort spawn to prevent OOM
-                if mem_available < Self::MIN_SPAWN_MEMORY_KB {
-                    return Err(format!(
-                        "Insufficient memory: {} KB available, need {} KB minimum (system at {:.1}% usage)",
-                        mem_available, Self::MIN_SPAWN_MEMORY_KB, usage_percent
-                    ));
-                }
-
-                // Warning: 500MB or less - use reduced heap size
-                if mem_available <= 500 * 1024 {
-                    warn!(
-                        "⚠️ Low memory warning: {:.1}% usage ({:.1} MB available) - using conservative heap",
-                        usage_percent,
-                        mem_available as f64 / 1024.0
-                    );
-                }
-
-                Ok(())
+            // Critical: Less than 256MB available - abort spawn to prevent OOM
+            if mem_available < Self::MIN_SPAWN_MEMORY_KB {
+                return Err(format!(
+                    "Insufficient memory: {} KB available, need {} KB minimum (system at {:.1}% usage)",
+                    mem_available, Self::MIN_SPAWN_MEMORY_KB, usage_percent
+                ));
             }
-            Err(e) => Err(format!("Failed to read memory info: {}", e)),
+
+            // Warning: 500MB or less - use reduced heap size
+            if mem_available <= 500 * 1024 {
+                warn!(
+                    "⚠️ Low memory warning: {:.1}% usage ({:.1} MB available) - using conservative heap",
+                    usage_percent,
+                    mem_available as f64 / 1024.0
+                );
+            }
+
+            Ok(())
+        } else {
+            Err("Failed to retrieve memory info via MemoryMonitor".to_string())
         }
     }
     /// GUARANTEED SINGLETON: Uses global CORTEX_SPAWN_LOCK to prevent race conditions
@@ -1163,51 +1159,43 @@ impl ItherisDaemon {
         let warden_monitor =
             WardenMonitor::new(self.kernel.clone(), self.compaction_circuit_breaker.clone());
 
-        match tokio::fs::read_to_string("/proc/meminfo").await {
-            Ok(meminfo) => {
-                let mem_total = meminfo
-                    .lines()
-                    .find(|line| line.starts_with("MemTotal:"))
-                    .and_then(|line| line.split_whitespace().nth(1))
-                    .and_then(|s| s.parse::<u64>().ok())
-                    .unwrap_or(0);
+        // Optimization: Standardized on MemoryMonitor (GLOBAL_SYSTEM) to eliminate redundant /proc/meminfo parsing.
+        if let Some(mem_available) = hardware::memory::MemoryMonitor::get_free_memory_kb() {
+            let (mem_total, usage_percent) = {
+                let mut sys = itheris::GLOBAL_SYSTEM.lock();
+                sys.refresh_memory();
+                let total = sys.total_memory() / 1024;
+                let usage = if total > 0 {
+                    100.0 - (mem_available as f64 / total as f64 * 100.0)
+                } else {
+                    0.0
+                };
+                (total, usage)
+            };
 
-                let mem_available = meminfo
-                    .lines()
-                    .find(|line| line.starts_with("MemAvailable:"))
-                    .and_then(|line| line.split_whitespace().nth(1))
-                    .and_then(|s| s.parse::<u64>().ok())
-                    .unwrap_or(0);
-
-                if mem_total > 0 {
-                    let usage_percent = 100.0 - (mem_available as f64 / mem_total as f64 * 100.0);
-
-                    if usage_percent > 85.0 {
-                        warn!(
-                            "⚠️ High memory usage detected: {:.1}% ({} KB available)",
-                            usage_percent, mem_available
-                        );
-                        if let Ok(f) = std::fs::OpenOptions::new()
-                            .create(true)
-                            .append(true)
-                            .open("/var/log/itheris/blackbox.log")
-                        {
-                            use std::io::{BufWriter, Write};
-                            let mut writer = BufWriter::new(f);
-                            let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - High Memory Pressure ({:.1}%) detected. Triggering GC.", chrono::Utc::now().to_rfc3339(), usage_percent);
-                            let _ = writer.flush();
-                        }
-                        warden_monitor.check_and_handle_memory().await;
-                    } else if usage_percent > 75.0 {
-                        info!(
-                            "📊 Memory usage: {:.1}% ({} KB available)",
-                            usage_percent, mem_available
-                        );
+            if mem_total > 0 {
+                if usage_percent > 85.0 {
+                    warn!(
+                        "⚠️ High memory usage detected: {:.1}% ({} KB available)",
+                        usage_percent, mem_available
+                    );
+                    if let Ok(f) = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open("/var/log/itheris/blackbox.log")
+                    {
+                        use std::io::{BufWriter, Write};
+                        let mut writer = BufWriter::new(f);
+                        let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - High Memory Pressure ({:.1}%) detected. Triggering GC.", chrono::Utc::now().to_rfc3339(), usage_percent);
+                        let _ = writer.flush();
                     }
+                    warden_monitor.check_and_handle_memory().await;
+                } else if usage_percent > 75.0 {
+                    info!(
+                        "📊 Memory usage: {:.1}% ({} KB available)",
+                        usage_percent, mem_available
+                    );
                 }
-            }
-            Err(e) => {
-                debug!("Failed to read memory info: {}", e);
             }
         }
 
