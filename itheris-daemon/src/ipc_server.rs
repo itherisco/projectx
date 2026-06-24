@@ -280,11 +280,10 @@ pub async fn broadcast_memory_pressure(state: MemoryPressureState) {
         "timestamp": chrono::Utc::now().to_rfc3339()
     });
 
-    if let Ok(mut msg_vec) = serde_json::to_vec(&msg) {
-        msg_vec.push(b'\n');
+    if let Ok(msg_str) = serde_json::to_string(&msg) {
         let mut bridge = get_julia_bridge().lock().await;
         if let Some(ref mut writer) = *bridge {
-            let _ = writer.write_all(&msg_vec).await;
+            let _ = writer.write_all(format!("{}\n", msg_str).as_bytes()).await;
             log::info!("📡 Sent MEMORY_PRESSURE:{} to Julia brain", state_str);
         }
     }
@@ -302,11 +301,10 @@ pub async fn trigger_julia_compaction_gc() {
         }
     });
 
-    if let Ok(mut msg_vec) = serde_json::to_vec(&msg) {
-        msg_vec.push(b'\n');
+    if let Ok(msg_str) = serde_json::to_string(&msg) {
         let mut bridge = get_julia_bridge().lock().await;
         if let Some(ref mut writer) = *bridge {
-            let _ = writer.write_all(&msg_vec).await;
+            let _ = writer.write_all(format!("{}\n", msg_str).as_bytes()).await;
             log::info!("📡 Sent GC_COMPACT trigger to Julia brain");
         }
     }
@@ -510,9 +508,10 @@ async fn handle_request(request: BrainRequest, kernel: Arc<ItherisDaemonKernel>)
                 "intent": request.intent,
                 "payload": request.params
             });
-            if let Ok(mut relay_vec) = serde_json::to_vec(&relay_msg) {
-                relay_vec.push(b'\n');
-                let _ = julia_writer.write_all(&relay_vec).await;
+            if let Ok(relay_str) = serde_json::to_string(&relay_msg) {
+                let _ = julia_writer
+                    .write_all(format!("{}\n", relay_str).as_bytes())
+                    .await;
             }
         }
         return WardenResponse::sanctioned(serde_json::json!("Relayed to brain"));

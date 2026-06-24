@@ -477,9 +477,7 @@ impl Orchestrator {
         let result_cstr = std::ffi::CString::new(result_json.as_str())
             .map_err(|e| format!("CString conversion failed: {}", e))?;
 
-        unsafe {
-            crate::shared_memory::shm_notify_claw_result(result_cstr.as_ptr());
-        }
+        crate::shared_memory::shm_notify_claw_result(result_cstr.as_ptr());
 
         log::info!("[IPC] Claw result routed to Julia via shared memory");
 

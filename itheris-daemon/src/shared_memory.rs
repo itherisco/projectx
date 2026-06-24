@@ -868,13 +868,8 @@ pub extern "C" fn shm_is_initialized() -> i32 {
 }
 
 /// Send message to kernel (C ABI)
-///
-/// # Safety
-///
-/// This function is unsafe because it dereferences the `payload` raw pointer.
-/// The caller must ensure that `payload` points to a valid memory region of at least `payload_size` bytes.
 #[no_mangle]
-pub unsafe extern "C" fn shm_send_to_kernel(msg_type: u8, payload: *const u8, payload_size: usize) -> i32 {
+pub extern "C" fn shm_send_to_kernel(msg_type: u8, payload: *const u8, payload_size: usize) -> i32 {
     // Validate inputs
     if payload.is_null() || payload_size > MAX_PAYLOAD_SIZE {
         return -1;
@@ -902,13 +897,8 @@ pub unsafe extern "C" fn shm_send_to_kernel(msg_type: u8, payload: *const u8, pa
 }
 
 /// Receive message from kernel (C ABI)
-///
-/// # Safety
-///
-/// This function is unsafe because it dereferences raw pointers.
-/// The caller must ensure all pointer arguments are valid and properly aligned.
 #[no_mangle]
-pub unsafe extern "C" fn shm_recv_from_kernel(
+pub extern "C" fn shm_recv_from_kernel(
     _msg_type: *mut u8,
     _payload: *mut u8,
     _max_payload_size: usize,
@@ -921,13 +911,8 @@ pub unsafe extern "C" fn shm_recv_from_kernel(
 
 /// Send claw result notification to Julia via shared memory ring buffer
 /// Called after Claw execution completes successfully
-///
-/// # Safety
-///
-/// This function is unsafe because it dereferences the `result_json` raw pointer.
-/// The caller must ensure that `result_json` points to a valid null-terminated C string.
 #[no_mangle]
-pub unsafe extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_char) -> i32 {
+pub extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_char) -> i32 {
     use std::ffi::CStr;
 
     if result_json.is_null() {
@@ -935,7 +920,7 @@ pub unsafe extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw
     }
 
     // Convert C string to Rust string
-    let c_str = CStr::from_ptr(result_json);
+    let c_str = unsafe { CStr::from_ptr(result_json) };
     let result_str = match c_str.to_str() {
         Ok(s) => s,
         Err(_) => return -2,
