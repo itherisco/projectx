@@ -1021,21 +1021,10 @@ pub fn handle_metrics_request(request: &MetricsRequest) -> MetricsResponse {
 }
 
 fn read_cpu_stats() -> f32 {
-    if let Ok(content) = std::fs::read_to_string("/proc/stat") {
-        let first_line = content.lines().next().unwrap_or("");
-        let parts: Vec<&str> = first_line.split_whitespace().collect();
-        if parts.len() > 5 {
-            let user: u64 = parts[1].parse().unwrap_or(0);
-            let nice: u64 = parts[2].parse().unwrap_or(0);
-            let system: u64 = parts[3].parse().unwrap_or(0);
-            let idle: u64 = parts[4].parse().unwrap_or(0);
-            let total = user + nice + system + idle;
-            if total > 0 {
-                return ((user + system) as f32 / total as f32) * 100.0;
-            }
-        }
-    }
-    0.0
+    // Metabolic Optimization: Use GLOBAL_SYSTEM to eliminate manual /proc/stat parsing.
+    let mut sys = crate::GLOBAL_SYSTEM.lock();
+    sys.refresh_cpu_usage();
+    sys.global_cpu_usage()
 }
 
 fn read_mem_stats() -> f32 {
