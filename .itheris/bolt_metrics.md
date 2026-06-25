@@ -99,7 +99,6 @@
 - **What**: Refactored the Warden's IPC hot loop in `ipc_server.rs` to use `serde_json::to_vec` and direct byte writes.
 - **Impact**:
     - Eliminated ephemeral `String` and `format!` allocations for every message sent to the Julia Brain.
-    - Eliminated ephemeral `String` and `format!` allocations for every message sent to the Julia Brain.
     - Reduced GC pressure and dropped IPC messaging overhead.
     - Unified serialization pattern across all connection types (Bridge and Actions).
 

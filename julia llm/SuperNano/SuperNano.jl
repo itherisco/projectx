@@ -353,28 +353,26 @@ function _apply_rope!(x::AbstractArray, cos_θ::AbstractArray, sin_θ::AbstractA
 end
 
 # RMSNorm
-@views function _rms_norm(x::AbstractArray, scale::AbstractArray; eps::Float32=1.0f-6)
-    # Metabolic Optimization: Removed redundant copy(x). .* creates a new array anyway.
-    rms = sqrt.(mean(abs2, x, dims=1) .+ eps)
-    return x .* (reshape(scale, :, 1, 1) ./ rms)
+ function _rms_norm(x::AbstractArray, scale::AbstractArray; eps::Float32=1.0f-6)
+    x_copy = copy(x)  # Copy to prevent parameter mutation
+    rms = sqrt.(mean(abs2, x_copy, dims=1) .+ eps)
+    return x_copy .* (reshape(scale, :, 1, 1) ./ rms)
  end
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 5. GROUPED QUERY ATTENTION WITH ROPE
 # ══════════════════════════════════════════════════════════════════════════════
 
-@views function _gqa_attention(x::AbstractArray, ps_attn, config::SuperNanoConfig,
+function _gqa_attention(x::AbstractArray, ps_attn, config::SuperNanoConfig,
                          rope_cos, rope_sin, kv_cache=nothing, cache_offset::Int=0)
     d, h, h_kv = config.embed_dim, config.num_heads, config.num_kv_heads
     head_dim = d ÷ h
     S, B = size(x, 2), size(x, 3)
     
     # Projections
-    # Metabolic Optimization: Removed redundant copy(x) and use views for reshape
-    x_flat = reshape(x, d, S*B)
-    q = ps_attn.q * x_flat  # (d, S*B)
-    k = ps_attn.k * x_flat  # (h_kv*head_dim, S*B)
-    v = ps_attn.v * x_flat  # (h_kv*head_dim, S*B)
+    q = ps_attn.q * reshape(copy(x), d, S*B)  # (d, S*B) - copy to prevent mutation
+    k = ps_attn.k * reshape(copy(x), d, S*B)  # (h_kv*head_dim, S*B)
+    v = ps_attn.v * reshape(copy(x), d, S*B)  # (h_kv*head_dim, S*B)
     
 @debug "After projection: Q min=$(minimum(q)), max=$(maximum(q))"
 
@@ -383,11 +381,10 @@ end
         k = reshape(k, head_dim, h_kv, S, B)        # (head_dim, h_kv, S, B)
         v = reshape(v, head_dim, h_kv, S, B)
 
-        # Apply RoPE to Q and K
-        # Metabolic Optimization: Use in-place _apply_rope! to eliminate heap churn
+        # Apply RoPE to Q and K (using non-mutating version)
         for pos in 1:S
-            _apply_rope!(q[:, :, pos, :], rope_cos, rope_sin, cache_offset + pos)
-            _apply_rope!(k[:, :, pos, :], rope_cos, rope_sin, cache_offset + pos)
+            q[:, :, pos, :] = _apply_rope(q[:, :, pos, :], rope_cos, rope_sin, cache_offset + pos)
+            k[:, :, pos, :] = _apply_rope(k[:, :, pos, :], rope_cos, rope_sin, cache_offset + pos)
         end
     
     # If using KV cache for autoregressive decoding
@@ -443,9 +440,8 @@ end
 # 6. FEED-FORWARD WITH SWIGLU
 # ══════════════════════════════════════════════════════════════════════════════
 
-@views function _ffn_swiglu(x::AbstractArray, ps_ff, config::SuperNanoConfig)
-    # Metabolic Optimization: Removed redundant copy(x)
-    x_flat = reshape(x, size(x, 1), size(x, 2) * size(x, 3))
+function _ffn_swiglu(x::AbstractArray, ps_ff, config::SuperNanoConfig)
+    x_flat = reshape(copy(x), size(x, 1), size(x, 2) * size(x, 3))  # Copy to prevent mutation
     
     # Gate branch
     gate = ps_ff.w1 * x_flat
@@ -461,12 +457,11 @@ end
     return reshape(out, size(x, 1), size(x, 2), size(x, 3))
  end
 
-@views function _ffn_standard(x::AbstractArray, ps_ff, config::SuperNanoConfig)
+function _ffn_standard(x::AbstractArray, ps_ff, config::SuperNanoConfig)
     d, dff = config.embed_dim, config.embed_dim * config.ff_mult
     S, B = size(x, 2), size(x, 3)
     
-    # Metabolic Optimization: Removed redundant copy(x)
-    x_flat = reshape(x, d, S*B)
+    x_flat = reshape(copy(x), d, S*B)  # Copy to prevent mutation
     hidden = gelu.(ps_ff.w1 * x_flat)
     out = ps_ff.w2 * hidden
     
@@ -528,8 +523,7 @@ function forward(token_ids::AbstractMatrix{<:Integer}, ps, config::SuperNanoConf
     end
     
     # Embedding lookup: (vocab_size, d)' * onehot -> (d, S, B)
-    # Metabolic Optimization: Removed redundant copy(). Reshape on sliced array already creates a new one.
-    x = reshape(ps.embed[:, vec(token_ids)], d, S, B)
+    x = copy(reshape(ps.embed[:, vec(token_ids)], d, S, B))  # Copy to prevent weight mutation
     
 @debug "After embedding: min=$(minimum(x)), max=$(maximum(x))"
 

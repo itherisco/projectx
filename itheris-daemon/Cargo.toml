@@ -175,7 +175,7 @@ panic = "abort"
 strip = true
 
 [features]
-default = ["audit", "mimalloc"]
+default = ["audit"]
 audit = []
 observability = [
     "tracing",
