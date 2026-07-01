@@ -26,7 +26,8 @@ include(joinpath(@__DIR__, "tokenizer", "bpe.jl"))
 using .BPETokenizer
 
 # Define sigmoid for SwiGLU (NNlib exports this but we ensure it's available)
-sigmoid(x) = 1.0f0 ./ (1.0f0 .+ exp.(-x))
+# Metabolic: Scalar definition enables broadcast fusion
+sigmoid(x) = 1.0f0 / (1.0f0 + exp(-x))
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 1. HARDWARE DETECTION & ADAPTIVE CONFIGURATION
@@ -353,26 +354,27 @@ function _apply_rope!(x::AbstractArray, cos_θ::AbstractArray, sin_θ::AbstractA
 end
 
 # RMSNorm
- function _rms_norm(x::AbstractArray, scale::AbstractArray; eps::Float32=1.0f-6)
-    x_copy = copy(x)  # Copy to prevent parameter mutation
-    rms = sqrt.(mean(abs2, x_copy, dims=1) .+ eps)
-    return x_copy .* (reshape(scale, :, 1, 1) ./ rms)
- end
+# Metabolic: Fused broadcast eliminates intermediate array
+function _rms_norm(x::AbstractArray, scale::AbstractArray; eps::Float32=1.0f-6)
+    return x .* (reshape(scale, :, 1, 1) ./ (sqrt.(mean(abs2, x, dims=1) .+ eps)))
+end
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 5. GROUPED QUERY ATTENTION WITH ROPE
 # ══════════════════════════════════════════════════════════════════════════════
 
-function _gqa_attention(x::AbstractArray, ps_attn, config::SuperNanoConfig,
+# Metabolic: Zero-alloc RoPE via @views and in-place mutation
+@views function _gqa_attention(x::AbstractArray, ps_attn, config::SuperNanoConfig,
                          rope_cos, rope_sin, kv_cache=nothing, cache_offset::Int=0)
     d, h, h_kv = config.embed_dim, config.num_heads, config.num_kv_heads
     head_dim = d ÷ h
     S, B = size(x, 2), size(x, 3)
     
-    # Projections
-    q = ps_attn.q * reshape(copy(x), d, S*B)  # (d, S*B) - copy to prevent mutation
-    k = ps_attn.k * reshape(copy(x), d, S*B)  # (h_kv*head_dim, S*B)
-    v = ps_attn.v * reshape(copy(x), d, S*B)  # (h_kv*head_dim, S*B)
+    # Projections - Metabolic: remove redundant copy(x)
+    x_flat = reshape(x, d, S*B)
+    q = ps_attn.q * x_flat  # (d, S*B)
+    k = ps_attn.k * x_flat  # (h_kv*head_dim, S*B)
+    v = ps_attn.v * x_flat  # (h_kv*head_dim, S*B)
     
 @debug "After projection: Q min=$(minimum(q)), max=$(maximum(q))"
 
@@ -381,10 +383,10 @@ function _gqa_attention(x::AbstractArray, ps_attn, config::SuperNanoConfig,
         k = reshape(k, head_dim, h_kv, S, B)        # (head_dim, h_kv, S, B)
         v = reshape(v, head_dim, h_kv, S, B)
 
-        # Apply RoPE to Q and K (using non-mutating version)
+        # Apply RoPE to Q and K (using in-place version with views)
         for pos in 1:S
-            q[:, :, pos, :] = _apply_rope(q[:, :, pos, :], rope_cos, rope_sin, cache_offset + pos)
-            k[:, :, pos, :] = _apply_rope(k[:, :, pos, :], rope_cos, rope_sin, cache_offset + pos)
+            _apply_rope!(q[:, :, pos, :], rope_cos, rope_sin, cache_offset + pos)
+            _apply_rope!(k[:, :, pos, :], rope_cos, rope_sin, cache_offset + pos)
         end
     
     # If using KV cache for autoregressive decoding
@@ -440,28 +442,28 @@ end
 # 6. FEED-FORWARD WITH SWIGLU
 # ══════════════════════════════════════════════════════════════════════════════
 
-function _ffn_swiglu(x::AbstractArray, ps_ff, config::SuperNanoConfig)
-    x_flat = reshape(copy(x), size(x, 1), size(x, 2) * size(x, 3))  # Copy to prevent mutation
+# Metabolic: Zero-copy SwiGLU via broadcast fusion and @views
+@views function _ffn_swiglu(x::AbstractArray, ps_ff, config::SuperNanoConfig)
+    x_flat = reshape(x, size(x, 1), size(x, 2) * size(x, 3))
     
     # Gate branch
     gate = ps_ff.w1 * x_flat
-    gate = gate .* sigmoid.(gate)  # silu
-    
     # Value branch
     value = ps_ff.v * x_flat
     
-# Multiply and project
-    hidden = gate .* value
+    # Multiply and project - Metabolic: fused broadcast silu * value
+    hidden = (gate .* sigmoid.(gate)) .* value
     out = ps_ff.w2 * hidden
     
     return reshape(out, size(x, 1), size(x, 2), size(x, 3))
  end
 
-function _ffn_standard(x::AbstractArray, ps_ff, config::SuperNanoConfig)
+# Metabolic: Zero-copy FFN via @views
+@views function _ffn_standard(x::AbstractArray, ps_ff, config::SuperNanoConfig)
     d, dff = config.embed_dim, config.embed_dim * config.ff_mult
     S, B = size(x, 2), size(x, 3)
     
-    x_flat = reshape(copy(x), d, S*B)  # Copy to prevent mutation
+    x_flat = reshape(x, d, S*B)
     hidden = gelu.(ps_ff.w1 * x_flat)
     out = ps_ff.w2 * hidden
     
