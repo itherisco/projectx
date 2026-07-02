@@ -25,8 +25,8 @@ export save_params, load_params
 include(joinpath(@__DIR__, "tokenizer", "bpe.jl"))
 using .BPETokenizer
 
-# Define sigmoid for SwiGLU (NNlib exports this but we ensure it's available)
-sigmoid(x) = 1.0f0 ./ (1.0f0 .+ exp.(-x))
+# Define sigmoid as a scalar function for SwiGLU to enable broadcast fusion
+sigmoid(x) = 1.0f0 / (1.0f0 + exp(-x))
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 1. HARDWARE DETECTION & ADAPTIVE CONFIGURATION
@@ -352,27 +352,27 @@ function _apply_rope!(x::AbstractArray, cos_θ::AbstractArray, sin_θ::AbstractA
     return x .* sigmoid.(x)
 end
 
-# RMSNorm
+# RMSNorm - Optimized to eliminate redundant copy
  function _rms_norm(x::AbstractArray, scale::AbstractArray; eps::Float32=1.0f-6)
-    x_copy = copy(x)  # Copy to prevent parameter mutation
-    rms = sqrt.(mean(abs2, x_copy, dims=1) .+ eps)
-    return x_copy .* (reshape(scale, :, 1, 1) ./ rms)
+    # Using mean(abs2, ...) and broadcasting eliminates heap churn
+    rms = sqrt.(mean(abs2, x, dims=1) .+ eps)
+    return x .* (reshape(scale, :, 1, 1) ./ rms)
  end
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 5. GROUPED QUERY ATTENTION WITH ROPE
 # ══════════════════════════════════════════════════════════════════════════════
 
-function _gqa_attention(x::AbstractArray, ps_attn, config::SuperNanoConfig,
+@views function _gqa_attention(x::AbstractArray, ps_attn, config::SuperNanoConfig,
                          rope_cos, rope_sin, kv_cache=nothing, cache_offset::Int=0)
     d, h, h_kv = config.embed_dim, config.num_heads, config.num_kv_heads
     head_dim = d ÷ h
     S, B = size(x, 2), size(x, 3)
     
-    # Projections
-    q = ps_attn.q * reshape(copy(x), d, S*B)  # (d, S*B) - copy to prevent mutation
-    k = ps_attn.k * reshape(copy(x), d, S*B)  # (h_kv*head_dim, S*B)
-    v = ps_attn.v * reshape(copy(x), d, S*B)  # (h_kv*head_dim, S*B)
+    # Metabolic Optimization: Removed copy(x) during projections
+    q = ps_attn.q * reshape(x, d, S*B)           # (d, S*B)
+    k = ps_attn.k * reshape(x, d, S*B)           # (h_kv*head_dim, S*B)
+    v = ps_attn.v * reshape(x, d, S*B)           # (h_kv*head_dim, S*B)
     
 @debug "After projection: Q min=$(minimum(q)), max=$(maximum(q))"
 
@@ -381,10 +381,10 @@ function _gqa_attention(x::AbstractArray, ps_attn, config::SuperNanoConfig,
         k = reshape(k, head_dim, h_kv, S, B)        # (head_dim, h_kv, S, B)
         v = reshape(v, head_dim, h_kv, S, B)
 
-        # Apply RoPE to Q and K (using non-mutating version)
+        # Apply RoPE to Q and K - use in-place _apply_rope! with @views
         for pos in 1:S
-            q[:, :, pos, :] = _apply_rope(q[:, :, pos, :], rope_cos, rope_sin, cache_offset + pos)
-            k[:, :, pos, :] = _apply_rope(k[:, :, pos, :], rope_cos, rope_sin, cache_offset + pos)
+            _apply_rope!(q[:, :, pos, :], rope_cos, rope_sin, cache_offset + pos)
+            _apply_rope!(k[:, :, pos, :], rope_cos, rope_sin, cache_offset + pos)
         end
     
     # If using KV cache for autoregressive decoding
@@ -440,12 +440,13 @@ end
 # 6. FEED-FORWARD WITH SWIGLU
 # ══════════════════════════════════════════════════════════════════════════════
 
-function _ffn_swiglu(x::AbstractArray, ps_ff, config::SuperNanoConfig)
-    x_flat = reshape(copy(x), size(x, 1), size(x, 2) * size(x, 3))  # Copy to prevent mutation
+@views function _ffn_swiglu(x::AbstractArray, ps_ff, config::SuperNanoConfig)
+    # Optimized: Removed copy(x) and enabled broadcast fusion for sigmoid
+    x_flat = reshape(x, size(x, 1), size(x, 2) * size(x, 3))
     
     # Gate branch
     gate = ps_ff.w1 * x_flat
-    gate = gate .* sigmoid.(gate)  # silu
+    gate = gate .* sigmoid.(gate)  # silu with broadcast fusion
     
     # Value branch
     value = ps_ff.v * x_flat
@@ -457,11 +458,11 @@ function _ffn_swiglu(x::AbstractArray, ps_ff, config::SuperNanoConfig)
     return reshape(out, size(x, 1), size(x, 2), size(x, 3))
  end
 
-function _ffn_standard(x::AbstractArray, ps_ff, config::SuperNanoConfig)
+@views function _ffn_standard(x::AbstractArray, ps_ff, config::SuperNanoConfig)
     d, dff = config.embed_dim, config.embed_dim * config.ff_mult
     S, B = size(x, 2), size(x, 3)
     
-    x_flat = reshape(copy(x), d, S*B)  # Copy to prevent mutation
+    x_flat = reshape(x, d, S*B)  # Removed copy
     hidden = gelu.(ps_ff.w1 * x_flat)
     out = ps_ff.w2 * hidden
     
@@ -523,7 +524,8 @@ function forward(token_ids::AbstractMatrix{<:Integer}, ps, config::SuperNanoConf
     end
     
     # Embedding lookup: (vocab_size, d)' * onehot -> (d, S, B)
-    x = copy(reshape(ps.embed[:, vec(token_ids)], d, S, B))  # Copy to prevent weight mutation
+    # Note: Indexing creates a new array in Julia, so copy() is redundant
+    x = reshape(ps.embed[:, vec(token_ids)], d, S, B)
     
 @debug "After embedding: min=$(minimum(x)), max=$(maximum(x))"
 
