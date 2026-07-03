@@ -191,31 +191,36 @@ function check_mcai(
     decision_history::CircularBuffer{DecisionRecord},
     config::MetacognitiveConfig
 )::Float32
-    
+
     window = config.decision_history_window
     n_total = min(length(decision_history), window)
-    
+
     # Strict boundary: empty history returns default (Step 1 fix)
     isempty(decision_history) && return 0.8f0
-    
+
     # Strict boundary: less than 5 items returns default (Test Case 2 boundary fix)
     n_total < 5 && return 0.5f0
-    
+
     # Pre-allocate arrays for O(n) batch processing
     predicted = Vector{Float32}(undef, n_total)
     actual = Vector{Float32}(undef, n_total)
-    
+
     # Single pass extraction using @inbounds (O(n) - no accumulation trap)
     idx = 1
     @inbounds for rec in recent_view(decision_history, n_total)
-        predicted[idx] = rec.predicted_confidence
-        actual[idx] = rec.actual_correct ? 1.0f0 : 0.0f0
-        idx += 1
+        # Filter out NaN/Inf from predicted_confidence
+        pred_val = rec.predicted_confidence
+        if isfinite(pred_val)
+            predicted[idx] = pred_val
+            actual[idx] = rec.actual_correct ? 1.0f0 : 0.0f0
+            idx += 1
+        end
     end
-    
-    # Sliding window enforcement: use only up to window items
-    n = n_total
-    
+
+    # Use only valid entries (exclude NaN/Inf)
+    n = idx - 1
+    n < 5 && return 0.5f0  # Need at least 5 valid entries
+
     # Compute means using single-pass sum (O(n))
     sum_p = 0.0f0
     sum_a = 0.0f0
@@ -225,12 +230,12 @@ function check_mcai(
     end
     mean_p = sum_p / n
     mean_a = sum_a / n
-    
+
     # Compute covariance and variances using single-pass accumulation (O(n))
     cov_sum = 0.0f0
     var_p_sum = 0.0f0
     var_a_sum = 0.0f0
-    
+
     @inbounds for i in 1:n
         diff_p = predicted[i] - mean_p
         diff_a = actual[i] - mean_a
@@ -238,17 +243,17 @@ function check_mcai(
         var_p_sum += diff_p * diff_p
         var_a_sum += diff_a * diff_a
     end
-    
+
     den = sqrt(var_p_sum * var_a_sum)
-    
+
     if den < 1f-6
         return 0.5f0
     end
-    
+
     # Normalize to [0, 1]
     correlation = clamp(cov_sum / den, -1.0f0, 1.0f0)
     mcai = correlation * 0.5f0 + 0.5f0
-    
+
     return mcai
 end
 

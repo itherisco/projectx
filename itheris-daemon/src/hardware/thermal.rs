@@ -175,4 +175,52 @@ mod tests {
         
         assert_eq!(monitor.read_temperature(), Some(50.0));
     }
+
+    #[test]
+    fn test_temperature_multiple_temp_files() {
+        let dir = tempdir().unwrap();
+        let hwmon_path = dir.path();
+        
+        // Create mock hwmon with multiple temp files
+        let name_path = hwmon_path.join("name");
+        fs::write(&name_path, "coretemp").unwrap();
+        
+        // Create temp1_input (primary)
+        let temp1_path = hwmon_path.join("temp1_input");
+        fs::write(&temp1_path, "70000").unwrap(); // 70.0°C
+        
+        // Create temp2_input (should be ignored, we only read temp1)
+        let temp2_path = hwmon_path.join("temp2_input");
+        fs::write(&temp2_path, "80000").unwrap(); // 80.0°C
+        
+        let monitor = ThermalMonitor {
+            hwmon_path: Some(hwmon_path.to_string_lossy().to_string()),
+            simulation_temp: None,
+        };
+        
+        // Should read temp1_input only
+        let temp = monitor.read_temperature().unwrap();
+        assert!((temp - 70.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn test_temperature_very_large_value() {
+        // Test handling of values that would overflow i32
+        let temp_milli: i32 = 2147483647; // i32 max = ~2147483.647°C
+        let temp_celsius = temp_milli as f32 / 1000.0;
+        
+        assert!(temp_celsius > 0.0);
+        assert!(temp_celsius < 3000000.0);
+    }
+
+    #[test]
+    fn test_temperature_invalid_hwmon_path() {
+        let monitor = ThermalMonitor {
+            hwmon_path: Some("/nonexistent/path/that/does/not/exist".to_string()),
+            simulation_temp: None,
+        };
+        
+        // Should return None for invalid path
+        assert!(monitor.read_temperature().is_none());
+    }
 }

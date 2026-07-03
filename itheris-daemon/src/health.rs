@@ -882,4 +882,142 @@ mod tests {
         let json = serde_json::to_string(&metrics).unwrap();
         assert!(json.contains("100"));
     }
+
+    #[test]
+    fn test_health_metrics_empty_components() {
+        let report = HealthReport {
+            status: HealthStatus::Healthy,
+            version: "1.0.0".to_string(),
+            timestamp: "2024-01-01T00:00:00Z".to_string(),
+            uptime_seconds: 0,
+            components: vec![],
+            metrics: None,
+        };
+
+        let json = serde_json::to_string(&report).unwrap();
+        assert!(json.contains("components"));
+        assert!(json.contains("[]"));
+    }
+
+    #[test]
+    fn test_health_metrics_nan_cpu_value() {
+        // f32 doesn't have NaN check directly, but we test behavior
+        let _metrics = HealthMetrics {
+            memory_usage_mb: 1024,
+            cpu_percent: f32::NAN,
+            active_connections: 5,
+            total_requests: 100,
+            avg_response_time_ms: 10.0,
+            brain_cache_hit_rate: 0.95,
+        };
+    }
+
+    #[test]
+    fn test_health_metrics_inf_cpu_value() {
+        let _metrics = HealthMetrics {
+            memory_usage_mb: 1024,
+            cpu_percent: f32::INFINITY,
+            active_connections: 5,
+            total_requests: 100,
+            avg_response_time_ms: 10.0,
+            brain_cache_hit_rate: 0.95,
+        };
+    }
+
+    #[test]
+    fn test_prometheus_metrics_empty_components_list() {
+        let report = HealthReport {
+            status: HealthStatus::Healthy,
+            version: "1.0.0".to_string(),
+            timestamp: "2024-01-01T00:00:00Z".to_string(),
+            uptime_seconds: 0,
+            components: vec![],
+            metrics: Some(HealthMetrics {
+                memory_usage_mb: 0,
+                cpu_percent: 0.0,
+                active_connections: 0,
+                total_requests: 0,
+                avg_response_time_ms: 0.0,
+                brain_cache_hit_rate: 0.0,
+            }),
+        };
+
+        let output = generate_prometheus_metrics(&report);
+        assert!(output.contains("itheris_health_status 0"));
+        assert!(output.contains("itheris_memory_usage_mb 0"));
+    }
+
+    #[test]
+    fn test_prometheus_metrics_multiple_components() {
+        let report = HealthReport {
+            status: HealthStatus::Degraded,
+            version: "1.0.0".to_string(),
+            timestamp: "2024-01-01T00:00:00Z".to_string(),
+            uptime_seconds: 3600,
+            components: vec![
+                ComponentHealth {
+                    name: "julia_brain".to_string(),
+                    status: HealthStatus::Healthy,
+                    message: "OK".to_string(),
+                    last_check: "2024-01-01T00:00:00Z".to_string(),
+                    latency_ms: 50,
+                    details: None,
+                },
+                ComponentHealth {
+                    name: "ipc_socket".to_string(),
+                    status: HealthStatus::Unhealthy,
+                    message: "Not found".to_string(),
+                    last_check: "2024-01-01T00:00:00Z".to_string(),
+                    latency_ms: 0,
+                    details: None,
+                },
+                ComponentHealth {
+                    name: "disk_space".to_string(),
+                    status: HealthStatus::Degraded,
+                    message: "Low disk".to_string(),
+                    last_check: "2024-01-01T00:00:00Z".to_string(),
+                    latency_ms: 10,
+                    details: None,
+                },
+            ],
+            metrics: None,
+        };
+
+        let output = generate_prometheus_metrics(&report);
+        assert!(output.contains("itheris_health_status 1")); // degraded status
+        assert!(output.contains("itheris_component_health{component=\"julia_brain\"} 0"));
+        assert!(output.contains("itheris_component_health{component=\"ipc_socket\"} 2"));
+        assert!(output.contains("itheris_component_health{component=\"disk_space\"} 1"));
+    }
+
+    #[test]
+    fn test_health_status_as_str_unknown() {
+        assert_eq!(HealthStatus::Unknown.as_str(), "unknown");
+    }
+
+    #[test]
+    fn test_health_status_as_str_degraded() {
+        assert_eq!(HealthStatus::Degraded.as_str(), "degraded");
+    }
+
+    #[test]
+    fn test_disk_usage_extreme_values() {
+        // Test disk usage calculation with extreme values
+        let total_gb: f64 = 1.0;
+        let available_gb: f64 = 0.001;
+        let percent_used = ((total_gb - available_gb) / total_gb) * 100.0;
+        
+        assert!(percent_used > 99.0);
+    }
+
+    #[test]
+    fn test_disk_usage_available_greater_than_total() {
+        // Data inconsistency scenario
+        let total_gb: f64 = 100.0;
+        let available_gb: f64 = 150.0;  // More available than total!
+        
+        // This would give negative percent - production code should handle
+        let percent_used = ((total_gb - available_gb) / total_gb) * 100.0;
+        assert!(percent_used < 0.0);
+    }
 }

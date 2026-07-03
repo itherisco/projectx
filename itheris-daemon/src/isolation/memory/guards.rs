@@ -442,4 +442,87 @@ mod integration_tests {
         let result = std::panic::catch_unwind(|| buffer.write(b"test"));
         assert!(result.is_err());
     }
+
+    #[test]
+    fn test_memory_guard_address_boundary_max() {
+        let guard = MemoryGuard::new(MemoryGuardConfig::default());
+        
+        // Test at max_address boundary
+        let max_addr = guard.config.max_address;
+        let result = guard.validate_access(max_addr, 0);
+        assert_eq!(result, AccessResult::Allowed);
+        
+        // Test just beyond max_address
+        let result = guard.validate_access(max_addr + 1, 0);
+        assert_ne!(result, AccessResult::Allowed);
+    }
+
+    #[test]
+    fn test_memory_guard_address_boundary_min() {
+        let guard = MemoryGuard::new(MemoryGuardConfig::default());
+        
+        // Test at min_address boundary
+        let result = guard.validate_access(guard.config.min_address, 100);
+        assert_eq!(result, AccessResult::Allowed);
+        
+        // Test just below min_address
+        let result = guard.validate_access(guard.config.min_address - 1, 100);
+        assert_ne!(result, AccessResult::Allowed);
+    }
+
+    #[test]
+    fn test_memory_guard_zero_size_access() {
+        let guard = MemoryGuard::new(MemoryGuardConfig::default());
+        
+        // Zero size access should still be validated
+        let result = guard.validate_access(0, 0);
+        // Should be denied because address 0 is protected
+        assert_ne!(result, AccessResult::Allowed);
+    }
+
+    #[test]
+    fn test_memory_validator_range_bounds() {
+        let guard = MemoryGuard::new(MemoryGuardConfig::default());
+        let validator = guard.validator();
+        
+        // Test range that goes beyond max_address
+        let max_addr = guard.config.max_address as usize;
+        let result = validator.validate_range(0, max_addr + 1000);
+        assert_ne!(result, AccessResult::Allowed);
+    }
+
+    #[test]
+    fn test_overflow_zero_offset() {
+        let guard = MemoryGuard::new(MemoryGuardConfig::default());
+        let validator = guard.validator();
+        
+        // Zero offset should never overflow
+        let has_overflow = validator.check_overflow(1000, 0, 64);
+        assert!(!has_overflow);
+    }
+
+    #[test]
+    fn test_overflow_zero_size() {
+        let guard = MemoryGuard::new(MemoryGuardConfig::default());
+        let validator = guard.validator();
+        
+        // Zero size should never overflow
+        let has_overflow = validator.check_overflow(1000, 100, 0);
+        assert!(!has_overflow);
+    }
+
+    #[test]
+    fn test_memory_guard_config_custom_bounds() {
+        let config = MemoryGuardConfig {
+            enabled: true,
+            max_address: 0x1000,
+            min_address: 0x100,
+            allow_exec: false,
+        };
+        let guard = MemoryGuard::new(config);
+        
+        // Address in custom range
+        let result = guard.validate_access(0x500, 100);
+        assert_eq!(result, AccessResult::Allowed);
+    }
 }

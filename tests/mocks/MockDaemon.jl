@@ -22,7 +22,9 @@ export MockDaemonState, init_mock_daemon, mock_kernel_call, is_mock_active,
        mock_init_rust_ipc, mock_is_brain_available, get_mock_state,
        mock_sign_message, mock_verify_message, mock_generate_keypair_ed25519,
        shutdown_mock_daemon, heartbeat, MockSocketServer, MockIPCChannel,
-       start_mock_socket_server, stop_mock_socket_server
+       start_mock_socket_server, stop_mock_socket_server,
+       write, read, available, close,
+       with_mock_daemon
 
 # ============================================================================
 # Mock Types
@@ -37,7 +39,7 @@ mutable struct MockDaemonState
     kernel_initialized::Bool
     panic_in_progress::Bool
     message_count::Int
-    last_result::Dict{String, Any}
+    last_result::Dict{Symbol, Any}
     signature_key::Vector{UInt8}
     response_delay::Float64  # Simulate network latency
 end
@@ -109,12 +111,7 @@ function mock_kernel_call(function_name::String, args::Vector{Any})
     
     state.message_count += 1
     
-    result = Dict{String, Any}(
-        :function => function_name,
-        :args => args,
-        :timestamp => now(),
-        :call_count => state.message_count,
-    )
+    result = Dict{Symbol, Any}()  # Will be converted to String keys in test
     
     # Handle specific function mocks
     if function_name == "kernel_init"
@@ -352,7 +349,7 @@ function write(channel::MockIPCChannel, message::Dict{String, Any})::Bool
     if channel.closed || length(channel.buffer) >= channel.max_size
         return false
     end
-    push!(channel.buffer, merge(message, Dict(:timestamp => now())))
+    push!(channel.buffer, merge(Dict{String, Any}(message), Dict{String, Any}("timestamp" => string(now()))))
     return true
 end
 
@@ -399,6 +396,31 @@ Return number of messages available to read.
 function available(channel::MockIPCChannel)::Int
     return length(channel.buffer)
 end
+
+# ============================================================================
+# Context Manager for Mock Tests
+# ============================================================================
+
+"""
+    with_mock_daemon(fn::Function)
+
+Execute a function with mock daemon initialized.
+Usage:
+    with_mock_daemon() do
+        mock_kernel_call("kernel_init", [])
+    end
+"""
+function with_mock_daemon(fn::Function)
+    init_mock_daemon()
+    try
+        fn()
+    finally
+        shutdown_mock_daemon()
+    end
+end
+
+# Export with_mock_daemon
+export with_mock_daemon
 
 # ============================================================================
 # Cleanup

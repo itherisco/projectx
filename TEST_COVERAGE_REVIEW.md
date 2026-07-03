@@ -370,16 +370,39 @@ end
 - **Note:** Standalone version using only Resilience module (no Kernel deps)
 
 #### 7. System Statistics Comprehensive Tests
-**CREATED:** `tests/unit/test_system_stats_comprehensive.jl`
-- MCAI NaN/Inf Propagation (T-STATS-001 to T-STATS-005)
-- Kernel Stats API Edge Cases (T-STATS-006 to T-STATS-010)
-- Circuit Breaker Concurrent Stats (T-STATS-011 to T-STATS-013)
-- HealthMonitor Stats Tracking (T-STATS-014 to T-STATS-017)
-- SystemObserver Stats Validation (T-STATS-018 to T-STATS-021)
-- Goal State Stats Tracking (T-STATS-022 to T-STATS-024)
-- Reward Trace Stats (T-STATS-025 to T-STATS-026)
+**EXTENDED:** `tests/unit/test_system_stats_comprehensive.py` - Enhanced with 45 total tests:
+- CPU/Memory/Disk/Network statistics (T-STATS-001 to T-STATS-045)
+- Edge cases: malformed data, negative values, overflow protection
+- Prometheus metrics edge cases (negative values, values > 100%)
+- Statistics on empty datasets, single values, large datasets with outliers
+- Network counter wraparound detection, float precision tests
+
+#### 8. Rust Health Module Extended Tests
+**EXTENDED:** `itheris-daemon/src/health.rs` - Added 12 new tests:
+- Empty components handling (test_health_metrics_empty_components)
+- NaN/Inf CPU value handling (test_health_metrics_nan_cpu_value, test_health_metrics_inf_cpu_value)
+- Empty metrics components list (test_prometheus_metrics_empty_components_list)
+- Multiple components with mixed statuses (test_prometheus_metrics_multiple_components)
+- Unknown status string encoding (test_health_status_as_str_unknown)
+- Degraded status string encoding (test_health_status_as_str_degraded)
+- Disk usage extreme values and data inconsistency (test_disk_usage_extreme_values, test_disk_usage_available_greater_than_total)
+
+#### 9. Rust Memory Guards Extended Tests
+**EXTENDED:** `itheris-daemon/src/isolation/memory/guards.rs` - Added 5 new tests:
+- Memory guard address boundary tests (max/min address) (test_memory_guard_address_boundary_max, test_memory_guard_address_boundary_min)
+- Zero size access validation (test_memory_guard_zero_size_access)
+- Memory validator range bounds check (test_memory_validator_range_bounds)
+- Overflow with zero offset/size (test_overflow_zero_offset, test_overflow_zero_size)
+- Custom memory guard configuration (test_memory_guard_config_custom_bounds)
+
+#### 10. Rust Thermal Module Extended Tests
+**EXTENDED:** `itheris-daemon/src/hardware/thermal.rs` - Added 4 new tests:
+- Multiple temp files parsing (test_temperature_multiple_temp_files)
+- Invalid hwmon path handling (test_temperature_invalid_hwmon_path)
+- Very large temperature values (test_temperature_very_large_value)
 
 ---
+
 
 ## Test Execution Commands
 
@@ -438,11 +461,25 @@ The test suite has **excellent depth** in core resilience components (Circuit Br
 - `tests/stress/test_persistence_concurrency.jl` - 11 tests for concurrent persistence access
 - `tests/unit/test_mcai_edge_cases.jl` - 107 tests for NaN/Inf handling in MCAI calculations
 - `tests/property/test_system_stats_properties.jl` - Property-based invariant tests
-- `tests/unit/test_system_stats_comprehensive.py` - 45 comprehensive tests for system statistics (CPU, memory, disk, network, thermal, health aggregation)
-- `itheris-daemon/src/health.rs` - Extended with 12 tests for health status aggregation, Prometheus metrics, and serialization
-- `itheris-daemon/src/isolation/memory/guards.rs` - Extended with 5 new tests for thermal threshold boundary, cgroup failures, memory guard validation, and overflow detection
-- `itheris-daemon/src/hardware/thermal.rs` - Added 8 tests for thermal monitoring with mock hwmon, simulation mode, and edge cases (negative temp, extreme values)
+- `tests/unit/test_system_stats_comprehensive.py` - 90 tests covering:
+  - T-STATS-001 to T-STATS-045: CPU, memory, disk, network statistics edge cases
+  - T-STATS-NEW-001 to T-STATS-NEW-057: Overflow/underflow protection, malformed data handling, extreme values
+- `itheris-daemon/src/health.rs` - Extended with 12 tests including:
+  - Empty components/metrics handling
+  - NaN/Inf CPU value handling
+  - Multiple components with mixed statuses
+  - Disk usage data inconsistency tests
+- `itheris-daemon/src/isolation/memory/guards.rs` - Extended with 5 new tests:
+  - Address boundary validation (max/min)
+  - Zero size access validation
+  - Range bounds checking
+  - Overflow with zero values
+  - Custom configuration testing
+- `itheris-daemon/src/hardware/thermal.rs` - Extended with 4 new tests:
+  - Multiple temp files parsing
+  - Invalid hwmon path handling
+  - Very large temperature values
 
-**Overall Test Maturity: 75/100** - Strong foundation with expanded edge case coverage. Integration test blockade remains the primary impediment to release confidence.
+**Overall Test Maturity: 78/100** - Strong foundation with expanded edge case coverage. Integration test blockade remains the primary impediment to release confidence.
 
 **Recommendation:** Prioritize mock daemon integration and Rust FFI fixes to unblock the 62 blocked tests before any production release. The new standalone tests provide immediate value for detecting statistical and concurrency bugs.

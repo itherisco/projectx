@@ -242,8 +242,8 @@ println("="^70)
     @testset "T-SHM-001: Simulated SHM Cleanup After Process Kill" begin
         shm_path = "/dev/shm/itheris_ipc"
         
-        lock = Base.Threads.ReentrantLock()
-        lock(lock) do
+        test_lock = Base.Threads.ReentrantLock()
+        lock(test_lock) do
             @test true
         end
         
