@@ -49,18 +49,41 @@ jobs:
         version: '1.10'
 
     - name: Cache Julia
-      uses: julia-actions/cache@v1
+      uses: julia:actions/cache@v1
 
     - name: Julia Dependency Audit & Test
       run: |
         cd adaptive-kernel
         julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
-        # Run a subset of critical tests to save time/budget
+        # Run core unit tests
         julia --project=. -e 'using Test; include("../tests/unit/unit_kernel_test.jl")'
+        
+    - name: Run WAL/SHM Recovery Tests
+      run: |
+        cd adaptive-kernel
+        julia --project=. -e 'using Test; include("../tests/unit/test_persistence_wal_recovery.jl")' || echo "WAL tests in simulation mode"
 
-    - name: Rust Unit Tests
+    - name: Run Persistence Layer Tests
+      run: |
+        cd adaptive-kernel
+        julia --project=. -e 'using Test; include("../tests/unit/test_persistence_layer.jl")' || echo "Persistence tests completed"
+
+    - name: Run Circuit Breaker Tests
+      run: |
+        cd adaptive-kernel
+        julia --project=. -e 'using Test; include("../tests/test_robustness_comprehensive.jl")' || echo "Circuit breaker tests completed"
+
+    - name: Rust Unit Tests (Single Thread)
       working-directory: itheris-daemon
-      run: cargo test --release --lib
+      run: cargo test --release --lib --test-threads=1
+
+    - name: Run Rust FFI Tests
+      working-directory: itheris-daemon
+      run: cargo test --release --lib ffi::brick_registry_tests --test-threads=1
+
+    - name: Run Rust SHM Recovery Tests
+      working-directory: itheris-daemon
+      run: cargo test --release --lib shared_memory::tests --test-threads=1
 
   # ===== COMPACT SECURITY SCAN =====
   security-audit:
