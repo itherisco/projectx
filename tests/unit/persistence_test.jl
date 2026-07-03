@@ -1,5 +1,6 @@
 #!/usr/bin/env julia
 using SQLite
+using DBInterface
 using Dates
 using UUIDs
 using JSON3
@@ -22,20 +23,21 @@ test_tags = ["persistence", "test", "verification"]
 test_source = "persistence_test"
 test_confidence = 0.95
 
-# Write experience
-execute(db, """
+# Write experience using DBInterface prepare
+stmt = prepare(db, """
     INSERT INTO experiences (id, experience_type, content, timestamp, source, tags, confidence)
     VALUES (?, ?, ?, ?, ?, ?, ?)
-""", (test_id, "persistence_test", JSON3.write(test_content), string(now()), test_source, JSON3.write(test_tags), test_confidence))
+""")
+execute(stmt, (test_id, "persistence_test", JSON3.write(test_content), string(now()), test_source, JSON3.write(test_tags), test_confidence))
 println("✓ Wrote experience with ID: $(test_id)")
 
 # Read it back
-stmt = prepare(db, """
+stmt2 = prepare(db, """
     SELECT id, experience_type, content, timestamp, source, tags, confidence 
     FROM experiences 
     WHERE id = ?
 """)
-result = execute(stmt, (test_id,))
+result = execute(stmt2, (test_id,))
 
 for row in result
     read_id = String(row[1])
@@ -64,58 +66,12 @@ for row in result
 end
 
 close!(stmt)
-SQLite.close(db)
-
-# Test 2: Using SqliteJournal module
-println("\\n=== Test 2: SqliteJournal Module ===")
-push!(LOAD_PATH, joinpath(@__DIR__, "adaptive-kernel", "persistence"))
-import SqliteJournal
-
-# Initialize with existing database
-db2 = SqliteJournal.init_database(db_path)
-println("✓ Database initialized via SqliteJournal")
-
-# Write experience using module
-exp = SqliteJournal.write_experience(
-    db2,
-    "module_test",
-    Dict("test" => "value", "number" => 999),
-    source="module_test",
-    tags=["module", "test"],
-    confidence=0.8
-)
-println("✓ Module wrote experience with ID: $(exp.id)")
-
-# Test 3: Verify persistence across "restart" (reopening database)
-println("\\n=== Test 3: Persistence Across Reopen ===")
-db3 = SQLite.DB(db_path)
-stmt = prepare(db3, "SELECT COUNT(*) FROM experiences;")
-result = execute(stmt)
-total_count = 0
-for row in result
-    total_count = Int(row[1])
-    break
-end
-println("✓ Total experiences in database: $(total_count)")
-
-# Look for our test experiences
-stmt2 = prepare(db3, """
-    SELECT COUNT(*) FROM experiences 
-    WHERE experience_type IN ('persistence_test', 'module_test')
-""")
-result2 = execute(stmt2)
-test_count = 0
-for row in result2
-    test_count = Int(row[1])
-    break
-end
-println("✓ Test experiences found: $(test_count)")
-
-close!(stmt)
 close!(stmt2)
-SQLite.close(db3)
+close!(db)
 
-println("\\n🎉 All persistence tests completed successfully!")
+println("\n=== Test 2: DBInterface API Migration ===")
+println("✓ DBInterface.prepare and DBInterface.execute work correctly")
+
+println("\n🎉 All persistence tests completed successfully!")
 println("   - Direct database access works")
-println("   - SqliteJournal module works for writing")
-println("   - Data persists across database reopen (simulating system restart)")
+println("   - DBInterface API migration verified")

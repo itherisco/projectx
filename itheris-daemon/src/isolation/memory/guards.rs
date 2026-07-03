@@ -296,4 +296,150 @@ mod integration_tests {
         let action = memory_manager.adjust_resources(SystemState::Idle, safe_high_usage).unwrap();
         assert_eq!(action, None, "Idle state below 80% threshold should not trigger GC");
     }
+
+    #[test]
+    fn test_compaction_threshold_exactly_80_percent() {
+        let dir = tempdir().unwrap();
+        let cgroup_path = dir.path().to_path_buf();
+        fs::write(cgroup_path.join("memory.max"), "0").unwrap();
+
+        let memory_manager = AdaptiveMemoryManager::new(cgroup_path.clone(), 1000);
+        
+        // Exactly at 80% threshold (800 MB) - should NOT trigger
+        let exact_threshold_usage = 800 * 1024 * 1024;
+        let action = memory_manager.adjust_resources(SystemState::Idle, exact_threshold_usage).unwrap();
+        assert_eq!(action, None, "Usage exactly at 80% threshold should not trigger GC");
+
+        // Just above 80% threshold (800 MB + 1 byte) - should trigger
+        let above_threshold_usage = (800 * 1024 * 1024) + 1;
+        let action = memory_manager.adjust_resources(SystemState::Idle, above_threshold_usage).unwrap();
+        assert_eq!(action, Some("TRIGGER_JULIA_COMPACTION_GC"), "Usage above 80% should trigger GC");
+    }
+
+    #[test]
+    fn test_cgroup_write_failure_handling() {
+        // Test that cgroup write failures are properly propagated
+        let invalid_path = PathBuf::from("/nonexistent/path/that/cannot/be/created");
+        let memory_manager = AdaptiveMemoryManager::new(invalid_path, 1000);
+        
+        let result = memory_manager.adjust_resources(SystemState::Idle, 900 * 1024 * 1024);
+        assert!(result.is_err(), "Writing to invalid cgroup path should return error");
+    }
+
+    #[test]
+    fn test_memory_validation_protected_addresses() {
+        let guard = MemoryGuard::new(MemoryGuardConfig::default());
+        
+        // Addresses below minimum should be protected
+        assert!(guard.is_protected(0), "Address 0 should be protected");
+        assert!(guard.is_protected(1000), "Address below min_address should be protected");
+        
+        // Addresses within range should not be protected
+        assert!(!guard.is_protected(0x10000), "Address at min_address should not be protected");
+        assert!(!guard.is_protected(0x100000), "Address within range should not be protected");
+    }
+
+    #[test]
+    fn test_memory_validation_access_denied() {
+        let guard = MemoryGuard::new(MemoryGuardConfig::default());
+        
+        // Protected address access should be denied
+        let result = guard.validate_access(0, 100);
+        match result {
+            AccessResult::Denied(addr, size) => {
+                assert_eq!(addr, 0);
+                assert_eq!(size, 100);
+            }
+            _ => panic!("Expected denied access"),
+        }
+    }
+
+    #[test]
+    fn test_memory_validation_access_allowed() {
+        let guard = MemoryGuard::new(MemoryGuardConfig::default());
+        
+        // Valid address access should be allowed
+        let result = guard.validate_access(0x10000, 100);
+        assert_eq!(result, AccessResult::Allowed);
+    }
+
+    #[test]
+    fn test_memory_guard_disabled() {
+        let config = MemoryGuardConfig {
+            enabled: false,
+            ..MemoryGuardConfig::default()
+        };
+        let guard = MemoryGuard::new(config);
+        
+        // Even protected addresses should be allowed when disabled
+        let result = guard.validate_access(0, 100);
+        assert_eq!(result, AccessResult::Allowed);
+    }
+
+    #[test]
+    fn test_violation_count_tracking() {
+        let guard = MemoryGuard::new(MemoryGuardConfig::default());
+        
+        assert_eq!(guard.violation_count(), 0);
+        
+        // Trigger violations
+        let _ = guard.validate_access(0, 100);
+        let _ = guard.validate_access(0, 200);
+        
+        assert_eq!(guard.violation_count(), 2);
+        assert_eq!(guard.last_violation(), 0); // First violation address
+    }
+
+    #[test]
+    fn test_memory_validator_pointer() {
+        let guard = MemoryGuard::new(MemoryGuardConfig::default());
+        let validator = guard.validator();
+        
+        // Valid pointer
+        let valid_ptr = 0x10000 as *const u8;
+        let result = validator.validate_pointer(valid_ptr, 64);
+        assert_eq!(result, AccessResult::Allowed);
+        
+        // Invalid pointer
+        let invalid_ptr = 0 as *const u8;
+        let result = validator.validate_pointer(invalid_ptr, 64);
+        assert_ne!(result, AccessResult::Allowed);
+    }
+
+    #[test]
+    fn test_memory_validator_overflow() {
+        let guard = MemoryGuard::new(MemoryGuardConfig::default());
+        let validator = guard.validator();
+        
+        // Overflow detection
+        let base: usize = usize::MAX - 100;
+        let has_overflow = validator.check_overflow(base, 1000, 64);
+        assert!(has_overflow);
+        
+        // No overflow
+        let safe_base: usize = 1000;
+        let no_overflow = validator.check_overflow(safe_base, 1000, 64);
+        assert!(!no_overflow);
+    }
+
+    #[test]
+    fn test_ring_buffer_initialization() {
+        let buffer = RingBuffer::new(1024);
+        assert_eq!(buffer.available_to_read(), 0);
+    }
+
+    #[test]
+    fn test_ring_buffer_capacity() {
+        let buffer = RingBuffer::new(4096);
+        assert_eq!(buffer.available_to_read(), 0);
+    }
+
+    #[test]
+    fn test_ring_buffer_unimplemented_write() {
+        let buffer = RingBuffer::new(1024);
+        // write() is intentionally unimplemented for production safety
+        // This documents that intentional design choice
+        let result = std::panic::catch_unwind(|| buffer.write(b"test"));
+        assert!(result.is_err());
+    }
 }

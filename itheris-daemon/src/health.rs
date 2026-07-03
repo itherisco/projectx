@@ -658,6 +658,16 @@ mod tests {
     }
 
     #[test]
+    fn test_health_degraded_http_code() {
+        assert_eq!(HealthStatus::Degraded.http_code(), 200);
+    }
+
+    #[test]
+    fn test_health_unknown_http_code() {
+        assert_eq!(HealthStatus::Unknown.http_code(), 503);
+    }
+
+    #[test]
     fn test_health_report_serialization() {
         let report = HealthReport {
             status: HealthStatus::Healthy,
@@ -678,5 +688,198 @@ mod tests {
         let json = serde_json::to_string(&report).unwrap();
         assert!(json.contains("healthy"));
         assert!(json.contains("test"));
+    }
+
+    #[test]
+    fn test_health_report_serialization_degraded() {
+        let report = HealthReport {
+            status: HealthStatus::Degraded,
+            version: "2.0.0".to_string(),
+            timestamp: "2024-01-01T00:00:00Z".to_string(),
+            uptime_seconds: 0,
+            components: vec![],
+            metrics: None,
+        };
+
+        let json = serde_json::to_string(&report).unwrap();
+        assert!(json.contains("degraded"));
+    }
+
+    #[test]
+    fn test_health_report_with_metrics() {
+        let report = HealthReport {
+            status: HealthStatus::Healthy,
+            version: "1.0.0".to_string(),
+            timestamp: chrono::Utc::now().to_rfc3339(),
+            uptime_seconds: 100,
+            components: vec![],
+            metrics: Some(HealthMetrics {
+                memory_usage_mb: 512,
+                cpu_percent: 45.5,
+                active_connections: 10,
+                total_requests: 1000,
+                avg_response_time_ms: 12.3,
+                brain_cache_hit_rate: 0.85,
+            }),
+        };
+
+        let json = serde_json::to_string(&report).unwrap();
+        assert!(json.contains("memory_usage_mb"));
+        assert!(json.contains("512"));
+    }
+
+    #[test]
+    fn test_health_status_aggregation_healthy() {
+        // Test worst-wins aggregation logic
+        let statuses = vec![HealthStatus::Healthy, HealthStatus::Healthy, HealthStatus::Healthy];
+        let result = statuses.iter().fold(HealthStatus::Healthy, |acc, status| match (acc, *status) {
+            (HealthStatus::Unhealthy, _) => HealthStatus::Unhealthy,
+            (_, HealthStatus::Unhealthy) => HealthStatus::Unhealthy,
+            (HealthStatus::Degraded, _) => HealthStatus::Degraded,
+            (_, HealthStatus::Degraded) => HealthStatus::Degraded,
+            _ => HealthStatus::Healthy,
+        });
+        assert_eq!(result, HealthStatus::Healthy);
+    }
+
+    #[test]
+    fn test_health_status_aggregation_degraded() {
+        let statuses = vec![HealthStatus::Healthy, HealthStatus::Degraded, HealthStatus::Healthy];
+        let result = statuses.iter().fold(HealthStatus::Healthy, |acc, status| match (acc, *status) {
+            (HealthStatus::Unhealthy, _) => HealthStatus::Unhealthy,
+            (_, HealthStatus::Unhealthy) => HealthStatus::Unhealthy,
+            (HealthStatus::Degraded, _) => HealthStatus::Degraded,
+            (_, HealthStatus::Degraded) => HealthStatus::Degraded,
+            _ => HealthStatus::Healthy,
+        });
+        assert_eq!(result, HealthStatus::Degraded);
+    }
+
+    #[test]
+    fn test_health_status_aggregation_unhealthy() {
+        let statuses = vec![HealthStatus::Healthy, HealthStatus::Unhealthy, HealthStatus::Degraded];
+        let result = statuses.iter().fold(HealthStatus::Healthy, |acc, status| match (acc, *status) {
+            (HealthStatus::Unhealthy, _) => HealthStatus::Unhealthy,
+            (_, HealthStatus::Unhealthy) => HealthStatus::Unhealthy,
+            (HealthStatus::Degraded, _) => HealthStatus::Degraded,
+            (_, HealthStatus::Degraded) => HealthStatus::Degraded,
+            _ => HealthStatus::Healthy,
+        });
+        assert_eq!(result, HealthStatus::Unhealthy);
+    }
+
+    #[test]
+    fn test_prometheus_metrics_generation() {
+        let report = HealthReport {
+            status: HealthStatus::Degraded,
+            version: "1.0.0".to_string(),
+            timestamp: "2024-01-01T00:00:00Z".to_string(),
+            uptime_seconds: 3600,
+            components: vec![ComponentHealth {
+                name: "julia_brain".to_string(),
+                status: HealthStatus::Healthy,
+                message: "OK".to_string(),
+                last_check: "2024-01-01T00:00:00Z".to_string(),
+                latency_ms: 50,
+                details: None,
+            }],
+            metrics: Some(HealthMetrics {
+                memory_usage_mb: 1024,
+                cpu_percent: 45.0,
+                active_connections: 5,
+                total_requests: 500,
+                avg_response_time_ms: 15.5,
+                brain_cache_hit_rate: 0.92,
+            }),
+        };
+
+        let output = generate_prometheus_metrics(&report);
+        
+        // Check health status encoding
+        assert!(output.contains("itheris_health_status 1")); // degraded = 1
+        assert!(output.contains("itheris_uptime_seconds 3600"));
+        assert!(output.contains("itheris_component_health{component=\"julia_brain\"} 0")); // healthy = 0
+        assert!(output.contains("itheris_memory_usage_mb 1024"));
+        assert!(output.contains("itheris_active_connections 5"));
+        assert!(output.contains("itheris_total_requests 500"));
+    }
+
+    #[test]
+    fn test_prometheus_metrics_unhealthy_status() {
+        let report = HealthReport {
+            status: HealthStatus::Unhealthy,
+            version: "1.0.0".to_string(),
+            timestamp: "2024-01-01T00:00:00Z".to_string(),
+            uptime_seconds: 0,
+            components: vec![],
+            metrics: None,
+        };
+
+        let output = generate_prometheus_metrics(&report);
+        assert!(output.contains("itheris_health_status 2")); // unhealthy = 2
+    }
+
+    #[test]
+    fn test_prometheus_metrics_unknown_status() {
+        let report = HealthReport {
+            status: HealthStatus::Unknown,
+            version: "1.0.0".to_string(),
+            timestamp: "2024-01-01T00:00:00Z".to_string(),
+            uptime_seconds: 0,
+            components: vec![],
+            metrics: None,
+        };
+
+        let output = generate_prometheus_metrics(&report);
+        assert!(output.contains("itheris_health_status 2")); // unknown = 2 (same as unhealthy)
+    }
+
+    #[test]
+    fn test_component_health_serialization_with_details() {
+        let component = ComponentHealth {
+            name: "test_component".to_string(),
+            status: HealthStatus::Degraded,
+            message: "Partial availability".to_string(),
+            last_check: "2024-01-01T00:00:00Z".to_string(),
+            latency_ms: 150,
+            details: Some(serde_json::json!({
+                "available_gb": 10.5,
+                "total_gb": 50.0
+            })),
+        };
+
+        let json = serde_json::to_string(&component).unwrap();
+        assert!(json.contains("test_component"));
+        assert!(json.contains("available_gb"));
+    }
+
+    #[test]
+    fn test_health_metrics_all_zeros() {
+        let metrics = HealthMetrics {
+            memory_usage_mb: 0,
+            cpu_percent: 0.0,
+            active_connections: 0,
+            total_requests: 0,
+            avg_response_time_ms: 0.0,
+            brain_cache_hit_rate: 0.0,
+        };
+
+        let json = serde_json::to_string(&metrics).unwrap();
+        assert!(json.contains("\"memory_usage_mb\":0"));
+    }
+
+    #[test]
+    fn test_health_metrics_extreme_values() {
+        let metrics = HealthMetrics {
+            memory_usage_mb: u64::MAX,
+            cpu_percent: 100.0,
+            active_connections: u64::MAX,
+            total_requests: u64::MAX,
+            avg_response_time_ms: 60000.0, // 1 minute
+            brain_cache_hit_rate: 1.0,
+        };
+
+        let json = serde_json::to_string(&metrics).unwrap();
+        assert!(json.contains("100"));
     }
 }

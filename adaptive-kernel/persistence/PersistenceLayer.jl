@@ -17,8 +17,7 @@ using DataFrames
 using Dates
 using Logging
 using SHA
-
-const DBI = SQLite.DBInterface
+import DBInterface: prepare, execute, close!
 
 export init_database!, init_database, save_cortex_state!, load_latest_cortex_state!,
        save_constitutional_goals!, load_constitutional_goals!,
@@ -283,12 +282,14 @@ function load_latest_cortex_state!(cortex_db::CortexDB)
     end
     
     latest_id = max_id
-    
-    # Load metrics using DBInterface
-    df_metrics = execute(db, "SELECT * FROM cortex_metrics WHERE id = $latest_id") |> DataFrame
-    
-    # Load tensor blob
-    df_tensor = execute(db, "SELECT tensor_blob FROM dream_tensors WHERE metrics_id = $latest_id") |> DataFrame
+
+    # Load metrics using DBInterface with parameterized query
+    stmt_metrics = prepare(db, "SELECT * FROM cortex_metrics WHERE id = ?")
+    df_metrics = execute(stmt_metrics, (latest_id,)) |> DataFrame
+
+    # Load tensor blob with parameterized query
+    stmt_tensor = prepare(db, "SELECT tensor_blob FROM dream_tensors WHERE metrics_id = ?")
+    df_tensor = execute(stmt_tensor, (latest_id,)) |> DataFrame
     
     # Reconstruct the Float32 array instantly from binary block
     tensor_blob = if nrow(df_tensor) > 0
@@ -379,9 +380,10 @@ function load_constitutional_goals!(cortex_db::CortexDB)::Vector{Dict{String, An
         return Dict{String, Any}[]
     end
     
-    # Load goals for latest metrics_id
+    # Load goals for latest metrics_id using parameterized query
     goals = Dict{String, Any}[]
-    goal_result = execute(db, "SELECT goal_text, priority FROM constitutional_goals WHERE metrics_id = $max_id")
+    stmt_goals = prepare(db, "SELECT goal_text, priority FROM constitutional_goals WHERE metrics_id = ?")
+    goal_result = execute(stmt_goals, (max_id,))
     
     for row in goal_result
         push!(goals, Dict{String, Any}(
