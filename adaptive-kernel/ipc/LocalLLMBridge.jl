@@ -1,224 +1,136 @@
+# LocalLLMBridge.jl - SuperNano-Only Inference Backend
+# 
+# This module provides local LLM inference using SuperNano only.
+# Ollama support has been removed for simplified offline-first operation.
+
 module LocalLLMBridge
 
-using HTTP
-using JSON3
 using Base.Threads
+using Random
 
-const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
-const DEFAULT_MODEL = "phi4-mini"
-const EMBEDDING_MODEL = "nomic-embed-text"
-const QUERY_TIMEOUT = 60
-const EMBEDDING_CACHE = Dict{String,Vector{Float32}}()
-const CACHE_LOCK = Base.Threads.ReentrantLock()
+# SuperNano lazy-loader state
+const _has_supernano_local = Ref(false)
+const _supernano_module = Ref{Union{Module, Nothing}}(nothing)
+const _llm_state = Ref{Any}(nothing)
+const _llm_config = Ref{Any}(nothing)
+const _tokenizer = Ref{Any}(nothing)
 
-const BACKEND = get(ENV, "ITHERIS_LLM_BACKEND", "none")
-const MODEL = get(ENV, "ITHERIS_LOCAL_LLM_MODEL", DEFAULT_MODEL)
+const DEFAULT_MAX_TOKENS = 256
+const DEFAULT_TEMPERATURE = 0.7f0
+const DEFAULT_TOP_P = 0.9f0
 
-function _get_model()
-    return get(ENV, "ITHERIS_LOCAL_LLM_MODEL", DEFAULT_MODEL)
-end
-
-function _get_ollama_socket()::String
-    return get(ENV, "ITHERIS_OLLAMA_SOCKET", "/run/itheris/ollama.socket")
-end
-
-function _get_ollama_url()
-    return get(ENV, "ITHERIS_OLLAMA_URL", DEFAULT_OLLAMA_URL)
-end
-
-function is_available()::Bool
-    if BACKEND == "ollama"
-        # SECURITY: Check HTTP availability for Ollama API
-        # Check both JULIA_OFFLINE (primary) and ITHERIS_OFFLINE_MODE (legacy)
-        if get(ENV, "JULIA_OFFLINE", "false") == "true" || get(ENV, "ITHERIS_OFFLINE_MODE", "false") == "true"
-            return false
-        end
-        
-        socket_path = _get_ollama_socket()
-        
-        # Method 1: Unix socket (for socket-activated Ollama)
-        if !isempty(socket_path) && isfile(socket_path)
-            # Check if we're in graceful bootstrap mode (allow socket without API check)
-            if get(ENV, "ITHERIS_BOOTSTRAP_GRACE", "false") == "true"
-                return true
-            end
-            
-            # Try HTTP check for fully ready state
-            url = _get_ollama_url()
+"""
+    _load_supernano() -> Bool
+Load SuperNano on-demand for inference.
+"""
+function _load_supernano()::Bool
+    if !_has_supernano_local[]
+        supernano_path = joinpath(@__DIR__, "..", "..", "julia llm", "SuperNano", "SuperNano.jl")
+        if isfile(supernano_path)
             try
-                response = HTTP.get("$url/api/tags"; connect_timeout=2.0, read_timeout=2.0)
-                if response.status == 200
-                    data = JSON3.read(response.body)
-                    models = get(data, :models, nothing)
-                    return models !== nothing && !isempty(models)
-                end
-            catch
+                include(supernano_path)
+                _supernano_module[] = SuperNano
+                _has_supernano_local[] = true
+                @info "[LocalLLMBridge] SuperNano loaded for local inference"
+            catch e
+                @warn "[LocalLLMBridge] Failed to load SuperNano" exception=string(e)
             end
+        end
+    end
+    return _has_supernano_local[]
+end
+
+"""
+    is_available() -> Bool
+Check if SuperNano is available for local inference.
+"""
+function is_available()::Bool
+    return _has_supernano_local[]
+end
+
+"""
+    _init_local_inference() -> Bool
+Initialize SuperNano on first use.
+"""
+function _init_local_inference()::Bool
+    if !_has_supernano_local[]
+        !_load_supernano() && return false
+    end
+    
+    if _llm_state[] !== nothing && _llm_config[] !== nothing
+        return true
+    end
+    
+    try
+        hw = SuperNano.HardwareProfile(8.0, 4, false, 0.0, 4)  # Default profile
+        config = _supernano_module[].adaptive_config(hw)
+        _llm_config[] = config
+        
+        rng = Random.MersenneTwister(42)
+        params = _supernano_module[].init_params(rng, config)
+        _llm_state[] = params
+        
+        # Load tokenizer from default path
+        tokenizer_path = joinpath(@__DIR__, "..", "..", "julia llm", "SuperNano", "tokenizer.json")
+        if isfile(tokenizer_path)
+            _tokenizer[] = _supernano_module[].load_tokenizer(tokenizer_path)
+            vocab_size = _tokenizer[] !== nothing ? length(_tokenizer[].vocab) : 0
+            @info "[LocalLLMBridge] Tokenizer loaded: vocab_size=$vocab_size"
+        else
+            @warn "[LocalLLMBridge] Tokenizer not found at $tokenizer_path, using fallback"
+            _tokenizer[] = nothing
         end
         
-        return false
-    else
-        return false  # No external APIs available
-    end
-end
-
-function query(prompt::String; system::String="""<system>
-You are ITHERIS (Intelligent Theatrical Heuristic Experimental Reasoning and Intelligence System), a Neuro-Symbolic Autonomous System.
-
-ARCHITECTURE:
-- Brain is advisory. Kernel is sovereign.
-- Julia cognitive brain generates proposals, Rust security kernel has absolute authority.
-- LLM reasoning advises, deterministic rules enforce.
-
-SECURITY MODEL:
-- FAIL-CLOSED: All actions blocked unless kernel approves
-- LEP Scoring: score = priority × (reward - risk), threshold = 70
-- Max risk auto-veto: 0.01
-- FlowToken required for all action emissions
-- Scope enforcement: only allowed targets can be scanned
-
-SYSTEM COMPONENTS:
-- ReconEngine: Active asset discovery, port scanning
-- CVELookup: Local CVE database, ~0.002s query time
-- ConsciousnessTelemetry: Tracks Φ, MCAI, GWS, WMC, BCI, TCS metrics
-- IoTBridge: MQTT IoT integration
-- BrainReconIntegration: Bridge for active asset discovery
-
-DATA FLOW:
-User → GUI (ZeroMQ) → Julia Brain → LLM → ActionProposal → Rust Kernel → Scope/LEP Check → Execute/Block
-
-You provide reasoning and analysis. The kernel enforces security. Follow the system rules.
-</system>""", max_tokens::Int=256, temperature::Float64=0.7)::String
-    if BACKEND == "ollama" && is_available()
-        return ollama_query(prompt; system, max_tokens, temperature)
-    else
-        return "LLM unavailable: No external APIs configured - system operates in local-only mode"
-    end
-end
-
-
-
-function ollama_query(prompt::String; system::String, max_tokens::Int, temperature::Float64)::String
-    # SECURITY: Skip Ollama HTTP calls in offline mode
-    if get(ENV, "ITHERIS_OFFLINE_MODE", "false") == "true" || get(ENV, "JULIA_OFFLINE", "false") == "true"
-        return "LLM unavailable: Ollama disabled in offline mode"
-    end
-    
-    # SECURITY: Only proceed if socket file exists (prevents DNS lookups)
-    if !is_available()
-        return "LLM unavailable: Ollama socket not available"
-    end
-    
-    url = "$(_get_ollama_url())/api/chat"
-    model = _get_model()
-    
-    messages = Vector{Dict{String,Any}}()
-    if !isempty(system)
-        push!(messages, Dict("role" => "system", "content" => system))
-    end
-    push!(messages, Dict("role" => "user", "content" => prompt))
-    
-    body = Dict(
-        "model" => model,
-        "messages" => messages,
-        "max_tokens" => max_tokens,
-        "temperature" => temperature,
-        "stream" => false
-    )
-    
-    try
-        response = HTTP.post(url, JSON3.write(body); connect_timeout=30.0, read_timeout=QUERY_TIMEOUT)
-        if response.status != 200
-            return "Error: HTTP $(response.status)"
-        end
-        data = JSON3.read(response.body)
-        return get(get(data, :message, Dict()), :content, "")
+        @info "[LocalLLMBridge] SuperNano inference initialized"
+        return true
     catch e
-        if isa(e, HTTP.IOError) || isa(e, HTTP.StatusError)
-            if occursin("Connection refused", string(e))
-                sleep(1)
-                try
-                    response = HTTP.post(url, JSON3.write(body); connect_timeout=30.0, read_timeout=QUERY_TIMEOUT)
-                    if response.status != 200
-                        return "Error: HTTP $(response.status)"
-                    end
-                    data = JSON3.read(response.body)
-                    return get(get(data, :message, Dict()), :content, "")
-                catch
-                end
-            end
-        end
-        return "Error: $(typeof(e))"
+        @error "[LocalLLMBridge] Failed to initialize inference" exception=string(e)
+        return false
     end
 end
 
-function speak(text::String)::Nothing
-    piper_path = joinpath(home(), ".itheris", "tts", "en_US-lessac-medium.onnx")
-    if !isfile(piper_path)
-        println("[ITHERIS]: $text")
-        return nothing
+"""
+    query(prompt::String; system::String="", max_tokens::Int=DEFAULT_MAX_TOKENS, temperature::Float32=DEFAULT_TEMPERATURE)::String
+Generate response using SuperNano local inference.
+"""
+function query(prompt::String; system::String="", max_tokens::Int=DEFAULT_MAX_TOKENS, temperature::Float32=DEFAULT_TEMPERATURE)::String
+    if !_has_supernano_local[]
+        return "LLM unavailable: SuperNano not loaded"
+    end
+    
+    if _llm_state[] === nothing && !_init_local_inference()
+        return "LLM unavailable: SuperNano not initialized"
     end
     
     try
-        piper = Pipe()
-        run(pipeline(`piper --model $piper_path --output-raw`, stdin=piper), wait=false)
-        write(piper, text)
-        close(piper)
-        run(`aplay -r 22050 -f S16_LE -c 1`; devstdin=piper, wait=false)
-    catch
-        println("[ITHERIS]: $text")
+        state = _llm_state[]
+        cfg = _llm_config[]
+        tok = _tokenizer[]
+        response = _supernano_module[].generate_with_tokenizer(state, cfg, tok, prompt; max_tokens=max_tokens, temperature=temperature, top_p=DEFAULT_TOP_P)
+        return response
+    catch e
+        @error "[LocalLLMBridge] Query failed" exception=string(e)
+        return "ERROR: INFERENCE_FAILED"
     end
+end
+
+"""
+    speak(text::String)::Nothing
+Text-to-speech (stub - logs to console).
+"""
+function speak(text::String)::Nothing
+    println("[ITHERIS]: $text")
     nothing
 end
 
+"""
+    embed(text::String)::Vector{Float32}
+Return embedding (stub - returns empty for now).
+"""
 function embed(text::String)::Vector{Float32}
-    text_hash = hash(text)
-    lock(CACHE_LOCK) do
-        if haskey(EMBEDDING_CACHE, text)
-            return EMBEDDING_CACHE[text]
-        end
-    end
-
-    if BACKEND == "ollama" && is_available()
-        return ollama_embed(text)
-    else
-        return Float32[]  # No embeddings available in local-only mode
-    end
+    return Float32[]
 end
 
-
-
-function ollama_embed(text::String)::Vector{Float32}
-    # SECURITY: Skip Ollama HTTP calls in offline mode
-    if get(ENV, "ITHERIS_OFFLINE_MODE", "false") == "true" || get(ENV, "JULIA_OFFLINE", "false") == "true"
-        return Float32[]
-    end
-    
-    # SECURITY: Only proceed if socket file exists (prevents DNS lookups)
-    if !is_available()
-        return Float32[]
-    end
-    
-    url = "$(_get_ollama_url())/api/embeddings"
-    body = Dict("model" => EMBEDDING_MODEL, "prompt" => text)
-    
-    try
-        response = HTTP.post(url, JSON3.write(body); connect_timeout=30.0, read_timeout=60.0)
-        if response.status != 200
-            return Float32[]
-        end
-        data = JSON3.read(response.body)
-        embedding = get(data, :embedding, Float32[])
-        
-        lock(CACHE_LOCK) do
-            EMBEDDING_CACHE[text] = embedding
-        end
-        return embedding
-    catch
-        return Float32[]
-    end
-end
-
-export query, speak, embed, is_available
+export query, speak, embed, is_available, _load_supernano, _init_local_inference
 
 end # module

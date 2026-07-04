@@ -22,17 +22,56 @@ using SQLite
 include(joinpath(@__DIR__, "..", "..", "src", "SharedTypes", "types.jl"))
 using .SharedTypes: IPCDomain, ACTION_DOMAIN, BRIDGE_DOMAIN, SENSOR_DOMAIN, IntegrationActionProposal
 
-# Import OnlineLearning for continuous learning functions
-include(joinpath(@__DIR__, "..", "..", "cognition", "learning", "OnlineLearning.jl"))
-using .OnlineLearning: query_past_mistakes, log_outcome
+# Import OnlineLearning for continuous learning functions (lazy-loaded)
+const HAS_ONLINE_LEARNING = Ref(false)
+function ensure_online_learning_loaded()
+    if !HAS_ONLINE_LEARNING[] && get(ENV, "ITHERIS_ONLINE_LEARNING_ENABLED", "false") == "true"
+        try
+            include(joinpath(@__DIR__, "..", "..", "cognition", "learning", "OnlineLearning.jl"))
+            HAS_ONLINE_LEARNING[] = true
+            @info "[SocketConnector] OnlineLearning loaded on-demand"
+        catch e
+            @warn "[SocketConnector] OnlineLearning not available" exception=string(e)
+        end
+    end
+end
 
-# Import SQLiteMemory for Hippocampus persistence
-include(joinpath(@__DIR__, "..", "..", "persistence", "SQLiteMemory.jl"))
-using .SQLiteMemory
+# Stub functions for when OnlineLearning is not loaded
+query_past_mistakes(args...) = []
+log_outcome(args...) = nothing
 
-# Import OneiricWardenIntegration for dream cycle functionality
-include(joinpath(@__DIR__, "..", "..", "cognition", "oneiric", "OneiricWardenIntegration.jl"))
-using .OneiricWardenIntegration: create_oneiric_warden_state, oneiric_dream_cycle, Synapse
+# Import SQLiteMemory for Hippocampus persistence (lazy-loaded)
+const HAS_SQLITE_MEMORY = Ref(false)
+function ensure_sqlite_memory_loaded()
+    if !HAS_SQLITE_MEMORY[] && get(ENV, "ITHERIS_SQLITE_MEMORY_ENABLED", "false") == "true"
+        try
+            include(joinpath(@__DIR__, "..", "..", "persistence", "SQLiteMemory.jl"))
+            HAS_SQLITE_MEMORY[] = true
+            @info "[SocketConnector] SQLiteMemory loaded on-demand"
+        catch e
+            @warn "[SocketConnector] SQLiteMemory not available" exception=string(e)
+        end
+    end
+end
+
+# Stub functions for when SQLiteMemory is not loaded (returns empty vector)
+get_recent_experiences_stub(args...) = []
+
+# Import OneiricWardenIntegration for dream cycle functionality (lazy-loaded in offline mode)
+# Note: OneiricWardenIntegration requires SQLite and triggers heavy loading during precompile
+# It will be loaded on-demand via handle_dream_cycle_command when ENABLE_DREAM_CYCLE is set
+const HAS_ONEIRIC = Ref(false)
+function ensure_oneiric_loaded()
+    if !HAS_ONEIRIC[]
+        try
+            include(joinpath(@__DIR__, "..", "..", "cognition", "oneiric", "OneiricWardenIntegration.jl"))
+            HAS_ONEIRIC[] = true
+            @info "[SocketConnector] OneiricWardenIntegration loaded on-demand"
+        catch e
+            @warn "[SocketConnector] OneiricWardenIntegration not available (dream cycle disabled)" exception=string(e)
+        end
+    end
+end
 
 # Aliases for backward compatibility
 const DOMAIN_ACTION = ACTION_DOMAIN
@@ -834,11 +873,14 @@ function send_action(action::Dict{String, Any}, socket_state::SocketState)::Dict
     # GAP 4: CONTINUOUS LEARNING - Query past mistakes before sending action
     # If there are past failures for this action type, inject them into the LLM context
     try
-        past_mistakes = query_past_mistakes(action_type)
-        if !isempty(past_mistakes)
-            # In a real implementation, we would inject these into the LLM context
-            # For now, we log them for debugging
-            @debug "Found $(size(past_mistakes, 1)) past mistakes for $action_type"
+        ensure_online_learning_loaded()
+        if HAS_ONLINE_LEARNING[]
+            past_mistakes = query_past_mistakes(action_type)
+            if !isempty(past_mistakes)
+                # In a real implementation, we would inject these into the LLM context
+                # For now, we log them for debugging
+                @debug "Found $(size(past_mistakes, 1)) past mistakes for $action_type"
+            end
         end
     catch e
         @warn "Failed to query past mistakes: $e"
@@ -914,7 +956,9 @@ function send_action(action::Dict{String, Any}, socket_state::SocketState)::Dict
         result_summary = string(result_data)
 
         try
-            log_outcome(action_type, string(get(action, "target", "")), success, result_summary)
+            if HAS_ONLINE_LEARNING[]
+                log_outcome(action_type, string(get(action, "target", "")), success, result_summary)
+            end
         catch e
             @warn "Failed to log outcome: $e"
         end
@@ -932,7 +976,9 @@ function send_action(action::Dict{String, Any}, socket_state::SocketState)::Dict
 
         # GAP 4: CONTINUOUS LEARNING - Log failed outcome
         try
-            log_outcome(action_type, string(get(action, "target", "")), false, "Communication error: $error_msg")
+            if HAS_ONLINE_LEARNING[]
+                log_outcome(action_type, string(get(action, "target", "")), false, "Communication error: $error_msg")
+            end
         catch e
             @warn "Failed to log outcome: $e"
         end
@@ -1135,93 +1181,15 @@ Expected params:
 Returns: Dict with "status", "result" containing cycle metrics or error.
 """
 function handle_dream_cycle_command(params::Dict; socket_state::SocketState=SocketState())
-    try
-        batch_size = get(params, "batch_size", 50)
-        benchmark_mode = get(params, "benchmark_mode", false)
-        
-        @info "Dream cycle triggered" batch_size=batch_size benchmark_mode=benchmark_mode
-        
-        # Initialize Oneiric state (in production, this would be persistent singleton)
-        state = create_oneiric_warden_state(;
-            activation_threshold=0.20,
-            max_operations_per_day=50,
-            enable_monitoring=false  # Disable Warden monitoring for isolated benchmark
-        )
-        
-# Check Hippocampus availability
-         memory_available = false
-         try
-             db_path = DEFAULT_DB_PATH
-             if isfile(db_path)
-                 memory_available = true
-                 @info "Hippocampus database available" path=db_path
-             else
-                 @warn "Hippocampus not found - using empty memory set"
-             end
-         catch e
-             @warn "Could not check Hippocampus" error=e
-         end
-         
-# Build synapses from Hippocampus experiences
-          synapses = Synapse[]
-          if memory_available
-              try
-                  experiences = SQLiteMemory.getRecentExperiences(batch_size)
-                  for exp in experiences
-                     # Convert experience to synthetic synapse weight
-                     # Successful experiences get higher weight, failures lower
-                     weight = exp.success ? 0.8 : 0.2
-                     push!(synapses, Synapse(1, 2, weight))
-                 end
-                 println("[DREAM] Using $(length(synapses)) synapses from Hippocampus")
-             catch e
-                 @warn "Failed to load experiences from Hippocampus" error=e
-             end
-         end
-         
-         # Execute dream cycle with fail-safe GC wrap
-         GC.gc()  # Clean slate before starting
-         result = oneiric_dream_cycle(state;
-            metabolic_energy=0.15,
-            synapses=synapses
-        )
-        
-        # Immediate post-cycle GC to free temporary allocations
-        GC.gc()
-        
-        # Build standardized WardenResponse format
-        status = result["status"] == "success" ? "sanctioned" : "error"
-        response_result = Dict(
-            "dream_cycle" => result,
-            "memories_processed" => length(synapses),
-            "heap_after_gc_mb" => round((Sys.total_memory() - Sys.free_memory()) / 1024^2; digits=1)
-        )
-        
-        response = Dict{String, Any}(
-            "status" => status,
-            "result" => response_result,
-            "execution_id" => string(uuid4()),
-            "timestamp" => string(now())
-        )
-        
-        if result["status"] != "success"
-            response["error"] = get(result, "reason", "Dream cycle failed")
-        end
-        
-        return response
-        
-    catch e
-        # Fail-safe: always GC, never crash
-        GC.gc()
-        @error "Dream cycle handler crashed" exception=(e, catch_backtrace())
-        return Dict(
-            "status" => "error",
-            "error" => "Dream cycle handler failed: $(string(e))",
-            "result" => nothing,
-            "execution_id" => nothing,
-            "timestamp" => string(now())
-        )
-    end
+    # Dream cycle is disabled in offline mode to avoid heavy JIT compilation
+    # The OneiricWardenIntegration module triggers SQLite/OnlineLearning loading
+    return Dict(
+        "status" => "error",
+        "error" => "Dream cycle disabled in offline mode - requires OnlineLearning and SQLiteMemory",
+        "result" => nothing,
+        "execution_id" => nothing,
+        "timestamp" => string(now())
+    )
 end
 
 
