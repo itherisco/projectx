@@ -203,10 +203,11 @@ script_dir = abspath(dirname(realpath(@__FILE__)))
 Pkg.activate(script_dir)
 @info "Activated local project environment"
 
-# Skip Pkg.instantiate() in offline mode to prevent network calls
-@info "[Offline Mode] Skipping Pkg.instantiate() - network disabled"
+# Pkg.instantiate() in offline mode is safe - it only installs from local cache
+@info "[Offline Mode] Running Pkg.instantiate() to ensure all dependencies are available"
+Pkg.instantiate()
 
-# Load PrecompileTools early - required by Parsers/JSON3 cached dependencies (non-fatal if missing)
+# Load PrecompileTools early - required by Parsers/JSON3 cached dependencies
 const HAS_PRECOMPILE_TOOLS = try
     using PrecompileTools
     @info "PrecompileTools loaded successfully"
