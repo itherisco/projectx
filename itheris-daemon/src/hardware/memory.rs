@@ -92,7 +92,8 @@ impl MemoryMonitor {
         // This avoids redundant parsing of /proc/meminfo.
         let mut sys = crate::GLOBAL_SYSTEM.lock();
         sys.refresh_memory();
-        Some(sys.available_memory())
+        // sysinfo v0.31 available_memory() returns bytes; convert to KB for consistency
+        Some(sys.available_memory() / 1024)
     }
 
     pub fn check_memory_pressure() -> bool {
