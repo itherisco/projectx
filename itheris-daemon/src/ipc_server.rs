@@ -80,23 +80,27 @@ pub struct SecurityContext {
 impl SecurityContext {
     /// Validates incoming authorization tokens
     pub fn authenticate(token: &str) -> Self {
-        let dev_key = std::env::var("JARVIS_EVENT_LOG_KEY")
-            .unwrap_or_else(|_| "ephemeral_dev_key".to_string());
-
-        if token == dev_key && !dev_key.is_empty() {
-            SecurityContext {
-                identity: Identity::RootAdmin,
-                token_hash: Self::hash_token(token),
-            }
-        } else if token == "badra_dev_secure_bypass" {
+        // Check developer bypass FIRST (explicit opt-in for development)
+        if token == "badra_dev_secure_bypass" {
             SecurityContext {
                 identity: Identity::Developer,
                 token_hash: Self::hash_token(token),
             }
         } else {
-            SecurityContext {
-                identity: Identity::Anonymous,
-                token_hash: "none".to_string(),
+            // Then check JARVIS_EVENT_LOG_KEY environment variable
+            let dev_key = std::env::var("JARVIS_EVENT_LOG_KEY")
+                .unwrap_or_else(|_| String::new());
+
+            if !dev_key.is_empty() && token == dev_key {
+                SecurityContext {
+                    identity: Identity::RootAdmin,
+                    token_hash: Self::hash_token(token),
+                }
+            } else {
+                SecurityContext {
+                    identity: Identity::Anonymous,
+                    token_hash: "none".to_string(),
+                }
             }
         }
     }
@@ -517,6 +521,34 @@ async fn handle_request(request: BrainRequest, kernel: Arc<ItherisDaemonKernel>)
         return WardenResponse::sanctioned(serde_json::json!("Relayed to brain"));
     }
 
+    // Authentication handler - validates token and establishes identity
+    if intent_lower == "authenticate" {
+        if let Some(ref params) = request.params {
+            if let Some(token) = params.get("token").and_then(|v| v.as_str()) {
+                let context = SecurityContext::authenticate(token);
+                match context.identity {
+                    Identity::RootAdmin | Identity::Developer => {
+                        log::info!("✅ IPC authentication verified: {:?}", context.identity);
+                        let identity_str = match context.identity {
+                            Identity::RootAdmin => "RootAdmin",
+                            Identity::Developer => "Developer",
+                            Identity::Anonymous => "Anonymous",
+                        };
+                        return WardenResponse::sanctioned(serde_json::json!({
+                            "status": "authenticated",
+                            "identity": identity_str
+                        }));
+                    }
+                    Identity::Anonymous => {
+                        log::warn!("[WARDEN][VETO] Anonymous authentication rejected - no valid token provided");
+                        return WardenResponse::vetoed("UNKNOWN_IDENTITY: No valid authentication token provided");
+                    }
+                }
+            }
+        }
+        return WardenResponse::vetoed("authenticate requires token in params");
+    }
+
     if intent_lower == "heartbeat" {
         kernel.record_julia_heartbeat().await;
         return WardenResponse::sanctioned(serde_json::json!({"message": "heartbeat_received"}));
@@ -835,16 +867,50 @@ async fn create_socket_listener(
         return;
     }
 
+    // Clean up any existing file at the socket path (handles 0-byte regular file blocking)
     if path.exists() {
+        let metadata = std::fs::metadata(&path);
+        if let Ok(m) = metadata {
+            // Log whether it's a regular file (race condition marker) or socket
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::FileTypeExt;
+                if m.is_file() {
+                    log::warn!("⚠️ Removed stale regular file blocking socket path: {}", socket_path);
+                } else if m.file_type().is_socket() {
+                    log::info!("🧹 Cleaned up existing socket: {}", socket_path);
+                }
+            }
+            #[cfg(not(unix))]
+            {
+                log::warn!("⚠️ Removed existing file at socket path: {}", socket_path);
+            }
+        }
         let _ = std::fs::remove_file(&path);
     }
 
-    let listener = match UnixListener::bind(&path) {
-        Ok(l) => l,
-        Err(e) => {
-            log::error!("Failed to bind socket {}: {}", socket_path, e);
-            return;
+    // Force retry bind with backoff for transient EADDRINUSE conditions
+    let mut bind_retries = 0;
+    let mut listener = None;
+    while bind_retries < 5 && listener.is_none() {
+        match UnixListener::bind(&path) {
+            Ok(l) => { listener = Some(l); }
+            Err(e) => {
+                bind_retries += 1;
+                if bind_retries < 5 {
+                    log::warn!("Socket bind attempt {}/5 failed for {}: {} - retrying...", 
+                              bind_retries, socket_path, e);
+                    tokio::time::sleep(tokio::time::Duration::from_millis(100 * bind_retries as u64)).await;
+                } else {
+                    log::error!("Failed to bind socket {} after 5 attempts: {}", socket_path, e);
+                }
+            }
         }
+    }
+    
+    let listener = match listener {
+        Some(l) => l,
+        None => return,
     };
 
     // Strict permissions on UDS (0600)

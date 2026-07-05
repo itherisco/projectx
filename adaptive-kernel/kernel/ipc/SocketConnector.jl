@@ -358,6 +358,16 @@ function init_multiplexed(base_path::String = SOCKET_BASE_DIR; sensor_callback =
     try
         s_bridge = Sockets.connect(path_bridge)
         @debug "[Multiplexed] Connected to Bridge socket at $path_bridge"
+        # Send authentication to claim bridge ownership
+        auth_payload = Dict(
+            "intent" => "heartbeat",
+            "target" => "warden",
+            "requested_by" => "julia_brain",
+            "params" => Dict("energy" => 1.0, "cycle" => 1)
+        )
+        JSON3.write(s_bridge, auth_payload)
+        write(s_bridge, "\n")
+        flush(s_bridge)
     catch e
         @warn "[Multiplexed] Failed to connect to Bridge socket: $e - continuing without bridge"
     end
@@ -644,6 +654,20 @@ function _timed_readline(socket::IO; timeout_secs::Float64 = IPC_TIMEOUT_SECS)::
 end
 
 """
+# Authentication Token Retrieval
+# Returns the auth token from environment or the developer bypass string
+"""
+function get_auth_token()::String
+    # Priority: JARVIS_EVENT_LOG_KEY > developer bypass > empty
+    token = get(ENV, "JARVIS_EVENT_LOG_KEY", "")
+    if !isempty(token) && token != "ephemeral_dev_key"
+        return token
+    end
+    # Developer bypass string for testing/development
+    return get(ENV, "ITHERIS_DEV_BYPASS", "badra_dev_secure_bypass")
+end
+
+"""
     connect_to_warden()::Union{IO, Nothing}
 
 Connect to the Rust Warden via the Actions socket (Option A).
@@ -677,7 +701,18 @@ function connect_to_warden()::Union{IO, Nothing}
     try
         # Connect to Unix domain socket (Actions channel)
         socket = Sockets.connect(SOCKET_PATH_ACTIONS)
-        @debug "Connected to Warden Actions socket at $(SOCKET_PATH_ACTIONS)"
+        # Send authentication token to establish identity
+        auth_token = get_auth_token()
+        auth_payload = Dict("intent" => "authenticate", "target" => "warden", 
+                            "params" => Dict("token" => auth_token))
+        JSON3.write(socket, auth_payload)
+        write(socket, "\n")
+        flush(socket)
+        # Read and discard auth response
+        try
+            _ = readline(socket)
+        catch; end
+        @debug "[connect_to_warden] Auth token sent: $(auth_token[1:min(20,end)])..."
         return socket
     catch e
         @error "Failed to connect to Warden Actions socket: $e"

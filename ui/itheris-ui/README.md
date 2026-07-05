@@ -7,21 +7,23 @@ This implements the Split-Process Stream architecture described in the architect
 ```
 ┌────────────────────────────────────────────────────────┐
 │                   RUST WARDEN DAEMON                     │
-│  - Broadcasts telemetry on tcp://*:5556 (ZMQ PUB)      │
-│  - Receives commands on tcp://*:5555 (ZMQ REP)          │
+│  - Unix Socket: /run/itheris/itheris.sock (main IPC)    │
+│  - Broadcast telemetry on tcp://*:5556 (ZMQ PUB)        │
+│  - Receives commands on tcp://*:5555 (ZMQ REP)         │
 └───────────────────────────┬────────────────────────────┘
                             │ (Non-Blocking Async IPC)
                             ▼
 ┌────────────────────────────────────────────────────────┐
 │                   PYTHON UI REACTOR                      │
 │  - Non-blocking asyncio loop                              │
-│  - SUB socket receives telemetry                          │
-│  - PUB socket sends commands                              │
+│  - SUB socket receives telemetry (non-blocking)            │
+│  - REQ socket sends commands                             │
+│  - Unix Socket: /run/itheris/itheris.sock (comm TUI)    │
 └───────────────────────────┬────────────────────────────┘
                             ▼
-             ┌─────────────────────────────┐
-             │   UNIFIED VISUAL INTERFACE  │
-             └─────────────────────────────┘
+              ┌─────────────────────────────┐
+              │   UNIFIED VISUAL INTERFACE  │
+              └─────────────────────────────┘
 ```
 
 ## Files
@@ -39,8 +41,9 @@ cargo run --release
 ```
 
 The daemon starts ZMQ servers:
-- Port 5556: Telemetry broadcast (PUB socket)
-- Port 5555: Command channel (REP socket)
+- Port 5556: Telemetry broadcast (PUB socket) - for Python UI
+- Port 5555: Command channel (REP socket) - for Python UI
+- `/run/itheris/itheris.sock`: Unix socket for Rust TUI comm
 
 ### Running the Python Demo
 
@@ -49,6 +52,13 @@ pip install pyzmq
 
 cd ui/itheris-ui
 python bridge.py
+```
+
+### Running the Rust TUI
+
+```bash
+cd ui/itheris-comm
+cargo run --release
 ```
 
 ## Telemetry Format

@@ -740,7 +740,8 @@ impl ItherisDaemon {
     /// Base delay in seconds between retry attempts (exponential backoff)
     const BASE_RETRY_DELAY_SECS: u64 = 2;
     /// Minimum available memory (KB) required to spawn Julia brain
-    const MIN_SPAWN_MEMORY_KB: u64 = 256 * 1024; // 256 MB
+    /// Reduced to 128MB for zram systems (compressed RAM counts as available)
+    const MIN_SPAWN_MEMORY_KB: u64 = 128 * 1024; // 256 MB
 
     /// Check available system memory before spawning Julia brain
     /// Returns Ok(()) if sufficient memory is available, Err with reason otherwise

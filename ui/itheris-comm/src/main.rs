@@ -86,7 +86,7 @@ async fn main() -> Result<(), io::Error> {
     });
 
     // IPC task
-    let socket_path = "/tmp/itheris.sock";
+    let socket_path = "/run/itheris/itheris.sock";
     let client = SocketClient::new(socket_path);
     let tx_ipc = tx.clone();
 

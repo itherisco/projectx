@@ -203,9 +203,19 @@ script_dir = abspath(dirname(realpath(@__FILE__)))
 Pkg.activate(script_dir)
 @info "Activated local project environment"
 
-# Pkg.instantiate() in offline mode is safe - it only installs from local cache
-@info "[Offline Mode] Running Pkg.instantiate() to ensure all dependencies are available"
-Pkg.instantiate()
+# Skip Pkg.instantiate entirely in offline mode with existing Manifest
+# Julia 1.12 still tries to download registries even with update_registry=false
+if get(ENV, "JULIA_OFFLINE", "false") == "true" && isfile(joinpath(script_dir, "Manifest.toml"))
+    @info "[Offline Mode] Skipping Pkg.instantiate - Manifest.toml exists and offline mode active"
+else
+    # Set offline registry preferences BEFORE instantiate to prevent ANY network access
+    try
+        import Preferences
+        Preferences.set_preferences!(Base.PkgId("Pkg"), "JULIA_PKG_SERVER" => "")
+    catch; end
+    @info "[Offline Mode] Running Pkg.instantiate(update_registry=false, io=devnull) to ensure all dependencies are available"
+    Pkg.instantiate(; update_registry=false, io=devnull)
+end
 
 # Load PrecompileTools early - required by Parsers/JSON3 cached dependencies
 const HAS_PRECOMPILE_TOOLS = try
@@ -625,13 +635,13 @@ function integrated_main()
     println("Timestamp: $(now()) | Mode: INTEGRATED")
     println("[DEBUG] Starting integrated_main...")
 
-    # Initialize Kernel
-    println("[DEBUG] Initializing kernel...")
+# Initialize Kernel
+    socket_path = get(ENV, "ITHERIS_SOCKET_PATH", "/run/itheris/itheris.sock")
     kernel = Kernel.init_kernel(Dict{String, Any}(
         "goals" => [],
         "identities" => ["human_operator"],
         "security_laws" => ["fail_closed"],
-        "sockets" => ["/run/itheris/itheris_actions.sock"]
+        "sockets" => [socket_path]
     ))
     ctx = CognitiveContext(kernel)
     println("[DEBUG] Kernel initialized")

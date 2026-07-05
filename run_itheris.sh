@@ -311,6 +311,16 @@ build_daemon() {
 start_daemon() {
     print_header "Starting Rust Warden"
     
+    # Ensure IPC directory exists with proper permissions
+    mkdir -p "${SOCKET_PATH%/*}" 2>/dev/null || true
+    chmod 755 "${SOCKET_PATH%/*}" 2>/dev/null || true
+    
+    # If directory still doesn't exist or isn't writable, use fallback
+    if [ ! -d "${SOCKET_PATH%/*}" ] || [ ! -w "${SOCKET_PATH%/*}" ]; then
+        # Wait for directory (might be created by another process)
+        sleep 1
+    fi
+    
     # Clean up stale socket
     if [ -e "${SOCKET_PATH}" ]; then
         log_warn "Removing stale socket"
