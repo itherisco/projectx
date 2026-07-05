@@ -35,10 +35,12 @@
 //! | TaskOrchestrator | jarvis/src/orchestration/TaskOrchestrator.jl | task_orchestrator.rs | ✅ Complete |
 //! | safe_shell | adaptive-kernel/capabilities/safe_shell.jl | safe_shell.rs | ✅ Complete |
 //! | safe_http_request | adaptive-kernel/capabilities/safe_http_request.jl | safe_http.rs | ✅ Complete |
+//! | mcp_client | N/A | mcp_client.rs | 🔄 In Progress |
 
 pub mod action_listener;
 pub mod ambient_sensor; // Ambient environmental sensing for autonomy
 pub mod bridge_protocol; // Itheris Bridge Protocol - Unix socket at /run/itheris/itheris.sock
+pub mod mcp_client; // Model Context Protocol client for real actuators
 
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
@@ -93,16 +95,16 @@ pub mod unix_ipc; // Unix Socket IPC Server - ExecuteSandbox, LoadPlugin, Search
 pub mod user_session; // User session lifecycle management with JWT
 pub mod user_store; // User database with SQLite backend
 pub mod rbac; // Role-Based Access Control (RBAC) system
+pub mod warden;
 pub mod voice;
 pub mod voice_service; // STT/TTS voice integration service
-pub mod warden;
 pub mod zmq_server; // ZeroMQ server for GUI communication // Capability modules (subprocess_manager, recon)
 pub mod perception; // Multimodal perception pipeline for RT-DETR and Whisper
+pub mod proactive_loop; // Proactive Event Loop - CPU load and metabolic budget monitoring
 pub mod veto_gate; // Cryptographic Action Manifest - Trusted execution for physical devices
 
 // Re-export WardenDaemon and ipc_types for external access
 pub use ipc_server::{WardenDaemon, Identity, SecurityContext, IPCEntry, allocate_client_id, route_response_to_client};
-
 
 
 // Re-export orchestrator types
@@ -147,6 +149,9 @@ pub use voice_service::start_voice_service;
 
 // Re-export veto gate types for physical device control
 pub use veto_gate::{CortexAction, DeviceEndpoint, ActionResult};
+
+// Re-export proactive loop types
+pub use proactive_loop::{ProactiveEventLoop, SystemAction};
 
 // Re-export perception types for multimodal sensory fusion
 pub use perception::{Detection, PerceptionPayload, SensorySynchronizer, EdgePerceptionPipeline};

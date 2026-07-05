@@ -441,7 +441,12 @@ safe_include("PerceptionStream", "perception/PerceptionStream.jl")
 # safe_include("AudioSensor", "../perception/sensors/AudioSensor.jl")
 # safe_include("CalendarSensor", "../perception/sensors/CalendarSensor.jl")
 # safe_include("VoiceBridge", "../perception/VoiceBridge.jl")
-# safe_include("Vision", "../perception/vision/Vision.jl")
+# VISION: Conditionally enabled via ITHERIS_ENABLE_VISION environment variable
+if get(ENV, "ITHERIS_ENABLE_VISION", "false") == "true"
+    safe_include("Vision", "perception/vision/Vision.jl")
+else
+    @info "[PERCEPTION] Vision module disabled (set ITHERIS_ENABLE_VISION=true to enable)"
+end
 # safe_include("VoiceIO", "../perception/voice/VoiceIO.jl")
 
 # 4. MEMORY & BRAIN (Cognitive Fortress Core)

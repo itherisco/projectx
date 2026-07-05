@@ -1,0 +1,24 @@
+[claw]
+id          = "file_sorter"
+name        = "FileSorter"
+version     = "1.0.0"
+entry       = "claws/file_sorter.jl"
+function    = "run_claw"
+timeout_sec = 60
+max_ram_mb  = 256
+
+[lep]
+min_score             = 60
+max_risk              = 0.02
+requires_scope        = true
+requires_confirmation = false
+
+[io]
+input_schema  = "file_operation_v1"
+output_schema = "sorter_result_v1"
+reads        = ["~/Downloads"]
+writes       = ["~/Documents", "~/Desktop/organized"]
+
+[triggers]
+keywords = ["sort", "organize", "file", "download", "document", "move", "classify"]
+intent   = ["organization", "cleanup", "file_management"]

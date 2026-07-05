@@ -2950,6 +2950,32 @@ async fn async_main() -> Result<(), String> {
     });
     info!("Scheduler tasks spawned");
 
+    // Start Proactive Event Loop for CPU load and metabolic budget monitoring
+    use tokio::sync::mpsc;
+    let (action_tx, mut action_rx) = mpsc::channel::<itheris::proactive_loop::SystemAction>(10);
+    let proactive_kernel = Arc::clone(&daemon.kernel.clone());
+    
+    // Spawn action handler task
+    tokio::spawn(async move {
+        while let Some(action) = action_rx.recv().await {
+            match action {
+                itheris::proactive_loop::SystemAction::Suggest(msg) => {
+                    log::info!("[Proactive] {}", msg);
+                }
+                itheris::proactive_loop::SystemAction::HibernateNonEssential => {
+                    log::warn!("[Proactive] High CPU load - hibernating non-essential tasks");
+                }
+                itheris::proactive_loop::SystemAction::TriggerDiagnostic => {
+                    log::info!("[Proactive] Low load, high budget - triggering diagnostics");
+                }
+                itheris::proactive_loop::SystemAction::Idle => {}
+            }
+        }
+    });
+    
+    let proactive_event_loop = itheris::proactive_loop::ProactiveEventLoop::new(proactive_kernel, action_tx);
+    proactive_event_loop.start();
+
     // Start gRPC server for frontend communication
     let grpc_state = Arc::new(WardenServiceState::with_kernel(daemon.kernel.clone()));
 
