@@ -961,14 +961,16 @@ impl ItherisDaemon {
                 "ITHERIS_SUPERNANO_MODEL_ROOT",
                 config_read.get_supernano_model_root(),
             )
-            // Pass ZMQ ports to avoid conflict with daemon's ZMQ server (daemon uses 5557/5558)
+            // Pass ZMQ ports for Julia's ZMQ bridge (Julia uses 5555/5556, Rust uses 5557/5558)
             .env("ITHERIS_ZMQ_CHAT_PORT", "5555")
             .env("ITHERIS_ZMQ_METRICS_PORT", "5556")
             // Pass IPC socket path to Julia for consistent socket path resolution
+            // Use user-writable ~/.itheris/run if /run/itheris not available (matches itheris_env_defaults.sh)
             .env(
                 "ITHERIS_SOCKET_PATH",
                 &std::env::var("ITHERIS_SOCKET_PATH")
-                    .unwrap_or_else(|_| "/run/itheris/itheris.sock".to_string()),
+                    .unwrap_or_else(|_| format!("{}/.itheris/run/itheris.sock", 
+                        std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string()))),
             )
             // Pass event log encryption key to Julia for persistent encrypted storage
             .env(

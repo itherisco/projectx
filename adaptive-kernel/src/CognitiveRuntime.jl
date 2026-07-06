@@ -1348,9 +1348,13 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
 
 # 6. Send to Warden (Optimized IPC) - GUARDED FOR OFFLINE/SAFE MODE
 
+        # Priority socket path check: /run/itheris (FHS) -> SOCKET_PATH_ACTIONS (module fallback)
+        canonical_actions_socket = "/run/itheris/itheris_actions.sock"
+        socket_exists = ispath(canonical_actions_socket) || ispath(SocketConnector.SOCKET_PATH_ACTIONS)
+        
         offline_mode = get(ENV, "ITHERIS_OFFLINE_MODE", "0") in ["1", "true", "yes"] ||
-                     get(ENV, "JULIA_OFFLINE", "0") in ["1", "true"] ||
-                     !ispath(SocketConnector.SOCKET_PATH_ACTIONS)
+                      get(ENV, "JULIA_OFFLINE", "0") in ["1", "true"] ||
+                      !socket_exists
 
         response = if offline_mode
             @info "[CYCLE] Skipping Warden handshake - Operating in pure local/offline inference."
@@ -1467,6 +1471,7 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
         JSON3.read(cleaned_text)
     catch
         # Stage 2: Attempt brace-based JSON extraction for malformed output
+        # Handle nested braces with balanced brace matching
         action_payload = nothing
         try
             action_payload = extract_and_parse_json(cleaned_text)
@@ -1475,13 +1480,27 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
             @debug "Brace extraction failed: $e2"
         end
         
-        # Stage 3: Attempt regex-based JSON extraction
+        # Stage 3: Attempt enhanced regex-based JSON extraction with nested brace support
         if action_payload === nothing
+            # Try to find JSON objects with balanced braces (handles nested structures)
+            m = match(r"\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}"s, cleaned_text)
+            if m !== nothing
+                try
+                    action_payload = JSON3.read(m.captures[1])
+                    @warn "[PARSER] Recovered JSON via enhanced regex after malformed output"
+                catch
+                    action_payload = nothing
+                end
+            end
+        end
+        
+        if action_payload === nothing
+            # Stage 4: Try simple brace extraction as final fallback
             m = match(r"\{[^{}]*\}"s, cleaned_text)
             if m !== nothing
                 try
                     action_payload = JSON3.read(m.captures[1])
-                    @warn "[PARSER] Recovered JSON via regex anchor after malformed output"
+                    @warn "[PARSER] Recovered JSON via simple regex after malformed output"
                 catch
                     action_payload = nothing
                 end
@@ -1595,9 +1614,12 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
     # 6. Send to Warden (Optimized IPC) - GUARDED FOR OFFLINE/SAFE MODE
 
     # Offline mode guard: skip IPC if Warden integration is disabled
+    canonical_actions_socket = "/run/itheris/itheris_actions.sock"
+    socket_exists = ispath(canonical_actions_socket) || ispath(SocketConnector.SOCKET_PATH_ACTIONS)
+    
     offline_mode = get(ENV, "ITHERIS_OFFLINE_MODE", "0") in ["1", "true", "yes"] ||
                  get(ENV, "JULIA_OFFLINE", "0") in ["1", "true"] ||
-                 !ispath(SocketConnector.SOCKET_PATH_ACTIONS)
+                 !socket_exists
 
     response = if offline_mode
         @info "[CYCLE] Skipping Warden handshake - Operating in pure local/offline inference."

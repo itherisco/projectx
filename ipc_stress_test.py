@@ -4,7 +4,8 @@ import json
 import statistics
 import sys
 
-SOCKET_PATH = "/home/codespace/.itheris/run/itheris_bridge.sock"
+import os
+SOCKET_PATH = os.environ.get("ITHERIS_SOCKET_PATH", "/run/itheris/itheris_bridge.sock")
 
 def send_heartbeat(seq):
     msg = {

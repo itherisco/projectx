@@ -27,8 +27,8 @@ use crate::llm_client::LLMClient;
 use crate::safe_shell;
 
 // Read ZMQ ports from environment variables with defaults
-// Telemetry broadcast on 5555 (for GUI SUB socket)
-// Commands received on 5556 (for GUI PUB socket)
+// Commands received on 5557 (for GUI PUB socket)
+// Telemetry broadcast on 5558 (for GUI SUB socket)
 pub fn chat_port() -> u16 {
     std::env::var("ITHERIS_ZMQ_CHAT_PORT")
         .ok()

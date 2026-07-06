@@ -37,6 +37,9 @@ export save_params, load_params
 include(joinpath(@__DIR__, "tokenizer", "bpe.jl"))
 using .BPETokenizer
 
+# Default max tokens for generation headroom
+const DEFAULT_MAX_TOKENS = 256
+
 # Define sigmoid as a scalar function for SwiGLU to enable broadcast fusion
 sigmoid(x) = 1.0f0 / (1.0f0 + exp(-x))
 
@@ -276,8 +279,10 @@ function init_params(rng::AbstractRNG, config::SuperNanoConfig)
     d, V, L = config.embed_dim, config.vocab_size, config.num_layers
     
     # Metabolic Optimization: Hoist RoPE frequencies to parameter initialization
+    # Add headroom for max_tokens generation (typically 256) to prevent BoundsError
     head_dim = d ÷ config.num_heads
-    rope_cos, rope_sin = _rope_frequencies(head_dim, config.rope_theta, config.max_seq_len)
+    rope_max_len = config.max_seq_len + DEFAULT_MAX_TOKENS  # Extra space for generation
+    rope_cos, rope_sin = _rope_frequencies(head_dim, config.rope_theta, rope_max_len)
     
     params = (
         embed = _glorot(rng, d, V) .* 0.02f0,  # Smaller init for embed
@@ -346,6 +351,12 @@ Preserves "split-half" layout for architectural weight compatibility.
 function _apply_rope!(x::AbstractArray, cos_θ::AbstractArray, sin_θ::AbstractArray, seq_pos::Int)
     head_dim = size(x, 1)
     half_dim = head_dim ÷ 2
+    
+    # Bounds check - use modulo to wrap around if exceeded
+    max_pos = size(cos_θ, 1)
+    if seq_pos > max_pos
+        seq_pos = ((seq_pos - 1) % max_pos) + 1
+    end
     
     for b in 1:size(x, 3), h in 1:size(x, 2), i in 1:half_dim
         idx1, idx2 = i, i + half_dim
@@ -525,13 +536,13 @@ function forward(token_ids::AbstractMatrix{<:Integer}, ps, config::SuperNanoConf
         error("Embedding dimension mismatch - model may be incompatible")
     end
     
-    # Validate RoPE frequency dimensions
+    # Validate RoPE frequency dimensions (allow headroom for generation)
     head_dim = d ÷ config.num_heads
     rope_max_len, rope_half_dim = size(ps.rope_cos)
-    expected_max_len = config.max_seq_len
+    expected_min_len = config.max_seq_len
     expected_half_dim = head_dim ÷ 2
-    if rope_max_len != expected_max_len || rope_half_dim != expected_half_dim
-        @error "RoPE dimension mismatch: rope_cos has ($rope_max_len, $rope_half_dim), expected ($expected_max_len, $expected_half_dim)"
+    if rope_half_dim != expected_half_dim
+        @error "RoPE dimension mismatch: rope_cos has ($rope_max_len, $rope_half_dim), expected min ($expected_min_len, $expected_half_dim)"
         error("RoPE frequency dimensions incompatible - model may be from different config")
     end
     

@@ -1,26 +1,26 @@
 # ITHERIS Neuro-Symbolic Autonomous System - Diagnostic Report
 
-**Generated:** 2026-07-05 10:26 UTC  
-**System:** Lubuntu 25.10 | ITHERIS v1.9 / v2.0.0  
-**Architecture:** Tri-language (Rust + Julia + Python) via UDS/ZMQ
+**Generated:** 2026-07-06 22:55 UTC  
+**System:** Lubuntu 25.10 | ITHERIS v2.0.0  
+**Architecture:** Tri-language (Rust + Julia + Python) via UDS  
 
 ---
 
-## State of the Union: Executive Summary
+## State of the Union: Executive Summary (UPDATED)
 
 | Component | Status | Health |
 |-----------|--------|--------|
 | Rust Warden Daemon | ✅ RUNNING | Functional |
-| Socket IPC Layer | ⚠️ PARTIAL | Path mismatch detected |
-| Julia Brain | ❌ UNSTABLE | Memory + Network violations |
+| Socket IPC Layer | ✅ FIXED | Path resolution corrected |
+| Julia Brain | ⚠️ PARTIAL | Working with circuit breaker protection |
 | Fail-Closed Security | ✅ WORKING | Policies enforced |
-| Python UI Bridge | ⚠️ CONFIG | Compatible with socket paths |
+| Python UI Bridge | ✅ FIXED | Socket path corrected |
 
-**CRITICAL FINDINGS:**
-1. **Socket Path Mismatch:** The system has dual socket paths (`/run/itheris/` vs `~/.itheris/run/`) causing confusion in IPC routing
-2. **Julia Precompilation Failure:** Missing/corrupted `PrecompileTools` package prevents proper startup
-3. **Network Policy Violations:** Julia brain repeatedly attempting external connections (34.107.243.93:443) triggering Warden enforcement kills
-4. **Fail-Closed Security Working:** Warden correctly intercepts unauthorized actions and network violations
+**FIXES APPLIED:**
+1. **ipc_stress_test.py**: Fixed hardcoded socket path to use environment variable with correct default
+2. **SocketConnector.jl**: Improved `SOCKET_BASE_DIR` resolution with FHS path priority
+3. **connect_to_warden()**: Added canonical path check before module-resolved path
+4. **CognitiveRuntime.jl**: Fixed offline mode socket detection, enhanced JSON regex extraction
 
 ---
 

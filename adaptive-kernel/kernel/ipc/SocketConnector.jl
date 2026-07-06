@@ -82,61 +82,45 @@ const DOMAIN_SENSOR = SENSOR_DOMAIN
 # Configuration
 # ============================================================================
 
+# Resolve socket paths with environment override support (must be before const declarations)
+function _resolve_socket_base_dir()::String
+    # Priority 1: ITHERIS_SOCKET_PATH environment variable
+    env_path = get(ENV, "ITHERIS_SOCKET_PATH", "")
+    if !isempty(env_path) && !isempty(strip(env_path))
+        extracted_dir = splitdir(env_path)[1]
+        if !isempty(extracted_dir) && extracted_dir != env_path && isdir(extracted_dir)
+            return extracted_dir
+        end
+    end
+    
+    # Priority 2: System FHS path (most reliable for running daemon)
+    SYS_DIR = "/run/itheris"
+    if isdir(SYS_DIR)
+        return SYS_DIR
+    end
+    
+    # Priority 3: User-writable fallback path
+    USER_DIR = joinpath(homedir(), ".itheris", "run")
+    try
+        if !isdir(USER_DIR)
+            mkpath(USER_DIR)
+        end
+        if isdir(USER_DIR)
+            return USER_DIR
+        end
+    catch; end
+    
+    # Priority 4: Temp fallback
+    return "/tmp/itheris"
+end
+
 # ── Socket paths derived from ITHERIS_SOCKET_PATH (single source of truth) ───
 # ITHERIS_SOCKET_PATH points to the main socket file; other sockets derive from its directory
 # Example: ITHERIS_SOCKET_PATH=/run/itheris/itheris.sock
 #          => ACTIONS=/run/itheris/itheris_actions.sock
 
-# Base directory derived from ITHERIS_SOCKET_PATH environment variable
-    # Fallback chain: env var -> /run/itheris (system path) -> ~/.itheris/run (user-writable) -> /tmp/itheris
-    const SOCKET_BASE_DIR = let
-        # 1. Try ITHERIS_SOCKET_PATH environment variable first
-        path = get(ENV, "ITHERIS_SOCKET_PATH", "")
-        if !isempty(path) && !isempty(strip(path))
-            extracted_dir = splitdir(path)[1]
-            if !isempty(extracted_dir) && extracted_dir != path
-                @debug "Using ITHERIS_SOCKET_PATH directory: $extracted_dir"
-                extracted_dir
-            else
-                @debug "Invalid ITHERIS_SOCKET_PATH format, trying system path fallback"
-                extracted_dir = nothing
-            end
-        else
-            @debug "ITHERIS_SOCKET_PATH not set or empty, trying system path fallback"
-            extracted_dir = nothing
-        end
-
-        # 2. Try system path /run/itheris if env var not available
-        if extracted_dir === nothing
-            sys_dir = "/run/itheris"
-            if isdir(sys_dir)
-                @debug "Using system path: $sys_dir"
-                sys_dir
-            else
-                # 3. Try user-writable path ~/.itheris/run if system path not available
-                user_dir = joinpath(homedir(), ".itheris", "run")
-                try
-                    # Attempt to create if doesn't exist
-                    if !isdir(user_dir)
-                        mkpath(user_dir)
-                    end
-                    # Verify we can write to it
-                    if isdir(user_dir)
-                        @debug "Using user-writable path: $user_dir"
-                        user_dir
-                    else
-                        @debug "User-writable path unavailable, falling back to temp path"
-                        "/tmp/itheris"
-                    end
-                catch e
-                    @debug "Could not create user-writable path: $e, falling back to temp path"
-                    "/tmp/itheris"
-                end
-            end
-        else
-            extracted_dir
-        end
-    end
+# Base directory for socket files - resolved dynamically to handle env var timing
+const SOCKET_BASE_DIR = _resolve_socket_base_dir()
 
 # Default socket path for backward compatibility (legacy monolithic socket)
 const DEFAULT_SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", joinpath("/run/itheris", "itheris.sock"))
@@ -680,9 +664,22 @@ function connect_to_warden()::Union{IO, Nothing}
     # Wait-for-Warden retry loop for Actions socket
     max_retries = 5
     retry_delay = 1.0
-
+    
+    # Priority paths: FHS canonical -> module-resolved
+    priority_paths = ["/run/itheris/itheris_actions.sock", SOCKET_PATH_ACTIONS]
+    
+    # Wait for socket to appear
     for attempt in 1:max_retries
-        if ispath(SOCKET_PATH_ACTIONS)
+        # Check all priority paths
+        found_path = nothing
+        for path in priority_paths
+            if ispath(path)
+                found_path = path
+                break
+            end
+        end
+        
+        if found_path !== nothing
             @info "[connect_to_warden] IPC connection established with Rust Warden. (Attempt $attempt/$max_retries)"
             break
         else
@@ -693,31 +690,32 @@ function connect_to_warden()::Union{IO, Nothing}
         end
     end
 
-    if !ispath(SOCKET_PATH_ACTIONS)
-        @error "Rust kernel verification unavailable (no IPC connection) - FAILING CLOSED"
-        return nothing
+    # Try to connect to the first available socket
+    for path in priority_paths
+        if ispath(path)
+            try
+                socket = Sockets.connect(path)
+                # Send authentication token to establish identity
+                auth_token = get_auth_token()
+                auth_payload = Dict("intent" => "authenticate", "target" => "warden", 
+                                    "params" => Dict("token" => auth_token))
+                JSON3.write(socket, auth_payload)
+                write(socket, "\n")
+                flush(socket)
+                # Read and discard auth response
+                try
+                    _ = readline(socket)
+                catch; end
+                @debug "[connect_to_warden] Auth token sent to $path"
+                return socket
+            catch e
+                @error "Failed to connect to Warden Actions socket at $path: $e"
+            end
+        end
     end
-
-    try
-        # Connect to Unix domain socket (Actions channel)
-        socket = Sockets.connect(SOCKET_PATH_ACTIONS)
-        # Send authentication token to establish identity
-        auth_token = get_auth_token()
-        auth_payload = Dict("intent" => "authenticate", "target" => "warden", 
-                            "params" => Dict("token" => auth_token))
-        JSON3.write(socket, auth_payload)
-        write(socket, "\n")
-        flush(socket)
-        # Read and discard auth response
-        try
-            _ = readline(socket)
-        catch; end
-        @debug "[connect_to_warden] Auth token sent: $(auth_token[1:min(20,end)])..."
-        return socket
-    catch e
-        @error "Failed to connect to Warden Actions socket: $e"
-        return nothing
-    end
+    
+    @error "Rust kernel verification unavailable (no IPC connection) - FAILING CLOSED"
+    return nothing
 end
 
 """
