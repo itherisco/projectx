@@ -1529,102 +1529,176 @@ pub extern "C" fn clear_brick_registry() {
 }
 
 #[cfg(test)]
-mod brick_registry_tests {
-    use super::*;
-    use serial_test::serial;
-    use std::ffi::CString;
+ mod brick_registry_tests {
+     use super::*;
+     use serial_test::serial;
+     use std::ffi::CString;
 
-    /// Helper macro for creating CStr pointers in tests
-    macro_rules! c {
-        ($s:expr) => {
-            CString::new($s).unwrap()
-        };
-    }
+     /// Helper macro for creating CStr pointers in tests
+     macro_rules! c {
+         ($s:expr) => {
+             CString::new($s).unwrap()
+         };
+     }
 
-    #[serial]
-    #[test]
-    fn test_register_brick() {
-        clear_brick_registry();
+     /// Helper macro for creating CStr pointers in tests
+     macro_rules! c {
+         ($s:expr) => {
+             CString::new($s).unwrap()
+         };
+     }
 
-        let result = register_lego_brick(c!("test_brick_001").as_ptr(), c!("thermometer").as_ptr());
-        assert_eq!(result, 0);
+     #[serial]
+     #[test]
+     fn test_register_brick() {
+         clear_brick_registry();
 
-        // Try to register same brick again
-        let result2 =
-            register_lego_brick(c!("test_brick_001").as_ptr(), c!("thermometer").as_ptr());
-        assert_eq!(result2, -3); // Already registered
-    }
+         let result = register_lego_brick(c!("test_brick_001").as_ptr(), c!("thermometer").as_ptr());
+         assert_eq!(result, 0);
 
-    #[serial]
-    #[test]
-    fn test_lookup_brick() {
-        clear_brick_registry();
+         // Try to register same brick again
+         let result2 =
+             register_lego_brick(c!("test_brick_001").as_ptr(), c!("thermometer").as_ptr());
+         assert_eq!(result2, -3); // Already registered
+     }
 
-        // Initially not found
-        assert_eq!(lookup_lego_brick(c!("test_brick_001").as_ptr()), 0);
+     #[serial]
+     #[test]
+     fn test_lookup_brick() {
+         clear_brick_registry();
 
-        // Register
-        register_lego_brick(c!("test_brick_001").as_ptr(), c!("thermometer").as_ptr());
+         // Initially not found
+         assert_eq!(lookup_lego_brick(c!("test_brick_001").as_ptr()), 0);
 
-        // Should be found now
-        assert_eq!(lookup_lego_brick(c!("test_brick_001").as_ptr()), 1);
-    }
+         // Register
+         register_lego_brick(c!("test_brick_001").as_ptr(), c!("thermometer").as_ptr());
 
-    #[serial]
-    #[test]
-    fn test_unregister_brick() {
-        clear_brick_registry();
+         // Should be found now
+         assert_eq!(lookup_lego_brick(c!("test_brick_001").as_ptr()), 1);
+     }
 
-        // Register
-        register_lego_brick(c!("test_brick_001").as_ptr(), c!("thermometer").as_ptr());
+     #[serial]
+     #[test]
+     fn test_unregister_brick() {
+         clear_brick_registry();
 
-        // Unregister
-        let result = unregister_lego_brick(c!("test_brick_001").as_ptr());
-        assert_eq!(result, 0);
+         // Register
+         register_lego_brick(c!("test_brick_001").as_ptr(), c!("thermometer").as_ptr());
 
-        // Should not be found
-        assert_eq!(lookup_lego_brick(c!("test_brick_001").as_ptr()), 0);
-    }
+         // Unregister
+         let result = unregister_lego_brick(c!("test_brick_001").as_ptr());
+         assert_eq!(result, 0);
 
-    #[serial]
-    #[test]
-    fn test_brick_capabilities() {
-        clear_brick_registry();
+         // Should not be found
+         assert_eq!(lookup_lego_brick(c!("test_brick_001").as_ptr()), 0);
+     }
 
-        // Register brick
-        register_lego_brick(c!("test_brick_001").as_ptr(), c!("sensor").as_ptr());
+     #[serial]
+     #[test]
+     fn test_brick_capabilities() {
+         clear_brick_registry();
 
-        // Add capabilities
-        let result =
-            add_brick_capability(c!("test_brick_001").as_ptr(), c!("temperature").as_ptr());
-        assert_eq!(result, 0);
+         // Register brick
+         register_lego_brick(c!("test_brick_001").as_ptr(), c!("sensor").as_ptr());
 
-        let result2 = add_brick_capability(c!("test_brick_001").as_ptr(), c!("humidity").as_ptr());
-        assert_eq!(result2, 0);
+         // Add capabilities
+         let result =
+             add_brick_capability(c!("test_brick_001").as_ptr(), c!("temperature").as_ptr());
+         assert_eq!(result, 0);
 
-        // Try to add duplicate
-        let result3 =
-            add_brick_capability(c!("test_brick_001").as_ptr(), c!("temperature").as_ptr());
-        assert_eq!(result3, 0); // Should still succeed, just doesn't add duplicate
-    }
+         let result2 = add_brick_capability(c!("test_brick_001").as_ptr(), c!("humidity").as_ptr());
+         assert_eq!(result2, 0);
 
-    #[serial]
-    #[test]
-    fn test_get_registered_brick_count() {
-        clear_brick_registry();
+         // Try to add duplicate
+         let result3 =
+             add_brick_capability(c!("test_brick_001").as_ptr(), c!("temperature").as_ptr());
+         assert_eq!(result3, 0); // Should still succeed, just doesn't add duplicate
+     }
 
-        assert_eq!(get_registered_brick_count(), 0);
+     #[serial]
+     #[test]
+     fn test_get_registered_brick_count() {
+         clear_brick_registry();
 
-        register_lego_brick(c!("brick1").as_ptr(), c!("sensor").as_ptr());
-        assert_eq!(get_registered_brick_count(), 1);
+         assert_eq!(get_registered_brick_count(), 0);
 
-        register_lego_brick(c!("brick2").as_ptr(), c!("actuator").as_ptr());
-        assert_eq!(get_registered_brick_count(), 2);
+         register_lego_brick(c!("brick1").as_ptr(), c!("sensor").as_ptr());
+         assert_eq!(get_registered_brick_count(), 1);
 
-        clear_brick_registry();
-        assert_eq!(get_registered_brick_count(), 0);
-    }
-}
+         register_lego_brick(c!("brick2").as_ptr(), c!("actuator").as_ptr());
+         assert_eq!(get_registered_brick_count(), 2);
+
+         clear_brick_registry();
+         assert_eq!(get_registered_brick_count(), 0);
+     }
+ }
+
+ #[cfg(test)]
+ mod concurrent_registry_tests {
+     use super::*;
+     use serial_test::serial;
+     use std::ffi::CString;
+     use std::sync::Arc;
+     use std::sync::Barrier;
+     use std::thread;
+
+     #[serial]
+     #[test]
+     fn test_concurrent_brick_registration() {
+         clear_brick_registry();
+         let barrier = Arc::new(Barrier::new(10));
+         let mut handles = vec![];
+
+         for i in 0..10 {
+             let barrier = barrier.clone();
+             handles.push(thread::spawn(move || {
+                 barrier.wait();
+                 let brick_id = CString::new(format!("concurrent_brick_{}", i)).unwrap();
+                 let device_type = CString::new("sensor").unwrap();
+                 register_lego_brick(brick_id.as_ptr(), device_type.as_ptr())
+             }));
+         }
+
+         for handle in handles {
+             handle.join().unwrap();
+         }
+
+         assert_eq!(get_registered_brick_count(), 10);
+     }
+
+     #[serial]
+     #[test]
+     fn test_concurrent_lookup_and_unregister() {
+         clear_brick_registry();
+         // Pre-register bricks
+         for i in 0..5 {
+             let brick_id = CString::new(format!("shared_brick_{}", i)).unwrap();
+             let device_type = CString::new("shared").unwrap();
+             register_lego_brick(brick_id.as_ptr(), device_type.as_ptr());
+         }
+
+         let barrier = Arc::new(Barrier::new(20));
+         let mut handles = vec![];
+
+         // 10 threads reading, 10 threads unregistering
+         for i in 0..20 {
+             let barrier = barrier.clone();
+             handles.push(thread::spawn(move || {
+                 barrier.wait();
+                 let brick_id = CString::new(format!("shared_brick_{}", i % 5)).unwrap();
+                 if i < 10 {
+                     lookup_lego_brick(brick_id.as_ptr())
+                 } else {
+                     unregister_lego_brick(brick_id.as_ptr())
+                 }
+             }));
+         }
+
+         for handle in handles {
+             handle.join().unwrap();
+         }
+     }
+ }
 
 // FFI Functions for new security modules
 // These provide C ABI entry points that Julia can call

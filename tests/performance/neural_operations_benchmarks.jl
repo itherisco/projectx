@@ -23,7 +23,10 @@ using Dates
 using Random
 using Statistics
 
-export run_benchmarks, BenchmarkResult
+export run_benchmarks, BenchmarkResult, save_baseline, check_regression, run_with_regression_check, benchmark_specs
+
+const BASELINE_FILE = "neural_baseline.json"
+const REGRESSION_THRESHOLD = 0.15  # 15% degradation triggers alert
 
 struct BenchmarkResult
     name::String
@@ -51,6 +54,116 @@ function run_benchmark(name::String, fn, iterations::Int=1000)
     ops_per_sec = iterations / total
     
     return BenchmarkResult(name, iterations, total, avg, min_t, max_t, ops_per_sec)
+end
+
+"""
+    save_baseline(results::Vector{BenchmarkResult})
+
+Save benchmark results to baseline file for regression comparison.
+"""
+function save_baseline(results::Vector{BenchmarkResult})
+    baseline_data = [
+        Dict(
+            "name" => r.name,
+            "ops_per_sec" => r.ops_per_sec,
+            "timestamp" => string(now()),
+            "julia_version" => string(VERSION)
+        ) for r in results
+    ]
+    open(BASELINE_FILE, "w") do f
+        JSON3.write(f, baseline_data)
+    end
+    @info "[NeuralBenchmarks] Baseline saved to $BASELINE_FILE"
+end
+
+"""
+    check_regression(current::BenchmarkResult, baseline_ops::Float64)
+
+Check if current benchmark shows regression compared to baseline.
+Returns true if degradation exceeds REGRESSION_THRESHOLD.
+"""
+function check_regression(current::BenchmarkResult, baseline_ops::Float64)
+    if baseline_ops > 0
+        degradation = (baseline_ops - current.ops_per_sec) / baseline_ops
+        return degradation > REGRESSION_THRESHOLD
+    end
+    return false
+end
+
+"""
+    run_with_regression_check(iterations::Int=1000)
+
+Run all benchmarks and check for regressions against saved baseline.
+"""
+function run_with_regression_check(iterations::Int=1000)
+    results = BenchmarkResult[]
+    
+    baseline = if isfile(BASELINE_FILE)
+        JSON3.read(read(BASELINE_FILE, String), Vector{Dict})
+    else
+        Dict{String, Float64}()
+    end
+    
+    baseline_lookup = Dict{String, Float64}()
+    for b in baseline
+        get!(baseline_lookup, b["name"], b["ops_per_sec"])
+    end
+    
+    for (name, fn, iters) in benchmark_specs()
+        result = run_benchmark(name, fn, iters)
+        
+        if haskey(baseline_lookup, name)
+            if check_regression(result, baseline_lookup[name])
+                @warn "Performance regression detected for $name" current=result.ops_per_sec baseline=baseline_lookup[name]
+            else
+                @info "Performance stable for $name: $(round(result.ops_per_sec, digits=1)) ops/sec"
+            end
+        end
+        push!(results, result)
+    end
+    
+    save_baseline(results)
+    return results
+end
+
+"""
+    benchmark_specs()
+
+Define all benchmark specifications. Returns a vector of (name, function, iterations) tuples.
+"""
+function benchmark_specs()
+    [
+        ("Activation Simulation", () -> rand(), 1000),
+        ("Small Neural Layer", () -> begin
+            weights = randn(64, 74)
+            bias = zeros(64)
+            input = randn(74)
+            output = weights * input .+ bias
+            relu.(output)
+        end, 1000),
+        ("Large Neural Layer", () -> begin
+            weights = randn(256, 128)
+            bias = zeros(256)
+            input = randn(128)
+            output = weights * input .+ bias
+            relu.(output)
+        end, 1000),
+        ("JSON Serialization", () -> begin
+            test_data = Dict(
+                "prompt" => "test prompt with some length",
+                "action" => "test_action",
+                "result" => "test output",
+                "success" => true,
+                "metadata" => Dict("key" => "value", "number" => 42)
+            )
+            JSON3.write(test_data)
+        end, 1000),
+        ("DateTime Format", () -> Dates.format(now(), "yyyy-mm-ddTHH:MM:SS"), 10000),
+        ("Vector Normalization", () -> begin
+            inputs = Float32.([rand() for _ in 1:10])
+            inputs ./ maximum(inputs)
+        end, 10000)
+    ]
 end
 
 end # module NeuralBenchmarks

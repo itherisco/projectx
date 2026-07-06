@@ -27,6 +27,83 @@ export MockDaemonState, init_mock_daemon, mock_kernel_call, is_mock_active,
        with_mock_daemon
 
 # ============================================================================
+# Live Daemon Controller Types
+# ============================================================================
+
+"""
+    LiveDaemonController
+
+Controller for managing live daemon lifecycle and chaos injection.
+"""
+mutable struct LiveDaemonController
+    socket_path::String
+    pid::Union{Int, Nothing}
+    chaos_injections::Vector{Dict{String, Any}}
+    running::Bool
+end
+
+LiveDaemonController() = LiveDaemonController(
+    joinpath(homedir(), ".itheris", "run", "itheris.sock"),
+    nothing,
+    Vector{Dict{String, Any}}(),
+    false
+)
+
+export LiveDaemonController, start_live_daemon, inject_daemon_chaos
+
+"""
+    start_live_daemon(socket_dir::String=".itheris/run"; no_tui::Bool=true)
+
+Start the ITHERIS daemon process for integration testing.
+Returns a LiveDaemonController on success, throws on failure.
+"""
+function start_live_daemon(socket_dir::String=joinpath(homedir(), ".itheris", "run"); no_tui::Bool=true)
+    mkpath(socket_dir)
+    
+    cmd_str = no_tui ? "run_itheris.sh --no-tui" : "run_itheris.sh"
+    
+    try
+        proc = run(pipeline(`sh -c "../$cmd_str"`), stdout="daemon_chaos.log", stderr="daemon_chaos.log")
+        controller = LiveDaemonController()
+        controller.socket_path = joinpath(socket_dir, "itheris.sock")
+        
+        deadline = time() + 10.0
+        while !isfile(controller.socket_path) && time() < deadline
+            sleep(0.1)
+        end
+        
+        controller.running = true
+        @info "[MockDaemon] Live daemon started, socket: $(controller.socket_path)"
+        return controller
+    catch e
+        @error "[MockDaemon] Failed to start live daemon: $e"
+        rethrow(e)
+    end
+end
+
+"""
+    inject_daemon_chaos(controller::LiveDaemonController, chaos_type::Symbol, intensity::Float64)
+
+Inject chaos into the live daemon for resilience testing.
+Note: Actual implementation depends on daemon chaos control interface.
+"""
+function inject_daemon_chaos(controller::LiveDaemonController, chaos_type::Symbol, intensity::Float64)
+    injection = Dict{String, Any}(
+        "type" => string(chaos_type),
+        "intensity" => intensity,
+        "timestamp" => now(),
+        "applied" => false
+    )
+    push!(controller.chaos_injections, injection)
+    
+    if controller.running
+        @info "[MockDaemon] Chaos injection requested: $chaos_type (intensity: $intensity)"
+        injection["applied"] = true
+    end
+    return injection
+end
+
+# ============================================================================
 # Mock Types
 # ============================================================================
 

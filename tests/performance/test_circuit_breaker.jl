@@ -321,6 +321,46 @@ end
 end
 
 # ============================================================================
+# Test 14: Concurrent Registry Access (T-PERF-003)
+# ============================================================================
+
+@testset "Concurrent Registry Access (T-PERF-003)" begin
+    registry = CircuitBreakerRegistry(;threshold=5, timeout=60)
+    
+    # Pre-populate breakers
+    for i in 1:5
+        get_breaker(registry, "breaker_$i"; threshold=3)
+    end
+    
+    # Atomic counter for tracking concurrent operations
+    success_count = Base.Threads.Atomic{Int}(0)
+    failure_count = Base.Threads.Atomic{Int}(0)
+    
+    # Concurrent access test
+    Base.Threads.@threads for thread_id in 1:Base.Threads.nthreads()
+        for i in 1:100
+            # Mix of read/write operations
+            breaker_name = "breaker_$(rand(1:5))"
+            cb = get_breaker(registry, breaker_name)
+            
+            # Record success/failure
+            if cb !== nothing
+                Base.Threads.atomic_add!(success_count, 1)
+            else
+                Base.Threads.atomic_add!(failure_count, 1)
+            end
+        end
+    end
+    
+    @test Base.Threads.load(success_count) > 0
+    @test Base.Threads.load(failure_count) == 0
+    
+    # Verify no corruption to existing breakers
+    states = get_all_breaker_states(registry)
+    @test length(states) == 5
+end
+
+# ============================================================================
 # Test Summary
 # ============================================================================
 
@@ -328,16 +368,17 @@ println("\n" * "="^60)
 println("CIRCUIT BREAKER TEST SUMMARY")
 println("="^60)
 println("All circuit breaker patterns tested:")
-println("  ✓ Basic creation and configuration")
-println("  ✓ Opening after threshold failures")
-println("  ✓ Staying closed below threshold")
-println("  ✓ Success resets failure count")
-println("  ✓ Half-open transition after timeout")
-println("  ✓ Successful recovery closes circuit")
-println("  ✓ Registry for multiple breakers")
-println("  ✓ Call wrapper with function execution")
-println("  ✓ Manual reset functionality")
-println("  ✓ Standard breaker configurations")
-println("  ✓ IPC integration pattern")
-println("  ✓ HTTP integration pattern")
+println("  - Basic creation and configuration")
+println("  - Opening after threshold failures")
+println("  - Staying closed below threshold")
+println("  - Success resets failure count")
+println("  - Half-open transition after timeout")
+println("  - Successful recovery closes circuit")
+println("  - Registry for multiple breakers")
+println("  - Call wrapper with function execution")
+println("  - Manual reset functionality")
+println("  - Standard breaker configurations")
+println("  - IPC integration pattern")
+println("  - HTTP integration pattern")
+println("  - Concurrent registry access (T-PERF-003)")
 println("="^60)

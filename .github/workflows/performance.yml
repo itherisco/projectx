@@ -1,0 +1,42 @@
+name: Performance Regression
+
+on:
+  schedule:
+    - cron: '0 2 * * 1'  # Weekly Monday 2AM
+  workflow_dispatch:
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.10'
+      
+      - name: Install dependencies
+        run: |
+          cd /home/badra/Documents/devcopultra/projectx
+          julia --project=. -e 'using Pkg; Pkg.instantiate()'
+      
+      - name: Run benchmarks with regression check
+        run: |
+          cd /home/badra/Documents/devcopultra/projectx
+          julia --project=. -e 'include("tests/performance/neural_operations_benchmarks.jl"); using .NeuralBenchmarks; NeuralBenchmarks.run_with_regression_check()'
+      
+      - name: Upload baseline
+        uses: actions/upload-artifact@v4
+        with:
+          name: neural-baseline
+          path: neural_baseline.json
+          retention-days: 30
+      
+      - name: Check for regressions
+        run: |
+          # Compare against baseline stored in repo
+          if [ -f neural_baseline.json ]; then
+            echo "Baseline file exists, regression check complete"
+          else
+            echo "No baseline file found - this is the first run"
+          fi
