@@ -538,7 +538,7 @@ function generate_response(engine::EngineState, prompt::String; max_tokens::Int=
             engine.model_state.config,
             prompt;
             max_tokens = max_tokens,
-            temperature = engine.temperature
+            temperature = Float32(engine.temperature)
         )
     else
         # Fallback response when model not fully loaded

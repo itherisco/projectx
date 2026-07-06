@@ -12,7 +12,19 @@
 
 module SuperNano
 
-using JLD2, NNlib, LinearAlgebra, Random, Statistics, StatsBase
+# JLD2 is optional - needed only for save/load, not for inference
+# When included from AdaptiveKernel, JLD2 may not be available in the correct project context
+# Catch any error type, not just LoadError (Julia throws ArgumentError for missing packages)
+let _JLD2_AVAILABLE = true
+    try
+        using JLD2
+    catch
+        _JLD2_AVAILABLE = false
+        @warn "JLD2 not available - model save/load will be disabled. Install with: ] add JLD2"
+    end
+end
+
+using NNlib, LinearAlgebra, Random, Statistics, StatsBase
 import Base: show, size
 
 export SuperNanoConfig, init_params, forward, generate, count_params
@@ -525,7 +537,8 @@ function forward(token_ids::AbstractMatrix{<:Integer}, ps, config::SuperNanoConf
     
     # Embedding lookup: (vocab_size, d)' * onehot -> (d, S, B)
     # Note: Indexing creates a new array in Julia, so copy() is redundant
-    x = reshape(ps.embed[:, vec(token_ids)], d, S, B)
+    token_ids_clamped = clamp.(vec(token_ids), 1, config.vocab_size)
+    x = reshape(ps.embed[:, token_ids_clamped], d, S, B)
     
 @debug "After embedding: min=$(minimum(x)), max=$(maximum(x))"
 
@@ -740,7 +753,7 @@ function generate_with_tokenizer(ps, config::SuperNanoConfig, tokenizer,
 # 11. MODEL PERSISTENCE (save/load params)
 # ══════════════════════════════════════════════════════════════════════════════
 
-const _has_jld2 = true
+const _has_jld2 = @isdefined(JLD2)
 
 # Save requires JLD2
 save_params(ps, config::SuperNanoConfig, path::String) = begin

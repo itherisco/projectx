@@ -20,13 +20,15 @@ const DEFAULT_TEMPERATURE = 0.7f0
 const DEFAULT_TOP_P = 0.9f0
 
 """
-    _load_supernano() -> Bool
-Load SuperNano on-demand for inference.
-"""
+     _load_supernano() -> Bool
+ Load SuperNano on-demand for inference.
+ """
 function _load_supernano()::Bool
-    if !_has_supernano_local[]
-        supernano_path = joinpath(@__DIR__, "..", "..", "julia llm", "SuperNano", "SuperNano.jl")
-        if isfile(supernano_path)
+     if !_has_supernano_local[]
+         # Path resolution: ipc/ -> adaptive-kernel/ -> projectx/ -> julia llm/SuperNano/
+         supernano_path = joinpath(@__DIR__, "..", "..", "julia llm", "SuperNano", "SuperNano.jl")
+         @debug "[LocalLLMBridge] Attempting SuperNano load from: $supernano_path"
+         if isfile(supernano_path)
             try
                 include(supernano_path)
                 _supernano_module[] = SuperNano
@@ -35,10 +37,12 @@ function _load_supernano()::Bool
             catch e
                 @warn "[LocalLLMBridge] Failed to load SuperNano" exception=string(e)
             end
-        end
-    end
-    return _has_supernano_local[]
-end
+         else
+            @warn "[LocalLLMBridge] SuperNano path not found: $supernano_path"
+         end
+     end
+     return _has_supernano_local[]
+ end
 
 """
     is_available() -> Bool
@@ -70,8 +74,8 @@ function _init_local_inference()::Bool
         params = _supernano_module[].init_params(rng, config)
         _llm_state[] = params
         
-        # Load tokenizer from default path
-        tokenizer_path = joinpath(@__DIR__, "..", "..", "julia llm", "SuperNano", "tokenizer.json")
+# Load tokenizer from default path
+         tokenizer_path = joinpath(@__DIR__, "..", "..", "julia llm", "SuperNano", "tokenizer.json")
         if isfile(tokenizer_path)
             _tokenizer[] = _supernano_module[].load_tokenizer(tokenizer_path)
             vocab_size = _tokenizer[] !== nothing ? length(_tokenizer[].vocab) : 0

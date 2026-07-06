@@ -8,11 +8,13 @@ using JSON
 using Statistics
 
 # Include Kernel module (full module - not stubbed)
-include("../kernel/Kernel.jl")
+# Resolve symlinks to get actual path for correct module resolution
+const _SCRIPT_DIR_CR = abspath(dirname(realpath(@__FILE__)))
+include(joinpath(_SCRIPT_DIR_CR, "..", "kernel", "Kernel.jl"))
 using .Kernel
 
 # Include ItherisBridge for Warden communication (required for call_warden in cognitive loop)
-include(joinpath(@__DIR__, "..", "ipc", "ItherisBridge.jl"))
+include(joinpath(_SCRIPT_DIR_CR, "..", "ipc", "ItherisBridge.jl"))
 using .ItherisBridge
 
 # Stub Brain module (disabled in offline mode)
@@ -32,12 +34,21 @@ module Brain
 end
 using .Brain
 
-include("../kernel/ipc/SocketConnector.jl")
+# Include SocketConnector for Unix socket communication
+include(joinpath(_SCRIPT_DIR_CR, "..", "kernel", "ipc", "SocketConnector.jl"))
 using .SocketConnector
 
+# Include SharedTypes for unified action proposal types
+include(joinpath(_SCRIPT_DIR_CR, "SharedTypes", "types.jl"))
+using .SharedTypes
+
 # Load LocalLLMBridge (SuperNano bridge)
-include(joinpath(@__DIR__, "..", "ipc", "LocalLLMBridge.jl"))
+include(joinpath(_SCRIPT_DIR_CR, "..", "ipc", "LocalLLMBridge.jl"))
 using .LocalLLMBridge
+
+# Include MetacognitiveVetoGate for constitutional veto layer
+include(joinpath(_SCRIPT_DIR_CR, "..", "kernel", "metacognition", "MetacognitiveVetoGate.jl"))
+using .MetacognitiveVetoGate
 
 # Stub ShadowEngine to avoid JIT in offline mode
 module ShadowEngine
@@ -632,8 +643,28 @@ end
 # =============================================================================
 
 function evaluate_situation(state::RuntimeState, context_prompt::String)::String
-    # Hybrid Bridge Strategy: Use SuperNano via LocalLLMBridge
+    # Hybrid Bridge Strategy: Use SuperNano via LocalLLMBridge or SuperNanoEngine
     @info "🔍 [REASONING] Executing local SuperNano inference via LocalLLMBridge..."
+    
+    # Try SuperNanoEngine first if available (it's bootstrapped at startup in Main)
+    # Use safe access to avoid module scoping issues
+    try
+        if isdefined(Main, :SuperNanoEngine)
+            sn_engine = Main.SuperNanoEngine
+            if isdefined(sn_engine, :GLOBAL_ENGINE)
+                global_engine = getfield(sn_engine, :GLOBAL_ENGINE)
+                if getfield(global_engine, :initialized)
+                    opts_type = getfield(sn_engine, :InferenceOptions)
+                    opts = opts_type(max_tokens=128, temperature=0.7)
+                    response = getfield(sn_engine, :execute_inference)(global_engine, context_prompt, Dict(), opts=opts)
+                    @info "✅ [REASONING] SuperNanoEngine inference complete."
+                    return response
+                end
+            end
+        end
+    catch e
+        @error "[REASONING] SuperNanoEngine check failed" error=string(e)
+    end
     
     # Force Julia's Garbage Collector to run before heavy math to protect your RAM
     GC.gc()
@@ -651,7 +682,7 @@ function evaluate_situation(state::RuntimeState, context_prompt::String)::String
         @error "❌ [REASONING] Inference failed" exception=string(e)
         return "ERROR: INFERENCE_FAILED"
     end
-end
+ end
 
 # =============================================================================
 # Learning Functions
@@ -1097,13 +1128,13 @@ end
 # =============================================================================
 
 """
-    _evaluate_metacognitive_veto(rt::RuntimeState, action_payload::Dict{String}) -> GateResult
+     _evaluate_metacognitive_veto(rt::RuntimeState, action_payload::Dict{String, Any}) -> GateResult
 
 Evaluate the metacognitive veto gate before action proposal.
 Returns GateResult with veto status.
 Whitelists read-only diagnostic actions to bypass strict MCAI threshold.
 """
-function _evaluate_metacognitive_veto(rt::RuntimeState, action_payload::Dict{String})::MetacognitiveVetoGate.GateResult
+function _evaluate_metacognitive_veto(rt::RuntimeState, action_payload::Dict{String, Any})::MetacognitiveVetoGate.GateResult
     action_type = get(action_payload, "action", "unknown")
     
     # Whitelist safe, read-only diagnostic actions
@@ -1258,7 +1289,7 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
                 # 3. Enter safe state
                 drop_to_safe_state!(rt)
                 
-                action_payload = Dict("action" => "log_status", "reasoning" => "Fallback: model output was unstructured, stable default applied")
+                action_payload = Dict{String, Any}("action" => "log_status", "reasoning" => "Fallback: model output was unstructured, stable default applied")
             else
                 # Reset failure counter on successful parsing
                 CONSECUTIVE_PARSER_FAILURES[] = 0
@@ -1507,7 +1538,7 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
                 # 3. Enter safe state
                 drop_to_safe_state!(rt)
                 
-                action_payload = Dict("action" => "log_status", "reasoning" => "Fallback: model output was unstructured, stable default applied")
+                action_payload = Dict{String, Any}("action" => "log_status", "reasoning" => "Fallback: model output was unstructured, stable default applied")
             else
                 # Reset failure counter on successful parsing
                 CONSECUTIVE_PARSER_FAILURES[] = 0
