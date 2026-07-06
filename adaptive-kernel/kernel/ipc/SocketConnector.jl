@@ -665,8 +665,9 @@ function connect_to_warden()::Union{IO, Nothing}
     max_retries = 5
     retry_delay = 1.0
     
-    # Priority paths: FHS canonical -> module-resolved
-    priority_paths = ["/run/itheris/itheris_actions.sock", SOCKET_PATH_ACTIONS]
+    # Priority paths: module-resolved -> FHS canonical (dynamic resolution)
+    # SOCKET_PATH_ACTIONS is derived from ITHERIS_SOCKET_PATH or ITHERIS_RUN_DIR
+    priority_paths = [SOCKET_PATH_ACTIONS]
     
     # Wait for socket to appear
     for attempt in 1:max_retries

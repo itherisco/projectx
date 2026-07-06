@@ -68,3 +68,7 @@ export RUST_LOG="${RUST_LOG:-warn}"
 # Offline mode - prevents external network access and package registry calls
 export ITHERIS_OFFLINE_MODE="${ITHERIS_OFFLINE_MODE:-true}"
 export JULIA_OFFLINE="${JULIA_OFFLINE:-true}"
+
+# ZMQ ports for chat and metrics
+export ITHERIS_ZMQ_CHAT_PORT="${ITHERIS_ZMQ_CHAT_PORT:-5557}"
+export ITHERIS_ZMQ_METRICS_PORT="${ITHERIS_ZMQ_METRICS_PORT:-5558}"

@@ -113,32 +113,39 @@ impl SecurityContext {
 
 /// Get the base directory for sockets from ITHERIS_SOCKET_PATH
 /// Returns /run/itheris if not set (canonical default per SOP), or the directory containing the socket
-/// Falls back to user-writable directory if /run/itheris is not accessible
+/// Falls back to user-writable directory if /run/itheris is not writable or empty
 fn get_socket_base_dir() -> String {
-    std::env::var("ITHERIS_SOCKET_PATH")
-        .ok()
-        .and_then(|path| {
-            std::path::Path::new(&path)
-                .parent()
-                .map(|p| p.to_string_lossy().to_string())
-        })
-        .or_else(|| {
-            // Canonical default: /run/itheris (per SOP for system-wide IPC)
-            let canonical = "/run/itheris".to_string();
-            // Check if we can actually use this directory
-            if std::path::Path::new(&canonical).exists() && std::fs::metadata(&canonical).map(|m| m.is_dir()).unwrap_or(false) {
-                Some(canonical)
-            } else {
-                // Fallback to user-writable directory
-                std::env::var("HOME")
-                    .ok()
-                    .map(|home| format!("{}/.itheris/run", home))
+    // Priority 1: Explicit environment variable
+    if let Ok(path) = std::env::var("ITHERIS_SOCKET_PATH") {
+        if let Some(parent) = std::path::Path::new(&path).parent() {
+            return parent.to_string_lossy().to_string();
+        }
+    }
+    
+    // Priority 2: User-writable path from ITHERIS_RUN_DIR (most reliable)
+    if let Ok(run_dir) = std::env::var("ITHERIS_RUN_DIR") {
+        if std::path::Path::new(&run_dir).exists() && std::fs::metadata(&run_dir).map(|m| m.is_dir()).unwrap_or(false) {
+            return run_dir;
+        }
+    }
+    
+    // Priority 3: Check /run/itheris only if it's writable (not just exists)
+    let canonical = "/run/itheris".to_string();
+    if let Ok(metadata) = std::fs::metadata(&canonical) {
+        if metadata.is_dir() && metadata.permissions().readonly() == false {
+            // Verify we can actually create files there
+            if let Ok(_) = std::fs::OpenOptions::new().write(true).create(true).open(std::path::Path::new(&canonical).join(".write_test")) {
+                let _ = std::fs::remove_file(std::path::Path::new(&canonical).join(".write_test"));
+                return canonical;
             }
-        })
-        .unwrap_or_else(|| {
-            // Ultimate fallback
-            "/tmp/itheris".to_string()
-        })
+        }
+    }
+    
+    // Priority 4: Create user-writable directory
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
+    let user_path = format!("{}/.itheris/run", home);
+    let _ = std::fs::create_dir_all(&user_path);
+    user_path
 }
 
 /// Socket path for the main IPC socket (actions channel)

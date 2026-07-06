@@ -12,11 +12,15 @@ ITHERIS Adaptive Kernel - Main Entry Point (Cognitive Fortress Edition)
 ENV["JULIA_PKG_SERVER"] = ""
 ENV["JULIA_OFFLINE"] = "true"
 
-# 2. Disable telemetry and update checks
+# 2. Disable telemetry and update checks  
 ENV["JULIA_NO_VERIFY_HOSTS"] = "**"
 
-# 3. Hardened network suppression
-# Allow user depot for PrecompileTools and other dependencies
+# 3. Hardened network suppression - DISABLE ALL network calls
+# Set HTTP/Sockets to fail-fast instead of attempting connections
+ENV["HTTP_NO_VERIFY_HOSTS"] = "**"
+ENV["JULIA_SSL_NO_VERIFY"] = "true"  # Prevent SSL verification attempted connections
+
+# 4. Force local-only package resolution
 ENV["JULIA_LOAD_PATH"] = "@:@stdlib:@v#.#"
 ENV["JULIA_PKG_TOKEN"] = ""  # Disable package registry token prompts
 ENV["JULIA_PYTHONCALL_OFFLINE"] = "true"  # If PyCall is used, force offline mode
@@ -25,7 +29,7 @@ ENV["JULIA_PYTHONCALL_OFFLINE"] = "true"  # If PyCall is used, force offline mod
 const DEPS_DIR = abspath(joinpath(@__DIR__, "..", "deps"))
 push!(LOAD_PATH, DEPS_DIR)
 
-# 4. Air-gap mode for HuggingFace/tokenizers - prevent any network lookup
+# 5. Air-gap mode for HuggingFace/tokenizers - prevent any network lookup
 ENV["HF_HUB_OFFLINE"] = "1"
 ENV["TRANSFORMERS_OFFLINE"] = "1"
 

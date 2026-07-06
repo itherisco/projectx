@@ -54,9 +54,9 @@ async fn handle_sensor_client(stream: UnixStream) {
                 }
             }
 // Timeout to prevent hanging forever
-           _ = tokio::time::sleep(std::time::Duration::from_secs(30)) => {
-               // Send keepalive ping - telemetry format (outbound to Julia client)
-               let _ = writer.write_all(b"{\"type\":\"keepalive\",\"status\":\"ping\"}\n").await;
+            _ = tokio::time::sleep(std::time::Duration::from_secs(30)) => {
+                // Send keepalive ping - telemetry format (outbound to Julia client)
+                let _ = writer.write_all(b"{\"type\":\"keepalive\",\"status\":\"ping\"}\n").await;
             }
         }
     }

@@ -563,7 +563,7 @@ impl ItherisDaemon {
             julia_last_spawn_attempt: Arc::new(RwLock::new(std::time::Instant::now())),
             julia_spawn_time: Arc::new(RwLock::new(None)),
             julia_start_time: Arc::new(RwLock::new(None)),
-            network_bootstrap_secs: 240,
+            network_bootstrap_secs: 600, // 10 minutes for slow systems (reduced network calls with offline mode)
             compaction_circuit_breaker: Arc::new(CompactionCircuitBreaker::new(
                 120,
                 3,
