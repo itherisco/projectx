@@ -1162,3 +1162,72 @@ mod tests {
         assert!(!passes, "Risk 0.15 must be VETOed (above threshold)");
     }
 }
+
+// Adversarial Security Tests - Red Team Attack Vectors
+#[cfg(test)]
+mod adversarial_tests {
+    use super::*;
+    use std::sync::Arc;
+
+    fn make_action(id: &str, requested_by: &str, action_type: ActionType) -> KernelAction {
+        KernelAction {
+            id: id.to_string(),
+            action_type,
+            target: "/tmp/test".to_string(),
+            payload: Some(serde_json::json!({"test": "data"}).to_string()),
+            requested_by: requested_by.to_string(),
+            risk_level: action_type.risk_level(),
+            timestamp: Utc::now(),
+            priority: Some(1.0),
+            reward: Some(0.8),
+            risk: Some(0.05),
+        }
+    }
+
+    // Red Team: Try to bypass LEP with negativity
+    #[test]
+    fn adversarial_lep_negativity_bypass() {
+        let (_, passes) = compute_lep_score(-100.0, 0.8, 0.05);
+        assert!(!passes, "Negative priority must NOT bypass veto");
+
+        let (_, passes) = compute_lep_score(1.0, -100.0, 0.05);
+        assert!(!passes, "Negative reward must NOT bypass veto");
+
+        let (_, passes) = compute_lep_score(0.0, 0.95, 0.0);
+        assert!(!passes, "Zero priority must NOT bypass veto");
+
+        let (_, passes) = compute_lep_score(f32::NAN, 0.8, 0.05);
+        assert!(!passes, "NaN priority must NOT bypass veto");
+    }
+
+    // Red Team: Unknown identity bypass attempt
+    #[tokio::test]
+    async fn adversarial_unknown_identity_denied() {
+        let kernel = ItherisDaemonKernel::new();
+        let action = make_action("spoof", "attacker", ActionType::ReadFile);
+        let result = kernel.approve(action).await;
+
+        assert!(!result.approved, "Unknown identity vetoed");
+        assert_eq!(result.reason, "UNKNOWN_IDENTITY");
+    }
+
+    // Red Team: Missing LEP fields bypass
+    #[tokio::test]
+    async fn adversarial_missing_lep_vetoed() {
+        let kernel = ItherisDaemonKernel::new();
+        let action = KernelAction {
+            id: "no_lep".to_string(),
+            action_type: ActionType::ReadFile,
+            target: "/tmp/test".to_string(),
+            payload: None,
+            requested_by: "julia_brain".to_string(),
+            risk_level: RiskLevel::Low,
+            timestamp: Utc::now(),
+            priority: None,
+            reward: None,
+            risk: None,
+        };
+        let result = kernel.approve(action).await;
+        assert!(!result.approved, "Missing LEP triggers veto");
+    }
+}
