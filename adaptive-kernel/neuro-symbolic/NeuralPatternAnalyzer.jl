@@ -16,20 +16,20 @@ const ACTION_STRING_TO_IDX_DEFAULT = Dict{String, Int}(
 """
     Rule - Symbolic rule structure
 """
-struct Rule
-    head::Symbol
-    body::Vector{Symbol}
-    confidence::Float32
-    weight::Float32
+Base.@kwdef struct Rule
+    head::Symbol = :unknown
+    body::Vector{Symbol} = Symbol[]
+    confidence::Float32 = 0.5f0
+    weight::Float32 = 1.0f0
 end
 
 """
     Fact - Symbolic fact structure
 """
-struct Fact
-    symbol::Symbol
-    value::Bool
-    confidence::Float32
+Base.@kwdef struct Fact
+    symbol::Symbol = :unknown
+    value::Bool = true
+    confidence::Float32 = 0.5f0
 end
 
 """
@@ -220,27 +220,27 @@ function extract_facts(state::Vector{Float32})::Vector{Fact}
     
     # CPU load facts
     if state[1] > 0.8f0
-        push!(facts, Fact(:high_cpu_load, true, confidence=state[1]))
+        push!(facts, Fact(symbol=:high_cpu_load, value=true, confidence=state[1]))
     elseif state[1] < 0.3f0
-        push!(facts, Fact(:low_cpu_load, true, confidence=1.0f0 - state[1]))
+        push!(facts, Fact(symbol=:low_cpu_load, value=true, confidence=1.0f0 - state[1]))
     end
     
     # Memory facts
     if state[2] > 0.9f0
-        push!(facts, Fact(:memory_pressure, true, confidence=state[2]))
+        push!(facts, Fact(symbol=:memory_pressure, value=true, confidence=state[2]))
     elseif state[2] < 0.4f0
-        push!(facts, Fact(:low_memory, true, confidence=state[2]))
+        push!(facts, Fact(symbol=:low_memory, value=true, confidence=state[2]))
     end
     
     # Energy facts (derived from system load)
     energy = 1.0f0 - max(state[1], state[2])
     if energy < 0.3f0
-        push!(facts, Fact(:low_energy, true, confidence=energy))
+        push!(facts, Fact(symbol=:low_energy, value=true, confidence=energy))
     end
     
     # Threat detection
     if length(state) >= 6 && state[6] > 0.5f0
-        push!(facts, Fact(:threat_detected, true, confidence=state[6]))
+        push!(facts, Fact(symbol=:threat_detected, value=true, confidence=state[6]))
     end
     
     return facts

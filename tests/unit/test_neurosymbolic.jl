@@ -4,12 +4,12 @@
 using Test
 using Dates
 
-# Include modules
-include("NeuralSymbolicTranslator.jl")
-include("PerceptionPipeline.jl")
-include("NeuralPatternAnalyzer.jl")
-include("SymbolicNeuralBridge.jl")
-include("NeuroSymbolicTrainer.jl")
+# Include modules from adaptive-kernel/neuro-symbolic
+include("../../adaptive-kernel/neuro-symbolic/NeuralSymbolicTranslator.jl")
+include("../../adaptive-kernel/neuro-symbolic/PerceptionPipeline.jl")
+include("../../adaptive-kernel/neuro-symbolic/NeuralPatternAnalyzer.jl")
+include("../../adaptive-kernel/neuro-symbolic/SymbolicNeuralBridge.jl")
+include("../../adaptive-kernel/neuro-symbolic/NeuroSymbolicTrainer.jl")
 
 using .NeuralSymbolicTranslator
 using .PerceptionPipeline
@@ -113,13 +113,13 @@ end
     end
     
     @testset "Attention Modulation" begin
-        attention = Float32[0.25, 0.25, 0.25, 0.25]
+        attention_vec = Float32[0.25, 0.25, 0.25, 0.25]
         focused = [:system, :text]
         
-        boosted = symbolic_attention_guided(attention, focused)
-        @test boosted[3] == attention[3] * 1.5f0  # system channel boosted
-        @test boosted[4] == attention[4] * 1.5f0  # text channel boosted
-        @test boosted[1] == attention[1]          # visual unchanged
+        boosted = symbolic_attention_guided(attention_vec, focused)
+        @test boosted[3] == attention_vec[3] * 1.5f0  # system channel boosted
+        @test boosted[4] == attention_vec[4] * 1.5f0  # text channel boosted
+        @test boosted[1] == attention_vec[1]          # visual unchanged
     end
 end
 
