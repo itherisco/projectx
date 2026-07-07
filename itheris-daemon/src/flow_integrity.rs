@@ -284,7 +284,7 @@ impl FlowIntegrityGate {
                 }
                 key
             } else {
-                log::warn!("[SECURITY] JARVIS_FLOW_INTEGRITY_SECRET too short ({} bytes), using random key", secret.len());
+                log::warn!("[SECURITY] JARVIS_FLOW_INTEGRITY_SECRET too short ({} bytes, need 32+), using random key", secret.len());
                 let mut key = [0u8; 32];
                 getrandom::getrandom(&mut key).expect("CSPRNG failure");
                 key

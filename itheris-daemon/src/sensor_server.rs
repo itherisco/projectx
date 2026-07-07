@@ -62,34 +62,85 @@ async fn handle_sensor_client(stream: UnixStream) {
     }
 }
 
-/// Create socket directory if needed and bind listener
-fn create_sensor_listener(socket_path: &str) -> std::io::Result<UnixListener> {
+/// Create socket directory if needed and bind listener with retry logic
+async fn create_sensor_listener(socket_path: &str) -> std::io::Result<UnixListener> {
     let path = PathBuf::from(socket_path);
 
-    if let Some(parent) = path.parent() {
-        // Try to create the directory, but don't fail if we can't
-        // (e.g., for /run/itheris when running as non-root)
-        if std::fs::create_dir_all(parent).is_err() {
-            log::warn!(
-                "Could not create sensor directory {} - may need root or directory exists",
-                parent.display()
-            );
+    let parent = match path.parent() {
+        Some(p) => p.to_path_buf(),
+        None => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "Invalid socket path (no parent directory)",
+            ));
         }
+    };
+
+    // Retry directory creation with exponential backoff
+    let mut retries = 0;
+    let max_retries = 5;
+    while !parent.exists() && retries < max_retries {
+        log::warn!(
+            "Waiting for sensor directory {} (attempt {}/{})...",
+            parent.display(),
+            retries + 1,
+            max_retries
+        );
+        std::thread::sleep(std::time::Duration::from_millis(100 * (1 << retries)));
+        let _ = std::fs::create_dir_all(&parent);
+        retries += 1;
     }
 
-    // Remove stale socket if it exists - ignore errors since the socket may have already been cleaned up
+    // Remove stale socket if it exists - check file type for better diagnostics
     if path.exists() {
+        let metadata = std::fs::metadata(&path);
+        if let Ok(m) = metadata {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::FileTypeExt;
+                if m.file_type().is_file() {
+                    log::warn!("⚠️ Removed stale regular file blocking sensor socket: {}", socket_path);
+                } else if m.file_type().is_socket() {
+                    log::info!("🧹 Cleaned up existing sensor socket: {}", socket_path);
+                }
+            }
+            #[cfg(not(unix))]
+            {
+                log::warn!("⚠️ Removed existing file at sensor socket path: {}", socket_path);
+            }
+        }
         let _ = std::fs::remove_file(&path);
     }
 
-    UnixListener::bind(&path)
+    // Force retry bind with backoff for transient EADDRINUSE conditions
+    let mut bind_retries = 0;
+    let mut listener = None;
+    while bind_retries < 5 && listener.is_none() {
+        match UnixListener::bind(&path) {
+            Ok(l) => { listener = Some(l); }
+            Err(e) => {
+                bind_retries += 1;
+                if bind_retries < 5 {
+                    log::warn!("Sensor socket bind attempt {}/5 failed for {}: {} - retrying...", 
+                                 bind_retries, socket_path, e);
+                    tokio::time::sleep(tokio::time::Duration::from_millis(100 * bind_retries as u64)).await;
+                } else {
+                    return Err(e);
+                }
+            }
+        }
+    }
+
+    listener.ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::AddrInUse, "Failed to bind after retries")
+    })
 }
 
 /// Start the sensor server that Julia connects to
 pub async fn start_sensor_server() {
     let socket_path = crate::ipc_server::socket_path_sensor();
 
-    let listener = match create_sensor_listener(&socket_path) {
+    let listener = match create_sensor_listener(&socket_path).await {
         Ok(l) => l,
         Err(e) => {
             log::error!("Failed to create sensor listener: {}", e);

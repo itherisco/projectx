@@ -93,14 +93,22 @@ function _resolve_socket_base_dir()::String
         end
     end
     
-    # Priority 2: System FHS path (most reliable for running daemon)
+    # Priority 2: User-writable path (matches Rust daemon default)
+    USER_DIR = joinpath(homedir(), ".itheris", "run")
+    if isdir(USER_DIR)
+        # Verify daemon is actually listening by checking for active socket
+        if ispath(joinpath(USER_DIR, "itheris_actions.sock"))
+            return USER_DIR
+        end
+    end
+    
+    # Priority 3: System FHS path (only if socket exists and is readable)
     SYS_DIR = "/run/itheris"
-    if isdir(SYS_DIR)
+    if isdir(SYS_DIR) && ispath(joinpath(SYS_DIR, "itheris_actions.sock"))
         return SYS_DIR
     end
     
-    # Priority 3: User-writable fallback path
-    USER_DIR = joinpath(homedir(), ".itheris", "run")
+    # Priority 4: Create user-writable directory
     try
         if !isdir(USER_DIR)
             mkpath(USER_DIR)
@@ -110,7 +118,7 @@ function _resolve_socket_base_dir()::String
         end
     catch; end
     
-    # Priority 4: Temp fallback
+    # Priority 5: Temp fallback
     return "/tmp/itheris"
 end
 
