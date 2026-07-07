@@ -12,20 +12,19 @@
 
 module SuperNano
 
-# JLD2 is optional - needed only for save/load, not for inference
-# When included from AdaptiveKernel, JLD2 may not be available in the correct project context
-# Catch any error type, not just LoadError (Julia throws ArgumentError for missing packages)
-let _JLD2_AVAILABLE = true
-    try
-        using JLD2
-    catch
-        _JLD2_AVAILABLE = false
-        @warn "JLD2 not available - model save/load will be disabled. Install with: ] add JLD2"
-    end
+const _has_jld2 = Ref(false)
+try
+    using JLD2
+    _has_jld2[] = true
+catch
+    @warn "JLD2 not available - model save/load will be disabled. Install with: ] add JLD2"
 end
 
 using NNlib, LinearAlgebra, Random, Statistics, StatsBase
 import Base: show, size
+
+# Local softmax fallback for cases where NNlib.softmax has issues
+softmax(x; dims=1) = NNlib.softmax(x, dims=dims)
 
 export SuperNanoConfig, init_params, forward, generate, count_params
 export KVCache, generate_cached, clear_cache
@@ -47,7 +46,7 @@ sigmoid(x) = 1.0f0 / (1.0f0 + exp(-x))
 # 1. HARDWARE DETECTION & ADAPTIVE CONFIGURATION
 # ══════════════════════════════════════════════════════════════════════════════
 
-struct HardwareProfile
+Base.@kwdef struct HardwareProfile
     total_memory_gb::Float64
     cpu_cores::Int
     has_gpu::Bool
@@ -182,7 +181,7 @@ function adaptive_config(hw::HardwareProfile)::SuperNanoConfig
     end
 end
 
-function count_params(config::SuperNanoConfig)::Int
+function count_params(config)::Int
     d, dff = config.embed_dim, config.embed_dim * config.ff_mult
     V, L = config.vocab_size, config.num_layers
     h, h_kv = config.num_heads, config.num_kv_heads
@@ -212,7 +211,7 @@ function count_params(config::SuperNanoConfig)::Int
     return total
 end
 
-function show(io::IO, config::SuperNanoConfig)
+function show(io::IO, config)
     params = count_params(config)
     params_m = params / 1e6
     print(io, "SuperNanoConfig($(round(params_m, digits=1))M params, ")
@@ -232,7 +231,7 @@ function _glorot(rng::AbstractRNG, out::Int, inp::Int)::Matrix{Float32}
     return clamp.(w, -10.0f0, 10.0f0)
 end
 
-function _init_attention(rng::AbstractRNG, config::SuperNanoConfig)
+function _init_attention(rng::AbstractRNG, config)
     d, h, h_kv = config.embed_dim, config.num_heads, config.num_kv_heads
     head_dim = d ÷ h
     
@@ -245,7 +244,7 @@ function _init_attention(rng::AbstractRNG, config::SuperNanoConfig)
     )
 end
 
-function _init_ffn(rng::AbstractRNG, config::SuperNanoConfig)
+function _init_ffn(rng::AbstractRNG, config)
     d, dff = config.embed_dim, config.embed_dim * config.ff_mult
     
     if config.use_swiglu
@@ -264,7 +263,7 @@ function _init_ffn(rng::AbstractRNG, config::SuperNanoConfig)
     end
 end
 
-function _init_block(rng::AbstractRNG, config::SuperNanoConfig)
+function _init_block(rng::AbstractRNG, config)
     d = config.embed_dim
     
     return (
@@ -275,7 +274,7 @@ function _init_block(rng::AbstractRNG, config::SuperNanoConfig)
     )
 end
 
-function init_params(rng::AbstractRNG, config::SuperNanoConfig)
+function init_params(rng::AbstractRNG, config)
     d, V, L = config.embed_dim, config.vocab_size, config.num_layers
     
     # Metabolic Optimization: Hoist RoPE frequencies to parameter initialization
@@ -319,27 +318,53 @@ end
 # 4. ROTARY POSITION EMBEDDING
 # ══════════════════════════════════════════════════════════════════════════════
 
-# Non-mutating version (for clean isolation)
+# Non-mutating version (for clean isolation / Zygote compatibility)
+# Applies RoPE to all positions at once: x is (head_dim, heads, seq_len, batch)
+function _apply_rope_batch(x::AbstractArray, cos_θ::AbstractArray, sin_θ::AbstractArray, cache_offset::Int=0)
+    head_dim, heads, S, B = size(x)
+    half_dim = head_dim ÷ 2
+    
+    # Bounds check
+    max_pos = min(size(cos_θ, 1), size(sin_θ, 1))
+    
+    # Initialize output array
+    out = similar(x)
+    
+    # Apply rotation for each position by directly assigning (no mutation in Zygote sense)
+    for pos in 1:S
+        actual_pos = cache_offset + pos
+        if actual_pos <= max_pos
+            out[:, :, pos, :] = _apply_rope(x[:, :, pos, :], cos_θ, sin_θ, actual_pos)
+        else
+            out[:, :, pos, :] = copy(x[:, :, pos, :])
+        end
+    end
+    
+    return out
+end
+
+# Single-position version (for compatibility)
 function _apply_rope(x::AbstractArray, cos_θ::AbstractArray, sin_θ::AbstractArray, seq_pos::Int)
-    x_copy = copy(x)
-    head_dim = size(x_copy, 1)
+    head_dim, heads, B = size(x)  # x is (head_dim, heads, batch)
     half_dim = head_dim ÷ 2
     
     # Bounds check
     if seq_pos > size(cos_θ, 1) || seq_pos > size(sin_θ, 1)
         @warn "RoPE: seq_pos=$seq_pos exceeds frequency table size=$(size(cos_θ, 1))"
-        return x_copy
+        return copy(x)
     end
     
-    for b in 1:size(x_copy, 3), h in 1:size(x_copy, 2), i in 1:half_dim
-        idx1, idx2 = i, i + half_dim
-        v1, v2 = x_copy[idx1, h, b], x_copy[idx2, h, b]
-        c, s = cos_θ[seq_pos, i], sin_θ[seq_pos, i]
-        x_copy[idx1, h, b] = v1 * c - v2 * s
-        x_copy[idx2, h, b] = v1 * s + v2 * c
-    end
-    return x_copy
- end
+    # Create output array using functional operations
+    # Reshape cos/sin to broadcast with x slices (head_dim, 1, 1)
+    cos_vals = reshape(cos_θ[seq_pos, 1:half_dim], half_dim, 1, 1)
+    sin_vals = reshape(sin_θ[seq_pos, 1:half_dim], half_dim, 1, 1)
+    
+    out = similar(x)
+    out[1:half_dim, :, :] = x[1:half_dim, :, :] .* cos_vals .- x[(half_dim+1):head_dim, :, :] .* sin_vals
+    out[(half_dim+1):head_dim, :, :] = x[1:half_dim, :, :] .* sin_vals .+ x[(half_dim+1):head_dim, :, :] .* cos_vals
+    
+    return out
+end
 
 """
     _apply_rope!(x, cos_θ, sin_θ, seq_pos)
@@ -386,29 +411,30 @@ end
 # 5. GROUPED QUERY ATTENTION WITH ROPE
 # ══════════════════════════════════════════════════════════════════════════════
 
-@views function _gqa_attention(x::AbstractArray, ps_attn, config::SuperNanoConfig,
+@views function _gqa_attention(x::AbstractArray, ps_attn, config,
                          rope_cos, rope_sin, kv_cache=nothing, cache_offset::Int=0)
     d, h, h_kv = config.embed_dim, config.num_heads, config.num_kv_heads
     head_dim = d ÷ h
     S, B = size(x, 2), size(x, 3)
     
-    # Metabolic Optimization: Removed copy(x) during projections
+# Metabolic Optimization: Removed copy(x) during projections
     q = ps_attn.q * reshape(x, d, S*B)           # (d, S*B)
     k = ps_attn.k * reshape(x, d, S*B)           # (h_kv*head_dim, S*B)
     v = ps_attn.v * reshape(x, d, S*B)           # (h_kv*head_dim, S*B)
+
+    @debug "After projection: Q min=$(minimum(q)), max=$(maximum(q))"
+
+    # Reshape to heads
+    q = reshape(q, head_dim, h, S, B)           # (head_dim, h, S, B)
+    k = reshape(k, head_dim, h_kv, S, B)        # (head_dim, h_kv, S, B)
+    v = reshape(v, head_dim, h_kv, S, B)
+
+    # Apply RoPE only if enabled
+    if config.use_rope
+        q = _apply_rope_batch(q, rope_cos, rope_sin, cache_offset)
+        k = _apply_rope_batch(k, rope_cos, rope_sin, cache_offset)
+    end
     
-@debug "After projection: Q min=$(minimum(q)), max=$(maximum(q))"
-
-        # Reshape to heads
-        q = reshape(q, head_dim, h, S, B)           # (head_dim, h, S, B)
-        k = reshape(k, head_dim, h_kv, S, B)        # (head_dim, h_kv, S, B)
-        v = reshape(v, head_dim, h_kv, S, B)
-
-        # Apply RoPE to Q and K - use in-place _apply_rope! with @views
-        for pos in 1:S
-            _apply_rope!(q[:, :, pos, :], rope_cos, rope_sin, cache_offset + pos)
-            _apply_rope!(k[:, :, pos, :], rope_cos, rope_sin, cache_offset + pos)
-        end
     
     # If using KV cache for autoregressive decoding
     if kv_cache !== nothing && cache_offset > 0
@@ -418,21 +444,21 @@ end
         # For now, fall back to full attention since cache isn't being stored in this path
         # This is a simplified version - the full fix would require cache storage logic
     end
-    
+
     # Expand K, V to match Q heads (GQA: repeat KV heads)
     k = repeat(k, inner=(1, h ÷ h_kv, 1, 1))   # (head_dim, h, S, B)
     v = repeat(v, inner=(1, h ÷ h_kv, 1, 1))
-    
+
     # Reshape for attention: (head_dim, S, h*B)
     q = reshape(permutedims(q, (1, 3, 2, 4)), head_dim, S, h*B)
     k = reshape(permutedims(k, (1, 3, 2, 4)), head_dim, S, h*B)
     v = reshape(permutedims(v, (1, 3, 2, 4)), head_dim, S, h*B)
-    
+
     # Attention scores
     scale = Float32(1 / sqrt(head_dim))
     scores = batched_mul(batched_adjoint(k), q) .* scale  # (S, S, h*B)
     
-attn_weights = softmax(scores, dims=1)
+    attn_weights = NNlib.softmax(scores, dims=1)
     out = batched_mul(v, attn_weights)  # (head_dim, S, h*B)
 
     # Diagnostic: Check attention scores (suppressed - anomaly only)
@@ -440,15 +466,15 @@ attn_weights = softmax(scores, dims=1)
     if scores_min < -10.0 || scores_max > 10.0
         @warn "Attention scores anomaly: min=$scores_min, max=$scores_max"
     end
-    
+
     # Reshape back: (head_dim, S, h*B) -> (d, S, B)
     out = reshape(out, head_dim, h, S, B)
     out = permutedims(out, (1, 3, 2, 4))  # (head_dim, S, h, B)
     out = reshape(out, d, S, B)
-    
-# Output projection
-     return reshape(ps_attn.o * reshape(out, d, S*B), d, S, B)
- end
+
+    # Output projection
+    return reshape(ps_attn.o * reshape(out, d, S*B), d, S, B)
+end
 
 function _causal_mask(seq_len::Int)
     # Create causal mask (upper triangular with -Inf)
@@ -463,7 +489,7 @@ end
 # 6. FEED-FORWARD WITH SWIGLU
 # ══════════════════════════════════════════════════════════════════════════════
 
-@views function _ffn_swiglu(x::AbstractArray, ps_ff, config::SuperNanoConfig)
+@views function _ffn_swiglu(x::AbstractArray, ps_ff, config)
     # Optimized: Removed copy(x) and enabled broadcast fusion for sigmoid
     x_flat = reshape(x, size(x, 1), size(x, 2) * size(x, 3))
     
@@ -481,7 +507,7 @@ end
     return reshape(out, size(x, 1), size(x, 2), size(x, 3))
  end
 
-@views function _ffn_standard(x::AbstractArray, ps_ff, config::SuperNanoConfig)
+@views function _ffn_standard(x::AbstractArray, ps_ff, config)
     d, dff = config.embed_dim, config.embed_dim * config.ff_mult
     S, B = size(x, 2), size(x, 3)
     
@@ -496,7 +522,7 @@ end
  # 7. TRANSFORMER BLOCK
  # ══════════════════════════════════════════════════════════════════════════════
  
- function _transformer_block(x::AbstractArray, ps_block, config::SuperNanoConfig,
+ function _transformer_block(x::AbstractArray, ps_block, config,
                            rope_cos, rope_sin, kv_cache=nothing, cache_offset::Int=0)
     # Pre-norm architecture
     normed = _rms_norm(x, ps_block.norm1)
@@ -525,7 +551,7 @@ end
  # 8. FULL FORWARD PASS
  # ══════════════════════════════════════════════════════════════════════════════
   
-function forward(token_ids::AbstractMatrix{<:Integer}, ps, config::SuperNanoConfig;
+function forward(token_ids::AbstractMatrix{<:Integer}, ps, config;
                    kv_cache=nothing, cache_offset::Int=0)
     d, S, B = config.embed_dim, size(token_ids, 1), size(token_ids, 2)
     
@@ -602,7 +628,7 @@ mutable struct KVCache
     batch_size::Int
 end
 
-function KVCache(config::SuperNanoConfig, max_batch::Int=1)
+function KVCache(config, max_batch::Int=1)
     head_dim = config.embed_dim ÷ config.num_heads
     max_len = config.max_seq_len
     h_kv = config.num_kv_heads
@@ -618,7 +644,7 @@ function clear_cache(cache::KVCache)
     cache.cache_len = 0
 end
 
-function generate_cached(ps, config::SuperNanoConfig, prompt_tokens::Vector{Int};
+function generate_cached(ps, config, prompt_tokens::Vector{Int};
                            max_tokens::Int=128, temperature::Float32=0.8f0,
                            top_k::Int=50, top_p::Float32=0.9f0, external_cache=nothing)
 
@@ -698,7 +724,7 @@ end
 # 10. HIGH-LEVEL GENERATION API
 # ══════════════════════════════════════════════════════════════════════════════
 
-function generate(ps, config::SuperNanoConfig, prompt::String;
+function generate(ps, config, prompt::String;
                    max_tokens::Int=128, temperature::Float32=0.8f0, top_p::Float32=0.9f0,
                    tokenizer::Union{Nothing, BPETokenizer.Tokenizer}=nothing)
     """
@@ -733,7 +759,7 @@ function generate(ps, config::SuperNanoConfig, prompt::String;
     end
 end
 
-function generate_with_tokenizer(ps, config::SuperNanoConfig, tokenizer,
+function generate_with_tokenizer(ps, config, tokenizer,
                                    prompt::String; max_tokens::Int=128, 
                                    temperature::Float32=0.8f0, top_p::Float32=0.9f0,
                                    external_cache=nothing)
@@ -764,12 +790,10 @@ function generate_with_tokenizer(ps, config::SuperNanoConfig, tokenizer,
 # 11. MODEL PERSISTENCE (save/load params)
 # ══════════════════════════════════════════════════════════════════════════════
 
-const _has_jld2 = @isdefined(JLD2)
-
 # Save requires JLD2
-save_params(ps, config::SuperNanoConfig, path::String) = begin
+save_params(ps, config, path::String) = begin
     mkpath(dirname(path))
-    if !_has_jld2
+    if !_has_jld2[]
         @error "JLD2 not available. Install with: ] add JLD2"
         return false
     end
@@ -788,10 +812,15 @@ load_params(path::String) = begin
     if !isfile(path)
         error("Model file not found: $path")
     end
-    if !_has_jld2
+    if !_has_jld2[]
         error("JLD2 not available. Install with: ] add JLD2")
     end
-    ps, config = JLD2.@load path ps config
+    data = JLD2.load(path)
+    ps = get(data, "ps", get(data, "model", nothing))
+    config = get(data, "config", nothing)
+    if ps === nothing
+        error("No model parameters found in $path (expected key 'ps' or 'model')")
+    end
     println("✅ Model loaded from $path")
     ps, config
 end

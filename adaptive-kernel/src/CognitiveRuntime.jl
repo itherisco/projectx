@@ -59,11 +59,13 @@ module ShadowEngine
 end
 using .ShadowEngine
 
-# Stub for MemoryCompaction (disabled in offline mode)
-module MemoryCompaction
-const GC_COOLDOWN_WINDOW_SEC = 30
-trigger_stratified_compaction!(args...) = nothing
-end
+# Include SQLiteMemory for stratified compaction
+include(joinpath(_SCRIPT_DIR_CR, "..", "persistence", "SQLiteMemory.jl"))
+using .SQLiteMemory
+
+# Include MemoryCompaction module
+include(joinpath(_SCRIPT_DIR_CR, "..", "persistence", "MemoryCompaction.jl"))
+using .MemoryCompaction
 
 # Include KnowledgeBase for symbolic reasoning - stubbed in offline mode
 # Stub types to avoid JIT compilation
@@ -1230,7 +1232,7 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
                 m = match(r"\{[^{}]*\}"s, cleaned_text)
                 if m !== nothing
                     try
-                        action_payload = JSON3.read(m.captures[1])
+                        action_payload = JSON3.read(m.match)
                         @warn "[PARSER] Recovered JSON via regex anchor after malformed output"
                     catch
                         action_payload = nothing
@@ -1486,7 +1488,7 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
             m = match(r"\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}"s, cleaned_text)
             if m !== nothing
                 try
-                    action_payload = JSON3.read(m.captures[1])
+                    action_payload = JSON3.read(m.match)
                     @warn "[PARSER] Recovered JSON via enhanced regex after malformed output"
                 catch
                     action_payload = nothing
@@ -1499,7 +1501,7 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
             m = match(r"\{[^{}]*\}"s, cleaned_text)
             if m !== nothing
                 try
-                    action_payload = JSON3.read(m.captures[1])
+                    action_payload = JSON3.read(m.match)
                     @warn "[PARSER] Recovered JSON via simple regex after malformed output"
                 catch
                     action_payload = nothing

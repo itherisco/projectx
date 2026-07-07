@@ -2533,8 +2533,14 @@ function consume_and_persist_claw_result(conn::KernelConnection)
 end
 
 # Import GoalJournal for persistence bridge
+const GOAL_JOURNAL_PATH = joinpath(@__DIR__, "..", "..", "persistence", "GoalJournal.jl")
 try
-    using GoalJournal
+    if isfile(GOAL_JOURNAL_PATH)
+        push!(LOAD_PATH, joinpath(@__DIR__, "..", "..", "persistence"))
+        using GoalJournal
+    else
+        @warn "[IPC] GoalJournal not found at $GOAL_JOURNAL_PATH - Claw results will not persist"
+    end
 catch e
     @warn "[IPC] GoalJournal not available - Claw results will not persist"
 end

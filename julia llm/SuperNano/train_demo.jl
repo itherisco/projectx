@@ -6,7 +6,7 @@ println("="^70)
 println("SuperNano Training Demonstration")
 println("="^70)
 
-using Random, Statistics, LinearAlgebra, JSON
+using Random, Statistics, LinearAlgebra, JSON, StatsBase
 using Zygote, Optimisers, StatsBase
 
 # Include modules
@@ -29,10 +29,10 @@ if !isfile(tokenizer_path)
         "Machine learning transforms data",
         "Julia is fast and efficient"
     ]
-    tokenizer = train_bpe(sample_texts, 300)
-    save_tokenizer(tokenizer, tokenizer_path)
+    tokenizer = BPETokenizer.train_bpe(sample_texts, 300)
+    BPETokenizer.save_tokenizer(tokenizer, tokenizer_path)
 else
-    tokenizer = load_tokenizer(tokenizer_path)
+    tokenizer = BPETokenizer.load_tokenizer(tokenizer_path)
 end
 println("  ✓ Tokenizer ready ($(length(tokenizer.vocab)) tokens)")
 
@@ -46,7 +46,7 @@ config = SuperNano.SuperNanoConfig(
     num_kv_heads = 2,
     num_layers = 1,
     ff_mult = 2,
-    use_rope = true,
+    use_rope = false,  # Disabled for Zygote compatibility during training
     use_swiglu = true,
     use_rmsnorm = true,
     use_gqa = true

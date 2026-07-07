@@ -116,7 +116,7 @@ Create default voice configuration from environment variables.
 function default_voice_config()::VoiceConfig
     VoiceConfig(
         # STT
-        get(ENV, "STT_PROVIDER", "openai") |> to_stt_provider,
+        get(ENV, "STT_PROVIDER", "local") |> to_stt_provider,
         get(ENV, "OPENAI_API_KEY", ""),
         get(ENV, "WHISPER_MODEL", "whisper-1"),
         get(ENV, "WHISPER_LANG", "en"),

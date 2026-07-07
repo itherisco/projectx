@@ -72,7 +72,7 @@ impl VoiceConfig {
                 .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
                 .unwrap_or(true),
             stt_provider: std::env::var("ITHERIS_STT_PROVIDER")
-                .unwrap_or_else(|_| "groq".to_string()),
+                .unwrap_or_else(|_| "local".to_string()),
             tts_provider: std::env::var("ITHERIS_TTS_PROVIDER")
                 .unwrap_or_else(|_| "groq".to_string()),
             api_key: std::env::var("ITHERIS_GROQ_API_KEY").ok(),
