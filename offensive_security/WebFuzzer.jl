@@ -35,7 +35,7 @@ module WebFuzzer
 using HTTP, JSON, URIs, Dates
 
 # Use ScopeValidator from Main scope (loaded before this module)
-import Main.ScopeValidator: validate_target
+import Main.ScopeValidator: validate_target, check_network_available
 
 export fuzz_directories, test_sqli, test_xss, test_lfi, test_parameters
 export FuzzResult, run_claw
@@ -302,7 +302,7 @@ const CMDI_PAYLOADS = [
 ]
 
 """
-    fuzz_directories(base_url; wordlist, extensions, threads)
+     fuzz_directories(base_url; wordlist, extensions, threads)
 
 Brute force directories and files.
 """
@@ -311,6 +311,13 @@ function fuzz_directories(base_url::String;
         extensions::Vector{String}=["", ".php", ".html", ".js", ".txt"],
         max_concurrent::Int=50)
     
+    # SECURITY: Gate external fuzzing behind ITHERIS_DISABLE_OFFENSIVE flag
+    offensive_disabled = lowercase(get(ENV, "ITHERIS_DISABLE_OFFENSIVE", "true")) in ["1", "true", "yes"]
+    if offensive_disabled
+        @info "[WebFuzzer] Offensive modules disabled (ITHERIS_DISABLE_OFFENSIVE is set) - returning empty results"
+        return FuzzResult[]
+    end
+
     results = FuzzResult[]
     
     println("[*] Fuzzing directories on: $base_url")
@@ -350,11 +357,18 @@ function fuzz_directories(base_url::String;
 end
 
 """
-    test_sqli(url, param)
+     test_sqli(url, param)
 
 Test for SQL injection vulnerabilities.
 """
 function test_sqli(base_url::String, param::String; timeout::Int=10)
+    # SECURITY: Gate external fuzzing behind ITHERIS_DISABLE_OFFENSIVE flag
+    offensive_disabled = lowercase(get(ENV, "ITHERIS_DISABLE_OFFENSIVE", "true")) in ["1", "true", "yes"]
+    if offensive_disabled
+        @info "[WebFuzzer] Offensive modules disabled (ITHERIS_DISABLE_OFFENSIVE is set) - skipping SQLi tests"
+        return FuzzResult[]
+    end
+
     results = FuzzResult[]
     
     println("[*] Testing SQL injection on: $base_url (param: $param)")
@@ -403,11 +417,18 @@ function test_sqli(base_url::String, param::String; timeout::Int=10)
 end
 
 """
-    test_xss(url, param)
+     test_xss(url, param)
 
 Test for reflected XSS vulnerabilities.
 """
 function test_xss(base_url::String, param::String; timeout::Int=10)
+    # SECURITY: Gate external fuzzing behind ITHERIS_DISABLE_OFFENSIVE flag
+    offensive_disabled = lowercase(get(ENV, "ITHERIS_DISABLE_OFFENSIVE", "true")) in ["1", "true", "yes"]
+    if offensive_disabled
+        @info "[WebFuzzer] Offensive modules disabled (ITHERIS_DISABLE_OFFENSIVE is set) - skipping XSS tests"
+        return FuzzResult[]
+    end
+
     results = FuzzResult[]
     
     println("[*] Testing XSS on: $base_url (param: $param)")
@@ -454,11 +475,18 @@ function test_xss(base_url::String, param::String; timeout::Int=10)
 end
 
 """
-    test_lfi(url, param)
+     test_lfi(url, param)
 
 Test for Local File Inclusion vulnerabilities.
 """
 function test_lfi(base_url::String, param::String; timeout::Int=10)
+    # SECURITY: Gate external fuzzing behind ITHERIS_DISABLE_OFFENSIVE flag
+    offensive_disabled = lowercase(get(ENV, "ITHERIS_DISABLE_OFFENSIVE", "true")) in ["1", "true", "yes"]
+    if offensive_disabled
+        @info "[WebFuzzer] Offensive modules disabled (ITHERIS_DISABLE_OFFENSIVE is set) - skipping LFI tests"
+        return FuzzResult[]
+    end
+
     results = FuzzResult[]
     
     println("[*] Testing LFI on: $base_url (param: $param)")

@@ -41,14 +41,17 @@ include(joinpath(@__DIR__, "SecurityValidation.jl"))
 using .SecurityValidation
 
 # Determine if offensive security is enabled based on environment
-const OFFENSIVE_SECURITY_ENABLED = lowercase(get(ENV, "OFFENSIVE_SECURITY_ENABLED", "false")) in ["true", "1", "yes"]
+# SECURITY: ITHERIS_DISABLE_OFFENSIVE takes precedence (default: true = disabled)
+const OFFENSIVE_DISABLED = lowercase(get(ENV, "ITHERIS_DISABLE_OFFENSIVE", "true")) in ["1", "true", "yes"]
+@info "[ItherisAssistant] Offensive security disabled: $OFFENSIVE_DISABLED (set ITHERIS_DISABLE_OFFENSIVE=false to enable)"
+const OFFENSIVE_SECURITY_ENABLED = !OFFENSIVE_DISABLED && lowercase(get(ENV, "OFFENSIVE_SECURITY_ENABLED", "false")) in ["true", "1", "yes"]
 
 # Offensive Security Modules (isolated, opt-in only) - conditionally included
 if OFFENSIVE_SECURITY_ENABLED
     # Load modules via ItherisLoader (which includes them and tracks status)
     load_offensive_security_modules(enabled=true)
 else
-    @info "Offensive security capabilities are disabled. Set OFFENSIVE_SECURITY_ENABLED=true to enable."
+    @info "Offensive security capabilities are disabled. Set ITHERIS_DISABLE_OFFENSIVE=false to enable."
 end
 
 # Import offensive security modules if enabled (they're loaded via ItherisLoader)

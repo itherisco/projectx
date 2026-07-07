@@ -102,12 +102,17 @@ end
 # ============================================================================
 
 """
-    offensive_security_enabled() :: Bool
+     offensive_security_enabled() :: Bool
 
 Check if offensive security modules are enabled via environment variable.
-Defaults to false for security.
+Defaults to false for security. Respects both CONFIG_OFFENSIVE_SECURITY_ENABLED and 
+ITHERIS_DISABLE_OFFENSIVE from the offline isolation configuration.
 """
 function offensive_security_enabled()::Bool
+    # SECURITY: ITHERIS_DISABLE_OFFENSIVE takes precedence - if set to "true", block offensive modules
+    if lowercase(get(ENV, "ITHERIS_DISABLE_OFFENSIVE", "false")) in ["1", "true", "yes"]
+        return false
+    end
     return get(ENV, "CONFIG_OFFENSIVE_SECURITY_ENABLED", "false") == "true"
 end
 

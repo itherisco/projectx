@@ -257,8 +257,10 @@ Query crt.sh (Certificate Transparency logs) for subdomains.
 function query_crtsh(domain::String)::Vector{String}
     subdomains = Set{String}()
     
-    # Check if external connections are allowed - crt.sh is always external
-    if enforce_local_only()
+    # SECURITY: Gate external enumeration behind ITHERIS_DISABLE_OFFENSIVE flag
+    offensive_disabled = lowercase(get(ENV, "ITHERIS_DISABLE_OFFENSIVE", "true")) in ["1", "true", "yes"]
+    if enforce_local_only() || offensive_disabled
+        @info "[SubdomainEnumerator] External enumeration disabled (local-only or ITHERIS_DISABLE_OFFENSIVE)"
         return collect(subdomains)
     end
     

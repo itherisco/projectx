@@ -311,6 +311,11 @@ verify_environment()
 const IS_OFFLINE = get(ENV, "JULIA_OFFLINE", "true") == "true"
 const ENABLE_WARDEN = !IS_OFFLINE && get(ENV, "ITHERIS_ENABLE_WARDEN", "false") == "true"
 
+# 2. Parse command-line flags for offensive security
+# Offensive modules are disabled by default unless --enable-offensive flag is provided
+# or ITHERIS_DISABLE_OFFENSIVE env var is explicitly set to "false"
+const ENABLE_OFFENSIVE = ("--enable-offensive" in ARGS) || (get(ENV, "ITHERIS_DISABLE_OFFENSIVE", "true") == "false")
+
 # ==============================================================================
 # Metabolic Governor - Dynamic Memory Management for Long-Running Autonomy
 # ==============================================================================

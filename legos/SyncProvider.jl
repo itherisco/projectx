@@ -44,10 +44,10 @@ const DB_PATH = joinpath(homedir(), ".itheris", "db", "vdb.db")
 const MIN_DB_SIZE = 100_000_000
 
 # Socket path for Warden communication
-const WARDEN_SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", "joinpath(homedir(), ".itheris/run/itheris.sock")
+const WARDEN_SOCKET_PATH = get(ENV, "ITHERIS_SOCKET_PATH", joinpath(homedir(), ".itheris/run/itheris.sock"))
 
 # Command socket path for receiving commands from Rust TUI
-const COMMAND_SOCKET_PATH = "joinpath(homedir(), ".itheris/run/itheris_actions.sock"
+const COMMAND_SOCKET_PATH = joinpath(homedir(), ".itheris/run/itheris_actions.sock")
 
 # ============================================================================
 # UTILITY FUNCTIONS
@@ -118,6 +118,13 @@ Download and update the vulnerability database with integrity checking.
 5. Send status pulse to Warden
 """
 function update_vdb()
+    # SECURITY: Gate network sync behind ITHERIS_SYNC_ENABLED flag
+    sync_enabled = lowercase(get(ENV, "ITHERIS_SYNC_ENABLED", "false")) in ["1", "true", "yes"]
+    if !sync_enabled
+        println("[SyncProvider] Sync disabled (ITHERIS_SYNC_ENABLED not set) - returning cached/empty status")
+        return false
+    end
+
     println("SYSTEM: Initiating Autonomous Vulnerability Sync...")
     send_to_warden("STATE:System:VDB Sync Initiated")
     

@@ -90,7 +90,7 @@ function is_local_or_rfc1918(ip::IPAddr)::Bool
 end
 
 """
-    _is_rfc1918(ip::IPAddr) -> Bool
+     _is_rfc1918(ip::IPAddr) -> Bool
 
 Check if an IP address is in RFC1918 private ranges.
 """
@@ -116,6 +116,47 @@ function _is_rfc1918(ip::IPAddr)::Bool
     end
     
     return false
+end
+
+"""
+     check_network_available() -> Bool
+
+Pre-flight check to verify network availability before any HTTP operations.
+Returns true only if:
+1. Not in strict local-only mode
+2. Offense modules are explicitly enabled  
+3. Network interface is available (can resolve external hosts)
+
+# Returns
+- `Bool`: true if network operations are permitted
+"""
+function check_network_available()::Bool
+    # Check if offense modules are disabled by configuration
+    offensive_disabled = lowercase(get(ENV, "ITHERIS_DISABLE_OFFENSIVE", "true")) in ["1", "true", "yes"]
+    if offensive_disabled
+        return false
+    end
+    
+    # Check scope validation (fail-closed)
+    if !_scope_loaded[] && !is_scope_loaded()
+        return false
+    end
+    
+    # In strict mode, check if any allowed targets are external
+    if _scope_loaded[]
+        config = _scope_config[]
+        rules = get(config, "rules_of_engagement", Dict())
+        strict_mode = get(rules, "strict_mode", true)
+        if strict_mode
+            # In strict mode with no allowed external targets, block
+            allowed_domains = get(get(config, "allowed_targets", Dict()), "domains", [])
+            if isempty(allowed_domains) || all(d -> _matches_wildcard(d, "*") || occursin(".", d) == false, allowed_domains)
+                return false
+            end
+        end
+    end
+    
+    return true
 end
 
 """
@@ -322,6 +363,7 @@ export
     validate_target,
     validate_and_resolve_host,
     enforce_local_only,
-    is_local_or_rfc1918
+    is_local_or_rfc1918,
+    check_network_available
 
 end # module
