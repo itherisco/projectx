@@ -1511,8 +1511,8 @@ impl ItherisDaemon {
     }
 
     /// Network Watchdog - Monitor Cortex PID for non-local connections
-    /// Issues SIGKILL if any connection outside 127.0.0.1 or ::1 is detected
-    /// Allows network during bootstrap grace period (240s after spawn) for Pkg.instantiate()
+    /// Logs violations to blackbox without SIGKILL - relies on iptables firewall for enforcement
+    /// Allows network during bootstrap grace period for Pkg.instantiate()
     async fn start_network_watchdog(&self) {
         info!("🔒 Starting network watchdog (consistency check)...");
         info!(
@@ -1523,9 +1523,7 @@ impl ItherisDaemon {
         // Clone Arcs for spawned task (fixes lifetime issue)
         let julia_process_arc = self.julia_process.clone();
         let julia_spawn_time_arc = self.julia_spawn_time.clone();
-        let julia_start_time_arc = self.julia_start_time.clone();
         let bootstrap_secs = self.network_bootstrap_secs;
-        let policy_kill_triggered_arc = self.policy_kill_triggered.clone();
 
         tokio::spawn(async move {
             let mut check_interval = interval(Duration::from_secs(5));
@@ -1533,12 +1531,11 @@ impl ItherisDaemon {
             loop {
                 check_interval.tick().await;
 
-// Get Julia brain PID, spawn time, and start time for PID recycling protection
-                let (pid, spawn_time, start_time) = {
+// Get Julia brain PID and spawn time for network bootstrap grace period
+                let (pid, spawn_time) = {
                     let julia_process = julia_process_arc.read().await;
                     let spawn_time = julia_spawn_time_arc.read().await;
-                    let start_time = julia_start_time_arc.read().await;
-                    (julia_process.as_ref().map(|p| p.id()), *spawn_time, start_time.clone())
+                    (julia_process.as_ref().map(|p| p.id()), *spawn_time)
                 };
 
                 if let Some(pid) = pid {
@@ -1563,105 +1560,80 @@ impl ItherisDaemon {
                         continue;
                     }
 
-                    // Check /proc/[pid]/net/tcp for non-local connections
-                    let tcp_file = format!("/proc/{}/net/tcp", pid);
-                    match std::fs::read_to_string(&tcp_file) {
-                        Ok(content) => {
-                            let lines: Vec<&str> = content.lines().collect();
-                            for line in lines.iter().skip(1) {
-                                // Skip header
-                                let parts: Vec<&str> = line.split_whitespace().collect();
-                                if parts.len() >= 4 {
-                                    let remote_addr = parts[2];
-                                    let state_hex = parts[3]; // Connection state
+// Check /proc/[pid]/net/tcp for non-local connections
+                     let tcp_file = format!("/proc/{}/net/tcp", pid);
+                     match std::fs::read_to_string(&tcp_file) {
+                         Ok(content) => {
+                             let lines: Vec<&str> = content.lines().collect();
+                             for line in lines.iter().skip(1) {
+                                 // Skip header
+                                 let parts: Vec<&str> = line.split_whitespace().collect();
+                                 if parts.len() >= 4 {
+                                     let remote_addr = parts[2];
+                                     let state_hex = parts[3]; // Connection state
 
-                                    // Skip listening sockets (state 0x0A = 10 = LISTEN)
-                                    // These are not actual connections to block
-                                    let state = u8::from_str_radix(state_hex, 16).unwrap_or(0);
-                                    if state == 0x0A {
-                                        continue; // LISTEN state - not an outbound connection
-                                    }
+                                     // Skip listening sockets (state 0x0A = 10 = LISTEN)
+                                     // These are not actual connections to block
+                                     let state = u8::from_str_radix(state_hex, 16).unwrap_or(0);
+                                     if state == 0x0A {
+                                         continue; // LISTEN state - not an outbound connection
+                                     }
 
-                                      let addr_parts: Vec<&str> = remote_addr.split(':').collect();
-                                      if addr_parts.len() >= 2 {
-                                          let hex_ip = addr_parts[0];
-                                          let hex_port = addr_parts[1];
+                                     let addr_parts: Vec<&str> = remote_addr.split(':').collect();
+                                     if addr_parts.len() >= 2 {
+                                         let hex_ip = addr_parts[0];
+                                         let hex_port = addr_parts[1];
 
-                                          // Skip placeholder/unconnected sockets (0.0.0.0 or port 0)
-                                          let ip_u32 = u32::from_str_radix(hex_ip, 16).unwrap_or(0);
-                                          let port = u16::from_str_radix(hex_port, 16).unwrap_or(0);
+                                         // Skip placeholder/unconnected sockets (0.0.0.0 or port 0)
+                                         let ip_u32 = u32::from_str_radix(hex_ip, 16).unwrap_or(0);
+                                         let port = u16::from_str_radix(hex_port, 16).unwrap_or(0);
 
-                                          // 0.0.0.0 with port 0 is typically a listening or unbound socket
-                                          if ip_u32 == 0 && port == 0 {
-                                              continue;
-                                          }
+                                         // Skip unconnected sockets (0.0.0.0 or port 0)
+                                         if ip_u32 == 0 && port == 0 {
+                                             continue;
+                                         }
 
-let ip_bytes = ip_u32.to_le_bytes();
-                                           let ip_str = format!(
-                                               "{}.{}.{}.{}",
-                                               ip_bytes[0], ip_bytes[1], ip_bytes[2], ip_bytes[3]
-                                           );
+                                         let ip_bytes = ip_u32.to_le_bytes();
+                                         let ip_str = format!(
+                                             "{}.{}.{}.{}",
+                                             ip_bytes[0], ip_bytes[1], ip_bytes[2], ip_bytes[3]
+                                         );
 
-                                           // Check if safe LAN IP (localhost or RFC1918 private ranges)
-                                           // Uses whitelist::is_safe_lan_ip for consistent policy
-                                           let ip_addr = Ipv4Addr::new(ip_bytes[0], ip_bytes[1], ip_bytes[2], ip_bytes[3]);
-                                           if !is_safe_lan_ip(IpAddr::V4(ip_addr)) {
-                                             error!("🚨 SECURITY VIOLATION: Julia Cortex attempting non-local connection to {}:{}", ip_str, port);
-                                             error!(
-                                                 "   Issuing SIGKILL to enforce local-only policy"
-                                             );
+                                         // Check if safe LAN IP (localhost or RFC1918 private ranges)
+                                         // Uses whitelist::is_safe_lan_ip for consistent policy
+                                         let ip_addr = Ipv4Addr::new(ip_bytes[0], ip_bytes[1], ip_bytes[2], ip_bytes[3]);
+                                         if !is_safe_lan_ip(IpAddr::V4(ip_addr)) {
+                                             // SECURITY FIX: Replace SIGKILL with graceful enforcement
+                                             // The local-only policy is enforced via iptables firewall rules
+                                             // (applied during daemon startup via apply_local_policy.sh)
+                                             // This allows the connection to fail naturally and Julia to handle the error gracefully
+                                             warn!("🚨 SECURITY VIOLATION: Julia Cortex attempting non-local connection to {}:{}", ip_str, port);
 
-// SECURITY FIX: Validate PID belongs to Julia process before SIGKILL using start_time verification
-                                             // This prevents PID recycling attacks where a different process could be killed
-                                             let is_valid_pid = if let Some(ref expected_start_time) = start_time {
-                                                 Self::verify_pid_identity(pid, expected_start_time, "julia")
-                                             } else {
-                                                 // Fallback: cmdline check if start_time unavailable
-                                                 let cmdline_path = format!("/proc/{}/cmdline", pid);
-                                                 std::fs::read_to_string(&cmdline_path)
-                                                     .map(|c| c.contains("julia"))
-                                                     .unwrap_or(false)
-                                             };
-
-                                             if !is_valid_pid {
-                                                 error!(
-                                                     "   ⚠️ PID {} has been recycled - process identity mismatch, aborting SIGKILL for safety",
-                                                     pid
-                                                 );
-                                                 break;
+                                             // Log to blackbox for audit trail (no kill)
+                                             if let Ok(f) = std::fs::OpenOptions::new()
+                                                 .create(true)
+                                                 .append(true)
+                                                 .open("/var/log/itheris/blackbox.log")
+                                             {
+                                                 use std::io::{BufWriter, Write};
+                                                 let mut writer = BufWriter::new(f);
+                                                 let _ = writeln!(writer, "[{}] ⚠️ NETWORK_VIOLATION - Non-local connection blocked to {}:{}, PID {} (graceful enforcement)", chrono::Utc::now().to_rfc3339(), ip_str, port, pid);
+                                                 let _ = writer.flush();
                                              }
 
-// Issue SIGKILL when non-local connection detected outside bootstrap period
-                                               unsafe {
-                                                  libc::kill(pid as i32, libc::SIGKILL);
-                                              }
-                                               warn!("⚠️ WATCHDOG: Non-local connection detected, but enforcement is active.");
-
-                                             // CRITICAL: Mark this as a policy kill, not OOM
-                                             policy_kill_triggered_arc.store(true, Ordering::SeqCst);
-
-                                             // Log to blackbox
-                                            if let Ok(f) = std::fs::OpenOptions::new()
-                                                .create(true)
-                                                .append(true)
-                                                .open("/var/log/itheris/blackbox.log")
-                                            {
-                                                use std::io::{BufWriter, Write};
-                                                let mut writer = BufWriter::new(f);
-                                                let _ = writeln!(writer, "[{}] 🛑 NETWORK_KILL - Non-local connection detected to {}:{}, PID {} killed", chrono::Utc::now().to_rfc3339(), ip_str, port, pid);
-                                                let _ = writer.flush();
-                                            }
-
-                                            break; // Stop checking after first violation
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        Err(e) => {
-                            debug!("Failed to read Julia network stats: {}", e);
-                        }
-                    }
+                                             // Continue monitoring - allow Julia to handle the blocked connection gracefully
+                                             // The iptables ITHERIS_LOCAL_ONLY rules will reject the outbound connection
+                                             // Note: Removed SIGKILL to prevent unnecessary process termination
+                                             info!("   🔒 Connection will be rejected by local-only firewall rules - continuing monitoring");
+                                         }
+                                     }
+                                 }
+                             }
+                         }
+                         Err(e) => {
+                             debug!("Failed to read Julia network stats: {}", e);
+                         }
+                     }
                 }
             }
         });

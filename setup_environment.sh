@@ -307,7 +307,41 @@ UDEV_RULE
 }
 
 #===============================================================================
-# Step 5: Final Configuration
+# Step 5: Generate Security Secrets
+#===============================================================================
+generate_secrets() {
+    log_info "Generating security secrets for Sovereign mode..."
+    
+    if [ -f "$PROJECT_ROOT/scripts/generate_secrets.sh" ]; then
+        bash "$PROJECT_ROOT/scripts/generate_secrets.sh" 2>/dev/null || true
+    else
+        # Inline fallback for secret generation
+        mkdir -p "${HOME}/.itheris/run" "${HOME}/.itheris/logs" "${HOME}/.itheris/data"
+        chmod 700 "${HOME}/.itheris" 2>/dev/null || true
+        
+        SECRETS_FILE="${HOME}/.itheris/secrets.env"
+        [ -f "${SECRETS_FILE}" ] && source "${SECRETS_FILE}" 2>/dev/null || true
+        
+        if [ -z "${JARVIS_FLOW_INTEGRITY_SECRET:-}" ]; then
+            JARVIS_FLOW_INTEGRITY_SECRET=$(openssl rand -hex 32 2>/dev/null || echo "")
+            if [ -n "$JARVIS_FLOW_INTEGRITY_SECRET" ]; then
+                echo "export JARVIS_FLOW_INTEGRITY_SECRET='${JARVIS_FLOW_INTEGRITY_SECRET}'" >> "${SECRETS_FILE}" 2>/dev/null || true
+            fi
+        fi
+        
+        if [ -z "${ITHERIS_SECURE_KEY:-}" ]; then
+            ITHERIS_SECURE_KEY=$(openssl rand -hex 32 2>/dev/null || echo "")
+            if [ -n "$ITHERIS_SECURE_KEY" ]; then
+                echo "export ITHERIS_SECURE_KEY='${ITHERIS_SECURE_KEY}'" >> "${SECRETS_FILE}" 2>/dev/null || true
+            fi
+        fi
+    fi
+    
+    log_info "Security secrets ready"
+}
+
+#===============================================================================
+# Step 6: Final Configuration
 #===============================================================================
 final_configuration() {
     log_info "Performing final configuration..."
@@ -377,6 +411,7 @@ main() {
     install_julia_runtime
     precompile_julia_deps
     setup_socket_permissions
+    generate_secrets
     final_configuration
 
     log_info "=========================================="

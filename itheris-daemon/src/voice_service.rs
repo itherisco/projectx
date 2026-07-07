@@ -361,7 +361,7 @@ pub fn start_voice_service() -> Option<VoiceService> {
             service.config().tts_voice
         );
     } else {
-        log::warn!("⚠️  Voice service created but API key not configured");
+        log::info!("Voice service created - set ITHERIS_GROQ_API_KEY or ITHERIS_TTS_PROVIDER=local for voice features");
     }
 
     Some(service)

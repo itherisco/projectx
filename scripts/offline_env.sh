@@ -2,6 +2,11 @@
 # ITHERIS Offline Environment Setup
 # Source this before starting the Warden to ensure sovereign offline operation
 
+# Load security secrets first (suppress IPC crypto warnings)
+if [ -f "${HOME}/.itheris/secrets.env" ]; then
+    source "${HOME}/.itheris/secrets.env" 2>/dev/null || true
+fi
+
 export JULIA_OFFLINE="true"
 export JULIA_PKG_OFFLINE="true"
 export JULIA_PKG_USE_LIBGIT2="false"
