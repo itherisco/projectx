@@ -20,7 +20,13 @@ try
     using SQLite
     using DataFrames
     
-    include(joinpath(dirname(@__FILE__), "..", "adaptive-kernel", "persistence", "PersistenceLayer.jl"))
+    # Correct path for local or CI execution
+    const _SCRIPT_DIR = abspath(dirname(@__FILE__))
+    const PERSISTENCE_PATH = isdir(joinpath(_SCRIPT_DIR, "..", "adaptive-kernel")) ?
+        joinpath(_SCRIPT_DIR, "..", "adaptive-kernel", "persistence", "PersistenceLayer.jl") :
+        joinpath(_SCRIPT_DIR, "..", "..", "adaptive-kernel", "persistence", "PersistenceLayer.jl")
+
+    include(PERSISTENCE_PATH)
     using .PersistenceLayer
     
     # Use test database
