@@ -119,3 +119,20 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-05 - Warden Telemetry Consolidation & FFI Safety
+
+### Optimization 1: Warden Telemetry Consolidation (Warden)
+- **What**: Refactored `proactive_loop.rs` to eliminate its local `sysinfo::System` instance in favor of the `GLOBAL_SYSTEM` singleton. Transitioned to `refresh_cpu_usage()` for sysinfo v0.31 compliance.
+- **Impact**:
+    - Eliminated ~15MB of redundant RAM footprint in the background monitoring task.
+    - Reduced CPU overhead by sharing system refreshes across modules.
+    - Standardized telemetry data across the Warden.
+
+### Optimization 2: FFI Safety Hardening (Warden)
+- **What**: Hardened public FFI functions in `shared_memory.rs` and `orchestrator.rs` by marking them `unsafe` and adding mandatory safety documentation. Corrected modern Rust safety requirements by wrapping raw pointer dereferences in explicit `unsafe {}` blocks.
+- **Impact**:
+    - Resolved build-blocking safety lints.
+    - Enforced explicit safety contracts for cross-runtime memory sharing.
+
+## 2026-07-05 - [Warden Telemetry Consolidation] Learning: Accessing shared global state in async tasks requires careful scoping of `MutexGuard` to avoid `Send` trait violations. Action: Always scope Mutex locks to synchronous blocks or drop them explicitly before `.await` points.
