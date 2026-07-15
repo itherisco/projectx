@@ -17,12 +17,10 @@ jobs:
       
       - name: Install dependencies
         run: |
-          cd /home/badra/Documents/devcopultra/projectx
           julia --project=. -e 'using Pkg; Pkg.instantiate()'
       
       - name: Run benchmarks with regression check
         run: |
-          cd /home/badra/Documents/devcopultra/projectx
           julia --project=. -e 'include("tests/performance/neural_operations_benchmarks.jl"); using .NeuralBenchmarks; NeuralBenchmarks.run_with_regression_check()'
       
       - name: Upload baseline
