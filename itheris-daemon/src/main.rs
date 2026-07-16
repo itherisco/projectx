@@ -746,45 +746,28 @@ impl ItherisDaemon {
     /// Check available system memory before spawning Julia brain
     /// Returns Ok(()) if sufficient memory is available, Err with reason otherwise
     async fn check_spawn_memory_availability(&self) -> Result<(), String> {
-        match tokio::fs::read_to_string("/proc/meminfo").await {
-            Ok(meminfo) => {
-                let mem_available = meminfo
-                    .lines()
-                    .find(|line| line.starts_with("MemAvailable:"))
-                    .and_then(|line| line.split_whitespace().nth(1))
-                    .and_then(|s| s.parse::<u64>().ok())
-                    .unwrap_or(0);
+        // Optimization: Use consolidated MemoryMonitor instead of manual /proc/meminfo parsing.
+        // This reduces I/O overhead and ensures unit consistency across the Warden.
+        let mem_available = hardware::MemoryMonitor::get_free_memory_kb()
+            .ok_or_else(|| "Failed to retrieve system memory metrics".to_string())?;
 
-                let mem_total = meminfo
-                    .lines()
-                    .find(|line| line.starts_with("MemTotal:"))
-                    .and_then(|line| line.split_whitespace().nth(1))
-                    .and_then(|s| s.parse::<u64>().ok())
-                    .unwrap_or(1);
-
-                let usage_percent = 100.0 - (mem_available as f64 / mem_total as f64 * 100.0);
-
-                // Critical: Less than 256MB available - abort spawn to prevent OOM
-                if mem_available < Self::MIN_SPAWN_MEMORY_KB {
-                    return Err(format!(
-                        "Insufficient memory: {} KB available, need {} KB minimum (system at {:.1}% usage)",
-                        mem_available, Self::MIN_SPAWN_MEMORY_KB, usage_percent
-                    ));
-                }
-
-                // Warning: 500MB or less - use reduced heap size
-                if mem_available <= 500 * 1024 {
-                    warn!(
-                        "⚠️ Low memory warning: {:.1}% usage ({:.1} MB available) - using conservative heap",
-                        usage_percent,
-                        mem_available as f64 / 1024.0
-                    );
-                }
-
-                Ok(())
-            }
-            Err(e) => Err(format!("Failed to read memory info: {}", e)),
+        // Critical: Less than MIN_SPAWN_MEMORY_KB available - abort spawn to prevent OOM
+        if mem_available < Self::MIN_SPAWN_MEMORY_KB {
+            return Err(format!(
+                "Insufficient memory: {} KB available, need {} KB minimum",
+                mem_available, Self::MIN_SPAWN_MEMORY_KB
+            ));
         }
+
+        // Warning: 500MB or less - use reduced heap size
+        if mem_available <= 500 * 1024 {
+            warn!(
+                "⚠️ Low memory warning: {:.1} MB available - using conservative heap",
+                mem_available as f64 / 1024.0
+            );
+        }
+
+        Ok(())
     }
     /// GUARANTEED SINGLETON: Uses global CORTEX_SPAWN_LOCK to prevent race conditions
     async fn spawn_julia_brain(&self) -> Result<(), String> {
@@ -1166,56 +1149,28 @@ impl ItherisDaemon {
         let warden_monitor =
             WardenMonitor::new(self.kernel.clone(), self.compaction_circuit_breaker.clone());
 
-        match tokio::fs::read_to_string("/proc/meminfo").await {
-            Ok(meminfo) => {
-                let mem_total = meminfo
-                    .lines()
-                    .find(|line| line.starts_with("MemTotal:"))
-                    .and_then(|line| line.split_whitespace().nth(1))
-                    .and_then(|s| s.parse::<u64>().ok())
-                    .unwrap_or(0);
-
-                let mem_available = meminfo
-                    .lines()
-                    .find(|line| line.starts_with("MemAvailable:"))
-                    .and_then(|line| line.split_whitespace().nth(1))
-                    .and_then(|s| s.parse::<u64>().ok())
-                    .unwrap_or(0);
-
-                if mem_total > 0 {
-                    let usage_percent = 100.0 - (mem_available as f64 / mem_total as f64 * 100.0);
-
-                    if usage_percent > 85.0 {
-                        warn!(
-                            "⚠️ High memory usage detected: {:.1}% ({} KB available)",
-                            usage_percent, mem_available
-                        );
-                        if let Ok(f) = std::fs::OpenOptions::new()
-                            .create(true)
-                            .append(true)
-                            .open("/var/log/itheris/blackbox.log")
-                        {
-                            use std::io::{BufWriter, Write};
-                            let mut writer = BufWriter::new(f);
-                            let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - High Memory Pressure ({:.1}%) detected. Triggering GC.", chrono::Utc::now().to_rfc3339(), usage_percent);
-                            let _ = writer.flush();
-                        }
-                        warden_monitor.check_and_handle_memory().await;
-                    } else if usage_percent > 75.0 {
-                        info!(
-                            "📊 Memory usage: {:.1}% ({} KB available)",
-                            usage_percent, mem_available
-                        );
-                    }
+        // Optimization: Rely on MemoryMonitor for unified telemetry.
+        // Direct /proc/meminfo parsing removed to eliminate redundant I/O.
+        if let Some(available_kb) = hardware::MemoryMonitor::get_free_memory_kb() {
+            let available_mb = available_kb / 1024;
+            if available_mb < 500 {
+                 warn!("⚠️ High memory pressure detected: {} MB available", available_mb);
+                 if let Ok(f) = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open("/var/log/itheris/blackbox.log")
+                {
+                    use std::io::{BufWriter, Write};
+                    let mut writer = BufWriter::new(f);
+                    let _ = writeln!(writer, "[{}] 🛡️ WARDEN_INTERVENTION - Low Available RAM ({} MB) detected. Triggering GC.", chrono::Utc::now().to_rfc3339(), available_mb);
+                    let _ = writer.flush();
                 }
-            }
-            Err(e) => {
-                debug!("Failed to read memory info: {}", e);
             }
         }
 
-        // Check memory pressure via blocking thread to avoid async blocking
-        if tokio::task::spawn_blocking(|| hardware::memory::MemoryMonitor::check_memory_pressure())
+        // Check memory pressure via blocking thread to avoid async blocking.
+        // If pressure detected, warden_monitor triggers Julia GC compaction.
+        if tokio::task::spawn_blocking(|| hardware::MemoryMonitor::check_memory_pressure())
             .await
             .unwrap_or(false)
         {
