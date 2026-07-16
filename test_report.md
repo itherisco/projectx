@@ -172,6 +172,23 @@ Full IPC latency requires running daemon.
 | Rust isolation tests | 29 | 29 | 0 |
 | Rust veto_gate tests | 5 | 5 | 0 |
 | Julia MetacognitiveVetoGate | 15 | 15 | 0 |
+| Julia Autonomy Integration | 9 | 9 | 0 |
+
+### Autonomy Integration Tests - Fixed (2026-07-16)
+
+| Test | Description | Status |
+|------|-------------|--------|
+| 1 | State Observer | ✅ PASS |
+| 2 | Goal Generator | ✅ PASS |
+| 3 | Goal Scheduler | ✅ PASS |
+| 4 | Kernel Interface | ✅ PASS |
+| 5 | Planner | ✅ PASS |
+| 6 | Goal Executor | ✅ PASS |
+| 7 | Goal Evaluator | ✅ PASS |
+| 8 | Goal Memory | ✅ PASS |
+| 9 | Full Cycle | ✅ PASS |
+
+**Fix Summary**: AutonomyTypes.jl was being included independently by each module, creating duplicate enum instances. Fixed by loading AutonomyTypes once in Main scope and removing module wrappers from goal_generator.jl, state_observer.jl, goal_scheduler.jl, planner.jl, goal_executor.jl, goal_evaluator.jl, goal_memory.jl, kernel_interface.jl, and goal_engine.jl.
 
 ---
 

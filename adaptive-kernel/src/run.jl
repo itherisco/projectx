@@ -564,6 +564,55 @@ try
         @warn "[PROACTIVE] Proactive intelligence initialization failed" error=e
     end
 
+    # ==============================================================================
+    # Phase 6.7: Neuro-Symbolic Integration Initialization
+    # ==============================================================================
+
+    println("[PHASE3.7] Initializing Neuro-Symbolic Integration...")
+    neuro_symbolic_system = nothing
+    try
+        include(joinpath(@__DIR__, "..", "neuro-symbolic", "NeuroSymbolicIntegration.jl"))
+        using .NeuroSymbolicIntegration
+        neuro_symbolic_system = NeuroSymbolicSystem()
+        initialize!(neuro_symbolic_system)
+        @info "[NEURO_SYMBOLIC] Integration initialized successfully"
+    catch e
+        @warn "[NEURO_SYMBOLIC] Failed to initialize NeuroSymbolicIntegration" error=e
+    end
+
+    # ==============================================================================
+    # Phase 6.8: Goal Engine & OTRA Loop Initialization
+    # ==============================================================================
+
+    println("[PHASE3.8] Initializing Goal Engine...")
+    goal_engine = nothing
+    try
+        include(joinpath(@__DIR__, "..", "autonomy", "goal_engine.jl"))
+        using .GoalEngine
+
+        # Include SelfCorrection module for OTRA loop
+        include(joinpath(@__DIR__, "..", "legos", "SelfCorrection.jl"))
+        using .SelfCorrection
+
+        goal_engine = GoalEngine.EngineRuntimeState()
+        @info "[GOAL_ENGINE] GoalEngine and SelfCorrection initialized"
+    catch e
+        @warn "[GOAL_ENGINE] Failed to initialize GoalEngine" error=e
+    end
+
+    # ==============================================================================
+    # Phase 6.9: LEP Token Security Module
+    # ==============================================================================
+
+    println("[PHASE3.9] Initializing LEP Token System...")
+    try
+        include(joinpath(@__DIR__, "..", "autonomy", "LEPToken.jl"))
+        using .LEPToken
+        @info "[LEP_TOKEN] Security module loaded"
+    catch e
+        @warn "[LEP_TOKEN] Failed to initialize LEPToken" error=e
+    end
+
 # ==============================================================================
 # Phase 7: Active Inference Loop (Execution Bridge) with Proactive Integration
 # ==============================================================================

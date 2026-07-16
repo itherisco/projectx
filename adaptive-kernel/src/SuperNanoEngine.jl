@@ -18,12 +18,23 @@ using Logging
 using Random
 
 # Import SuperNano from the existing module (path adjusted for space in directory name)
-include(joinpath(@__DIR__, "..", "..", "julia llm", "SuperNano", "SuperNano.jl"))
-using .SuperNano
+# Wrapped in try/catch for offline mode where JLD2 may not be available
+const _has_supernano = Ref(false)
+try
+    include(joinpath(@__DIR__, "..", "..", "julia llm", "SuperNano", "SuperNano.jl"))
+    using .SuperNano
+    _has_supernano[] = true
+catch e
+    @warn "SuperNano load failed in offline mode - inference will be disabled" exception=e
+end
 
 # Import SpecialistEnsemble from the ensemble directory
-include(joinpath(@__DIR__, "..", "..", "julia llm", "SuperNano", "ensemble", "specialists.jl"))
-using .SpecialistEnsemble
+try
+    include(joinpath(@__DIR__, "..", "..", "julia llm", "SuperNano", "ensemble", "specialists.jl"))
+    using .SpecialistEnsemble
+catch e
+    @warn "SpecialistEnsemble load failed in offline mode - ensemble inference disabled" exception=e
+end
 
 # Hardware profile enum for ITHERIS (renamed to avoid conflict with SuperNano.HardwareProfile)
 @enum ItherisHardwareProfile begin
@@ -283,14 +294,16 @@ function bootstrap!(engine::EngineState, config::NamedTuple)
         engine.gc_state.aggressive_threshold = UInt64(256 * 1024^2)   # 256MB
     end
     
-    # Create SuperNano config
-    engine.model_state.config = SuperNano.SuperNanoConfig(
-        embed_dim = hw_config[:embed_dim],
-        num_layers = hw_config[:num_layers],
-        num_heads = hw_config[:num_heads],
-        max_seq_len = hw_config[:max_seq_len],
-        num_threads = hw_config[:num_threads]
-    )
+    # Create SuperNano config (if SuperNano loaded successfully)
+    if _has_supernano[]
+        engine.model_state.config = SuperNano.SuperNanoConfig(
+            embed_dim = hw_config[:embed_dim],
+            num_layers = hw_config[:num_layers],
+            num_heads = hw_config[:num_heads],
+            max_seq_len = hw_config[:max_seq_len],
+            num_threads = hw_config[:num_threads]
+        )
+    end
     
     # Get model_root from config
     model_root = get(sn_config, :model_root, "")
@@ -300,13 +313,15 @@ function bootstrap!(engine::EngineState, config::NamedTuple)
         engine.model_state.model_path = model_root
         engine.model_state.is_loaded = true
         @info "[SuperNano] Model loaded from: $model_root"
-    else
+    elseif _has_supernano[] && engine.model_state.config !== nothing
         # Initialize with random weights for testing
         rng = Random.MersenneTwister(42)
         engine.model_state.params = SuperNano.init_params(rng, engine.model_state.config)
         engine.model_state.is_loaded = true
         engine.model_state.model_path = model_root
         @info "[SuperNano] Model initialized with random weights"
+    else
+        @info "[SuperNano] Running in offline stub mode - no model initialization"
     end
     
     # ==========================================================================

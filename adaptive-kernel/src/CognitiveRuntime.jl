@@ -21,8 +21,9 @@ using .ItherisBridge
 module Brain
     mutable struct JarvisBrain
         initialized::Bool
+        priors::Vector{Float32}
     end
-    JarvisBrain() = JarvisBrain(false)
+    JarvisBrain() = JarvisBrain(false, zeros(Float32, 10))
     struct Experience
         state::Vector{Float32}
         action::String
@@ -55,17 +56,9 @@ module ShadowEngine
     const SHADOW_ENABLED = Ref(false)
     predict_shadow(args...) = (0, zeros(Float32, 4))
     cognitive_cycle_shadow(args...) = 0
-    is_active() = false
+is_active() = false
 end
 using .ShadowEngine
-
-# Include SQLiteMemory for stratified compaction
-include(joinpath(_SCRIPT_DIR_CR, "..", "persistence", "SQLiteMemory.jl"))
-using .SQLiteMemory
-
-# Include MemoryCompaction module
-include(joinpath(_SCRIPT_DIR_CR, "..", "persistence", "MemoryCompaction.jl"))
-using .MemoryCompaction
 
 # Include KnowledgeBase for symbolic reasoning - stubbed in offline mode
 # Stub types to avoid JIT compilation
@@ -132,6 +125,16 @@ create_proactive_engine(; kwargs...) = nothing
 get_recent_patterns(; kwargs...) = []
 suggest_preparations(args...; kwargs...) = []
 
+# Try to load MemoryCompaction and SQLiteMemory modules (stub defined at module level if loading fails)
+try
+    include(joinpath(_SCRIPT_DIR_CR, "..", "persistence", "SQLiteMemory.jl"))
+    using .SQLiteMemory
+catch; end
+try
+    include(joinpath(_SCRIPT_DIR_CR, "..", "persistence", "MemoryCompaction.jl"))
+    using .MemoryCompaction
+catch; end
+
 # Stub structs for Perception (from PerceptionPipeline) - stubs to avoid JIT
 mutable struct Perception
     cpu_load::Float32
@@ -177,31 +180,22 @@ mutable struct Perception
 end
 
 # Stub SymbolicAssertion to avoid JIT
-struct SymbolicAssertion
-    content::String
-    confidence::Float64
-    timestamp::DateTime
-end
+const SymbolicAssertion = NamedTuple{(:symbol, :value, :confidence, :source, :timestamp), Tuple{Symbol, Bool, Float32, Symbol, DateTime}}
 
-SymbolicAssertion() = SymbolicAssertion("", 0.0, DateTime(1970, 1, 1))
-
-# Stub NeuralSymbolicBridge to avoid JIT
-mutable struct NeuralSymbolicBridge
-    action_map::Dict{String, Int}
-    initialized::Bool
-end
-
-NeuralSymbolicBridge() = NeuralSymbolicBridge(Dict{String, Int}(), false)
-
-# Stub JointTrainer
-mutable struct JointTrainer
-    momentum::Float32
-end
-
-JointTrainer() = JointTrainer(0.9f0)
-
+# Stub ACTION_STRING_TO_IDX_DEFAULT for neuro-symbolic integration
 const ACTION_STRING_TO_IDX_DEFAULT = Dict{String, Int}()
-const NeuralBias = Float32
+
+const HAS_NEURO_SYMBOLIC = Ref(false)
+try
+    include(joinpath(_SCRIPT_DIR_CR, "..", "persistence", "SQLiteMemory.jl"))
+    using .SQLiteMemory
+catch
+end
+try
+    include(joinpath(_SCRIPT_DIR_CR, "..", "persistence", "MemoryCompaction.jl"))
+    using .MemoryCompaction
+catch
+end
 
 const HAS_NEURO_SYMBOLIC = Ref(false)
 const HAS_PROACTIVE = Ref(false)
@@ -632,7 +626,7 @@ function _boot_runtime()::RuntimeState
         nothing,
         nothing,
         SymbolicKnowledgeBase(),
-        nothing
+        nothing  # neuro_symbolic_system will be initialized by run.jl if HAS_NEURO_SYMBOLIC is true
     )
 
 _init_supernano!(rt_state)
@@ -1178,15 +1172,29 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
                 rt.perception.user_activity_level
             ]
             
-            attention = Float32[1.0, 1.0, 1.0, 1.0]
-            symbolic_assertions = process_neural_output!(rt.neuro_symbolic_system, 
-                                                        perception_vector, attention)
+            attention = Float32[1.0, 1.0, 1.0, 1.0, 1.0]
+            # Call via Main scope - NeuroSymbolicIntegration is loaded after CognitiveRuntime in run.jl
+            symbolic_assertions = if isdefined(Main, :NeuroSymbolicIntegration)
+                Main.NeuroSymbolicIntegration.process_neural_output!(rt.neuro_symbolic_system, 
+                    perception_vector, attention)
+            else
+                SymbolicAssertion[]
+            end
             
             # Log if significant assertions are generated
             if !isempty(symbolic_assertions) && any(a -> a.confidence > 0.7, symbolic_assertions)
                 @debug "[NEURO-SYMBOLIC] Generated $(length(symbolic_assertions)) assertions" 
                 for a in symbolic_assertions
                     @debug "  - $(a.symbol): $(round(a.confidence, digits=2))"
+                end
+                # P6: Bidirectional feedback - update neural priors from symbolic conclusions
+                if rt.brain !== nothing && hasproperty(rt.brain, :priors)
+                    rt.brain.priors = if isdefined(Main, :NeuroSymbolicIntegration)
+                        Main.NeuroSymbolicIntegration.update_neural_priors_from_conclusions(
+                            symbolic_assertions, rt.brain.priors)
+                    else
+                        rt.brain.priors
+                    end
                 end
             end
         end
@@ -1232,7 +1240,7 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
                 m = match(r"\{[^{}]*\}"s, cleaned_text)
                 if m !== nothing
                     try
-                        action_payload = JSON3.read(m.match)
+action_payload = JSON3.read(m.match)
                         @warn "[PARSER] Recovered JSON via regex anchor after malformed output"
                     catch
                         action_payload = nothing
@@ -1445,6 +1453,38 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
     # 1. Gather local perception (In-place update)
     _update_perception!(rt.perception, rt.kernel)
     
+# 1.5 NEURO-SYMBOLIC INTEGRATION: Extract symbolic assertions from perception
+    if rt.neuro_symbolic_system !== nothing
+        # Generate simple logits from perception for neuro-symbolic translation
+        perception_vector = Float32[
+            rt.perception.cpu_load, rt.perception.memory_usage, rt.perception.disk_io,
+            rt.perception.network_latency, rt.perception.overall_severity,
+            rt.perception.threats, Float32(rt.perception.file_count) / 1000.0f0,
+            Float32(rt.perception.process_count) / 200.0f0, rt.perception.energy_level,
+            rt.perception.confidence, rt.perception.system_uptime_hours / 24.0f0,
+            rt.perception.user_activity_level
+        ]
+        
+        attention = Float32[1.0, 1.0, 1.0, 1.0, 1.0]
+        # Call via Main scope - NeuroSymbolicIntegration is loaded after CognitiveRuntime in run.jl
+        symbolic_assertions = if isdefined(Main, :NeuroSymbolicIntegration)
+            Main.NeuroSymbolicIntegration.process_neural_output!(rt.neuro_symbolic_system, 
+                perception_vector, attention)
+        else
+            Main.NeuroSymbolicIntegration.SymbolicAssertion[]
+        end
+        
+        # P6: Bidirectional feedback - update neural priors from symbolic conclusions
+        if !isempty(symbolic_assertions) && rt.brain !== nothing && hasproperty(rt.brain, :priors)
+            rt.brain.priors = if isdefined(Main, :NeuroSymbolicIntegration)
+                Main.NeuroSymbolicIntegration.update_neural_priors_from_conclusions(
+                    symbolic_assertions, rt.brain.priors)
+            else
+                rt.brain.priors
+            end
+        end
+    end
+
     # 2. Construct prompt for local inference (Zero-allocation)
     take!(rt.prompt_buffer) # Reset buffer
     
@@ -1465,7 +1505,7 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
     # 3. Route through SuperNano (Passing StringView or String from buffer)
     decision_text = evaluate_situation(rt, String(take!(rt.prompt_buffer)))
     
-# 5. Parse decision - STRICT JSON EXTRACTION WITH REGEX ANCHOR
+    # 4. Parse decision - STRICT JSON EXTRACTION WITH REGEX ANCHOR
     cleaned_text = strip(replace(decision_text, r"```json\n|\n```|```" => ""))
     
     # Stage 1: Try direct parse
@@ -1495,14 +1535,14 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
                 end
             end
         end
-        
-        if action_payload === nothing
-            # Stage 4: Try simple brace extraction as final fallback
-            m = match(r"\{[^{}]*\}"s, cleaned_text)
-            if m !== nothing
-                try
-                    action_payload = JSON3.read(m.match)
-                    @warn "[PARSER] Recovered JSON via simple regex after malformed output"
+         
+         if action_payload === nothing
+             # Stage 4: Try simple brace extraction as final fallback
+             m = match(r"\{[^{}]*\}"s, cleaned_text)
+             if m !== nothing
+                 try
+                     action_payload = JSON3.read(m.match)
+                     @warn "[PARSER] Recovered JSON via simple regex after malformed output"
                 catch
                     action_payload = nothing
                 end
@@ -1674,15 +1714,15 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
         GC.gc(false)
     end
 
-        # 8. PROACTIVE BACKGROUND TASK - Tied to metabolic budget (for integrated mode too)
-        free_gb = _get_free_memory_gb()
-        if free_gb > 1.2 && rt.proactive_engine !== nothing && rt.perception.evolution_debt < rt.perception.evolution_debt_cap
-            _run_proactive_background_task!(rt, rt.socket_state)
-        end
+    # 8. PROACTIVE BACKGROUND TASK - Tied to metabolic budget (for integrated mode too)
+    free_gb = _get_free_memory_gb()
+    if free_gb > 1.2 && rt.proactive_engine !== nothing && rt.perception.evolution_debt < rt.perception.evolution_debt_cap
+        _run_proactive_background_task!(rt, rt.socket_state)
+    end
 
-        GC.safepoint()
+    GC.safepoint()
 
-        return rt
+    return rt
 end
 
 """

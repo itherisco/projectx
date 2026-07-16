@@ -28,14 +28,13 @@ end
 @enum RiskLevel begin
     LOW = 1
     MEDIUM = 2
-    HIGH = 3
+    HIGH_RISK = 3
     CRITICAL_RISK = 4
 end
 
 # Re-export enum values for direct use
 export CRITICAL, HIGH, NORMAL, BACKGROUND
-export LOW, MEDIUM, HIGH, CRITICAL_RISK, PENDING, SCHEDULED, ACTIVE
-export COMPLETED, FAILED, BLOCKED
+export LOW, MEDIUM, HIGH_RISK, CRITICAL_RISK
 
 @enum GoalStatus begin
     PENDING = 1
@@ -45,6 +44,9 @@ export COMPLETED, FAILED, BLOCKED
     FAILED = 5
     BLOCKED = 6
 end
+
+# Re-export GoalStatus values
+export PENDING, SCHEDULED, ACTIVE, COMPLETED, FAILED, BLOCKED
 
 # ===== CORE TYPES =====
 
@@ -338,7 +340,7 @@ end
 const PRIORITY_VALUES = Dict(CRITICAL => 1, HIGH => 2, NORMAL => 3, BACKGROUND => 4)
 
 "Risk weights for evaluation"
-const RISK_VALUES = Dict(LOW => 0.1, MEDIUM => 0.3, HIGH => 0.6, CRITICAL_RISK => 1.0)
+const RISK_VALUES = Dict(LOW => 0.1, MEDIUM => 0.3, HIGH_RISK => 0.6, CRITICAL_RISK => 1.0)
 
 "Safety thresholds"
 const MAX_ACTIVE_GOALS = 3

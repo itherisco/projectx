@@ -125,3 +125,43 @@ A duplicate call to `cleanup_zombified_processes` in `run_itheris.sh` was killin
 
 ### Prevention
 Monitor the startup script for duplicate cleanup calls. The cleanup function should only execute once after the main daemon process has started.
+
+---
+
+## AutonomyTypes Duplication - MethodError in Autonomy Tests
+
+### Problem
+Autonomy integration tests fail with `MethodError` when passing `Goal`, `Plan`, or other autonomy types between modules, even though the types appear to be the same.
+
+### Root Cause
+Each autonomy module (`goal_generator.jl`, `goal_scheduler.jl`, `planner.jl`, etc.) was independently including `AutonomyTypes.jl`, which created separate instances of enum types (`Priority`, `RiskLevel`, `GoalStatus`). When a `Goal` struct created in `GoalGenerator` was passed to `GoalScheduler`, the scheduler's `Priority.CRITICAL` was a different type than `GoalGenerator.Priority.CRITICAL`, causing type mismatch errors.
+
+### Solution
+Restructured autonomy modules to share a single `AutonomyTypes` instance:
+
+1. **Remove module wrappers** - Modules were rewritten without `module` blocks to have their functions and types defined directly in Main scope
+2. **Single include point** - `AutonomyTypes.jl` is loaded once at the beginning of test files and scripts
+3. **Explicit type annotations** - All `Dict` literals use `Dict{String, Any}` to match method signatures
+4. **Function naming conflicts** - Renamed `KernelInterface.init()` to `kernel_init()` to avoid conflict with `StateObserver.init()`
+
+### Files Modified
+- `adaptive-kernel/autonomy/goal_generator.jl`
+- `adaptive-kernel/autonomy/state_observer.jl`
+- `adaptive-kernel/autonomy/goal_scheduler.jl`
+- `adaptive-kernel/autonomy/planner.jl`
+- `adaptive-kernel/autonomy/goal_executor.jl`
+- `adaptive-kernel/autonomy/goal_evaluator.jl`
+- `adaptive-kernel/autonomy/goal_memory.jl`
+- `adaptive-kernel/autonomy/goal_engine.jl`
+- `adaptive-kernel/kernel/kernel_interface.jl`
+- `adaptive-kernel/autonomy/AutonomyCore.jl` (deleted - no longer needed)
+
+### Verification
+```bash
+cd projectx && julia --project=adaptive-kernel -e 'include("tests/integration/test_autonomy.jl")'
+# Expected: All 9 tests pass
+```
+
+### Related Files
+- `adaptive-kernel/autonomy/AutonomyTypes.jl` - Shared type definitions (single source of truth)
+- `tests/integration/test_autonomy.jl` - Updated include order and test execution

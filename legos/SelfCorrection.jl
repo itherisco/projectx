@@ -261,48 +261,23 @@ end
 # Exports
 # ============================================================================
 
-export
-    CorrectionState,
-    record_veto,
-    trigger_recalibration,
-    check_status,
-    record_success,
-    get_risk_threshold,
-    get_status,
-    reset,
-    emit_stability_pulse,
-    VETO_THRESHOLD,
-    COOL_DOWN_MINUTES,
-    MIN_RISK_AVERSION,
-    MAX_RISK_AVERSION
-
-end # module SelfCorrection
-
-# ============================================================================
-# TELEMETRY: Emit STABILITY pulse for TUI display
-# ============================================================================
+export CorrectionState, record_veto, trigger_recalibration, check_status, record_success, get_risk_threshold, get_status, reset, emit_stability_pulse, VETO_THRESHOLD, COOL_DOWN_MINUTES, MIN_RISK_AVERSION, MAX_RISK_AVERSION
 
 """
-     emit_stability_pulse()
-
- Emit a STABILITY pulse to the TUI for the Cognitive Stability Gauge.
+Emit a STABILITY pulse to the TUI for the Cognitive Stability Gauge.
 This sends the current risk_aversion value so the TUI can display it.
-
-# Note
-This requires the socket at joinpath(homedir(), ".itheris/run/itheris.sock to be available.
 """
 function emit_stability_pulse()
+    socket_path = get(ENV, "ITHERIS_SOCKET_PATH", nothing)
+    socket_path === nothing && return
+    isfile(socket_path) || return
     try
-        socket_path = get(ENV, "ITHERIS_SOCKET_PATH", "joinpath(homedir(), ".itheris/run/itheris.sock")
-        if isfile(socket_path)
-            # Format: STABILITY:risk_aversion (e.g., STABILITY:0.35)
-            stability_msg = "STABILITY:$(global_state.risk_aversion)"
-            
-            open(socket_path, "w") do io
-                println(io, stability_msg)
-            end
+        stability_msg = "STABILITY:$(global_state.risk_aversion)"
+        open(socket_path, "w") do io
+            println(io, stability_msg)
         end
-    catch e
-        # Silently fail if socket not available
+    catch
     end
 end
+
+end # module SelfCorrection

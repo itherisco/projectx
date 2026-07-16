@@ -96,6 +96,6 @@ end
 export NeuroSymbolicSystem, initialize!, process_neural_output!, apply_symbolic_to_neural!
 export train_step!, ACTION_STRING_TO_IDX_DEFAULT, NeuralSymbolicBridge
 export SymbolicAssertion, NeuralBias, apply_symbolic_constraints_to_brain!
-export Perception  # Re-exported from PerceptionPipeline
+export Perception, update_neural_priors_from_conclusions
 
 end # module NeuroSymbolicIntegration

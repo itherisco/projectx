@@ -152,11 +152,11 @@ end
 # ============================================================================
 
 """
-    _compute_hmac(key::Vector{UInt8}, data::String) -> String
+    _compute_hmac(key::AbstractVector{UInt8}, data::String) -> String
 
 Compute HMAC-SHA256 and return hex string.
 """
-function _compute_hmac(key::Vector{UInt8}, data::String)::String
+function _compute_hmac(key::AbstractVector{UInt8}, data::String)::String
     # Use SHA for HMAC computation (Nettle.jl would be ideal but we use SHA as fallback)
     ctx = SHA.SHA256_CTX()
     SHA.sha256_init!(ctx)

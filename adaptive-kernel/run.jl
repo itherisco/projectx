@@ -467,6 +467,13 @@ end
 safe_include("VoiceCapability", "capabilities/VoiceCapability.jl")  # Local voice integration
 safe_include("SemanticMemory", "memory/SemanticMemory.jl")  # Integrated semantic memory with RAG
 
+# Neuro-Symbolic Integration - load AFTER CognitiveRuntime to avoid stub type conflicts
+safe_include("NeuroSymbolicIntegration", "neuro-symbolic/NeuroSymbolicIntegration.jl")
+using .NeuroSymbolicIntegration
+
+# Goal Engine for OTRA autonomous loop
+safe_include("GoalEngine", "autonomy/goal_engine.jl")
+
 # Shadow Engine for canary deployment (Phase 3)
 safe_include("ShadowEngine", "runtime/ShadowEngine.jl")
 using .ShadowEngine
@@ -620,6 +627,8 @@ using .GoalExecutor
 using .ShadowEngine
 using .ExperienceParser
 using .ShellAction
+using .GoalEngine
+using .NeuroSymbolicIntegration
 using .CognitiveRuntime  # Must load FIRST - Brain is nested inside it
 using .CognitiveRuntime: Brain  # Now Brain is accessible from CognitiveRuntime
 
@@ -710,6 +719,12 @@ function integrated_main()
     end
 
     runtime_state = CognitiveRuntime.create_runtime_state()
+
+    # Initialize NeuroSymbolicSystem if the module was loaded
+    if isdefined(Main, :NeuroSymbolicIntegration)
+        runtime_state.neuro_symbolic_system = NeuroSymbolicIntegration.NeuroSymbolicSystem()
+        @info "[BOOT] NeuroSymbolicSystem initialized"
+    end
 
     # ====================================================================
     # [PERSISTENCE LAYER INTEGRATION]
