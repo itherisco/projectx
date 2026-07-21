@@ -9,7 +9,7 @@ using UUIDs, Dates, Statistics
 include(joinpath(@__DIR__, "..", "brain", "itheris_core", "itheris_core_v2.jl"))
 import .ITHERISCore
 
-import ..SocketConnector: SocketState, dispatch_to_warden, IntegrationActionProposal, DOMAIN_ACTION
+import ..SocketConnector: SocketState, dispatch_to_warden, IntegrationActionProposal, DOMAIN_ACTION, MultiplexedConnection, Channel
 
 export 
     PlanBuffer, GoalEngineWorkspace,
@@ -154,6 +154,40 @@ end
 # IPC DISPATCH (Rust Warden integration)
 # ============================================================================
 
+"""
+    generate_lep_token_if_available(capability_id::String, params::Dict{String, Any}) -> Union{LEPTokenData, Nothing}
+
+Generate LEP token if LEPToken module is available in Main scope.
+"""
+function generate_lep_token_if_available(capability_id::String, params::Dict{String, Any})
+    try
+        if isdefined(Main, :LEPToken)
+            return Main.LEPToken.generate_lep(capability_id, params; risk_level="Low")
+        end
+    catch e
+        @debug "[LEP] Token generation skipped in AutonomousOrganism" error=e
+    end
+    return nothing
+end
+
+"""
+    IntegrationActionProposal - Convenience constructor for AutonomousOrganism
+    Creates proposal with all required fields for dispatch_to_warden.
+"""
+function make_integration_proposal(capability_id::String, params::Dict{String, Any}, lep_flow_token::Union{String, Nothing})
+    return IntegrationActionProposal(
+        capability_id,
+        0.7f0,
+        0.8f0,
+        0.0f0,
+        0.5f0,
+        0.3f0;
+        reasoning = get(params, "reasoning", "Autonomous organism step"),
+        domain = DOMAIN_ACTION,
+        flow_token = lep_flow_token
+    )
+end
+
 function dispatch_capability_to_warden(
     capability_id::Int,
     params::Dict{String, Any},
@@ -174,15 +208,19 @@ function dispatch_capability_to_warden(
 
     cap_name = get(capability_map, capability_id, "unknown")
 
-    proposal = IntegrationActionProposal(
-        capability_id = cap_name,
-        reasoning = "Autonomous organism step $(params["goal_id"])",
-        priority = 0.7f0,
-        predicted_reward = 0.5f0,
-        risk = 0.3f0,
-        confidence = 0.8f0,
-        domain = DOMAIN_ACTION
-    )
+    # SECURITY: Generate and verify LEP token before dispatch
+    lep_token = generate_lep_token_if_available(cap_name, params)
+    flow_token_str = nothing
+    if lep_token !== nothing
+        if !Main.LEPToken.verify_lep_signature(lep_token)
+            @warn "[LEP] Token verification failed - denying action" capability=cap_name
+            return Dict("status" => "error", "error" => "LEP token verification failed")
+        end
+        flow_token_str = Main.LEPToken.serialize_lep(lep_token)
+    end
+
+    # Create proposal with LEP token
+    proposal = make_integration_proposal(cap_name, params, flow_token_str)
 
     return dispatch_to_warden(
         MultiplexedConnection(
@@ -196,6 +234,30 @@ function dispatch_capability_to_warden(
         ),
         proposal
     )
+end
+
+# ============================================================================
+# LEP Token Helper for Direct Dispatch
+# ============================================================================
+
+"""
+    dispatch_to_warden_with_lep(conn::MultiplexedConnection, capability_id::String, params::Dict{String, Any})
+
+Direct dispatch helper that includes LEP token automatically.
+"""
+function dispatch_to_warden_with_lep(conn::MultiplexedConnection, capability_id::String, params::Dict{String, Any})
+    lep_token = generate_lep_token_if_available(capability_id, params)
+    flow_token_str = nothing
+    if lep_token !== nothing
+        if !Main.LEPToken.verify_lep_signature(lep_token)
+            return Dict("status" => "error", "error" => "LEP token verification failed")
+        end
+        flow_token_str = Main.LEPToken.serialize_lep(lep_token)
+    end
+
+    proposal = make_integration_proposal(capability_id, params, flow_token_str)
+
+    return dispatch_to_warden(conn, proposal)
 end
 
 # ============================================================================

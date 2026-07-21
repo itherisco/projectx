@@ -409,9 +409,10 @@ end
 
 Route an action proposal to the correct socket based on its domain.
 Uses newline-delimited JSON over raw POSIX sockets.
+Includes LEP flow_token for cryptographic authorization.
 """
 function dispatch_to_warden(conn::MultiplexedConnection, proposal::IntegrationActionProposal)
-    payload = JSON3.write(Dict(
+    payload_dict = Dict(
         "intent" => "execute_capability",
         "target" => proposal.capability_id,
         "params" => Dict("reasoning" => proposal.reasoning),
@@ -420,35 +421,42 @@ function dispatch_to_warden(conn::MultiplexedConnection, proposal::IntegrationAc
         "risk" => proposal.risk,              # REQUIRED LEP METRIC
         "confidence" => proposal.confidence,
         "requested_by" => "julia_multiplexed"
-    ))
-    
+    )
+
+    # SECURITY: Include flow_token if present in proposal
+    if proposal.flow_token !== nothing
+        payload_dict["flow_token"] = proposal.flow_token
+    end
+
+    payload = JSON3.write(payload_dict)
+
     try
         if proposal.domain == DOMAIN_ACTION
             if conn.actions !== nothing && isopen(conn.actions)
                 write(conn.actions, payload * "\n")
                 flush(conn.actions)
-                return true
+                return Dict("status" => "sent", "proposal" => proposal.capability_id)
             else
                 @error "[Multiplexed] Actions socket not available"
-                return false
+                return Dict("status" => "error", "error" => "Actions socket not available")
             end
         elseif proposal.domain == DOMAIN_BRIDGE
             if conn.bridge !== nothing && isopen(conn.bridge)
                 write(conn.bridge, proposal.reasoning * "\n")
                 flush(conn.bridge)
-                return true
+                return Dict("status" => "sent", "proposal" => proposal.reasoning)
             else
                 @warn "[Multiplexed] Bridge socket not available, skipping dispatch"
-                return false
+                return Dict("status" => "error", "error" => "Bridge socket not available")
             end
         else
             # Sensors are handled via async listener with callback
             @warn "[Multiplexed] Attempted to dispatch to SENSOR domain - use sensor_callback in init instead"
-            return false
+            return Dict("status" => "error", "error" => "Sensor domain dispatch not supported")
         end
     catch e
         @error "[Multiplexed] Dispatch failed" error=e domain=proposal.domain
-        return false
+        return Dict("status" => "error", "error" => string(e))
     end
 end
 

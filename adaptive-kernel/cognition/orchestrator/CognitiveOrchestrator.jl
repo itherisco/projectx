@@ -663,6 +663,34 @@ function ooda_learn(orch::Orchestrator, observation, goals, plans, verified)
 end
 
 # ============================================================================
+# LEP TOKEN INTEGRATION FOR WARDEN APPROVAL
+# ============================================================================
+
+"""
+    generate_lep_token_for_plan(plan, step_index::Int=1) -> Union{LEPTokenData, Nothing}
+
+Generate LEP token for plan execution authorization.
+Uses the first step's capability if available, or a fallback.
+"""
+function generate_lep_token_for_plan(plan, step_index::Int=1)
+    try
+        # Include LEPToken if available
+        if isdefined(Main, :LEPToken)
+            capability_id = if !isempty(plan.steps) && step_index <= length(plan.steps)
+                plan.steps[step_index].action
+            else
+                "plan_execution"
+            end
+            params = Dict("plan_id" => plan.id, "goal_id" => plan.goal_id)
+            return Main.LEPToken.generate_lep(capability_id, params; risk_level="Low")
+        end
+    catch e
+        @debug "[LEP] Token generation skipped" error=e
+    end
+    return nothing
+end
+
+# ============================================================================
 # HELPER FUNCTIONS
 # ============================================================================
 
@@ -670,29 +698,43 @@ end
     request_warden_approval(orch::Orchestrator, plan) -> (Bool, String)
 
 Request approval from Rust Warden daemon for a plan.
+Includes LEP token for cryptographic authorization.
 """
 function request_warden_approval(orch::Orchestrator, plan)::Tuple{Bool, String}
-    # If IPC not available, auto-approve (for development)
+    # If IPC not available, auto-approve (for development/offline mode)
     if orch.ipc_channel === nothing
         return true, "IPC unavailable - auto-approved for development"
     end
-    
+
     try
-        # Prepare action for Warden
+        # Generate LEP token for this plan execution
+        lep_token = generate_lep_token_for_plan(plan)
+
+        # Prepare action for Warden with LEP token
         action = Dict(
             "type" => "plan_execution",
             "plan_id" => plan.id,
             "steps" => plan.steps,
             "risk_level" => calculate_risk_level(plan)
         )
-        
+
+        # Include flow_token if LEP token was generated
+        if lep_token !== nothing
+            # Verify before including
+            if Main.LEPToken.verify_lep_signature(lep_token)
+                action["flow_token"] = Main.LEPToken.serialize_lep(lep_token)
+            else
+                return false, "LEP token verification failed - security violation"
+            end
+        end
+
         # Send to Warden via IPC
-        # Note: Actual IPC call would go here
-        # response = RustIPC.send_action(action)
-        
-        # For now, simulate approval
+        # Note: Actual IPC call would use SocketConnector.send_action with socket_state
+        # response = SocketConnector.send_action(action, socket_state)
+
+        # For now, simulate approval (would be real in production)
         return true, "Approved"
-        
+
     catch e
         println("[Warden] Approval request failed: $e")
         # Fail-closed: deny on error

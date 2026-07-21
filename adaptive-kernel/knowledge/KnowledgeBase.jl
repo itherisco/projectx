@@ -5,9 +5,10 @@ module KnowledgeBase
 
 using JSON
 using Dates
+using UUIDs
 
 export SymbolicKnowledgeBase, Rule, Fact, Constraint, QueryResult,
-       add_fact!, add_rule!, query, check_constraint,
+       add_fact!, add_rule!, add_constraint!, query, check_constraint,
        get_relevant_rules, get_related_facts, update_belief_confidence!,
        check_action_compliance, suggest_actions, serialize_kb, deserialize_kb,
        evolve_rules_from_experience!, extract_facts_from_state, extract_state_symbols_from_vector
@@ -129,9 +130,24 @@ function add_rule!(kb::SymbolicKnowledgeBase, rule::Rule)
 end
 
 function add_rule!(kb::SymbolicKnowledgeBase, head::String, body::Vector{String}; 
-                   priority::Float32=0.5f0, description::String="")
+                    priority::Float32=0.5f0, description::String="")
     rule = Rule(head, body; priority=priority, description=description)
     add_rule!(kb, rule)
+end
+
+# ============================================================================
+# CONSTRAINT MANAGEMENT
+# ============================================================================
+
+function add_constraint!(kb::SymbolicKnowledgeBase, constraint::Constraint)
+    push!(kb.constraints, constraint)
+    nothing
+end
+
+function add_constraint!(kb::SymbolicKnowledgeBase, action_pattern::String, condition::String; 
+                         severity::Symbol=:hard, message::String="")
+    constraint = Constraint(action_pattern, condition; severity=severity, message=message)
+    add_constraint!(kb, constraint)
 end
 
 # ============================================================================

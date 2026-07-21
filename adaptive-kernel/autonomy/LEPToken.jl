@@ -155,42 +155,16 @@ end
     _compute_hmac(key::AbstractVector{UInt8}, data::String) -> String
 
 Compute HMAC-SHA256 and return hex string.
+Uses SHA.hmac_sha256 for proper HMAC computation.
 """
 function _compute_hmac(key::AbstractVector{UInt8}, data::String)::String
-    # Use SHA for HMAC computation (Nettle.jl would be ideal but we use SHA as fallback)
-    ctx = SHA.SHA256_CTX()
-    SHA.sha256_init!(ctx)
-    
-    # HMAC construction: H((key ⊕ opad) || H((key ⊕ ipad) || text))
-    # For simplicity, we use a straightforward HMAC-SHA256 implementation
-    block_size = 64
-    
-    # Prepare key (hash if longer than block size)
-    if length(key) > block_size
-        key = sha256(key)
+    # SHA.hmac_sha256 uses key and data as bytes
+    # Ensure proper types
+    key_bytes = Vector(key)
+    if length(key_bytes) > 64
+        key_bytes = sha256(key_bytes)
     end
-    
-    # Pad key to block size
-    key_padded = copy(key)
-    append!(key_padded, zeros(UInt8, block_size - length(key)))
-    
-    # Compute inner and outer padding
-    ipad = key_padded .⊕ 0x36
-    opad = key_padded .⊕ 0x5c
-    
-    # Inner hash: H((key ⊕ ipad) || text)
-    SHA.sha256_init!(ctx)
-    SHA.sha256_update!(ctx, ipad)
-    SHA.sha256_update!(ctx, codeunits(data))
-    inner_hash = SHA.sha256_final!(ctx)
-    
-    # Outer hash: H((key ⊕ opad) || inner_hash)
-    SHA.sha256_init!(ctx)
-    SHA.sha256_update!(ctx, opad)
-    SHA.sha256_update!(ctx, inner_hash)
-    outer_hash = SHA.sha256_final!(ctx)
-    
-    return bytes2hex(outer_hash)
+    return bytes2hex(SHA.hmac_sha256(key_bytes, codeunits(data)))
 end
 
 """

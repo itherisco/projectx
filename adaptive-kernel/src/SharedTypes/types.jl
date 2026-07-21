@@ -412,8 +412,9 @@ end
     Combines fields from both JarvisTypes.ActionProposal and SharedTypes.ActionProposal.
     
     Added `domain` field for multiplexed socket routing (Phase 3).
+    Added `flow_token` field for LEP token authorization.
 """
-struct IntegrationActionProposal
+mutable struct IntegrationActionProposal
     id::UUID
     capability_id::String
     priority::Float32        # REQUIRED LEP METRIC: hierarchical importance
@@ -425,6 +426,7 @@ struct IntegrationActionProposal
     impact_estimate::Float32
     timestamp::DateTime
     domain::IPCDomain          # Multiplexed socket routing domain
+    flow_token::Union{String, Nothing}  # LEP token for authorization
 end
 
 # Constructor with auto-generated UUID and validation
@@ -437,7 +439,8 @@ function IntegrationActionProposal(
     risk::Float32;
     reasoning::String = "",
     impact::Float32 = 0.5f0,
-    domain::IPCDomain = ACTION_DOMAIN  # Default to action domain
+    domain::IPCDomain = ACTION_DOMAIN,  # Default to action domain
+    flow_token::Union{String, Nothing} = nothing  # LEP token
 )::IntegrationActionProposal
     # Validate all Float32 fields - SECURITY FIX for Vulnerability #1 & #2
     _validate_float32_bounds(priority, "priority", 0.0f0, 1.0f0)
@@ -458,7 +461,8 @@ function IntegrationActionProposal(
         reasoning,
         impact,
         now(),
-        domain
+        domain,
+        flow_token
     )
 end
 
@@ -471,10 +475,25 @@ IntegrationActionProposal(
     risk::Float32;
     reasoning::String = "",
     impact::Float32 = 0.5f0,
-    domain::IPCDomain = ACTION_DOMAIN
+    domain::IPCDomain = ACTION_DOMAIN,
+    flow_token::Union{String, Nothing} = nothing
 ) = IntegrationActionProposal(
     capability_id, 0.5f0, confidence, cost, reward, risk;
-    reasoning = reasoning, impact = impact, domain = domain
+    reasoning = reasoning, impact = impact, domain = domain, flow_token = flow_token
+)
+
+# Legacy 7-arg constructor (for GoalExecutor.jl compatibility)
+IntegrationActionProposal(
+    capability_id::String,
+    reasoning::String,
+    priority::Float32,
+    predicted_reward::Float32,
+    risk::Float32,
+    confidence::Float32,
+    domain::IPCDomain
+) = IntegrationActionProposal(
+    capability_id, priority, confidence, 0.0f0, predicted_reward, risk;
+    reasoning = reasoning, domain = domain
 )
 
 """

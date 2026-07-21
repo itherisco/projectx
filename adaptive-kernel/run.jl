@@ -720,10 +720,11 @@ function integrated_main()
 
     runtime_state = CognitiveRuntime.create_runtime_state()
 
-    # Initialize NeuroSymbolicSystem if the module was loaded
+    # Initialize NeuroSymbolicSystem if the module was loaded (connect to RuntimeState)
     if isdefined(Main, :NeuroSymbolicIntegration)
-        runtime_state.neuro_symbolic_system = NeuroSymbolicIntegration.NeuroSymbolicSystem()
-        @info "[BOOT] NeuroSymbolicSystem initialized"
+        runtime_state.neuro_symbolic_system = Main.NeuroSymbolicIntegration.NeuroSymbolicSystem()
+        CognitiveRuntime.HAS_NEURO_SYMBOLIC[] = true
+        @info "[BOOT] NeuroSymbolicSystem initialized and connected to RuntimeState"
     end
 
     # ====================================================================

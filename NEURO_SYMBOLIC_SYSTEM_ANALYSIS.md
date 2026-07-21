@@ -18,13 +18,15 @@ The Neuro-Symbolic Autonomous System has well-structured modules with solid theo
 ### 1.1 Critical Integration Issues
 
 #### **Problem 1: Neuro-Symbolic System Not Connected to CognitiveRuntime Brain**
-- **Location:** `adaptive-kernel/src/CognitiveRuntime.jl:627-629`, `adaptive-kernel/src/run.jl:572-577`
-- **Severity:** HIGH
+- **Location:** `adaptive-kernel/src/CognitiveRuntime.jl:1154-1163`, `adaptive-kernel/run.jl:721-728`
+- **Severity:** FIXED (HIGH - now resolved)
 - **Description:** 
-  - `RuntimeState.neuro_symbolic_system` is initialized to `nothing` in `_boot_runtime()` (line 629)
-  - run.jl initializes `neuro_symbolic_system` as a local variable (line 577), but this is NOT connected to the RuntimeState
-  - The cognitive loop in CognitiveRuntime checks `if rt.neuro_symbolic_system !== nothing` but it's always `nothing`
-- **Impact:** Neuro-symbolic processing code in cognitive loop (lines 1164-1200) is dead code - never executes
+  - `RuntimeState.neuro_symbolic_system` was initialized to `nothing` in `_boot_runtime()`
+  - The standalone `run_cognitive_runtime()` function never initialized neuro-symbolic system
+  - The integrated path in `integrated_main()` (run.jl:721-728) now correctly connects the initialized
+    `NeuroSymbolicSystem` to the `RuntimeState`
+- **Impact:** Neuro-symbolic processing code in cognitive loop (lines 1164-1200) is now reachable when the module is loaded
+- **Fix Applied:** Added initialization in `run_cognitive_runtime()` (line 1158-1163) to connect the module to RuntimeState if available
 
 #### **Problem 2: KnowledgeBase Module Integration Incomplete - STILL OPEN**
 - **Location:** `adaptive-kernel/knowledge/KnowledgeBase.jl`, `adaptive-kernel/src/run.jl`
@@ -104,7 +106,7 @@ run.jl - Main Entry
 
 | Component | Status | Connected to CognitiveRuntime | Notes |
 |-----------|--------|------------------------------|-------|
-| NeuroSymbolicIntegration | ✅ Loaded | ❌ No | Initialized but rt.neuro_symbolic_system stays nothing |
+| NeuroSymbolicIntegration | ✅ Loaded | ✅ **FIXED** | Now connected in both integrated and standalone paths |
 | GoalEngine | ✅ FIXED | ✅ Partial | All 9 tests now pass with shared AutonomyTypes |
 | SelfCorrection | ✅ Works | ⚠️ Partial | Works standalone, used by GoalState/run_otra_loop |
 | LEPToken | ✅ Type fixed | ❌ No | Uses AbstractVector{UInt8}, not in action pipeline |
@@ -211,14 +213,14 @@ The Neuro-Symbolic Autonomous System now has:
 1. **Strong Foundation:** Individual modules are well-designed and pass unit tests independently
 2. **Runtime Integration:** Most Phase 6 modules ARE loaded in run.jl (lines 572-614)
 3. **Fixed Issues:**
-   - ✅ **CRITICAL:** AutonomyTypes enum duplication RESOLVED - all 9 autonomy tests pass
+    - ✅ **CRITICAL:** AutonomyTypes enum duplication RESOLVED - all 9 autonomy tests pass
+    - ✅ **CRITICAL:** NeuroSymbolicSystem now connected to RuntimeState in both integrated and standalone paths
 4. **Still Open Issues:**
-   - NeuroSymbolicSystem initialized but NOT connected to RuntimeState
-   - KnowledgeBase module exists but is completely unused
-   - Perception structs conflict between modules
-   - ACTION_STRING_TO_IDX duplicated across neuro-symbolic modules
+    - KnowledgeBase module exists but is completely unused
+    - Perception structs conflict between modules
+    - ACTION_STRING_TO_IDX duplicated across neuro-symbolic modules
 
 **Remaining Actions Required:**
-1. Connect neuro_symbolic_system initialization result to RuntimeState
-2. Add KnowledgeBase.jl to runtime in run.jl and CognitiveRuntime
-3. Fix cognitive loop to actually use initialized neuro-symbolic system
+1. Add KnowledgeBase.jl to runtime in run.jl and CognitiveRuntime
+2. Fix Perception struct duplication for neuro-symbolic bridge integration
+3. Consolidate ACTION_STRING_TO_IDX constant across modules

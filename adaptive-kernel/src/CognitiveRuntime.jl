@@ -60,65 +60,9 @@ is_active() = false
 end
 using .ShadowEngine
 
-# Include KnowledgeBase for symbolic reasoning - stubbed in offline mode
-# Stub types to avoid JIT compilation
-mutable struct Fact
-    id::String
-    predicate::String
-    args::Vector{String}
-    confidence::Float32
-    source::String
-    timestamp::DateTime
-    metadata::Dict{String, Any}
-end
-
-Fact() = Fact("", "", String[], 0.0f0, "", DateTime(1970, 1, 1), Dict{String, Any}())
-Fact(predicate::String, args::Vector{String}) = Fact(string(uuid4()), predicate, args, 1.0f0, "explicit", DateTime(1970, 1, 1), Dict{String, Any}())
-
-mutable struct Rule
-    id::String
-    head::String
-    body::Vector{String}
-    priority::Float32
-    enabled::Bool
-    created::DateTime
-    description::String
-end
-
-Rule() = Rule("", "", String[], 0.5f0, true, DateTime(1970, 1, 1), "")
-
-mutable struct Constraint
-    id::String
-    action_pattern::String
-    condition::String
-    severity::Symbol
-    message::String
-    created::DateTime
-end
-
-Constraint() = Constraint("", "", "", :hard, "", DateTime(1970, 1, 1))
-
-struct QueryResult
-    query::String
-    results::Vector{Dict{String, Any}}
-    bindings::Dict{String, String}
-    success::Bool
-    confidence::Float32
-end
-
-mutable struct SymbolicKnowledgeBase
-    facts::Vector{Fact}
-    rules::Vector{Rule}
-    constraints::Vector{Constraint}
-    fact_indices::Dict{String, Vector{Int}}
-    rule_indices::Dict{String, Vector{Int}}
-end
-
-SymbolicKnowledgeBase() = SymbolicKnowledgeBase(Fact[], Rule[], Constraint[], Dict{String, Vector{Int}}(), Dict{String, Vector{Int}}())
-
-# Stub functions
-evolve_rules_from_experience!(args...) = nothing
-check_action_compliance(args...) = true
+# Include KnowledgeBase for symbolic reasoning - full implementation for neuro-symbolic integration
+include(joinpath(_SCRIPT_DIR_CR, "..", "knowledge", "KnowledgeBase.jl"))
+using .KnowledgeBase
 
 # Stub Proactive module functions
 create_proactive_engine(; kwargs...) = nothing
@@ -185,7 +129,6 @@ const SymbolicAssertion = NamedTuple{(:symbol, :value, :confidence, :source, :ti
 # Stub ACTION_STRING_TO_IDX_DEFAULT for neuro-symbolic integration
 const ACTION_STRING_TO_IDX_DEFAULT = Dict{String, Int}()
 
-const HAS_NEURO_SYMBOLIC = Ref(false)
 try
     include(joinpath(_SCRIPT_DIR_CR, "..", "persistence", "SQLiteMemory.jl"))
     using .SQLiteMemory
@@ -629,7 +572,7 @@ function _boot_runtime()::RuntimeState
         nothing  # neuro_symbolic_system will be initialized by run.jl if HAS_NEURO_SYMBOLIC is true
     )
 
-_init_supernano!(rt_state)
+    _init_supernano!(rt_state)
     
     return rt_state
 end
@@ -1155,6 +1098,16 @@ Main cognitive runtime loop with metacognitive veto integration.
 function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
     rt = _boot_runtime()
     @info "Cognitive runtime started" checkpoint_interval=rt.checkpoint_interval
+    
+    # Initialize knowledge base with default rules and constraints
+    init_knowledge_base!(rt)
+    
+    # Initialize neuro-symbolic system if module was loaded (after CognitiveRuntime to avoid circular deps)
+    if isdefined(Main, :NeuroSymbolicIntegration) && rt.neuro_symbolic_system === nothing
+        rt.neuro_symbolic_system = Main.NeuroSymbolicIntegration.NeuroSymbolicSystem()
+        HAS_NEURO_SYMBOLIC[] = true
+        @info "[BOOT] NeuroSymbolicSystem initialized for standalone runtime"
+    end
 
     while rt.is_active
         # 1. Gather local perception (In-place update)
@@ -1819,21 +1772,37 @@ function init_knowledge_base!(rt::RuntimeState)
         try
             rules_json = JSON.parsefile(default_rules_path)
             
-            # Load rules
+            # Load constraints first (for action compliance checking)
+            for constraint_data in get(rules_json, "constraints", [])
+                add_constraint!(kb, constraint_data["action_pattern"], constraint_data["condition"];
+                             severity=Symbol(constraint_data["severity"]),
+                             message=get(constraint_data, "message", ""))
+            end
+            
+            # Load rules (with type conversion for JSON Any arrays)
             for rule_data in get(rules_json, "rules", [])
-                add_rule!(kb, rule_data["head"], rule_data["body"];
-                         priority=Float32(get(rule_data, "priority", 0.5)),
+                body = convert(Vector{String}, rule_data["body"])
+                add_rule!(kb, rule_data["head"], body;
+                         priority=Float32(float(get(rule_data, "priority", 0.5))),
                          description=get(rule_data, "description", ""))
             end
             
-            # Load facts
+            # Load facts (with type conversion for JSON Any arrays and metadata)
             for fact_data in get(rules_json, "facts", [])
-                add_fact!(kb, fact_data["predicate"], fact_data["args"];
-                         confidence=Float32(get(fact_data, "confidence", 1.0)),
-                         source=get(fact_data, "source", "default"))
+                args = convert(Vector{String}, fact_data["args"])
+                metadata_raw = get(fact_data, "metadata", nothing)
+                metadata = metadata_raw !== nothing ? Dict{String, Any}(string(k) => v for (k, v) in metadata_raw) : Dict{String, Any}()
+                fact = Fact(
+                    fact_data["predicate"],
+                    args;
+                    confidence=Float32(float(get(fact_data, "confidence", 1.0))),
+                    source=get(fact_data, "source", "default"),
+                    metadata=metadata
+                )
+                add_fact!(kb, fact)
             end
             
-            @info "Knowledge base initialized with $(length(kb.rules)) rules and $(length(kb.facts)) facts"
+            @info "Knowledge base initialized with $(length(kb.rules)) rules, $(length(kb.facts)) facts, $(length(kb.constraints)) constraints"
         catch e
             @warn "Failed to load default rules, using empty knowledge base" error=string(e)
         end
