@@ -60,7 +60,12 @@ impl PersistentTokenCache {
             .as_secs();
 
         self.db.insert(token_signature, &current_time.to_be_bytes())?;
-        self.db.flush()?;
+
+        // METABOLIC OPTIMIZATION: Removed redundant synchronous self.db.flush() call.
+        // Sled performs asynchronous/buffered background flushes (by default every 500ms)
+        // while maintaining immediate memory consistency. Eliminating the synchronous fsync()
+        // prevents blocking the caller/worker thread for disk I/O on every token check/handshake,
+        // dropping verification latency from milliseconds to microseconds and reducing SSD wear.
 
         Ok(true)
     }
