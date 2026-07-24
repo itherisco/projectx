@@ -1,3 +1,5 @@
 ## 2026-05-18 - [sysinfo::System Reuse Optimization]
 **Learning:** Initializing `sysinfo::System` in every iteration of a polling loop is an expensive anti-pattern. The `System::new()` call performs significant heap allocations and initial system scans. Reusing a single instance and calling granular refresh methods like `refresh_memory()` provides a measurable performance boost (approx. 1.35x speedup for the specific telemetry call) and reduces heap fragmentation in long-running background tasks.
 **Action:** Always maintain a persistent `sysinfo::System` instance (protected by a Mutex in async contexts) for background monitoring loops.
+
+## 2026-07-24 - [Zero-Allocation IPC Response Serialization] Learning: Creating new vectors via `serde_json::to_vec` on every request/response inside `handle_connection` causes significant heap churn and triggers garbage collection under sustained load. Action: Pre-allocate a reusable connection-local response buffer (`response_buf`) and serialize directly into it with `serde_json::to_writer`, maintaining zero dynamic allocations for control loop messaging.

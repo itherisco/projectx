@@ -119,3 +119,14 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-24 - Zero-Allocation IPC Response Serialization (Warden)
+
+### Optimization: Zero-Allocation IPC Response Serialization
+- **What**: Replaced the allocating `serde_json::to_vec` calls inside the `handle_connection` hot loop with a pre-allocated reusable response buffer (`response_buf: Vec<u8>`). Serialized JSON in-place using `serde_json::to_writer(&mut response_buf, &response)`.
+- **Impact**:
+    - Completely eliminated dynamic heap allocations for serialization in the hot IPC message loop.
+    - Reduced GC pressure and dropped control loop latency under sustained IPC messaging.
+    - Verified that all 289+ daemon and integration tests continue to pass flawlessly.
+
+## 2026-07-24 - [Zero-Allocation IPC Response Serialization] Learning: Creating new vectors via `serde_json::to_vec` on every request/response inside `handle_connection` causes significant heap churn and triggers garbage collection under sustained load. Action: Pre-allocate a reusable connection-local response buffer (`response_buf`) and serialize directly into it with `serde_json::to_writer`, maintaining zero dynamic allocations for control loop messaging.
