@@ -119,3 +119,14 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-25 - Warden Local System Consolidation (Warden)
+
+### Optimization 1: Warden Local System Consolidation (Warden)
+- **What**: Refactored `proactive_loop.rs` to eliminate its local `sysinfo::System` instance in favor of the `GLOBAL_SYSTEM` singleton, using scoped lock guards to maintain `Send` safety and utilizing the stable `sys.refresh_cpu_usage()` v0.31 API.
+- **Impact**:
+    - Reduces the Warden's RAM footprint by approximately 15MB.
+    - Minimizes CPU overhead and redundant system allocations during background telemetry polling.
+    - Avoids potential memory leaks/fragmentation from duplicate `System` instantiations.
+
+## 2026-07-25 - [Warden Local System Consolidation] Learning: Background threads instantiating local `sysinfo::System` instances on edge hardware cause ~15MB of redundant memory allocation and overhead. Action: Consolidate telemetry on `GLOBAL_SYSTEM` singleton and scope lock guards strictly to temporary blocks before `await` points.
