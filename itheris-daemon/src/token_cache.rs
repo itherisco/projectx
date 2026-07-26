@@ -60,7 +60,9 @@ impl PersistentTokenCache {
             .as_secs();
 
         self.db.insert(token_signature, &current_time.to_be_bytes())?;
-        self.db.flush()?;
+        // Optimization: Sled flushes database updates asynchronously on a background thread.
+        // Removing synchronous flush avoids blocking the caller on disk I/O, reducing IPC latency
+        // and minimizing disk wear on edge hardware.
 
         Ok(true)
     }
