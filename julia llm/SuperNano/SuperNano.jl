@@ -343,6 +343,36 @@ function _apply_rope_batch(x::AbstractArray, cos_θ::AbstractArray, sin_θ::Abst
     return out
 end
 
+"""
+    _apply_rope_batch!(x, cos_θ, sin_θ, cache_offset)
+
+Metabolic in-place batch Rotary Position Embedding.
+Modifies the input tensor `x` directly, completely avoiding heap allocations.
+"""
+function _apply_rope_batch!(x::AbstractArray, cos_θ::AbstractArray, sin_θ::AbstractArray, cache_offset::Int=0)
+    head_dim, heads, S, B = size(x)
+    half_dim = head_dim ÷ 2
+
+    max_pos = size(cos_θ, 1)
+
+    for pos in 1:S
+        seq_pos = cache_offset + pos
+        if seq_pos > max_pos
+            seq_pos = ((seq_pos - 1) % max_pos) + 1
+        end
+
+        # In-place rotation for position `pos`
+        for b in 1:B, h in 1:heads, i in 1:half_dim
+            idx1, idx2 = i, i + half_dim
+            v1, v2 = x[idx1, h, pos, b], x[idx2, h, pos, b]
+            c, s = cos_θ[seq_pos, i], sin_θ[seq_pos, i]
+            x[idx1, h, pos, b] = v1 * c - v2 * s
+            x[idx2, h, pos, b] = v1 * s + v2 * c
+        end
+    end
+    return x
+end
+
 # Single-position version (for compatibility)
 function _apply_rope(x::AbstractArray, cos_θ::AbstractArray, sin_θ::AbstractArray, seq_pos::Int)
     head_dim, heads, B = size(x)  # x is (head_dim, heads, batch)
@@ -412,12 +442,12 @@ end
 # ══════════════════════════════════════════════════════════════════════════════
 
 @views function _gqa_attention(x::AbstractArray, ps_attn, config,
-                         rope_cos, rope_sin, kv_cache=nothing, cache_offset::Int=0)
+                         rope_cos, rope_sin, kv_cache=nothing, cache_offset::Int=0, layer_idx::Int=1)
     d, h, h_kv = config.embed_dim, config.num_heads, config.num_kv_heads
     head_dim = d ÷ h
     S, B = size(x, 2), size(x, 3)
     
-# Metabolic Optimization: Removed copy(x) during projections
+    # Metabolic Optimization: Removed copy(x) during projections
     q = ps_attn.q * reshape(x, d, S*B)           # (d, S*B)
     k = ps_attn.k * reshape(x, d, S*B)           # (h_kv*head_dim, S*B)
     v = ps_attn.v * reshape(x, d, S*B)           # (h_kv*head_dim, S*B)
@@ -429,37 +459,46 @@ end
     k = reshape(k, head_dim, h_kv, S, B)        # (head_dim, h_kv, S, B)
     v = reshape(v, head_dim, h_kv, S, B)
 
-    # Apply RoPE only if enabled
+    # Apply RoPE only if enabled - using in-place _apply_rope_batch! to eliminate heap allocations
     if config.use_rope
-        q = _apply_rope_batch(q, rope_cos, rope_sin, cache_offset)
-        k = _apply_rope_batch(k, rope_cos, rope_sin, cache_offset)
+        q = _apply_rope_batch!(q, rope_cos, rope_sin, cache_offset)
+        k = _apply_rope_batch!(k, rope_cos, rope_sin, cache_offset)
     end
     
-    
     # If using KV cache for autoregressive decoding
-    if kv_cache !== nothing && cache_offset > 0
-        # Only the last token is new - query from it
-        q_new = q[:, :, end, :]  # (head_dim, h, 1, B) - only query the new position
-        # Retrieve cached K, V (already computed for previous positions)
-        # For now, fall back to full attention since cache isn't being stored in this path
-        # This is a simplified version - the full fix would require cache storage logic
+    if kv_cache !== nothing
+        start_idx = cache_offset + 1
+        end_idx = cache_offset + S
+        if end_idx <= kv_cache.max_len
+            kv_cache.k_cache[layer_idx][:, :, start_idx:end_idx, :] = k
+            kv_cache.v_cache[layer_idx][:, :, start_idx:end_idx, :] = v
+        end
+
+        # Retrieve the entire active cache up to end_idx
+        k_full = kv_cache.k_cache[layer_idx][:, :, 1:end_idx, :]
+        v_full = kv_cache.v_cache[layer_idx][:, :, 1:end_idx, :]
+        S_full = end_idx
+    else
+        k_full = k
+        v_full = v
+        S_full = S
     end
 
     # Expand K, V to match Q heads (GQA: repeat KV heads)
-    k = repeat(k, inner=(1, h ÷ h_kv, 1, 1))   # (head_dim, h, S, B)
-    v = repeat(v, inner=(1, h ÷ h_kv, 1, 1))
+    k_rep = repeat(k_full, inner=(1, h ÷ h_kv, 1, 1))   # (head_dim, h, S_full, B)
+    v_rep = repeat(v_full, inner=(1, h ÷ h_kv, 1, 1))   # (head_dim, h, S_full, B)
 
     # Reshape for attention: (head_dim, S, h*B)
-    q = reshape(permutedims(q, (1, 3, 2, 4)), head_dim, S, h*B)
-    k = reshape(permutedims(k, (1, 3, 2, 4)), head_dim, S, h*B)
-    v = reshape(permutedims(v, (1, 3, 2, 4)), head_dim, S, h*B)
+    q_attn = reshape(permutedims(q, (1, 3, 2, 4)), head_dim, S, h*B)
+    k_attn = reshape(permutedims(k_rep, (1, 3, 2, 4)), head_dim, S_full, h*B)
+    v_attn = reshape(permutedims(v_rep, (1, 3, 2, 4)), head_dim, S_full, h*B)
 
     # Attention scores
     scale = Float32(1 / sqrt(head_dim))
-    scores = batched_mul(batched_adjoint(k), q) .* scale  # (S, S, h*B)
+    scores = batched_mul(batched_adjoint(k_attn), q_attn) .* scale  # (S_full, S, h*B)
     
     attn_weights = NNlib.softmax(scores, dims=1)
-    out = batched_mul(v, attn_weights)  # (head_dim, S, h*B)
+    out = batched_mul(v_attn, attn_weights)  # (head_dim, S, h*B)
 
     # Diagnostic: Check attention scores (suppressed - anomaly only)
     scores_min, scores_max = minimum(scores), maximum(scores)
@@ -523,12 +562,12 @@ end
  # ══════════════════════════════════════════════════════════════════════════════
  
  function _transformer_block(x::AbstractArray, ps_block, config,
-                           rope_cos, rope_sin, kv_cache=nothing, cache_offset::Int=0)
+                           rope_cos, rope_sin, kv_cache=nothing, cache_offset::Int=0, layer_idx::Int=1)
     # Pre-norm architecture
     normed = _rms_norm(x, ps_block.norm1)
     
     # Self-attention with optional KV cache
-    attn_out = _gqa_attention(normed, ps_block.attn, config, rope_cos, rope_sin, kv_cache, cache_offset)
+    attn_out = _gqa_attention(normed, ps_block.attn, config, rope_cos, rope_sin, kv_cache, cache_offset, layer_idx)
     x = x .+ attn_out
     
     # FFN
@@ -581,8 +620,9 @@ function forward(token_ids::AbstractMatrix{<:Integer}, ps, config;
 
         # Transformer blocks with optional KV caching (RoPE applied inside)
         # RoPE frequencies are extracted from the hoisted parameter set once per forward pass
-        x = foldl((acc, blk) -> _transformer_block(acc, blk, config, ps.rope_cos, ps.rope_sin, kv_cache, cache_offset),
-                ps.blocks; init=x)
+        for (l, blk) in enumerate(ps.blocks)
+            x = _transformer_block(x, blk, config, ps.rope_cos, ps.rope_sin, kv_cache, cache_offset, l)
+        end
      
         @debug "After transformer blocks: min=$(minimum(x)), max=$(maximum(x))"
     
