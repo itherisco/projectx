@@ -119,3 +119,5 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-03 - [In-Place Batch RoPE & GQA KV-Caching] Learning: Autoregressive decoding in a prototype LLM was falling back to full attention because the KV cache wasn't stored/updated per layer. Furthermore, the batch RoPE transformation was allocating similar arrays. Action: Implement in-place batch RoPE transformation and fully active, multi-layer KV caching to eliminate redundant attention scores computation and drop inference latency on edge-hardware.
