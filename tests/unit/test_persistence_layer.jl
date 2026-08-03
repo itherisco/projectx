@@ -11,7 +11,7 @@ println("Testing Float32 tensor BLOB serialization and state persistence")
 println("="^70 * "\n")
 
 # Add paths
-push!(LOAD_PATH, joinpath(dirname(@__FILE__), "..", "adaptive-kernel", "persistence"))
+push!(LOAD_PATH, joinpath(dirname(@__FILE__), "..", "..", "adaptive-kernel", "persistence"))
 
 # Test PersistenceLayer
 println("--- Testing PersistenceLayer ---\n")
@@ -20,7 +20,7 @@ try
     using SQLite
     using DataFrames
     
-    include(joinpath(dirname(@__FILE__), "..", "adaptive-kernel", "persistence", "PersistenceLayer.jl"))
+    include(joinpath(dirname(@__FILE__), "..", "..", "adaptive-kernel", "persistence", "PersistenceLayer.jl"))
     using .PersistenceLayer
     
     # Use test database
