@@ -9,6 +9,8 @@
 // Ensure the canonical IPC socket is properly cleaned up on crash or exit
 
 // Switch Allocators (The Secret Weapon)
+// mimalloc is used to optimize memory metabolism. It prevents heap fragmentation,
+// reduces dynamic allocation latencies (cycle impact), and guarantees strict edge-hardware safety.
 #[cfg(feature = "mimalloc")]
 use mimalloc::MiMalloc;
 

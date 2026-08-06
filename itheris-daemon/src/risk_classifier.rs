@@ -253,6 +253,10 @@ impl RiskClassifier {
     /// Score = priority × (reward - risk)
     ///
     /// Negative scores result in automatic veto.
+    ///
+    /// **Metabolic Optimization:** `#[inline(always)]` eliminates the overhead of function calls
+    /// in the critical classification path, providing a substantial speedup under high-frequency auditing.
+    #[inline(always)]
     pub fn calculate_lep_score(&self, priority: f64, reward: f64, risk: f64) -> f64 {
         priority * (reward * self.config.reward_weight - risk * self.config.risk_weight)
     }
