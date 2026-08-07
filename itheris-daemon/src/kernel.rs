@@ -991,6 +991,8 @@ pub fn apply_cpu_affinity(child: &Child, assigned_cores: &[usize]) -> Result<(),
 ///
 /// A score below **0.70** triggers an automatic veto.
 /// Risk threshold adjusted from 0.01 to 0.10 for practical action approval.
+// Inlined to eliminate function call stack frame overhead on hot cognitive paths (Bolt ⚡)
+#[inline(always)]
 pub fn compute_lep_score(priority: f32, reward: f32, risk: f32) -> (f32, bool) {
     let score = priority * (reward - risk);
     let passes = score >= 0.7 && risk <= 0.10;
