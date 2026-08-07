@@ -119,3 +119,14 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-08-07 - [Warden Hot-Path Inlining]
+
+### Optimization: Hot-path Security Inlining (Warden)
+- **What**: Applied `#[inline(always)]` to the critical security validation functions: `compute_lep_score` in `kernel.rs`, `calculate_lep_score` in `risk_classifier.rs`, and `is_protected_path` in `isolation/mod.rs`.
+- **Impact**:
+    - Eliminated call-stack frame overhead on high-frequency hot cognitive loop evaluation.
+    - Reduced execution latency for every action verification and path access check.
+    - Streamlined compiler register allocation and optimization on critical security boundaries.
+
+## 2026-08-07 - [Warden Hot-Path Inlining] Learning: Frequent call-stack frame setup for micro-level security checks like LEP scoring and path validation adds measurable latency spikes on edge hardware during high-frequency cognitive cycles. Action: Apply `#[inline(always)]` to highly-frequently called non-recursive security gating primitives in the Rust Warden.
