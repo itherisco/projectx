@@ -119,3 +119,5 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-17 - [Zero-Allocation IPC Response Serialization & Sled DB Zero-Flush] Learning: Allocating new vectors and strings via `serde_json::to_vec` inside high-frequency, hot IPC loop connections caused heap churn on 4GB edge hardware. Additionally, synchronous `self.db.flush()` on embedded databases blocked execution loops with heavy disk I/O. Action: Pre-allocate a persistent buffer per connection, utilize `serde_json::to_writer` to perform in-place zero-allocation serialization, and let embedded databases flush asynchronously in background threads.
