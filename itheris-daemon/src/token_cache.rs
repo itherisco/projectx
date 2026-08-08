@@ -60,7 +60,6 @@ impl PersistentTokenCache {
             .as_secs();
 
         self.db.insert(token_signature, &current_time.to_be_bytes())?;
-        self.db.flush()?;
 
         Ok(true)
     }
