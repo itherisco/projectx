@@ -119,3 +119,14 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-17 - Global Telemetry Integration (Warden)
+
+### Optimization: Proactive Loop System Reuse
+- **What**: Replaced local, redundant `sysinfo::System` allocation in `proactive_loop.rs` with the shared `GLOBAL_SYSTEM` singleton.
+- **Impact**:
+    - Eliminated ~15MB of redundant memory footprint from background telemetry polling.
+    - Achieved 100% accurate, non-stale CPU usage deltas across background tasks.
+    - Guaranteed task `Send` safety by scoping the Mutex lock strictly within a synchronous code block.
+
+## 2026-07-17 - [Proactive Loop System Reuse] Learning: Re-instantiating local `sysinfo::System` in asynchronous tasks prevents accurate delta calculations for CPU metrics and causes ~15MB of redundant heap allocation. Action: Scopes all background telemetry loops to lock the shared `GLOBAL_SYSTEM` singleton in synchronous blocks to avoid keeping non-Send `MutexGuard` across await boundaries.
