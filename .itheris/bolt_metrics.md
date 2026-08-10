@@ -119,3 +119,5 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-28 - [Warden CPU Telemetry Consolidation] Learning: Re-allocating `sysinfo::System` or keeping multiple local instances across threads is extremely wasteful (~15MB RAM footprint) and prevents `sysinfo` from computing accurate CPU usage deltas between ticks. Action: Consolidate all background telemetry monitoring to a single global `GLOBAL_SYSTEM` singleton, scoping its lock tightly within temporary blocks to drop the non-`Send` `MutexGuard` before any async `.await` yield points.
