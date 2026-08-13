@@ -119,3 +119,18 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-20 - Zero-Allocation IPC Serialization & Security Inlining
+
+### Optimization 1: Zero-Allocation IPC Serialization (Warden)
+- **What**: Optimized `handle_connection` inside `itheris-daemon/src/ipc_server.rs` by pre-allocating a reusable serialization buffer (`response_buf: Vec<u8>`) per connection and transitioning from `serde_json::to_vec` to `serde_json::to_writer`, completely eliminating heap allocations for serialization in the Warden's hot IPC message loop.
+- **Impact**:
+    - Eliminated heap allocations entirely during the hot IPC message loop, dropping serialization allocations to zero.
+    - Dropped CPU overhead and heap fragmentation on resource-constrained edge hardware.
+
+### Optimization 2: Warden Hot-Path Security Inlining (Warden)
+- **What**: Applied `#[inline(always)]` to the critical `compute_lep_score` verification path function in `itheris-daemon/src/kernel.rs`.
+- **Impact**:
+    - Eliminated stack frame overhead for frequently invoked security checks.
+
+## 2026-07-20 - [Zero-Allocation IPC Serialization] Learning: Allocating standard JSON string/vector payloads in hot loops on edge hardware induces severe memory fragmentation. Reusing pre-allocated connection-local vectors and serializing directly with `serde_json::to_writer` guarantees flat memory and zero heap allocation churn. Action: Enforce zero-allocation serializers across all daemon hot paths.

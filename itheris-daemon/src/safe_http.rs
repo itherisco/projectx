@@ -374,7 +374,7 @@ mod tests {
         // This should work (allowed domain)
         let result = http.get("https://httpbin.org/status/200").await;
         // May fail due to network, but URL validation should pass
-        assert!(result.is_ok() || matches!(result, Err(HttpError::RateLimited(_))));
+        assert!(result.is_ok() || matches!(result, Err(HttpError::RateLimited(_)) | Err(HttpError::RequestFailed(_))));
     }
 
     #[test]
