@@ -197,16 +197,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     backoff.reset();
                     messages_since_backoff += 1;
                     
-                    // Efficient parsing without allocation for valid messages
-                    let msg = String::from_utf8_lossy(&buf[..size]);
-                    let payload_to_send = parse_udp_message(&msg);
-
-                    if let Some(payload) = payload_to_send {
-                        let mut stdin_lock = stdin_for_udp.lock().await;
-                        if let Some(ref mut stdin) = *stdin_lock {
-                            // Use non-blocking dispatch
-                            if let Err(e) = dispatch_to_brain_non_blocking(stdin, "LEGO_EVENT", &payload) {
-                                eprintln!("⚠️  Failed to dispatch to brain: {}", e);
+                    // Zero-copy: check if buffer slice is valid UTF-8 to avoid heap allocation from from_utf8_lossy
+                    if let Ok(msg) = std::str::from_utf8(&buf[..size]) {
+                        if let Some(payload) = parse_udp_message(msg) {
+                            let mut stdin_lock = stdin_for_udp.lock().await;
+                            if let Some(ref mut stdin) = *stdin_lock {
+                                // Use non-blocking dispatch
+                                if let Err(e) = dispatch_to_brain_non_blocking(stdin, "LEGO_EVENT", &payload) {
+                                    eprintln!("⚠️  Failed to dispatch to brain: {}", e);
+                                }
                             }
                         }
                     }
@@ -310,10 +309,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 /// Parse UDP message efficiently - returns None if invalid
 fn parse_udp_message(msg: &str) -> Option<String> {
-    // Fast path: check if valid JSON first
-    serde_json::from_str::<serde_json::Value>(msg)
-        .ok()
-        .map(|v| v.to_string())
+    // Zero-allocation JSON validation: verify structural validity without parsing into a full map/list Value tree
+    let mut parser = serde_json::Deserializer::from_str(msg);
+    if serde::de::IgnoredAny::deserialize(&mut parser).is_ok() {
+        Some(msg.to_string())
+    } else {
+        None
+    }
 }
 
 /// Dispatch to brain without blocking - uses write_all for atomicity

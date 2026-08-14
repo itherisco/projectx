@@ -119,3 +119,5 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-03 - [Zero-Copy UDP & Zero-Allocation JSON Parser] Learning: Slicing incoming UDP packets with lossy parsing (`String::from_utf8_lossy`) and parsing JSON into recursive `serde_json::Value` structures inside hot background loops creates heavy heap churn on resource-constrained hardware. Action: Enforce `std::str::from_utf8` zero-copy validation and use `serde::de::IgnoredAny` for zero-allocation structural JSON validation before dispatching to the Julia Cortex.
