@@ -40,7 +40,7 @@ openssl-sys = { version = "0.9", features = ["vendored"] }
 mimalloc = { version = "0.1", optional = true }
 
 [features]
-default = []
+default = ["mimalloc"]
 observability = [
     "tracing",
     "tracing-subscriber",
