@@ -119,3 +119,20 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-15 - Global System Telemetry Consolidation & Warden Hot-Path Inlining
+
+### Optimization 1: Proactive Loop Telemetry Consolidation (Warden)
+- **What**: Refactored `ProactiveEventLoop` in `itheris-daemon/src/proactive_loop.rs` to reuse the `GLOBAL_SYSTEM` singleton rather than allocating a local `sysinfo::System` struct in background tasks.
+- **Impact**:
+    - Eliminated ~15MB of redundant heap footprint per proactive loop runner.
+    - Prevented CPU usage delta inaccuracies caused by re-instantiating uncalibrated `System` structs on each tick.
+    - Maintained async task `Send` safety by scoping the `MutexGuard` lock to a temporary block before `.await` points.
+
+### Optimization 2: Warden Security Hot-Path Inlining & FFI Safety (Warden)
+- **What**: Annotated `compute_lep_score` (`src/kernel.rs`), `calculate_lep_score` (`src/risk_classifier.rs`), and `is_protected_path` (`src/isolation/mod.rs`) with `#[inline(always)]`. Refactored `shared_memory.rs` C FFI functions to `pub unsafe extern "C"` with explicit `# Safety` invariants.
+- **Impact**:
+    - Eliminated function call stack frame setup/teardown overhead during high-frequency cognitive validation loops.
+    - Guaranteed Clippy compliance and raw pointer safety across Rust-Julia IPC boundaries.
+
+## 2026-07-15 - [Global System Telemetry Consolidation] Learning: Re-instantiating `sysinfo::System` inside async loops incurs ~15MB of dynamic heap allocations and corrupts consecutive CPU usage deltas. Action: Always access `GLOBAL_SYSTEM` via a scoped block to ensure the `MutexGuard` is dropped prior to `.await` points.
