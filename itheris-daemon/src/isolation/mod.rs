@@ -42,6 +42,9 @@ static PROTECTED_PATHS: [&str; 10] = [
 ];
 
 /// Check if a path is protected
+///
+/// Bolt Optimization: Inlined to eliminate function call stack frame overhead in cognitive loops.
+#[inline(always)]
 pub fn is_protected_path(path: &str) -> bool {
     PROTECTED_PATHS
         .iter()
