@@ -119,3 +119,19 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-03 - Zero-Allocation Metabolic History Trimming & C-ABI Safety
+
+### Optimization 1: In-Place Metabolic History Trimming (Cortex)
+- **What**: Refactored `record_energy!` in `adaptive-kernel/cognition/metabolic/MetabolicController.jl` to use `deleteat!(state.metabolic_history, 1:(length(state.metabolic_history) - 1000))` instead of vector slicing re-assignment (`state.metabolic_history .= state.metabolic_history[(end-999):end]`).
+- **Impact**:
+    - Eliminated intermediate vector heap allocations every 100 cycles when history exceeds 1000 entries.
+    - Reduced GC thrashing in long-running metabolic monitoring loops.
+
+### Optimization 2: C-ABI Raw Pointer Safety (Warden)
+- **What**: Marked FFI raw pointer dereferencing C-ABI functions (`shm_recv_from_kernel`, `shm_send_to_kernel`, `shm_notify_claw_result`, `free_metrics_string`) as `unsafe extern "C"` with `# Safety` documentation comments.
+- **Impact**:
+    - Resolved Clippy `not_unsafe_ptr_arg_deref` build errors across the Warden crate.
+    - Enforced zero-trust C-ABI safety contract between Rust Warden and Julia Cortex.
+
+## 2026-07-03 - [In-Place Vector Trimming] Learning: Vector slicing in Julia (`vec[a:b]`) allocates an ephemeral vector copy even when assigned in-place via `.=`, causing periodic GC pressure spikes in long-running loops. Action: Use in-place `deleteat!` to trim history buffers in cognitive and metabolic loops without allocating.

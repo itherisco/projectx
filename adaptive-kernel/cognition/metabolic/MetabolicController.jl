@@ -270,10 +270,10 @@ end
 function record_energy!(state::MetabolicState)
     push!(state.metabolic_history, (now(), state.energy))
     
-# Keep last 1000 entries efficiently (keep end portion)
-     if length(state.metabolic_history) > 1000
-         state.metabolic_history .= state.metabolic_history[(end-999):end]
-     end
+    # Keep last 1000 entries efficiently without intermediate allocations
+    if length(state.metabolic_history) > 1000
+        deleteat!(state.metabolic_history, 1:(length(state.metabolic_history) - 1000))
+    end
 end
 
 # ============================================================================
