@@ -98,6 +98,10 @@ impl PluginManager {
         Self { loaded: vec![] }
     }
 
+    /// Load a plugin dynamic library.
+    ///
+    /// # Safety
+    /// The specified library at `path` must be valid and safe to load.
     pub unsafe fn load(
         &mut self,
         path: &str,
