@@ -78,8 +78,23 @@ mutable struct ActionRecord
 end
 
 # ============================================================================
-# DATABASE INITIALIZATION - WARDEN-ENFORCED UNIFIED SCHEMA
+# DATABASE INITIALIZATION & SINGLETON CACHING - WARDEN-ENFORCED UNIFIED SCHEMA
 # ============================================================================
+
+const _cached_db = Ref{Union{SQLite.DB, Nothing}}(nothing)
+
+"""
+    get_database(db_path::String=DEFAULT_DB_PATH)::SQLite.DB
+
+Returns a cached SQLite DB handle to avoid re-opening the database and re-executing
+schema DDL statements on every hot loop invocation (~136.1 Hz).
+"""
+function get_database(db_path::String=DEFAULT_DB_PATH)::SQLite.DB
+    if _cached_db[] === nothing
+        _cached_db[] = init_database(db_path)
+    end
+    return _cached_db[]
+end
 
 function init_database(db_path::String=DEFAULT_DB_PATH)
     dir = dirname(db_path)
@@ -350,6 +365,7 @@ end
 
 export 
     init_database,
+    get_database,
     GoalState,
     ExperienceEntry,
     ActionRecord,
