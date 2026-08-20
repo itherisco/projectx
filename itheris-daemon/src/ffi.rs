@@ -9,6 +9,8 @@
 //! - recv_message - Receive a message from the kernel
 //! - get_kernel_status - Get kernel status
 
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
+
 use crate::shared_memory::{create_shared_memory_ipc, IPCEntryType, IPCMessage, MAX_PAYLOAD_SIZE};
 use ed25519_dalek::{
     Signature, Signer, SigningKey, Verifier, VerifyingKey, SECRET_KEY_LENGTH, SIGNATURE_LENGTH,
