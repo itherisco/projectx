@@ -1,3 +1,4 @@
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
 //! # FFI Bridge for Julia Interop
 //!
 //! This module provides C ABI functions that Julia can call via ccall.
