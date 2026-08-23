@@ -1,3 +1,4 @@
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
 //! # ITHERIS Fail-Closed Kernel
 //!
 //! Implements the sovereign runtime kernel with fail-closed security model.
