@@ -1,3 +1,4 @@
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
 //! # Shared Memory Ring Buffer for Rust-Julia IPC
 //!
 //! This module implements a high-performance shared memory ring buffer
