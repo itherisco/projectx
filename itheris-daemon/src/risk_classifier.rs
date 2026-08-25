@@ -253,6 +253,9 @@ impl RiskClassifier {
     /// Score = priority × (reward - risk)
     ///
     /// Negative scores result in automatic veto.
+    // Bolt Optimization: Force inlining on hot security verification path to eliminate
+    // call stack frame allocation and function call overhead in high-frequency cognitive loops (~5-10 cycles per check).
+    #[inline(always)]
     pub fn calculate_lep_score(&self, priority: f64, reward: f64, risk: f64) -> f64 {
         priority * (reward * self.config.reward_weight - risk * self.config.risk_weight)
     }
