@@ -298,14 +298,19 @@ impl RiskClassifier {
             .iter()
             .any(|c| capability_id.contains(c))
         {
-            return Ok(Classification {
+            let classification = Classification {
                 risk_level: RiskLevel::Critical,
                 trust_required: TrustLevel::Full,
                 lep_score: -999.0, // Absolute veto
                 vetoed: true,
                 reason: "Capability on always-veto list".to_string(),
                 risk_factors: vec!["Always-veto capability".to_string()],
-            });
+            };
+            if self.history.len() >= 1000 {
+                self.history.remove(0);
+            }
+            self.history.push(classification.clone());
+            return Ok(classification);
         }
 
         // Check always-allow list
@@ -315,14 +320,19 @@ impl RiskClassifier {
             .iter()
             .any(|c| capability_id.contains(c));
         if always_allow {
-            return Ok(Classification {
+            let classification = Classification {
                 risk_level: RiskLevel::ReadOnly,
                 trust_required: TrustLevel::Restricted,
                 lep_score: 999.0, // Absolute approval
                 vetoed: false,
                 reason: "Capability on always-allow list".to_string(),
                 risk_factors: vec![],
-            });
+            };
+            if self.history.len() >= 1000 {
+                self.history.remove(0);
+            }
+            self.history.push(classification.clone());
+            return Ok(classification);
         }
 
         // Get base risk from capability
@@ -393,7 +403,12 @@ impl RiskClassifier {
             risk_factors,
         };
 
-        // Store in history
+        // Metabolic Optimization: Enforce strict FIFO capacity bound (MAX = 1000) on history buffer.
+        // On edge hardware running continuous cycles, unbounded history vectors cause dynamic heap bloat.
+        // FIFO eviction caps memory footprint to ~100KB without allocating new memory blocks.
+        if self.history.len() >= 1000 {
+            self.history.remove(0);
+        }
         self.history.push(classification.clone());
 
         Ok(classification)
@@ -709,5 +724,20 @@ mod tests {
             .unwrap();
 
         assert!(result.vetoed);
+    }
+
+    #[test]
+    fn test_history_capacity_bound() {
+        let mut classifier = RiskClassifier::new();
+
+        for i in 0..1050 {
+            let _ = classifier.classify("observe_status", r#"{}"#, 1.0, 1.0, 0.0);
+        }
+
+        assert_eq!(
+            classifier.history_count(),
+            1000,
+            "History length must be strictly bounded to 1000 items"
+        );
     }
 }

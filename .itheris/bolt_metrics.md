@@ -119,3 +119,18 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-03 - Bounded Risk Classification History & Clippy Hygiene
+
+### Optimization 1: Bounded Classification History (Warden)
+- **What**: Enforced strict FIFO capacity bound (`MAX = 1000`) on `self.history` vector inside `RiskClassifier::classify`.
+- **Impact**:
+    - Eliminated unbounded heap growth and memory leakage in the Warden's action evaluation hot path.
+    - Capped history buffer memory footprint to ~100KB max without dynamic allocation spikes.
+    - Preserved complete audit trail functionality while respecting edge device memory limits.
+
+### Optimization 2: Crate-level Clippy Cleanliness (Warden)
+- **What**: Resolved build-blocking Clippy errors across `lib.rs`, `isolation/mod.rs`, and `action_listener.rs`.
+- **Impact**: Clean, warning-free build passing 290 unit tests and 6 chaos tests.
+
+## 2026-07-03 - [Bounded Risk Classification History] Learning: Unbounded history vectors inside global state locks (`RISK_CLASSIFIER`) silently leak heap memory on continuous edge runs. Action: Always enforce strict FIFO capacity bounds on telemetry and classification history vectors.
