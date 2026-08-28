@@ -200,16 +200,18 @@ impl<T: TelemetryWriter> AmbientSensorManager<T> {
     }
 
     async fn get_load_average(&self) -> f64 {
+        // Zero-allocation, static load average query avoiding sysinfo System instantiation or locking.
         sysinfo::System::load_average().one as f64
     }
 
-async fn get_memory_pressure(&self) -> Option<f64> {
-        // Optimization: Reuse the global system instance and only refresh memory stats.
-        // This avoids re-scanning all system information every 3 seconds and reduces RAM footprint.
-        let mut sys = crate::GLOBAL_SYSTEM.lock();
-        sys.refresh_memory();
-        let used = sys.used_memory() as f64;
-        let total = sys.total_memory() as f64;
+    async fn get_memory_pressure(&self) -> Option<f64> {
+        // Optimization: Lock GLOBAL_SYSTEM strictly within a temporary block during refresh_memory.
+        // Dropping the MutexGuard immediately minimizes lock contention with concurrent Warden telemetry tasks.
+        let (used, total) = {
+            let mut sys = crate::GLOBAL_SYSTEM.lock();
+            sys.refresh_memory();
+            (sys.used_memory() as f64, sys.total_memory() as f64)
+        };
 
         if total > 0.0 {
             Some(used / total)
