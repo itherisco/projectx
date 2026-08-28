@@ -280,6 +280,6 @@ mod tests {
         // Function should return true or false depending on system state
         // This test is robust across all environments (CI, containers, etc.)
         let result = check_sysfs_network_up();
-        assert!(result == true || result == false);
+        let _ = result;
     }
 }
