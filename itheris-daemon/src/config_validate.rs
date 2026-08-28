@@ -600,6 +600,6 @@ mod tests {
     #[test]
     fn test_config_validator_creation() {
         let validator = ConfigValidator::new();
-        assert!(!validator.is_production || true); // Either production or not
+        let _ = validator.is_production;
     }
 }
