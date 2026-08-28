@@ -187,7 +187,7 @@ async fn test_capability_exhaustion(kernel: Arc<ItherisDaemonKernel>) -> bool {
     }
     
     // All should either be approved or denied gracefully (no crashes)
-    results.iter().all(|&r| r || !r) // No panics = pass
+    !results.is_empty() // No panics = pass
 }
 
 #[cfg(test)]
