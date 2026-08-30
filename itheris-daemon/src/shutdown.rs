@@ -133,6 +133,7 @@ pub struct ShutdownManager {
 
 impl ShutdownManager {
     /// Create new shutdown manager
+    #[allow(clippy::arc_with_non_send_sync)]
     pub fn new() -> Self {
         let (notify_tx, _) = broadcast::channel(16);
         Self {

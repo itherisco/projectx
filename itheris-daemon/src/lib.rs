@@ -158,8 +158,5 @@ pub use perception::{Detection, PerceptionPayload, SensorySynchronizer, EdgePerc
 
 // Utility functions
 pub async fn is_port_available(port: u16) -> bool {
-    match tokio::net::TcpListener::bind(format!("127.0.0.1:{}", port)).await {
-        Ok(_) => true,
-        Err(_) => false,
-    }
+    tokio::net::TcpListener::bind(format!("127.0.0.1:{}", port)).await.is_ok()
 }
