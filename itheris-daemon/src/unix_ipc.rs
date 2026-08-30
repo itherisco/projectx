@@ -93,6 +93,12 @@ pub struct PluginManager {
     loaded: Vec<Library>,
 }
 
+impl Default for PluginManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl PluginManager {
     pub fn new() -> Self {
         Self { loaded: vec![] }
@@ -129,10 +135,10 @@ impl Sandbox {
         let path = PathBuf::from(script_path);
 
         // Check if path is in protected directories
-        if crate::isolation::is_protected_path(&script_path) {
+        if crate::isolation::is_protected_path(script_path) {
             // Log the path veto event
             crate::isolation::log_path_veto(
-                &script_path,
+                script_path,
                 "Attempted access to protected system directory",
             );
             debug!("Access to protected path denied: {}", script_path);
@@ -179,7 +185,7 @@ impl Sandbox {
                             if start.elapsed() >= Duration::from_secs(30) {
                                 let _ = child.kill();
                                 let _ = child.wait();
-                                return Err(format!("Script execution timed out after 30 seconds"));
+                                return Err("Script execution timed out after 30 seconds".to_string());
                             }
                             std::thread::sleep(Duration::from_millis(100));
                         }
@@ -310,7 +316,7 @@ fn process_command(cmd: ItherisCommand, plugin_mgr: &mut PluginManager) -> Ither
             // Use atomic counter for thread-safe access without unsafe
             static COUNTER: AtomicU32 = AtomicU32::new(0);
             let count = COUNTER.fetch_add(1, Ordering::Relaxed) + 1;
-            if count % 3 == 0 {
+            if count.is_multiple_of(3) {
                 log::info!("🧠 Sending test command to Julia brain");
                 return ItherisResponse::success(
                     r#"{"type":"HIPPOCAMPUS_SYNC","payload":{"test":true}}"#.to_string(),

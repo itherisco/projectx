@@ -441,7 +441,7 @@ impl UserSessionManager {
             };
             user_sessions
                 .get(user_id)
-                .map(|s| s.clone())
+                .cloned()
                 .unwrap_or_default()
         };
 
@@ -511,7 +511,7 @@ impl UserSessionManager {
             };
             user_sessions
                 .get(user_id)
-                .map(|s| s.clone())
+                .cloned()
                 .unwrap_or_default()
         };
 
@@ -625,7 +625,7 @@ impl UserSessionManager {
             };
             user_sessions
                 .get(user_id)
-                .map(|s| s.clone())
+                .cloned()
                 .unwrap_or_default()
         };
 
