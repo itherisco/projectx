@@ -119,3 +119,12 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-03 - Task Orchestrator Queue Pre-allocation (Warden)
+
+### Optimization 1: TaskOrchestrator Pre-allocated Collections
+- **What**: Refactored `TaskOrchestrator::new` in `itheris-daemon/src/task_orchestrator.rs` to initialize `tasks` (`HashMap`) and `pending_queue` (`BinaryHeap`) with pre-allocated capacity (`128`).
+- **Impact**:
+    - Eliminated dynamic heap re-allocations and re-hashing overhead during high-frequency task scheduling loops on edge devices.
+    - Improved priority queue push/pop latency stability.
+    - Cleaned Clippy lints by deriving `Default` on `TaskPriority`.
