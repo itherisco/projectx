@@ -50,7 +50,7 @@ jobs:
         version: '1.10'
 
     - name: Cache Julia
-      uses: julia:actions/cache@v1
+      uses: julia-actions/cache@v2
 
     - name: Julia Dependency Audit & Test
       run: |
