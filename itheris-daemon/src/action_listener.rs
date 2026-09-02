@@ -823,12 +823,7 @@ async fn start_telemetry_stream(config: MqttConfig, mut rx: mpsc::Receiver<Warde
             }
         }
 
-        // Process events to keep connection alive
-        loop {
-            match eventloop.poll().await {
-                Ok(_) => break,
-                Err(_) => break,
-            }
-        }
+        // Process event to keep connection alive
+        let _ = eventloop.poll().await;
     }
 }
