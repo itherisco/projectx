@@ -868,8 +868,12 @@ pub extern "C" fn shm_is_initialized() -> i32 {
 }
 
 /// Send message to kernel (C ABI)
+///
+/// # Safety
+///
+/// `payload` must be a valid pointer to at least `payload_size` readable bytes.
 #[no_mangle]
-pub extern "C" fn shm_send_to_kernel(msg_type: u8, payload: *const u8, payload_size: usize) -> i32 {
+pub unsafe extern "C" fn shm_send_to_kernel(msg_type: u8, payload: *const u8, payload_size: usize) -> i32 {
     // Validate inputs
     if payload.is_null() || payload_size > MAX_PAYLOAD_SIZE {
         return -1;
@@ -911,8 +915,12 @@ pub extern "C" fn shm_recv_from_kernel(
 
 /// Send claw result notification to Julia via shared memory ring buffer
 /// Called after Claw execution completes successfully
+///
+/// # Safety
+///
+/// `result_json` must be a valid, null-terminated C string pointer.
 #[no_mangle]
-pub extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_char) -> i32 {
+pub unsafe extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_char) -> i32 {
     use std::ffi::CStr;
 
     if result_json.is_null() {
