@@ -357,6 +357,32 @@ async fn handle_bridge_connection(stream: tokio::net::UnixStream, state: BridgeP
     let mut line = String::new();
     let mut request_count: u32 = 0;
 
+    // Zero-allocation IPC serialization buffer: pre-allocated once per socket connection to eliminate
+    // dynamic `serde_json::to_string` and `format!` heap allocations on every bridge message tick.
+    let mut response_buf: Vec<u8> = Vec::with_capacity(1024);
+
+    macro_rules! write_bridge_result {
+        ($buf:expr, $writer:expr, $result:expr) => {{
+            $buf.clear();
+            if serde_json::to_writer(&mut *$buf, &$result).is_ok() {
+                $buf.push(b'\n');
+                match timeout(CONNECTION_WRITE_TIMEOUT, $writer.get_mut().write_all($buf)).await {
+                    Ok(Ok(_)) => true,
+                    Ok(Err(e)) => {
+                        log::error!("[BRIDGE] Write error for response: {}", e);
+                        false
+                    }
+                    Err(_) => {
+                        log::error!("[BRIDGE] Write timeout for response");
+                        false
+                    }
+                }
+            } else {
+                false
+            }
+        }};
+    }
+
     loop {
         line.clear();
 
@@ -387,29 +413,8 @@ async fn handle_bridge_connection(stream: tokio::net::UnixStream, state: BridgeP
                         execution_id: Uuid::new_v4().to_string(),
                         timestamp: Utc::now().to_rfc3339(),
                     };
-                    if let Ok(json) = serde_json::to_string(&result) {
-                        let framed = format!("{}\n", json);
-                        match timeout(
-                            CONNECTION_WRITE_TIMEOUT,
-                            reader.get_mut().write_all(framed.as_bytes()),
-                        )
-                        .await
-                        {
-                            Ok(Ok(_)) => {}
-                            Ok(Err(e)) => {
-                                log::error!(
-                                    "[BRIDGE] Write error for oversized payload response: {}",
-                                    e
-                                );
-                                break;
-                            }
-                            Err(_) => {
-                                log::error!(
-                                    "[BRIDGE] Write timeout for oversized payload response"
-                                );
-                                break;
-                            }
-                        }
+                    if !write_bridge_result!(&mut response_buf, reader, result) {
+                        break;
                     }
                     continue;
                 }
@@ -427,14 +432,7 @@ async fn handle_bridge_connection(stream: tokio::net::UnixStream, state: BridgeP
                                 execution_id: Uuid::new_v4().to_string(),
                                 timestamp: Utc::now().to_rfc3339(),
                             };
-                            if let Ok(json) = serde_json::to_string(&result) {
-                                let framed = format!("{}\n", json);
-                                let _ = timeout(
-                                    CONNECTION_WRITE_TIMEOUT,
-                                    reader.get_mut().write_all(framed.as_bytes()),
-                                )
-                                .await;
-                            }
+                            write_bridge_result!(&mut response_buf, reader, result);
                             continue;
                         }
                         a
@@ -447,27 +445,8 @@ async fn handle_bridge_connection(stream: tokio::net::UnixStream, state: BridgeP
                             execution_id: Uuid::new_v4().to_string(),
                             timestamp: Utc::now().to_rfc3339(),
                         };
-                        if let Ok(json) = serde_json::to_string(&result) {
-                            let framed = format!("{}\n", json);
-                            match timeout(
-                                CONNECTION_WRITE_TIMEOUT,
-                                reader.get_mut().write_all(framed.as_bytes()),
-                            )
-                            .await
-                            {
-                                Ok(Ok(_)) => {}
-                                Ok(Err(e)) => {
-                                    log::error!(
-                                        "[BRIDGE] Write error for parse error response: {}",
-                                        e
-                                    );
-                                    break;
-                                }
-                                Err(_) => {
-                                    log::error!("[BRIDGE] Write timeout for parse error response");
-                                    break;
-                                }
-                            }
+                        if !write_bridge_result!(&mut response_buf, reader, result) {
+                            break;
                         }
                         continue;
                     }
@@ -488,24 +467,8 @@ async fn handle_bridge_connection(stream: tokio::net::UnixStream, state: BridgeP
                 });
 
                 // Send response with timeout
-                if let Ok(json) = serde_json::to_string(&result) {
-                    let framed = format!("{}\n", json);
-                    match timeout(
-                        CONNECTION_WRITE_TIMEOUT,
-                        reader.get_mut().write_all(framed.as_bytes()),
-                    )
-                    .await
-                    {
-                        Ok(Ok(_)) => {}
-                        Ok(Err(e)) => {
-                            log::error!("[BRIDGE] Write error after processing: {}", e);
-                            break;
-                        }
-                        Err(_) => {
-                            log::error!("[BRIDGE] Write timeout after processing action");
-                            break;
-                        }
-                    }
+                if !write_bridge_result!(&mut response_buf, reader, result) {
+                    break;
                 }
             }
             Ok(Err(e)) => {
