@@ -225,6 +225,8 @@ mutable struct RuntimeState
     request_buffer::IOBuffer
     prev_state_buffer::Vector{Float32}
     next_state_buffer::Vector{Float32}
+    perception_vector::Vector{Float32}
+    attention_vector::Vector{Float32}
 
     # --- METACOGNITIVE STATE ---
     metacog_state::Kernel.MetacognitiveState
@@ -555,6 +557,8 @@ function _boot_runtime()::RuntimeState
         IOBuffer(),
         zeros(Float32, 10),
         zeros(Float32, 10),
+        zeros(Float32, 12),
+        ones(Float32, 5),
         Kernel.MetacognitiveState(),
         time(),
         nothing,
@@ -1115,21 +1119,25 @@ function run_cognitive_runtime(; sleep_seconds::Float64=2.0)
         
         # 1.5 NEURO-SYMBOLIC INTEGRATION: Extract symbolic assertions from perception
         if rt.neuro_symbolic_system !== nothing
-            # Generate simple logits from perception for neuro-symbolic translation
-            perception_vector = Float32[
-                rt.perception.cpu_load, rt.perception.memory_usage, rt.perception.disk_io,
-                rt.perception.network_latency, rt.perception.overall_severity,
-                rt.perception.threats, Float32(rt.perception.file_count) / 1000.0f0,
-                Float32(rt.perception.process_count) / 200.0f0, rt.perception.energy_level,
-                rt.perception.confidence, rt.perception.system_uptime_hours / 24.0f0,
-                rt.perception.user_activity_level
-            ]
-            
-            attention = Float32[1.0, 1.0, 1.0, 1.0, 1.0]
+            # Zero-allocation in-place perception vector pooling (eliminates dynamic heap allocations)
+            pv = rt.perception_vector
+            pv[1] = rt.perception.cpu_load
+            pv[2] = rt.perception.memory_usage
+            pv[3] = rt.perception.disk_io
+            pv[4] = rt.perception.network_latency
+            pv[5] = rt.perception.overall_severity
+            pv[6] = rt.perception.threats
+            pv[7] = Float32(rt.perception.file_count) / 1000.0f0
+            pv[8] = Float32(rt.perception.process_count) / 200.0f0
+            pv[9] = rt.perception.energy_level
+            pv[10] = rt.perception.confidence
+            pv[11] = rt.perception.system_uptime_hours / 24.0f0
+            pv[12] = rt.perception.user_activity_level
+
             # Call via Main scope - NeuroSymbolicIntegration is loaded after CognitiveRuntime in run.jl
             symbolic_assertions = if isdefined(Main, :NeuroSymbolicIntegration)
                 Main.NeuroSymbolicIntegration.process_neural_output!(rt.neuro_symbolic_system, 
-                    perception_vector, attention)
+                    rt.perception_vector, rt.attention_vector)
             else
                 SymbolicAssertion[]
             end
@@ -1408,21 +1416,25 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
     
 # 1.5 NEURO-SYMBOLIC INTEGRATION: Extract symbolic assertions from perception
     if rt.neuro_symbolic_system !== nothing
-        # Generate simple logits from perception for neuro-symbolic translation
-        perception_vector = Float32[
-            rt.perception.cpu_load, rt.perception.memory_usage, rt.perception.disk_io,
-            rt.perception.network_latency, rt.perception.overall_severity,
-            rt.perception.threats, Float32(rt.perception.file_count) / 1000.0f0,
-            Float32(rt.perception.process_count) / 200.0f0, rt.perception.energy_level,
-            rt.perception.confidence, rt.perception.system_uptime_hours / 24.0f0,
-            rt.perception.user_activity_level
-        ]
-        
-        attention = Float32[1.0, 1.0, 1.0, 1.0, 1.0]
+        # Zero-allocation in-place perception vector pooling (eliminates dynamic heap allocations)
+        pv = rt.perception_vector
+        pv[1] = rt.perception.cpu_load
+        pv[2] = rt.perception.memory_usage
+        pv[3] = rt.perception.disk_io
+        pv[4] = rt.perception.network_latency
+        pv[5] = rt.perception.overall_severity
+        pv[6] = rt.perception.threats
+        pv[7] = Float32(rt.perception.file_count) / 1000.0f0
+        pv[8] = Float32(rt.perception.process_count) / 200.0f0
+        pv[9] = rt.perception.energy_level
+        pv[10] = rt.perception.confidence
+        pv[11] = rt.perception.system_uptime_hours / 24.0f0
+        pv[12] = rt.perception.user_activity_level
+
         # Call via Main scope - NeuroSymbolicIntegration is loaded after CognitiveRuntime in run.jl
         symbolic_assertions = if isdefined(Main, :NeuroSymbolicIntegration)
             Main.NeuroSymbolicIntegration.process_neural_output!(rt.neuro_symbolic_system, 
-                perception_vector, attention)
+                rt.perception_vector, rt.attention_vector)
         else
             Main.NeuroSymbolicIntegration.SymbolicAssertion[]
         end
