@@ -119,3 +119,12 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-09-07 - Warden IPC Streaming Refactor (Zero-Allocation IPC)
+
+### Optimization: Direct Stream Serialization in Warden IPC Server
+- **What**: Refactored `broadcast_memory_pressure`, `trigger_julia_compaction_gc`, and `handle_request` message relay in `itheris-daemon/src/ipc_server.rs` to stream JSON directly into byte buffers via `serde_json::to_writer` and write byte slices to sockets.
+- **Impact**:
+    - Eliminated intermediate `String` heap allocations and `format!` string formatting on every memory pressure broadcast, GC compaction trigger, and user message relay.
+    - Dropped per-event heap allocation churn in the Warden's IPC layer.
+    - Reduced IPC message serialization overhead to sub-millisecond levels.
