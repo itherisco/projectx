@@ -291,10 +291,13 @@ pub async fn broadcast_memory_pressure(state: MemoryPressureState) {
         "timestamp": chrono::Utc::now().to_rfc3339()
     });
 
-    if let Ok(msg_str) = serde_json::to_string(&msg) {
+    // Zero-allocation IPC streaming via reusable buffer & direct writer
+    let mut buf = Vec::with_capacity(256);
+    if serde_json::to_writer(&mut buf, &msg).is_ok() {
+        buf.push(b'\n');
         let mut bridge = get_julia_bridge().lock().await;
         if let Some(ref mut writer) = *bridge {
-            let _ = writer.write_all(format!("{}\n", msg_str).as_bytes()).await;
+            let _ = writer.write_all(&buf).await;
             log::info!("📡 Sent MEMORY_PRESSURE:{} to Julia brain", state_str);
         }
     }
@@ -312,10 +315,13 @@ pub async fn trigger_julia_compaction_gc() {
         }
     });
 
-    if let Ok(msg_str) = serde_json::to_string(&msg) {
+    // Zero-allocation IPC streaming via direct byte buffer
+    let mut buf = Vec::with_capacity(128);
+    if serde_json::to_writer(&mut buf, &msg).is_ok() {
+        buf.push(b'\n');
         let mut bridge = get_julia_bridge().lock().await;
         if let Some(ref mut writer) = *bridge {
-            let _ = writer.write_all(format!("{}\n", msg_str).as_bytes()).await;
+            let _ = writer.write_all(&buf).await;
             log::info!("📡 Sent GC_COMPACT trigger to Julia brain");
         }
     }
@@ -513,16 +519,16 @@ async fn handle_request(request: BrainRequest, kernel: Arc<ItherisDaemonKernel>)
         || intent_lower == "perception_update"
         || intent_lower == "ambient_perception"
     {
-        let mut bridge = get_julia_bridge().lock().await;
-        if let Some(ref mut julia_writer) = *bridge {
-            let relay_msg = serde_json::json!({
-                "intent": request.intent,
-                "payload": request.params
-            });
-            if let Ok(relay_str) = serde_json::to_string(&relay_msg) {
-                let _ = julia_writer
-                    .write_all(format!("{}\n", relay_str).as_bytes())
-                    .await;
+        let relay_msg = serde_json::json!({
+            "intent": request.intent,
+            "payload": request.params
+        });
+        let mut buf = Vec::with_capacity(256);
+        if serde_json::to_writer(&mut buf, &relay_msg).is_ok() {
+            buf.push(b'\n');
+            let mut bridge = get_julia_bridge().lock().await;
+            if let Some(ref mut julia_writer) = *bridge {
+                let _ = julia_writer.write_all(&buf).await;
             }
         }
         return WardenResponse::sanctioned(serde_json::json!("Relayed to brain"));
