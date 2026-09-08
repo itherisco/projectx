@@ -291,10 +291,12 @@ pub async fn broadcast_memory_pressure(state: MemoryPressureState) {
         "timestamp": chrono::Utc::now().to_rfc3339()
     });
 
-    if let Ok(msg_str) = serde_json::to_string(&msg) {
+    let mut buf = Vec::with_capacity(256);
+    if serde_json::to_writer(&mut buf, &msg).is_ok() {
+        buf.push(b'\n');
         let mut bridge = get_julia_bridge().lock().await;
         if let Some(ref mut writer) = *bridge {
-            let _ = writer.write_all(format!("{}\n", msg_str).as_bytes()).await;
+            let _ = writer.write_all(&buf).await;
             log::info!("📡 Sent MEMORY_PRESSURE:{} to Julia brain", state_str);
         }
     }
@@ -312,10 +314,12 @@ pub async fn trigger_julia_compaction_gc() {
         }
     });
 
-    if let Ok(msg_str) = serde_json::to_string(&msg) {
+    let mut buf = Vec::with_capacity(256);
+    if serde_json::to_writer(&mut buf, &msg).is_ok() {
+        buf.push(b'\n');
         let mut bridge = get_julia_bridge().lock().await;
         if let Some(ref mut writer) = *bridge {
-            let _ = writer.write_all(format!("{}\n", msg_str).as_bytes()).await;
+            let _ = writer.write_all(&buf).await;
             log::info!("📡 Sent GC_COMPACT trigger to Julia brain");
         }
     }
@@ -519,10 +523,10 @@ async fn handle_request(request: BrainRequest, kernel: Arc<ItherisDaemonKernel>)
                 "intent": request.intent,
                 "payload": request.params
             });
-            if let Ok(relay_str) = serde_json::to_string(&relay_msg) {
-                let _ = julia_writer
-                    .write_all(format!("{}\n", relay_str).as_bytes())
-                    .await;
+            let mut relay_buf = Vec::with_capacity(256);
+            if serde_json::to_writer(&mut relay_buf, &relay_msg).is_ok() {
+                relay_buf.push(b'\n');
+                let _ = julia_writer.write_all(&relay_buf).await;
             }
         }
         return WardenResponse::sanctioned(serde_json::json!("Relayed to brain"));
@@ -631,6 +635,7 @@ async fn handle_connection(stream: UnixStream, kernel: Arc<ItherisDaemonKernel>,
 
     let mut reader = BufReader::new(reader);
     let mut line = String::new();
+    let mut response_buf = Vec::<u8>::with_capacity(512);
 
     enum ConnectionEnd {
         Normal(tokio::io::WriteHalf<UnixStream>),
@@ -674,11 +679,12 @@ async fn handle_connection(stream: UnixStream, kernel: Arc<ItherisDaemonKernel>,
                                             // Handle the first request (typically heartbeat) before persistent loop
                                             let start = Instant::now();
                                             let response = handle_request(request, kernel.clone()).await;
-                                            if let Ok(mut resp_vec) = serde_json::to_vec(&response) {
-                                                resp_vec.push(b'\n');
+                                            response_buf.clear();
+                                            if serde_json::to_writer(&mut response_buf, &response).is_ok() {
+                                                response_buf.push(b'\n');
                                                 let mut bridge_lock = get_julia_bridge().lock().await;
                                                 if let Some(ref mut julia_writer) = *bridge_lock {
-                                                    let _ = julia_writer.write_all(&resp_vec).await;
+                                                    let _ = julia_writer.write_all(&response_buf).await;
                                                 }
                                             }
                                             let elapsed = start.elapsed();
@@ -700,24 +706,26 @@ async fn handle_connection(stream: UnixStream, kernel: Arc<ItherisDaemonKernel>,
                                                         TOTAL_REQUESTS.fetch_add(1, Ordering::Relaxed);
                                                         let start = Instant::now();
                                                         let response = handle_request(request, kernel.clone()).await;
-                                                        if let Ok(mut resp_vec) = serde_json::to_vec(&response) {
-                                                            resp_vec.push(b'\n');
+                                                        response_buf.clear();
+                                                        if serde_json::to_writer(&mut response_buf, &response).is_ok() {
+                                                            response_buf.push(b'\n');
                                                             // Write via bridge to the julia_brain connection
                                                             let mut bridge_lock = get_julia_bridge().lock().await;
                                                             if let Some(ref mut julia_writer) = *bridge_lock {
-                                                                let _ = julia_writer.write_all(&resp_vec).await;
+                                                                let _ = julia_writer.write_all(&response_buf).await;
                                                             }
                                                         }
-let elapsed = start.elapsed();
-                                                         log::info!("IPC latency: {}ms", elapsed.as_millis());
+                                                        let elapsed = start.elapsed();
+                                                        log::info!("IPC latency: {}ms", elapsed.as_millis());
                                                      } else {
                                                          log::error!("Malformed JSON message received from julia_brain: {}. Expected BrainRequest format with 'intent' and 'target' fields.", trimmed);
                                                          let error_response = WardenResponse::error("Malformed JSON message - expected BrainRequest format");
-                                                         if let Ok(mut resp_vec) = serde_json::to_vec(&error_response) {
-                                                             resp_vec.push(b'\n');
+                                                         response_buf.clear();
+                                                         if serde_json::to_writer(&mut response_buf, &error_response).is_ok() {
+                                                             response_buf.push(b'\n');
                                                              let mut bridge_lock = get_julia_bridge().lock().await;
                                                              if let Some(ref mut julia_writer) = *bridge_lock {
-                                                                 let _ = julia_writer.write_all(&resp_vec).await;
+                                                                 let _ = julia_writer.write_all(&response_buf).await;
                                                              }
                                                          }
                                                      }
@@ -734,22 +742,24 @@ let elapsed = start.elapsed();
                                             drop(bridge);
                                             let start = Instant::now();
                                             let response = handle_request(request, kernel.clone()).await;
-                                            if let Ok(mut resp_vec) = serde_json::to_vec(&response) {
-                                                resp_vec.push(b'\n');
+                                            response_buf.clear();
+                                            if serde_json::to_writer(&mut response_buf, &response).is_ok() {
+                                                response_buf.push(b'\n');
                                                 if let ConnectionEnd::Normal(ref mut w) = connection_end {
-                                                    let _ = w.write_all(&resp_vec).await;
+                                                    let _ = w.write_all(&response_buf).await;
                                                 }
                                             }
-        let elapsed = start.elapsed();
-                                             log::info!("IPC latency: {}ms", elapsed.as_millis());
+                                            let elapsed = start.elapsed();
+                                            log::info!("IPC latency: {}ms", elapsed.as_millis());
                                         }
                                     } else {
                                         let start = Instant::now();
                                         let response = handle_request(request, kernel.clone()).await;
-                                        if let Ok(mut resp_vec) = serde_json::to_vec(&response) {
-                                            resp_vec.push(b'\n');
+                                        response_buf.clear();
+                                        if serde_json::to_writer(&mut response_buf, &response).is_ok() {
+                                            response_buf.push(b'\n');
                                             if let ConnectionEnd::Normal(ref mut w) = connection_end {
-                                                if w.write_all(&resp_vec).await.is_err() {
+                                                if w.write_all(&response_buf).await.is_err() {
                                                     break;
                                                 }
                                             }
@@ -765,10 +775,11 @@ let elapsed = start.elapsed();
                                     // Provide helpful diagnostic for protocol format errors
                                     log::error!("Malformed JSON message received: {}. Expected BrainRequest format with 'intent' and 'target' fields.", trimmed);
                                     let error_response = WardenResponse::error("Malformed JSON message - expected BrainRequest format with intent/target fields");
-                                    if let Ok(mut resp_vec) = serde_json::to_vec(&error_response) {
-                                        resp_vec.push(b'\n');
+                                    response_buf.clear();
+                                    if serde_json::to_writer(&mut response_buf, &error_response).is_ok() {
+                                        response_buf.push(b'\n');
                                         if let ConnectionEnd::Normal(ref mut w) = connection_end {
-                                            let _ = w.write_all(&resp_vec).await;
+                                            let _ = w.write_all(&response_buf).await;
                                         }
                                     }
                                 }
