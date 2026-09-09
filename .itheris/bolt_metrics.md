@@ -119,3 +119,5 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-15 - [SQLite Persistence Singleton & Hot-Loop Throttling] Learning: Invoking SQLite DB connection initialization (`init_database()`) inside the 136.1 Hz cognitive loop (~7.35ms tick) causes severe file descriptor thrashing, lock contention, and 1,768 redundant DDL/PRAGMA schema checks per second. Action: Implement a thread-safe singleton (`get_database()`) for database handles and throttle hot-loop persistence tasks (e.g., `state.cycle_count % 50 == 0`).

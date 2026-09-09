@@ -78,8 +78,27 @@ mutable struct ActionRecord
 end
 
 # ============================================================================
-# DATABASE INITIALIZATION - WARDEN-ENFORCED UNIFIED SCHEMA
+# DATABASE INITIALIZATION & SINGLETON - WARDEN-ENFORCED UNIFIED SCHEMA
 # ============================================================================
+
+const _DB_SINGLETON = Ref{Union{SQLite.DB, Nothing}}(nothing)
+const _DB_SINGLETON_LOCK = Base.Threads.ReentrantLock()
+
+"""
+    get_database(db_path::String=DEFAULT_DB_PATH) -> SQLite.DB
+
+Retrieve or lazily initialize the singleton SQLite database instance.
+Reuses open file handle and avoids re-executing PRAGMAs and DDL schema/index statements
+on every database write in hot cognitive loops.
+"""
+function get_database(db_path::String=DEFAULT_DB_PATH)::SQLite.DB
+    lock(_DB_SINGLETON_LOCK) do
+        if _DB_SINGLETON[] === nothing
+            _DB_SINGLETON[] = init_database(db_path)
+        end
+        return _DB_SINGLETON[]
+    end
+end
 
 function init_database(db_path::String=DEFAULT_DB_PATH)
     dir = dirname(db_path)
@@ -350,6 +369,7 @@ end
 
 export 
     init_database,
+    get_database,
     GoalState,
     ExperienceEntry,
     ActionRecord,

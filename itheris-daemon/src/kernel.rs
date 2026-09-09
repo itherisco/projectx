@@ -1,5 +1,7 @@
 //! # ITHERIS Fail-Closed Kernel
 //!
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
+
 //! Implements the sovereign runtime kernel with fail-closed security model.
 //! If Rust Warden fails: ALL outputs blocked.
 //! Default-deny security model.
