@@ -3,6 +3,8 @@
 //! This module implements a high-performance shared memory ring buffer
 //! for communication between the Rust kernel and Julia brain.
 //!
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
+
 //! Requirements:
 //! - Latency < 1 ms
 //! - Shared memory region: /dev/shm/itheris_ipc
