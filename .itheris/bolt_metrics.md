@@ -119,3 +119,5 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-15 - [FFI Pointer Safety & Zero-Allocation Ring Buffer Notification] Learning: Implicit raw pointer dereferences in FFI functions trigger compiler/clippy warnings and pose safety risks. Action: Mark FFI functions handling C raw pointers as `unsafe extern "C"`, document safety requirements in `# Safety` contracts, and ensure zero-allocation shared memory ring buffer notifications on hot IPC paths.
