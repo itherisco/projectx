@@ -178,7 +178,7 @@ function emit(action_type::String, message::String; speak::Bool=false, flow_toke
                  reasoning = get(proposal_data, "reasoning", "")
                  
                  SqliteJournal.write_action(
-                     SqliteJournal.init_database(),
+                     SqliteJournal.get_database(),
                      string(capability_id),
                      Dict(
                          "confidence" => confidence,
@@ -196,7 +196,7 @@ function emit(action_type::String, message::String; speak::Bool=false, flow_toke
                  
                  # Also persist as an experience for learning
                  SqliteJournal.write_experience(
-                     SqliteJournal.init_database(),
+                     SqliteJournal.get_database(),
                      "action_proposal_experience",
                      Dict(
                          "capability_id" => capability_id,
@@ -213,7 +213,7 @@ function emit(action_type::String, message::String; speak::Bool=false, flow_toke
              else
                  # Direct action emission
                  SqliteJournal.write_action(
-                     SqliteJournal.init_database(),
+                     SqliteJournal.get_database(),
                      action_type,
                      Dict(),  # No specific parameters for direct actions
                      Dict(
@@ -227,7 +227,7 @@ function emit(action_type::String, message::String; speak::Bool=false, flow_toke
                  
                  # Also persist as an experience for learning
                  SqliteJournal.write_experience(
-                     SqliteJournal.init_database(),
+                     SqliteJournal.get_database(),
                      "direct_action_experience",
                      Dict(
                          "action_type" => action_type,

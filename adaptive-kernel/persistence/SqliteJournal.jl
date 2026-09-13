@@ -81,6 +81,21 @@ end
 # DATABASE INITIALIZATION - WARDEN-ENFORCED UNIFIED SCHEMA
 # ============================================================================
 
+const DB_HANDLE = Ref{Union{SQLite.DB, Nothing}}(nothing)
+
+"""
+    get_database(db_path::String=DEFAULT_DB_PATH)::SQLite.DB
+
+Returns a cached singleton database handle to prevent opening/closing connection
+and re-running DDL index/table creation SQL on hot cognitive loop ticks.
+"""
+function get_database(db_path::String=DEFAULT_DB_PATH)::SQLite.DB
+    if DB_HANDLE[] === nothing
+        DB_HANDLE[] = init_database(db_path)
+    end
+    return DB_HANDLE[]
+end
+
 function init_database(db_path::String=DEFAULT_DB_PATH)
     dir = dirname(db_path)
     if !isdir(dir)
@@ -350,6 +365,7 @@ end
 
 export 
     init_database,
+    get_database,
     GoalState,
     ExperienceEntry,
     ActionRecord,
