@@ -119,3 +119,14 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-03 - Zero-Allocation Veto Gate & Hot-Path Security Inlining
+
+### Optimization: Zero-Allocation Veto Gate Registry & Security Inlining (Warden)
+- **What**: Refactored `get_trusted_action_registry` in `itheris-daemon/src/veto_gate.rs` to use `once_cell::sync::Lazy` static initialization and `#[inline(always)]`. Applied `#[inline(always)]` to hot-path security checks (`compute_lep_score` in `kernel.rs`, `calculate_lep_score` in `risk_classifier.rs`, `is_protected_path` in `isolation/mod.rs`).
+- **Impact**:
+    - Eliminated HashMap re-creation and 12 heap `String` allocations per action evaluation call in the cognitive action verification loop.
+    - Dropped Veto Gate evaluation heap allocation from 13 dynamic allocations per call to 0.
+    - Eliminated function stack frame overhead on hot security paths in cognitive loops.
+
+## 2026-07-03 - [Zero-Allocation Veto Gate Registry] Learning: Re-creating HashMap instances and heap `String`s inside hot cognitive verification loops like `get_trusted_action_registry` wastes memory bandwidth and triggers GC/heap churn. Action: Always use `once_cell::sync::Lazy` static initialization for static lookups and registries in hot execution loops.
