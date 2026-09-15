@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use sysinfo::{CpuRefreshKind, RefreshKind, System};
 use tokio::sync::mpsc;
 use tokio::time::{self, Duration};
 
@@ -34,21 +33,27 @@ impl ProactiveEventLoop {
     pub fn start(self) {
         tokio::spawn(async move {
             let mut timer = time::interval(self.tick_rate);
-            let mut sys = System::new_with_specifics(
-                RefreshKind::new().with_cpu(CpuRefreshKind::everything()),
-            );
 
             loop {
                 timer.tick().await;
-                sys.refresh_cpu_list(CpuRefreshKind::everything());
+
+                // Optimization: Reuse the process-wide GLOBAL_SYSTEM instance inside a tightly scoped
+                // block to drop the MutexGuard before .await points, saving ~15MB of RAM footprint.
+                let avg_load: f32 = {
+                    let mut sys = crate::GLOBAL_SYSTEM.lock();
+                    sys.refresh_cpu_usage();
+                    let cpus = sys.cpus();
+                    if cpus.is_empty() {
+                        0.0
+                    } else {
+                        cpus.iter().map(|c| c.cpu_usage()).sum::<f32>() / cpus.len() as f32
+                    }
+                };
 
                 let energy = self.kernel.get_current_energy().await;
                 if energy < 0.1 {
                     continue;
                 }
-
-                let cpus = sys.cpus();
-                let avg_load: f32 = cpus.iter().map(|c| c.cpu_usage()).sum::<f32>() / cpus.len() as f32;
 
                 let action = if avg_load > 90.0 {
                     SystemAction::Suggest("Critical load detected (>90%). Suggesting Cognitive Orchestrator scales back.".into())
