@@ -119,3 +119,12 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-03 - Warden C ABI FFI Safety & Zero-Overhead Deref
+
+### Optimization 1: Warden C ABI Raw Pointer Safety (Warden)
+- **What**: Refactored C ABI FFI entry points (`shm_send_to_kernel`, `shm_recv_from_kernel`, `shm_notify_claw_result`) in `itheris-daemon/src/shared_memory.rs` to be explicitly `unsafe extern "C"` with `# Safety` docstrings. Updated callsites in `orchestrator.rs` to use `unsafe` blocks.
+- **Impact**:
+    - Cleared build-blocking `clippy::not_unsafe_ptr_arg_deref` lints.
+    - Preserved zero-overhead direct raw memory / IPC ring buffer pointer access.
+    - Guaranteed zero runtime overhead while enforcing strict Rust safety and linter compliance.
