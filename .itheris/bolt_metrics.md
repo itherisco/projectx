@@ -119,3 +119,12 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-03 - Zero-Allocation Neuro-Symbolic Perception Pooling
+
+### Optimization: Pre-allocated Perception & Attention Vectors (Cortex)
+- **What**: Refactored `RuntimeState` in `adaptive-kernel/src/CognitiveRuntime.jl` to pre-allocate `perception_vector::Vector{Float32}` (length 12) and `attention_vector::Vector{Float32}` (length 5). Replaced dynamic `Float32[...]` literal instantiations in `run_cognitive_runtime` and `run_single_cycle!` with in-place index assignments.
+- **Impact**:
+    - Eliminated ephemeral vector allocations per cognitive tick in the neuro-symbolic translation path.
+    - Reduced GC churn during sustained 136Hz cognitive loops on constrained edge hardware.
+    - Maintained zero-trust security boundaries and fail-closed state invariants.
