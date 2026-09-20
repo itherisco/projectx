@@ -482,11 +482,11 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                                 {
                                     // Handle JSON-RPC tools/call
                                     let response = handle_jsonrpc_tools_call(&jsonrpc_req);
-                                    let response_json = match serde_json::to_string(&response) {
-                                        Ok(json) => json,
-                                        Err(e) => format!("{{\"error\":\"{}\"}}", e),
+                                    let response_bytes = match serde_json::to_vec(&response) {
+                                        Ok(bytes) => bytes,
+                                        Err(e) => format!("{{\"error\":\"{}\"}}", e).into_bytes(),
                                     };
-                                    if let Err(e) = writer.write_all(response_json.as_bytes()).await
+                                    if let Err(e) = writer.write_all(&response_bytes).await
                                     {
                                         log::error!("[JSON-RPC] Failed to write response: {}", e);
                                     }
@@ -746,10 +746,16 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
                                 })
                             };
 
-                            // Write response to client
-                            if let Err(e) = writer.write_all(response.to_string().as_bytes()).await
-                            {
-                                log::error!("[ACTION] Failed to write response: {}", e);
+                            // Write response to client - zero-allocation JSON byte serialization
+                            match serde_json::to_vec(&response) {
+                                Ok(response_bytes) => {
+                                    if let Err(e) = writer.write_all(&response_bytes).await {
+                                        log::error!("[ACTION] Failed to write response: {}", e);
+                                    }
+                                }
+                                Err(e) => {
+                                    log::error!("[ACTION] Response serialization failed: {}", e);
+                                }
                             }
                         }
                         line.clear();
@@ -781,6 +787,27 @@ async fn start_telemetry_stream(config: MqttConfig, mut rx: mpsc::Receiver<Warde
         broker_port
     );
 
+    // Reuse a single persistent MQTT client & connection across all telemetry events
+    let mut mqtt_options = rumqttc::MqttOptions::new(&client_id, &broker_host, broker_port);
+
+    if let (Some(username), Some(password)) = (&config.username, &config.password) {
+        mqtt_options.set_credentials(username, password);
+    }
+
+    let (client, mut eventloop) = rumqttc::AsyncClient::new(mqtt_options, 100);
+
+    // Drive the MQTT EventLoop in a dedicated background task
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = eventloop.poll().await {
+                log::debug!("[MQTT] EventLoop poll error: {}", e);
+                tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
+            }
+        }
+    });
+
+    let topic = "itheris/warden/decisions";
+
     while let Some(decision) = rx.recv().await {
         // Build telemetry payload
         let payload = serde_json::json!({
@@ -791,23 +818,20 @@ async fn start_telemetry_stream(config: MqttConfig, mut rx: mpsc::Receiver<Warde
             "target": decision.target,
         });
 
-        // Connect and publish (each iteration for simplicity - in production, keep connection alive)
-        let mut mqtt_options = rumqttc::MqttOptions::new(&client_id, &broker_host, broker_port);
+        let payload_bytes = match serde_json::to_vec(&payload) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                log::error!("[MQTT] Serialization error: {}", e);
+                continue;
+            }
+        };
 
-        if let (Some(username), Some(password)) = (&config.username, &config.password) {
-            mqtt_options.set_credentials(username, password);
-        }
-
-        let (client, mut eventloop) = rumqttc::AsyncClient::new(mqtt_options, 100);
-
-        // Publish to telemetry topic
-        let topic = "itheris/warden/decisions";
         match client
             .publish(
                 topic,
                 rumqttc::QoS::AtLeastOnce,
                 false,
-                payload.to_string().into_bytes(),
+                payload_bytes,
             )
             .await
         {
@@ -820,14 +844,6 @@ async fn start_telemetry_stream(config: MqttConfig, mut rx: mpsc::Receiver<Warde
             }
             Err(e) => {
                 log::error!("[MQTT] 📭 Telemetry drop: {}", e);
-            }
-        }
-
-        // Process events to keep connection alive
-        loop {
-            match eventloop.poll().await {
-                Ok(_) => break,
-                Err(_) => break,
             }
         }
     }
