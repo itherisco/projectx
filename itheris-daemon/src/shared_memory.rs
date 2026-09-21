@@ -912,7 +912,7 @@ pub extern "C" fn shm_recv_from_kernel(
 /// Send claw result notification to Julia via shared memory ring buffer
 /// Called after Claw execution completes successfully
 #[no_mangle]
-pub extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_char) -> i32 {
+pub unsafe extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_char) -> i32 {
     use std::ffi::CStr;
 
     if result_json.is_null() {
