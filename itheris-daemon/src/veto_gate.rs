@@ -10,6 +10,7 @@
 //! - **Payload Isolation**: All HTTP/MQTT payloads are hardcoded in Rust
 //! - **Fail-Closed**: Unknown action IDs are automatically blocked
 
+use once_cell::sync::Lazy;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -35,9 +36,7 @@ pub struct ActionResult {
     pub message: String,
 }
 
-/// The Veto Gate: Maps Julia's cognitive output integers to strictly trusted physical actions.
-/// Any action ID not in this registry is blocked by default.
-pub fn get_trusted_action_registry() -> HashMap<i32, DeviceEndpoint> {
+static TRUSTED_ACTION_REGISTRY: Lazy<HashMap<i32, DeviceEndpoint>> = Lazy::new(|| {
     let mut registry: HashMap<i32, DeviceEndpoint> = HashMap::new();
 
     // ACTION ID 1: Idle/Wait (baseline fallback)
@@ -72,6 +71,14 @@ pub fn get_trusted_action_registry() -> HashMap<i32, DeviceEndpoint> {
     });
 
     registry
+});
+
+/// The Veto Gate: Returns a reference to the statically initialized trusted physical action registry.
+/// Uses Lazy static initialization and inline optimization to eliminate repeated HashMap instantiation
+/// and 12 heap String allocations per action evaluation call in the hot cognitive loop.
+#[inline(always)]
+pub fn get_trusted_action_registry() -> &'static HashMap<i32, DeviceEndpoint> {
+    &TRUSTED_ACTION_REGISTRY
 }
 
 /// Evaluate action through the Veto Gate
