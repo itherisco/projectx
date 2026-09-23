@@ -119,3 +119,14 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-03 - Zero-Allocation Veto Gate Registry
+
+### Optimization 1: Zero-Allocation Veto Gate Registry (Warden)
+- **What**: Refactored `get_trusted_action_registry` in `itheris-daemon/src/veto_gate.rs` to use `once_cell::sync::Lazy` static initialization and `#[inline(always)]`.
+- **Impact**:
+    - Eliminated dynamic `HashMap` instantiation and 12 heap `String` allocations on every physical device action evaluation in the hot cognitive loop.
+    - Zeroed memory churn for trusted physical device action verification.
+    - Preserved strict fail-closed zero-trust security boundaries.
+
+## 2026-07-03 - [Zero-Allocation Veto Gate Registry] Learning: Re-creating HashMap lookup tables and heap Strings on hot-path verification functions allocates memory on every evaluation. Action: Always wrap immutable lookup registries in `once_cell::sync::Lazy` with `#[inline(always)]`.
