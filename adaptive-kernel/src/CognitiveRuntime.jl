@@ -605,8 +605,8 @@ function evaluate_situation(state::RuntimeState, context_prompt::String)::String
         @error "[REASONING] SuperNanoEngine check failed" error=string(e)
     end
     
-    # Force Julia's Garbage Collector to run before heavy math to protect your RAM
-    GC.gc()
+    # Fast reasoning path: avoid full GC sweep per query to prevent latency jitter;
+    # reliance on stratified 50-cycle metabolic compaction in the main loop.
     
     try
         response = LocalLLMBridge.query(context_prompt; max_tokens=256, temperature=0.7f0)
@@ -1265,8 +1265,7 @@ action_payload = JSON3.read(m.match)
             action_payload
         end
 
-        # 5. IMMEDIATE GC: Free transient logit arrays before next cycle
-        GC.gc(true)
+        # Fast inner-loop path: defer full GC to stratified metabolic cleanup (every 50 cycles)
 
         # 🛡️ Type-safety guard: Ensure action_payload is a Dict before indexing
         if !(action_payload isa Dict{String, Any} || action_payload isa JSON3.Object)
@@ -1565,8 +1564,7 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
             action_payload
         end
 
-        # 6. IMMEDIATE GC: Free transient logit arrays before next cycle
-        GC.gc(true)
+        # Fast inner-loop path: defer full GC to stratified metabolic cleanup (every 50 cycles)
 
         # 🛡️ Type-safety guard: Ensure action_payload is a Dict before indexing
         if !(action_payload isa Dict{String, Any} || action_payload isa JSON3.Object)
