@@ -119,3 +119,20 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-03 - Zero-Allocation NanoLLM IPC & Pre-allocated Task Orchestration
+
+### Optimization 1: Zero-Allocation NanoLLM IPC (Warden)
+- **What**: Refactored `NanoLLMClient` in `itheris-daemon/src/nano_llm_client.rs` to batch header and token ID serialization into a single socket `write_all` call (reducing socket write syscalls from N+1 to 1 per token inference step) and added persistent reusable buffers (`write_buf`, `byte_buf`, `logits_buf`).
+- **Impact**:
+    - Dropped socket write syscalls from N+1 down to 1 per token evaluation step during autoregressive decoding.
+    - Completely eliminated dynamic `Vec` heap allocations on every inference step.
+    - Reduced latency and heap churn on edge hardware.
+
+### Optimization 2: Pre-allocated Task Orchestrator & Clippy Hardening (Warden)
+- **What**: Pre-allocated capacities (`128`) for `tasks` (`HashMap`) and `pending_queue` (`BinaryHeap`) in `TaskOrchestrator::new`. Hardened FFI safety annotations with `unsafe` and `# Safety` doc comments across `shared_memory.rs` and `orchestrator.rs`.
+- **Impact**:
+    - Eliminated dynamic vector re-allocations and re-hashing during hot task submission bursts.
+    - Cleaned up Clippy lints and ensured strict soundness contracts across C-ABI memory boundaries.
+
+## 2026-07-03 - [Zero-Allocation NanoLLM IPC] Learning: Unbatched socket writes during token inference emit N+1 write syscalls per token step and dynamic `Vec` allocations flood the heap. Action: Always batch header + payload into pre-allocated client buffers for single-syscall IPC write operations.
