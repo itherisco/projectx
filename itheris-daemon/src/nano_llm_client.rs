@@ -24,6 +24,12 @@ pub struct NanoLLMClient {
     stream: UnixStream,
     #[allow(dead_code)]
     vocab_size: usize,
+    /// Reusable serialization buffer to batch header + token IDs into 1 write syscall
+    write_buf: Vec<u8>,
+    /// Reusable byte buffer for reading raw logit bytes
+    byte_buf: Vec<u8>,
+    /// Reusable float buffer for decoded logits
+    logits_buf: Vec<f32>,
 }
 
 impl NanoLLMClient {
@@ -39,6 +45,9 @@ impl NanoLLMClient {
         Ok(Self {
             stream,
             vocab_size: VOCAB_SIZE,
+            write_buf: Vec::with_capacity(1024),
+            byte_buf: Vec::with_capacity(VOCAB_SIZE * 4),
+            logits_buf: Vec::with_capacity(VOCAB_SIZE),
         })
     }
 
@@ -49,31 +58,40 @@ impl NanoLLMClient {
     }
 
     /// Send token IDs, receive logits for the next token position.
-    pub fn infer(&mut self, token_ids: &[i32]) -> Result<Vec<f32>, NanoLLMError> {
-        // Send header: seq_len as u32 LE
+    /// METABOLIC OPTIMIZATION: Batches header and token IDs into a single write call
+    /// (reducing syscalls from N+1 to 1) and reuses internal byte/float buffers to eliminate
+    /// dynamic heap allocations on every autoregressive inference step.
+    pub fn infer(&mut self, token_ids: &[i32]) -> Result<&[f32], NanoLLMError> {
         let seq_len = token_ids.len() as u32;
-        self.stream.write_all(&seq_len.to_le_bytes())?;
 
-        // Send token IDs as i32 LE
+        // Batch header (4 bytes) + token IDs (seq_len * 4 bytes) into a single write buffer
+        self.write_buf.clear();
+        self.write_buf.reserve(4 + token_ids.len() * 4);
+        self.write_buf.extend_from_slice(&seq_len.to_le_bytes());
         for &id in token_ids {
-            self.stream.write_all(&id.to_le_bytes())?;
+            self.write_buf.extend_from_slice(&id.to_le_bytes());
         }
 
-        // Receive vocab_size
+        // Single write syscall across Unix socket
+        self.stream.write_all(&self.write_buf)?;
+
+        // Receive vocab_size (4 bytes)
         let mut hdr = [0u8; 4];
         self.stream.read_exact(&mut hdr)?;
         let vocab_size = u32::from_le_bytes(hdr) as usize;
 
-        // Receive logits
-        let mut logit_bytes = vec![0u8; vocab_size * 4];
-        self.stream.read_exact(&mut logit_bytes)?;
+        // Re-use pre-allocated byte buffer
+        let needed_bytes = vocab_size * 4;
+        self.byte_buf.resize(needed_bytes, 0);
+        self.stream.read_exact(&mut self.byte_buf)?;
 
-        let logits: Vec<f32> = logit_bytes
-            .chunks_exact(4)
-            .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
-            .collect();
+        // Re-use pre-allocated float buffer
+        self.logits_buf.resize(vocab_size, 0.0);
+        for (i, chunk) in self.byte_buf.chunks_exact(4).enumerate() {
+            self.logits_buf[i] = f32::from_le_bytes(chunk.try_into().unwrap());
+        }
 
-        Ok(logits)
+        Ok(&self.logits_buf)
     }
 
     /// Greedy argmax sampling
