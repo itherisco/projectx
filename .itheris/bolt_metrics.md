@@ -119,3 +119,18 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-03 - Zero-Allocation Veto Gate Registry & Bounded Classification History
+
+### Optimization 1: Zero-Allocation Veto Gate Registry (Warden)
+- **What**: Refactored `get_trusted_action_registry` in `itheris-daemon/src/veto_gate.rs` to use `once_cell::sync::Lazy` static initialization and `#[inline(always)]`.
+- **Impact**:
+    - Replaced dynamic `HashMap` creation and 12 heap `String` allocations per physical action evaluation call with zero allocations via static reference (`&'static HashMap`).
+    - Eliminated function call stack frame overhead in the hot cognitive action verification loop.
+
+### Optimization 2: Bounded Risk Classification History (Warden)
+- **What**: Enforced a strict FIFO capacity bound (max 1000 items) on `self.history` in `RiskClassifier::classify` in `itheris-daemon/src/risk_classifier.rs`.
+- **Impact**:
+    - Prevented unbounded vector growth and heap memory leaks in the global `RISK_CLASSIFIER` singleton during prolonged edge deployment across millions of cognitive cycles.
+
+## 2026-07-03 - [Zero-Allocation Veto Gate Registry] Learning: Re-instantiating registries or growing history vectors inside hot cognitive loop paths causes hidden heap allocation churn and linear memory leaks on edge hardware. Action: Always use static `Lazy` singletons for immutable lookup registries and enforce strict FIFO bounds on state/history vectors.
