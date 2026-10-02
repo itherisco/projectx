@@ -393,6 +393,10 @@ impl RiskClassifier {
             risk_factors,
         };
 
+        // Enforce FIFO capacity bound on history (max 1000) to prevent unbounded heap growth
+        if self.history.len() >= 1000 {
+            self.history.remove(0);
+        }
         // Store in history
         self.history.push(classification.clone());
 
