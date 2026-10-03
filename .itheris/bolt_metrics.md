@@ -119,3 +119,5 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-03 - [Zero-Allocation Veto Gate Registry] Learning: Re-creating HashMap instances and heap `String`s inside hot cognitive verification loops wastes CPU cycles and induces heap fragmentation. Action: Wrap static registries in `once_cell::sync::Lazy` with `#[inline(always)]` to ensure zero-allocation reference returns during hot-path action evaluation.
