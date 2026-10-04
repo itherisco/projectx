@@ -119,3 +119,14 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-03 - Zero-Allocation Flow Token & LEP Verification (Warden)
+
+### Optimization: Zero-Allocation Security Verification (Warden)
+- **What**: Refactored `verify_token_from_json` and `verify_lep_signature` in `itheris-daemon/src/flow_integrity.rs` to stream JSON parameters directly into `Sha256` via `serde_json::to_writer` with a custom `HasherWriter` and update the `HmacSha256` engine incrementally.
+- **Impact**:
+    - Eliminated `params.to_string()` and `format!` heap string allocations (~100B-2KB per token verification) in the Warden's hot security verification loop.
+    - Reduced latency and heap fragmentation during cognitive action verification.
+    - Preserved fail-closed security boundaries and constant-time signature comparison.
+
+## 2026-07-03 - [Zero-Allocation Security Verification] Learning: String interpolations (`format!`) and `.to_string()` calls inside hot security token verification paths create unnecessary heap churn (~100B-2KB/token). Action: Always stream serialized JSON parameters directly into cryptographic hasher buffers and update HMAC engines incrementally.

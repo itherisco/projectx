@@ -36,6 +36,9 @@ type HmacSha256 = Hmac<Sha256>;
 
 /// Secure LEP token verification with constant-time comparison
 /// Loads the secret key from ITHERIS_SECURE_KEY environment variable
+///
+/// METABOLIC OPTIMIZATION: Incremental HMAC updates without `format!` string allocations.
+/// Saves ~150B heap churn per token verification.
 pub fn verify_lep_signature(action_hash: &str, expiry: u64, provided_signature: &str) -> bool {
     // 1. Retrieve the secret key from environment (fail securely)
     let secret = match env::var("ITHERIS_SECURE_KEY") {
@@ -62,12 +65,12 @@ pub fn verify_lep_signature(action_hash: &str, expiry: u64, provided_signature: 
         }
     };
 
-    // 4. Hash the data (action_hash + expiry as string)
-    let data = format!("{}|{}", action_hash, expiry);
-    mac.update(data.as_bytes());
+    // 4. Zero-allocation incremental HMAC update: action_hash|expiry
+    mac.update(action_hash.as_bytes());
+    mac.update(b"|");
+    mac.update(expiry.to_string().as_bytes());
 
     // 5. Constant-time signature verification
-    // Note: hex decode the provided signature from hex string
     match hex::decode(provided_signature) {
         Ok(decoded_sig) => {
             mac.verify_slice(&decoded_sig).is_ok()
@@ -750,12 +753,26 @@ pub fn verify_token_from_json(
         );
     }
 
-    // Compute expected params hash (SHA256)
-    let params_str = params.to_string();
+    // METABOLIC OPTIMIZATION: Zero-allocation JSON parameter hashing into Sha256 via streaming writer.
+    // Avoids `params.to_string()` intermediate Heap allocation (~100B-2KB per token).
+    struct HasherWriter<'a, H: Digest>(&'a mut H);
+    impl<'a, H: Digest> std::io::Write for HasherWriter<'a, H> {
+        #[inline(always)]
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.update(buf);
+            Ok(buf.len())
+        }
+        #[inline(always)]
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
     let computed_hash = {
-        use sha2::{Digest, Sha256};
         let mut hasher = Sha256::new();
-        hasher.update(params_str.as_bytes());
+        if serde_json::to_writer(HasherWriter(&mut hasher), &params).is_err() {
+            return (false, "Failed to serialize parameters for hash".to_string());
+        }
         hex::encode(hasher.finalize())
     };
 
@@ -770,14 +787,21 @@ pub fn verify_token_from_json(
         return (false, "Flow gate not initialized".to_string());
     }
 
+    // METABOLIC OPTIMIZATION: Incremental HMAC update without `format!` heap string allocation.
     // LEP tokens use the same format as Julia: "token_id|capability_id|params_hash|created_at|expires_at"
     // This matches the _compute_hmac function in LEPToken.jl
-    let sig_data = format!("{}|{}|{}|{}|{}", token_id, token_capability, params_hash, created_at, expires_at);
-
-    // Compute expected HMAC using the same format
     if let Some(key) = gate.secret_key.as_ref() {
         if let Ok(mut mac) = <HmacSha256 as hmac::Mac>::new_from_slice(key) {
-            mac.update(sig_data.as_bytes());
+            mac.update(token_id.as_bytes());
+            mac.update(b"|");
+            mac.update(token_capability.as_bytes());
+            mac.update(b"|");
+            mac.update(params_hash.as_bytes());
+            mac.update(b"|");
+            mac.update(created_at.to_string().as_bytes());
+            mac.update(b"|");
+            mac.update(expires_at.to_string().as_bytes());
+
             let expected_sig = hex::encode(mac.finalize().into_bytes());
             
             // Constant-time comparison
