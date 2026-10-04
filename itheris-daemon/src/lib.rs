@@ -37,6 +37,8 @@
 //! | safe_http_request | adaptive-kernel/capabilities/safe_http_request.jl | safe_http.rs | ✅ Complete |
 //! | mcp_client | N/A | mcp_client.rs | 🔄 In Progress |
 
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
+
 pub mod action_listener;
 pub mod ambient_sensor; // Ambient environmental sensing for autonomy
 pub mod bridge_protocol; // Itheris Bridge Protocol - Unix socket at /run/itheris/itheris.sock
