@@ -118,18 +118,31 @@ impl<T: TelemetryWriter> AmbientSensorManager<T> {
             let snapshot = self.gather_workspace_telemetry(&last_snapshot).await;
 
             if snapshot.is_significant_change(&last_snapshot.as_ref()) {
-                let payload = serde_json::json!({
-                    "intent": "ambient_perception",
-                    "target": "workspace_telemetry",
-                    "payload": &snapshot
-                })
-                .to_string();
+                #[derive(Serialize)]
+                struct AmbientTelemetryEvent<'a> {
+                    intent: &'static str,
+                    target: &'static str,
+                    payload: &'a WorkspaceSnapshot,
+                }
 
-                if let Err(e) = self.bridge_writer.send(payload.clone()) {
-                    log::error!(
-                        "[AUTONOMY] Failed to pipe ambient telemetry to Cortex: {}",
-                        e
-                    );
+                let event = AmbientTelemetryEvent {
+                    intent: "ambient_perception",
+                    target: "workspace_telemetry",
+                    payload: &snapshot,
+                };
+
+                match serde_json::to_string(&event) {
+                    Ok(payload) => {
+                        if let Err(e) = self.bridge_writer.send(payload) {
+                            log::error!(
+                                "[AUTONOMY] Failed to pipe ambient telemetry to Cortex: {}",
+                                e
+                            );
+                        }
+                    }
+                    Err(e) => {
+                        log::error!("[AUTONOMY] Failed to serialize ambient telemetry: {}", e);
+                    }
                 }
             }
 
