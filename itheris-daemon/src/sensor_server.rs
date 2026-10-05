@@ -47,13 +47,18 @@ async fn handle_sensor_client(stream: UnixStream) {
             result = broadcast_rx.recv() => {
                 match result {
                     Ok(msg) => {
-                        let _ = writer.write_all(format!("{}\n", msg).as_bytes()).await;
+                        if writer.write_all(msg.as_bytes()).await.is_err() {
+                            break;
+                        }
+                        if writer.write_all(b"\n").await.is_err() {
+                            break;
+                        }
                     }
                     Err(broadcast::error::RecvError::Lagged(_)) => continue,
                     Err(_) => break,
                 }
             }
-// Timeout to prevent hanging forever
+            // Timeout to prevent hanging forever
             _ = tokio::time::sleep(std::time::Duration::from_secs(30)) => {
                 // Send keepalive ping - telemetry format (outbound to Julia client)
                 let _ = writer.write_all(b"{\"type\":\"keepalive\",\"status\":\"ping\"}\n").await;
@@ -174,35 +179,64 @@ pub fn broadcast_consciousness_metrics(
     tcs: f64,
     cycle_count: u64,
 ) {
-    let payload = serde_json::json!({
-        "type": "consciousness_metrics",
-        "timestamp": chrono::Utc::now().to_rfc3339(),
-        "phi": phi,
-        "gws": gws,
-        "wmc": wmc,
-        "bci": bci,
-        "mcai": mcai,
-        "tcs": tcs,
-        "cycle_count": cycle_count,
-        "trust_level": "STANDARD",
-        "alert_level": "GREEN"
-    })
-    .to_string();
+    use serde::Serialize;
 
-    send_sensor_telemetry(&payload);
+    #[derive(Serialize)]
+    struct ConsciousnessMetricsPayload {
+        r#type: &'static str,
+        timestamp: String,
+        phi: f64,
+        gws: f64,
+        wmc: f64,
+        bci: f64,
+        mcai: f64,
+        tcs: f64,
+        cycle_count: u64,
+        trust_level: &'static str,
+        alert_level: &'static str,
+    }
+
+    let metrics = ConsciousnessMetricsPayload {
+        r#type: "consciousness_metrics",
+        timestamp: chrono::Utc::now().to_rfc3339(),
+        phi,
+        gws,
+        wmc,
+        bci,
+        mcai,
+        tcs,
+        cycle_count,
+        trust_level: "STANDARD",
+        alert_level: "GREEN",
+    };
+
+    if let Ok(payload) = serde_json::to_string(&metrics) {
+        send_sensor_telemetry(&payload);
+    }
 }
 
 /// Handle CLUSTER_MUTATION events from the Warden
 /// These are broadcast to connected Julia clients for failover processing
 pub fn handle_cluster_mutation(event_type: &str, agent_id: &str, mutation: &str) {
-    let payload = serde_json::json!({
-        "event_type": event_type,
-        "agent_id": agent_id,
-        "mutation": mutation,
-        "timestamp": chrono::Utc::now().to_rfc3339(),
-    }).to_string();
-    
-    // Send directly via broadcast channel
-    send_sensor_telemetry(&payload);
-    log::info!("[SENSOR] Clustered mutation event sent: {} for agent {}", mutation, agent_id);
+    use serde::Serialize;
+
+    #[derive(Serialize)]
+    struct ClusterMutationPayload<'a> {
+        event_type: &'a str,
+        agent_id: &'a str,
+        mutation: &'a str,
+        timestamp: String,
+    }
+
+    let payload_struct = ClusterMutationPayload {
+        event_type,
+        agent_id,
+        mutation,
+        timestamp: chrono::Utc::now().to_rfc3339(),
+    };
+
+    if let Ok(payload) = serde_json::to_string(&payload_struct) {
+        send_sensor_telemetry(&payload);
+        log::info!("[SENSOR] Clustered mutation event sent: {} for agent {}", mutation, agent_id);
+    }
 }
