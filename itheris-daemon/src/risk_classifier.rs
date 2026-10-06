@@ -248,13 +248,25 @@ impl RiskClassifier {
             .insert("bypass_security".to_string(), RiskLevel::Critical);
     }
 
+    /// Maximum history entries retained for audit log (bounded FIFO capacity)
+    pub const MAX_HISTORY: usize = 1000;
+
     /// Calculate LEP score using the veto equation
     ///
     /// Score = priority × (reward - risk)
     ///
     /// Negative scores result in automatic veto.
+    #[inline(always)]
     pub fn calculate_lep_score(&self, priority: f64, reward: f64, risk: f64) -> f64 {
         priority * (reward * self.config.reward_weight - risk * self.config.risk_weight)
+    }
+
+    /// Push classification into history, enforcing strict FIFO capacity bound
+    fn push_history(&mut self, classification: Classification) {
+        if self.history.len() >= Self::MAX_HISTORY {
+            self.history.remove(0);
+        }
+        self.history.push(classification);
     }
 
     /// Classify an action using LEP veto equation
@@ -298,14 +310,16 @@ impl RiskClassifier {
             .iter()
             .any(|c| capability_id.contains(c))
         {
-            return Ok(Classification {
+            let classification = Classification {
                 risk_level: RiskLevel::Critical,
                 trust_required: TrustLevel::Full,
                 lep_score: -999.0, // Absolute veto
                 vetoed: true,
                 reason: "Capability on always-veto list".to_string(),
                 risk_factors: vec!["Always-veto capability".to_string()],
-            });
+            };
+            self.push_history(classification.clone());
+            return Ok(classification);
         }
 
         // Check always-allow list
@@ -315,14 +329,16 @@ impl RiskClassifier {
             .iter()
             .any(|c| capability_id.contains(c));
         if always_allow {
-            return Ok(Classification {
+            let classification = Classification {
                 risk_level: RiskLevel::ReadOnly,
                 trust_required: TrustLevel::Restricted,
                 lep_score: 999.0, // Absolute approval
                 vetoed: false,
                 reason: "Capability on always-allow list".to_string(),
                 risk_factors: vec![],
-            });
+            };
+            self.push_history(classification.clone());
+            return Ok(classification);
         }
 
         // Get base risk from capability
@@ -393,13 +409,14 @@ impl RiskClassifier {
             risk_factors,
         };
 
-        // Store in history
-        self.history.push(classification.clone());
+        // Store in history with FIFO capacity bounding
+        self.push_history(classification.clone());
 
         Ok(classification)
     }
 
     /// Quick risk classification without LEP scoring
+    #[inline(always)]
     pub fn classify_simple(&mut self, capability_id: &str) -> RiskLevel {
         self.capability_risk
             .get(capability_id)
@@ -709,5 +726,17 @@ mod tests {
             .unwrap();
 
         assert!(result.vetoed);
+    }
+
+    #[test]
+    fn test_history_capacity_bounding() {
+        let mut classifier = RiskClassifier::new();
+
+        for i in 0..1200 {
+            let cap = if i % 2 == 0 { "observe_status" } else { "read_file" };
+            let _ = classifier.classify(cap, "{}", 1.0, 0.5, 0.0);
+        }
+
+        assert_eq!(classifier.history_count(), RiskClassifier::MAX_HISTORY);
     }
 }
