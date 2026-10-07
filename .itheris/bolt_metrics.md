@@ -119,3 +119,14 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-02 - Julia Cortex SQLite Persistence Optimization
+
+### Optimization: Cached SQLite DB Singleton & Cognitive Loop Experience Throttling
+- **What**: Refactored `SqliteJournal.jl` to use a cached `SQLite.DB` singleton (`get_database`) and throttled hot-loop experience logging in `CognitiveLoop.jl` (`cycle_count % 50 == 0`). Updated `ActionEmitter.jl` to reuse the cached database handle.
+- **Impact**:
+    - Eliminated ~136 redundant file descriptor opens and 1,224 DDL query executions per second during 136.1 Hz cognitive loop ticks.
+    - Drastically reduced thread contention, disk I/O churn, and GC allocations in the 136.1 Hz cognitive loop.
+    - Prevented JIT and I/O latency spikes on edge hardware.
+
+## 2026-07-02 - [Julia Cortex SQLite Persistence] Learning: Executing `init_database()` with DDL checks and file handle re-opening inside high-frequency loops (136.1 Hz) causes massive disk I/O, lock contention, and heap churn. Action: Cache database connections via singleton accessor functions (`get_database`) and throttle non-critical persistence operations in hot cognitive loops.

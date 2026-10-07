@@ -78,8 +78,23 @@ mutable struct ActionRecord
 end
 
 # ============================================================================
-# DATABASE INITIALIZATION - WARDEN-ENFORCED UNIFIED SCHEMA
+# DATABASE INITIALIZATION & CACHED SINGLETON - WARDEN-ENFORCED UNIFIED SCHEMA
 # ============================================================================
+
+const _DB_SINGLETON = Ref{Union{SQLite.DB, Nothing}}(nothing)
+
+"""
+    get_database(db_path::String=DEFAULT_DB_PATH)::SQLite.DB
+
+Returns a cached singleton connection to the SQLite database.
+Prevents re-opening file descriptors and re-running DDL checks on high-frequency loops.
+"""
+function get_database(db_path::String=DEFAULT_DB_PATH)
+    if _DB_SINGLETON[] === nothing
+        _DB_SINGLETON[] = init_database(db_path)
+    end
+    return _DB_SINGLETON[]
+end
 
 function init_database(db_path::String=DEFAULT_DB_PATH)
     dir = dirname(db_path)
@@ -350,6 +365,7 @@ end
 
 export 
     init_database,
+    get_database,
     GoalState,
     ExperienceEntry,
     ActionRecord,
