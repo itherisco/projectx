@@ -350,19 +350,21 @@ function cognition_cycle(state::CognitiveState, raw_input::Dict)::ActionProposal
     # Learning is gated by metabolic state (apply_metabolic_gating! is called internally)
     experience = build_learning_experience(state.perception, brain_output, state.affective_state)
 
-    # Persist experience to SQLite database for long-term memory
-    try
-        db = SqliteJournal.init_database()
-        SqliteJournal.write_experience(
-            db,
-            "learning_experience",
-            experience,
-            source="brain",
-            tags=["learning", "cognitive_loop"],
-            confidence=get(experience, :confidence, 0.5)
-        )
-    catch e
-        @warn "Failed to persist experience to SQLite journal: $e"
+    # Persist experience to SQLite database for long-term memory (throttled to every 50 cycles)
+    if state.cycle_count % 50 == 0
+        try
+            db = SqliteJournal.get_database()
+            SqliteJournal.write_experience(
+                db,
+                "learning_experience",
+                experience,
+                source="brain",
+                tags=["learning", "cognitive_loop"],
+                confidence=get(experience, :confidence, 0.5)
+            )
+        catch e
+            @warn "Failed to persist experience to SQLite journal: $e"
+        end
     end
 
     # Only attempt learning if energy is sufficient and we have valid experience
