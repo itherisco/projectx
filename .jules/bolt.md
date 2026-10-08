@@ -1,3 +1,5 @@
+## 2026-07-03 - [Zero-Allocation Perception Vector Pooling] Learning: Array literal expressions like `Float32[...]` inside hot cognitive loop ticks allocate dynamic heap arrays on every single cycle tick. Action: Pre-allocate static vectors in `RuntimeState` and use in-place index mutation (`_update_perception_vector!`) for zero-allocation telemetry pooling.
+
 ## 2026-05-18 - [sysinfo::System Reuse Optimization]
 **Learning:** Initializing `sysinfo::System` in every iteration of a polling loop is an expensive anti-pattern. The `System::new()` call performs significant heap allocations and initial system scans. Reusing a single instance and calling granular refresh methods like `refresh_memory()` provides a measurable performance boost (approx. 1.35x speedup for the specific telemetry call) and reduces heap fragmentation in long-running background tasks.
 **Action:** Always maintain a persistent `sysinfo::System` instance (protected by a Mutex in async contexts) for background monitoring loops.
