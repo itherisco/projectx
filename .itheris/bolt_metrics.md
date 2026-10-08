@@ -119,3 +119,18 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-03 - Zero-Allocation Neuro-Symbolic Perception Vector Pooling
+
+### Optimization 1: Zero-Allocation Neuro-Symbolic Perception Vector Pooling (Cortex)
+- **What**: Added pre-allocated `perception_vector::Vector{Float32}` (length 12) and `attention_vector::Vector{Float32}` (length 5) to `RuntimeState` in `adaptive-kernel/src/CognitiveRuntime.jl`. Replaced dynamic `Float32[...]` array literal allocations in `run_cognitive_runtime` and `run_single_cycle!` with in-place index assignments in `_update_perception_vector!`.
+- **Impact**:
+    - Eliminated ~200B of ephemeral array heap allocations per cognitive loop cycle tick.
+    - Prevents GC heap churn in the neuro-symbolic perception translation pipeline on edge hardware.
+
+### Optimization 2: FFI Raw Pointer Safety & Code Integrity (Warden)
+- **What**: Marked public FFI raw pointer dereference functions (`shm_notify_claw_result`, `shm_send_to_kernel`, `shm_recv_from_kernel`) as `unsafe extern "C" fn` with `# Safety` documentation comments, and updated callers in `orchestrator.rs`.
+- **Impact**:
+    - Fixed build-blocking Clippy errors (`not_unsafe_ptr_arg_deref`) and eliminated compiler warnings while preserving zero-overhead raw pointer FFI execution.
+
+## 2026-07-03 - [Zero-Allocation Perception Vector Pooling] Learning: Array literal expressions like `Float32[...]` in hot cognitive loop ticks allocate dynamic heap arrays on every cycle tick. Action: Pre-allocate static vectors in `RuntimeState` and use in-place index mutation for telemetry pooling.
