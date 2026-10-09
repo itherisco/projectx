@@ -80,7 +80,7 @@ jobs:
 
     - name: Run Rust FFI Tests
       working-directory: itheris-daemon
-      run: cargo test --release --lib ffi::brick_registry_tests --test-threads=1
+      run: cargo test --release --lib ffi::brick_registry_tests -- --test-threads=1
 
     - name: Run Mock Integration Tests
       run: |
