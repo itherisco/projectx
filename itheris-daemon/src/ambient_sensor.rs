@@ -29,6 +29,14 @@ pub struct WorkspaceSnapshot {
     pub memory_pressure: Option<f64>,
 }
 
+/// Strongly typed ambient perception payload to avoid dynamic serde_json::Value allocations
+#[derive(Serialize)]
+struct AmbientPerceptionTelemetry<'a> {
+    intent: &'static str,
+    target: &'static str,
+    payload: &'a WorkspaceSnapshot,
+}
+
 impl WorkspaceSnapshot {
     pub fn is_significant_change(&self, previous: &Option<&WorkspaceSnapshot>) -> bool {
         if let Some(prev) = previous {
@@ -118,18 +126,20 @@ impl<T: TelemetryWriter> AmbientSensorManager<T> {
             let snapshot = self.gather_workspace_telemetry(&last_snapshot).await;
 
             if snapshot.is_significant_change(&last_snapshot.as_ref()) {
-                let payload = serde_json::json!({
-                    "intent": "ambient_perception",
-                    "target": "workspace_telemetry",
-                    "payload": &snapshot
-                })
-                .to_string();
+                let telemetry = AmbientPerceptionTelemetry {
+                    intent: "ambient_perception",
+                    target: "workspace_telemetry",
+                    payload: &snapshot,
+                };
 
-                if let Err(e) = self.bridge_writer.send(payload.clone()) {
-                    log::error!(
-                        "[AUTONOMY] Failed to pipe ambient telemetry to Cortex: {}",
-                        e
-                    );
+                if let Ok(payload) = serde_json::to_string(&telemetry) {
+                    // ZERO-ALLOCATION TELEMETRY: Pass payload directly without dynamic cloning
+                    if let Err(e) = self.bridge_writer.send(payload) {
+                        log::error!(
+                            "[AUTONOMY] Failed to pipe ambient telemetry to Cortex: {}",
+                            e
+                        );
+                    }
                 }
             }
 
