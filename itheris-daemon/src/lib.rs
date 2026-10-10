@@ -1,3 +1,4 @@
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
 //! # Itheris Warden - Rust Security Layer
 //!
 //! This module exports all the security-critical modules migrated from Julia:
