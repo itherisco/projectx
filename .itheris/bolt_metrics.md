@@ -130,3 +130,13 @@
     - Resolved `clippy::never_loop` warnings while maintaining non-blocking telemetry stream reliability.
 
 ## 2026-07-15 - [Persistent MQTT Telemetry Stream] Learning: Re-instantiating client connections or constructing dynamic `serde_json::json!` AST maps in background event streams creates silent heap churn that degrades edge execution. Action: Always reuse persistent connection singletons and stream strongly typed structs with `to_vec` / `to_writer`.
+
+## 2026-07-15 - GitHub Actions CI Action Resolution Fix
+
+### Optimization: CI Workflow Action Resolution (CI/CD)
+- **What**: Replaced invalid action reference `julia:actions/cache@v1` with `julia-actions/cache@v2` in `.github/workflows/metabolic-ci.yml`.
+- **Impact**:
+    - Restored GitHub Actions CI workflow resolution and pipeline execution.
+    - Preserved deterministic dependency caching for the Julia 1.10 runtime environment.
+
+## 2026-07-15 - [CI Action Resolution Fix] Learning: Incorrect GitHub Action repository namespace references (e.g. `julia:actions/cache`) cause immediate job preparation failures before runners can execute tests. Action: Ensure official action namespace `julia-actions/cache@v2` is used for Julia dependency caching.
