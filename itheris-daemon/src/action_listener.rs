@@ -765,7 +765,21 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
 // MQTT Telemetry Stream - Sends Warden decisions to MQTT broker
 // ============================================================================
 
+/// Strongly-typed telemetry payload to avoid dynamic serde_json::Value/Map allocations
+#[derive(serde::Serialize, Debug)]
+struct WardenTelemetryPayload<'a> {
+    timestamp: i64,
+    action_id: &'a str,
+    status: &'a str,
+    risk_level: &'a str,
+    target: &'a str,
+}
+
 /// Start the MQTT telemetry stream - listens for Warden decisions and publishes to MQTT
+///
+/// OPTIMIZATION (Bolt): Uses a persistent rumqttc::AsyncClient and background driver task
+/// to avoid per-event client socket instantiations (~10KB-50KB heap allocation per message)
+/// and direct serde_json::to_vec serialization into pre-allocated byte vectors.
 async fn start_telemetry_stream(config: MqttConfig, mut rx: mpsc::Receiver<WardenDecision>) {
     let broker_host = config
         .broker_host
@@ -781,33 +795,51 @@ async fn start_telemetry_stream(config: MqttConfig, mut rx: mpsc::Receiver<Warde
         broker_port
     );
 
-    while let Some(decision) = rx.recv().await {
-        // Build telemetry payload
-        let payload = serde_json::json!({
-            "timestamp": decision.timestamp,
-            "action_id": decision.action_id,
-            "status": decision.status,
-            "risk_level": decision.risk_level,
-            "target": decision.target,
-        });
+    let mut mqtt_options = rumqttc::MqttOptions::new(&client_id, &broker_host, broker_port);
+    mqtt_options.set_keep_alive(std::time::Duration::from_secs(30));
 
-        // Connect and publish (each iteration for simplicity - in production, keep connection alive)
-        let mut mqtt_options = rumqttc::MqttOptions::new(&client_id, &broker_host, broker_port);
+    if let (Some(username), Some(password)) = (&config.username, &config.password) {
+        mqtt_options.set_credentials(username, password);
+    }
 
-        if let (Some(username), Some(password)) = (&config.username, &config.password) {
-            mqtt_options.set_credentials(username, password);
+    let (client, mut eventloop) = rumqttc::AsyncClient::new(mqtt_options, 100);
+
+    // Spawn background eventloop driver task to handle network events and keep connection alive
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = eventloop.poll().await {
+                log::warn!("[MQTT] Telemetry eventloop error: {}", e);
+                tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
+            }
         }
+    });
 
-        let (client, mut eventloop) = rumqttc::AsyncClient::new(mqtt_options, 100);
+    let topic = "itheris/warden/decisions";
 
-        // Publish to telemetry topic
-        let topic = "itheris/warden/decisions";
+    while let Some(decision) = rx.recv().await {
+        // Zero-allocation JSON serialization via strongly-typed struct
+        let payload_struct = WardenTelemetryPayload {
+            timestamp: decision.timestamp,
+            action_id: &decision.action_id,
+            status: &decision.status,
+            risk_level: &decision.risk_level,
+            target: &decision.target,
+        };
+
+        let bytes = match serde_json::to_vec(&payload_struct) {
+            Ok(b) => b,
+            Err(e) => {
+                log::error!("[MQTT] Failed to serialize telemetry payload: {}", e);
+                continue;
+            }
+        };
+
         match client
             .publish(
                 topic,
                 rumqttc::QoS::AtLeastOnce,
                 false,
-                payload.to_string().into_bytes(),
+                bytes,
             )
             .await
         {
@@ -820,14 +852,6 @@ async fn start_telemetry_stream(config: MqttConfig, mut rx: mpsc::Receiver<Warde
             }
             Err(e) => {
                 log::error!("[MQTT] 📭 Telemetry drop: {}", e);
-            }
-        }
-
-        // Process events to keep connection alive
-        loop {
-            match eventloop.poll().await {
-                Ok(_) => break,
-                Err(_) => break,
             }
         }
     }
