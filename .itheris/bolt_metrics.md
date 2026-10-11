@@ -140,3 +140,13 @@
     - Preserved deterministic dependency caching for the Julia 1.10 runtime environment.
 
 ## 2026-07-15 - [CI Action Resolution Fix] Learning: Incorrect GitHub Action repository namespace references (e.g. `julia:actions/cache`) cause immediate job preparation failures before runners can execute tests. Action: Ensure official action namespace `julia-actions/cache@v2` is used for Julia dependency caching.
+
+## 2026-07-15 - Cargo Test Runner Argument Separator Fix in CI Workflow
+
+### Optimization: Cargo Test Execution Formatting (CI/CD)
+- **What**: Added the mandatory `--` separator before `--test-threads=1` in `cargo test` step definitions inside `.github/workflows/metabolic-ci.yml`.
+- **Impact**:
+    - Resolved runner exit code 1 caused by cargo interpreting runner-specific flags (`--test-threads=1`) as unexpected cargo test arguments.
+    - Guaranteed deterministic single-threaded Rust test execution during CI workflows.
+
+## 2026-07-15 - [Cargo Test Runner Separator] Learning: Passing test harness flags like `--test-threads` to `cargo test` without the `--` separator causes cargo argument parsing errors. Action: Always use `cargo test <flags> -- --test-threads=1` in GitHub Actions workflows.
