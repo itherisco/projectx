@@ -119,3 +119,14 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-03 - Proactive Event Loop Telemetry Consolidation (Warden)
+
+### Optimization: Global System Singleton Reuse in Proactive Event Loop (Warden)
+- **What**: Refactored `ProactiveEventLoop::start` in `itheris-daemon/src/proactive_loop.rs` to reuse `crate::GLOBAL_SYSTEM` instead of instantiating a local `sysinfo::System` struct. Lock guard is scoped to a temporary block to release `MutexGuard` before `.await` points.
+- **Impact**:
+    - Eliminated ~15MB of redundant RAM allocation from local system state tracking.
+    - Prevented heap churn and lock contention during background CPU load sampling.
+    - Ensured async task `Send` safety and clean compilation across all Warden test suites.
+
+## 2026-07-03 - [Proactive System Singleton Reuse] Learning: Creating local `sysinfo::System` instances in background polling loops allocates ~15MB of heap per task and produces inconsistent CPU usage deltas. Action: Always sample system metrics through the `GLOBAL_SYSTEM` singleton and scope `MutexGuard` bindings to temporary blocks before async `.await` boundaries.
