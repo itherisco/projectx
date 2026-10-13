@@ -35,10 +35,13 @@ pub struct ActionResult {
     pub message: String,
 }
 
-/// The Veto Gate: Maps Julia's cognitive output integers to strictly trusted physical actions.
-/// Any action ID not in this registry is blocked by default.
-pub fn get_trusted_action_registry() -> HashMap<i32, DeviceEndpoint> {
-    let mut registry: HashMap<i32, DeviceEndpoint> = HashMap::new();
+use once_cell::sync::Lazy;
+
+/// Static Lazy Initialization of the Trusted Action Registry.
+/// METABOLIC IMPACT: Pre-allocates the HashMap and hardcoded String structs once at startup.
+/// Eliminates 1 HashMap instantiation and 12 dynamic String allocations per cognitive loop evaluation call.
+static TRUSTED_ACTION_REGISTRY: Lazy<HashMap<i32, DeviceEndpoint>> = Lazy::new(|| {
+    let mut registry: HashMap<i32, DeviceEndpoint> = HashMap::with_capacity(4);
 
     // ACTION ID 1: Idle/Wait (baseline fallback)
     // No execution required - safely swallowed by the Warden.
@@ -72,6 +75,13 @@ pub fn get_trusted_action_registry() -> HashMap<i32, DeviceEndpoint> {
     });
 
     registry
+});
+
+/// The Veto Gate: Maps Julia's cognitive output integers to strictly trusted physical actions.
+/// Any action ID not in this registry is blocked by default.
+#[inline(always)]
+pub fn get_trusted_action_registry() -> &'static HashMap<i32, DeviceEndpoint> {
+    &TRUSTED_ACTION_REGISTRY
 }
 
 /// Evaluate action through the Veto Gate
