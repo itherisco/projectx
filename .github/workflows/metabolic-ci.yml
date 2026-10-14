@@ -50,7 +50,7 @@ jobs:
         version: '1.10'
 
     - name: Cache Julia
-      uses: julia:actions/cache@v1
+      uses: julia-actions/cache@v2
 
     - name: Julia Dependency Audit & Test
       run: |
@@ -76,11 +76,11 @@ jobs:
 
     - name: Rust Unit Tests (Single Thread)
       working-directory: itheris-daemon
-      run: cargo test --release --lib --test-threads=1
+      run: cargo test --release --lib -- --test-threads=1
 
     - name: Run Rust FFI Tests
       working-directory: itheris-daemon
-      run: cargo test --release --lib ffi::brick_registry_tests --test-threads=1
+      run: cargo test --release --lib ffi::brick_registry_tests -- --test-threads=1
 
     - name: Run Mock Integration Tests
       run: |
