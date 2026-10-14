@@ -325,6 +325,8 @@ fn process_command(cmd: ItherisCommand, plugin_mgr: &mut PluginManager) -> Ither
 /// Handle a single client connection - synchronous version
 fn handle_connection(mut stream: StdUnixStream, plugin_mgr: Arc<Mutex<PluginManager>>) {
     let reader = BufReader::new(stream.try_clone().unwrap());
+    // Pre-allocated response buffer per socket connection to eliminate dynamic serde_json::to_string heap allocations on every legacy IPC message cycle
+    let mut response_buf = Vec::with_capacity(512);
 
     for line in reader.lines() {
         match line {
@@ -341,8 +343,13 @@ fn handle_connection(mut stream: StdUnixStream, plugin_mgr: Arc<Mutex<PluginMana
                     Err(e) => ItherisResponse::error(format!("JSON parse error: {}", e)),
                 };
 
-                let resp_json = serde_json::to_string(&response).unwrap();
-                if let Err(e) = stream.write_all(resp_json.as_bytes()) {
+                response_buf.clear();
+                if let Err(e) = serde_json::to_writer(&mut response_buf, &response) {
+                    log::warn!("Failed to serialize IPC response: {}", e);
+                    break;
+                }
+
+                if let Err(e) = stream.write_all(&response_buf) {
                     log::warn!("Failed to write response to client: {}", e);
                     break;
                 }
