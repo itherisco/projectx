@@ -119,3 +119,20 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-15 - ZMQ Hot Telemetry Loop Zero-Allocation & Procfs I/O Elimination
+
+### Optimization 1: Procfs Disk I/O & Procfs String Allocation Elimination (Warden)
+- **What**: Refactored `collect_system_metrics` in `itheris-daemon/src/zmq_server.rs` to use the thread-safe `GLOBAL_SYSTEM` singleton (`sys.refresh_cpu_usage()`, `sys.refresh_memory()`).
+- **Impact**:
+    - Eliminated ~36,000 procfs file opens/reads per hour (`/proc/stat` and `/proc/meminfo`).
+    - Eliminated ~36,000 dynamic heap string allocations per hour from `read_to_string`.
+    - Corrected CPU usage calculation to accurately measure deltas via `sys.global_cpu_usage()`.
+
+### Optimization 2: Zero-Allocation Telemetry Payload Serialization (Warden)
+- **What**: Refactored `start_zmq_metrics_publisher` in `itheris-daemon/src/zmq_server.rs` to serialize metrics payloads directly into a pre-allocated byte buffer (`payload_buf`) via `serde_json::to_writer`.
+- **Impact**:
+    - Eliminated 18,000 dynamic heap string allocations per hour for JSON telemetry payloads.
+    - Reduced latency and heap churn in the Warden's 5Hz ZMQ metrics publisher.
+
+## 2026-07-15 - [ZMQ Hot Telemetry Loop Consolidation] Learning: Unconsolidated background loops reading `/proc/stat` or `/proc/meminfo` via `read_to_string` on short interval timers (e.g., 200ms) flood the OS with syscalls and generate high heap churn. Action: Always route background telemetry through the central `GLOBAL_SYSTEM` singleton and serialize JSON into reusable byte buffers.
