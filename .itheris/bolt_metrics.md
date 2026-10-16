@@ -119,3 +119,18 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-02 - Task Orchestrator Collection Pre-allocation & FFI Safety Hardening
+
+### Optimization 1: Task Orchestrator Memory Pre-allocation (Warden)
+- **What**: Refactored `TaskOrchestrator::new` to pre-allocate capacity (`with_capacity(128)`) for both `tasks` (`HashMap`) and `pending_queue` (`BinaryHeap`).
+- **Impact**:
+    - Eliminated dynamic heap re-allocations and re-hashing during hot task submission loops.
+    - Reduced heap churn and fragmentation on memory-constrained edge hardware.
+    - Derived `Default` on `TaskPriority` with `#[default]` to streamline priority initialization.
+
+### Optimization 2: Rust-Julia FFI Safety Hardening (Warden)
+- **What**: Marked FFI raw pointer functions (`shm_notify_claw_result`, `shm_send_to_kernel`, `shm_recv_from_kernel`) as `pub unsafe extern "C" fn` with explicit `# Safety` documentation, and wrapped call sites in `unsafe {}` blocks.
+- **Impact**: Resolved build-blocking Clippy errors and enforced Rust FFI safety boundaries across the IPC bridge.
+
+## 2026-07-02 - [Task Orchestrator Pre-allocation] Learning: Unbound collections (like `HashMap::new()` and `BinaryHeap::new()`) in core kernel dispatch loops cause frequent heap re-allocations and re-hashes under heavy workloads. Action: Always pre-allocate capacity for core task queues and maps using estimated peak bounds (`with_capacity(...)`).
