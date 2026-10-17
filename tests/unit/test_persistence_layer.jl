@@ -20,7 +20,7 @@ try
     using SQLite
     using DataFrames
     
-    include(joinpath(dirname(@__FILE__), "..", "adaptive-kernel", "persistence", "PersistenceLayer.jl"))
+    include(joinpath(dirname(@__FILE__), "..", "..", "adaptive-kernel", "persistence", "PersistenceLayer.jl"))
     using .PersistenceLayer
     
     # Use test database
