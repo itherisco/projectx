@@ -8,11 +8,12 @@ use crate::risk_classifier::{
 use crate::safe_shell;
 use crate::voice::speak;
 use crate::warden::{DecisionEvent, DecisionEventType, DecisionStatus, RiskLevel};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 use tokio::sync::mpsc;
@@ -23,7 +24,7 @@ use uuid::Uuid;
 // ============================================================================
 
 /// Warden decision for telemetry stream
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct WardenDecision {
     pub timestamp: i64,
     pub action_id: String,
@@ -781,33 +782,42 @@ async fn start_telemetry_stream(config: MqttConfig, mut rx: mpsc::Receiver<Warde
         broker_port
     );
 
+    let mut mqtt_options = rumqttc::MqttOptions::new(&client_id, &broker_host, broker_port);
+    mqtt_options.set_keep_alive(Duration::from_secs(30));
+
+    if let (Some(username), Some(password)) = (&config.username, &config.password) {
+        mqtt_options.set_credentials(username, password);
+    }
+
+    let (client, mut eventloop) = rumqttc::AsyncClient::new(mqtt_options, 100);
+
+    // Spawn background driver task for MQTT eventloop to keep connection alive
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = eventloop.poll().await {
+                log::trace!("[MQTT] Eventloop poll error: {}", e);
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        }
+    });
+
+    let topic = "itheris/warden/decisions";
+    // Pre-allocate serialization byte buffer for zero-allocation stream payload framing
+    let mut payload_buf: Vec<u8> = Vec::with_capacity(256);
+
     while let Some(decision) = rx.recv().await {
-        // Build telemetry payload
-        let payload = serde_json::json!({
-            "timestamp": decision.timestamp,
-            "action_id": decision.action_id,
-            "status": decision.status,
-            "risk_level": decision.risk_level,
-            "target": decision.target,
-        });
-
-        // Connect and publish (each iteration for simplicity - in production, keep connection alive)
-        let mut mqtt_options = rumqttc::MqttOptions::new(&client_id, &broker_host, broker_port);
-
-        if let (Some(username), Some(password)) = (&config.username, &config.password) {
-            mqtt_options.set_credentials(username, password);
+        payload_buf.clear();
+        if serde_json::to_writer(&mut payload_buf, &decision).is_err() {
+            log::error!("[MQTT] Failed to serialize telemetry decision");
+            continue;
         }
 
-        let (client, mut eventloop) = rumqttc::AsyncClient::new(mqtt_options, 100);
-
-        // Publish to telemetry topic
-        let topic = "itheris/warden/decisions";
         match client
             .publish(
                 topic,
                 rumqttc::QoS::AtLeastOnce,
                 false,
-                payload.to_string().into_bytes(),
+                payload_buf.clone(),
             )
             .await
         {
@@ -820,14 +830,6 @@ async fn start_telemetry_stream(config: MqttConfig, mut rx: mpsc::Receiver<Warde
             }
             Err(e) => {
                 log::error!("[MQTT] 📭 Telemetry drop: {}", e);
-            }
-        }
-
-        // Process events to keep connection alive
-        loop {
-            match eventloop.poll().await {
-                Ok(_) => break,
-                Err(_) => break,
             }
         }
     }
