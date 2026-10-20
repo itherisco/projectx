@@ -119,3 +119,5 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-03 - [Stratified GC Loop Optimization] Learning: Per-cycle synchronous full GC calls (`GC.gc(true)`) in Julia hot loops trigger stop-the-world major garbage collection sweeps on every tick, causing ~50-150ms latency spikes and CPU thrashing. Action: Use fast incremental `GC.gc(false)` during normal cycle ticks and rely on stratified 50-cycle compaction (`GC.gc(true)`) for major heap sweeps.

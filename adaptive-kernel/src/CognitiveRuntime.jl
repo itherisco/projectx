@@ -1265,8 +1265,9 @@ action_payload = JSON3.read(m.match)
             action_payload
         end
 
-        # 5. IMMEDIATE GC: Free transient logit arrays before next cycle
-        GC.gc(true)
+        # 5. FAST INCREMENTAL GC: Collect young generation transient arrays without full STW pause.
+        # Major full GC is deferred to the stratified 50-cycle compaction sweep below.
+        GC.gc(false)
 
         # 🛡️ Type-safety guard: Ensure action_payload is a Dict before indexing
         if !(action_payload isa Dict{String, Any} || action_payload isa JSON3.Object)
@@ -1565,8 +1566,9 @@ function run_single_cycle!(rt::RuntimeState)::RuntimeState
             action_payload
         end
 
-        # 6. IMMEDIATE GC: Free transient logit arrays before next cycle
-        GC.gc(true)
+        # 6. FAST INCREMENTAL GC: Collect young generation transient arrays without full STW pause.
+        # Major full GC is deferred to the stratified 50-cycle compaction sweep below.
+        GC.gc(false)
 
         # 🛡️ Type-safety guard: Ensure action_payload is a Dict before indexing
         if !(action_payload isa Dict{String, Any} || action_payload isa JSON3.Object)
