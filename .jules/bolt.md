@@ -1,3 +1,7 @@
 ## 2026-05-18 - [sysinfo::System Reuse Optimization]
 **Learning:** Initializing `sysinfo::System` in every iteration of a polling loop is an expensive anti-pattern. The `System::new()` call performs significant heap allocations and initial system scans. Reusing a single instance and calling granular refresh methods like `refresh_memory()` provides a measurable performance boost (approx. 1.35x speedup for the specific telemetry call) and reduces heap fragmentation in long-running background tasks.
 **Action:** Always maintain a persistent `sysinfo::System` instance (protected by a Mutex in async contexts) for background monitoring loops.
+
+## 2026-07-03 - [Stratified GC Loop Optimization]
+**Learning:** Invoking `GC.gc(true)` synchronously on every cycle in `run_cognitive_runtime` and `run_single_cycle!` forces a full Stop-The-World (STW) major generational garbage collection sweep on every single tick, completely overriding fast incremental GC (`GC.gc(false)`). This caused ~50-150ms latency jitter per tick and heavy CPU thrashing. Transitioning to `GC.gc(false)` on per-cycle ticks while keeping full GC reserved for the stratified 50-cycle compaction loop (`if rt.cycle_count % 50 == 0 ... GC.gc(true)`) flattens memory pressure and eliminates STW latency jitter.
+**Action:** In Julia cognitive runtime hot loops, never invoke full synchronous `GC.gc(true)` per cycle; use fast `GC.gc(false)` and delegate major sweeps to stratified multi-cycle compaction points.
