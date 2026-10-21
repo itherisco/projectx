@@ -119,3 +119,14 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-03 - Zero-Allocation Bridge IPC Serialization (Warden)
+
+### Optimization 1: Reusable Unix Socket IPC Response Buffer (Warden)
+- **What**: Refactored `handle_bridge_connection` in `itheris-daemon/src/bridge_protocol.rs` to pre-allocate a persistent `response_buf: Vec<u8>` per Unix socket connection and stream JSON responses directly via `serde_json::to_writer`, appending `b'\n'` framing bytes directly.
+- **Impact**:
+    - Completely eliminated ephemeral `serde_json::to_string` heap allocations and `format!("{}\n", json)` string formatting allocations per IPC action cycle.
+    - Dropped bridge IPC response latency and reduced heap fragmentation on resource-constrained edge nodes.
+    - Standardized zero-allocation stream writing across all Unix socket handlers in the Warden.
+
+## 2026-07-03 - [Zero-Allocation Bridge IPC Serialization] Learning: Calling `serde_json::to_string` followed by `format!("{}\n", json)` in socket handlers creates 2 dynamic string allocations per message, leading to severe heap churn in high-frequency IPC loops. Action: Always pre-allocate a persistent `response_buf: Vec<u8>` per socket connection and stream JSON directly using `serde_json::to_writer(&mut buf, &val)` followed by `buf.push(b'\n')`.

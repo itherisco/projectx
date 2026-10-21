@@ -356,6 +356,8 @@ async fn handle_bridge_connection(stream: tokio::net::UnixStream, state: BridgeP
     let mut reader = BufReader::new(stream);
     let mut line = String::new();
     let mut request_count: u32 = 0;
+    // Pre-allocated response buffer to eliminate heap re-allocations on IPC serializations
+    let mut response_buf: Vec<u8> = Vec::with_capacity(1024);
 
     loop {
         line.clear();
@@ -387,11 +389,12 @@ async fn handle_bridge_connection(stream: tokio::net::UnixStream, state: BridgeP
                         execution_id: Uuid::new_v4().to_string(),
                         timestamp: Utc::now().to_rfc3339(),
                     };
-                    if let Ok(json) = serde_json::to_string(&result) {
-                        let framed = format!("{}\n", json);
+                    response_buf.clear();
+                    if serde_json::to_writer(&mut response_buf, &result).is_ok() {
+                        response_buf.push(b'\n');
                         match timeout(
                             CONNECTION_WRITE_TIMEOUT,
-                            reader.get_mut().write_all(framed.as_bytes()),
+                            reader.get_mut().write_all(&response_buf),
                         )
                         .await
                         {
@@ -427,11 +430,12 @@ async fn handle_bridge_connection(stream: tokio::net::UnixStream, state: BridgeP
                                 execution_id: Uuid::new_v4().to_string(),
                                 timestamp: Utc::now().to_rfc3339(),
                             };
-                            if let Ok(json) = serde_json::to_string(&result) {
-                                let framed = format!("{}\n", json);
+                            response_buf.clear();
+                            if serde_json::to_writer(&mut response_buf, &result).is_ok() {
+                                response_buf.push(b'\n');
                                 let _ = timeout(
                                     CONNECTION_WRITE_TIMEOUT,
-                                    reader.get_mut().write_all(framed.as_bytes()),
+                                    reader.get_mut().write_all(&response_buf),
                                 )
                                 .await;
                             }
@@ -447,11 +451,12 @@ async fn handle_bridge_connection(stream: tokio::net::UnixStream, state: BridgeP
                             execution_id: Uuid::new_v4().to_string(),
                             timestamp: Utc::now().to_rfc3339(),
                         };
-                        if let Ok(json) = serde_json::to_string(&result) {
-                            let framed = format!("{}\n", json);
+                        response_buf.clear();
+                        if serde_json::to_writer(&mut response_buf, &result).is_ok() {
+                            response_buf.push(b'\n');
                             match timeout(
                                 CONNECTION_WRITE_TIMEOUT,
-                                reader.get_mut().write_all(framed.as_bytes()),
+                                reader.get_mut().write_all(&response_buf),
                             )
                             .await
                             {
@@ -487,12 +492,13 @@ async fn handle_bridge_connection(stream: tokio::net::UnixStream, state: BridgeP
                     timestamp: Utc::now().to_rfc3339(),
                 });
 
-                // Send response with timeout
-                if let Ok(json) = serde_json::to_string(&result) {
-                    let framed = format!("{}\n", json);
+                // Send response with timeout using pre-allocated zero-allocation buffer
+                response_buf.clear();
+                if serde_json::to_writer(&mut response_buf, &result).is_ok() {
+                    response_buf.push(b'\n');
                     match timeout(
                         CONNECTION_WRITE_TIMEOUT,
-                        reader.get_mut().write_all(framed.as_bytes()),
+                        reader.get_mut().write_all(&response_buf),
                     )
                     .await
                     {
