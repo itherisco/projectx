@@ -868,8 +868,12 @@ pub extern "C" fn shm_is_initialized() -> i32 {
 }
 
 /// Send message to kernel (C ABI)
+///
+/// # Safety
+///
+/// `payload` must be a valid, non-null pointer to at least `payload_size` bytes of readable memory.
 #[no_mangle]
-pub extern "C" fn shm_send_to_kernel(msg_type: u8, payload: *const u8, payload_size: usize) -> i32 {
+pub unsafe extern "C" fn shm_send_to_kernel(msg_type: u8, payload: *const u8, payload_size: usize) -> i32 {
     // Validate inputs
     if payload.is_null() || payload_size > MAX_PAYLOAD_SIZE {
         return -1;
@@ -897,8 +901,12 @@ pub extern "C" fn shm_send_to_kernel(msg_type: u8, payload: *const u8, payload_s
 }
 
 /// Receive message from kernel (C ABI)
+///
+/// # Safety
+///
+/// Output pointers must be valid and non-null if written to.
 #[no_mangle]
-pub extern "C" fn shm_recv_from_kernel(
+pub unsafe extern "C" fn shm_recv_from_kernel(
     _msg_type: *mut u8,
     _payload: *mut u8,
     _max_payload_size: usize,
@@ -909,38 +917,15 @@ pub extern "C" fn shm_recv_from_kernel(
     -1
 }
 
-/// Send claw result notification to Julia via shared memory ring buffer
-/// Called after Claw execution completes successfully
-#[no_mangle]
-pub extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_char) -> i32 {
-    use std::ffi::CStr;
-
-    if result_json.is_null() {
-        return -1;
-    }
-
-    // Convert C string to Rust string
-    let c_str = unsafe { CStr::from_ptr(result_json) };
-    let result_str = match c_str.to_str() {
-        Ok(s) => s,
-        Err(_) => return -2,
-    };
-
-    // Validate JSON contains required fields
-    if !result_str.contains("\"task_id\"") || !result_str.contains("\"success\"") {
-        log::warn!("[IPC] Invalid ClawResult JSON - missing required fields");
-        return -3;
-    }
-
-    // Serialize to payload with ClawResult entry type
-    let entry_type = IPCEntryType::ClawResult;
-    let payload = result_str.as_bytes();
-
-    // Validate payload size
+/// Send claw result raw bytes to Julia via shared memory ring buffer.
+/// Zero-allocation helper that writes byte slices directly into shared memory.
+pub fn shm_notify_claw_result_bytes(payload: &[u8]) -> i32 {
     if payload.len() > MAX_PAYLOAD_SIZE {
         log::warn!("[IPC] ClawResult payload too large: {} bytes", payload.len());
         return -4;
     }
+
+    let entry_type = IPCEntryType::ClawResult;
 
     // Write to the response region of shared memory
     // This mirrors the Julia-side shm_send_to_kernel layout
@@ -1007,6 +992,37 @@ pub extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_cha
     }
 
     0
+}
+
+/// Send claw result notification to Julia via shared memory ring buffer
+/// Called after Claw execution completes successfully
+///
+/// # Safety
+///
+/// `result_json` must be a valid, non-null, null-terminated C string pointer pointing
+/// to initialized memory for the duration of the call.
+#[no_mangle]
+pub unsafe extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_char) -> i32 {
+    use std::ffi::CStr;
+
+    if result_json.is_null() {
+        return -1;
+    }
+
+    // Convert C string to Rust string
+    let c_str = unsafe { CStr::from_ptr(result_json) };
+    let result_str = match c_str.to_str() {
+        Ok(s) => s,
+        Err(_) => return -2,
+    };
+
+    // Validate JSON contains required fields
+    if !result_str.contains("\"task_id\"") || !result_str.contains("\"success\"") {
+        log::warn!("[IPC] Invalid ClawResult JSON - missing required fields");
+        return -3;
+    }
+
+    shm_notify_claw_result_bytes(result_str.as_bytes())
 }
 
 #[cfg(test)]
