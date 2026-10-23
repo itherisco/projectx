@@ -119,3 +119,13 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-03 - Zero-Allocation ClawResult IPC Dispatch Optimization
+
+### Optimization: Direct Stream & Byte Notification (Warden)
+- **What**: Refactored `Orchestrator::spawn_claw` in `itheris-daemon/src/orchestrator.rs` to stream `ClawResult` directly into a pre-allocated `Vec<u8>` buffer via `serde_json::to_writer` and submit byte references directly to `shm_notify_claw_result_bytes`.
+- **Impact**:
+    - Eliminated dynamic `String` (`serde_json::to_string`) and `CString` heap allocations on every Claw dispatch cycle.
+    - Reduced heap fragmentation and allocation latency in the Warden's IPC feedback loop.
+
+## 2026-07-03 - [Zero-Allocation ClawResult IPC Dispatch Optimization] Learning: Serializing structs to intermediate `String` and `CString` before writing to FFI / shared memory ring buffers creates unnecessary dynamic heap churn. Action: Stream JSON directly into pre-allocated byte buffers (`Vec<u8>`) using `serde_json::to_writer` and accept raw byte slices in SHM write functions.

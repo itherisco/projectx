@@ -909,43 +909,29 @@ pub extern "C" fn shm_recv_from_kernel(
     -1
 }
 
-/// Send claw result notification to Julia via shared memory ring buffer
-/// Called after Claw execution completes successfully
-#[no_mangle]
-pub extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_char) -> i32 {
-    use std::ffi::CStr;
-
-    if result_json.is_null() {
+/// Notify Julia of Claw result directly via byte slice in shared memory (Zero-Allocation)
+pub fn shm_notify_claw_result_bytes(payload: &[u8]) -> i32 {
+    if payload.is_empty() {
         return -1;
     }
 
-    // Convert C string to Rust string
-    let c_str = unsafe { CStr::from_ptr(result_json) };
-    let result_str = match c_str.to_str() {
-        Ok(s) => s,
-        Err(_) => return -2,
-    };
-
-    // Validate JSON contains required fields
-    if !result_str.contains("\"task_id\"") || !result_str.contains("\"success\"") {
+    // Zero-allocation JSON validation checking required field keys in raw byte stream
+    let has_task_id = payload.windows(9).any(|w| w == b"\"task_id\"");
+    let has_success = payload.windows(9).any(|w| w == b"\"success\"");
+    if !has_task_id || !has_success {
         log::warn!("[IPC] Invalid ClawResult JSON - missing required fields");
         return -3;
     }
 
-    // Serialize to payload with ClawResult entry type
     let entry_type = IPCEntryType::ClawResult;
-    let payload = result_str.as_bytes();
 
-    // Validate payload size
     if payload.len() > MAX_PAYLOAD_SIZE {
         log::warn!("[IPC] ClawResult payload too large: {} bytes", payload.len());
         return -4;
     }
 
-    // Write to the response region of shared memory
-    // This mirrors the Julia-side shm_send_to_kernel layout
+    // Write directly to shared memory ring buffer
     unsafe {
-        // Get the mapped address
         let mapped_addr = IPC_MAPPED_ADDR.load(Ordering::SeqCst);
         if mapped_addr == 0 {
             log::warn!("[IPC] Shared memory not initialized for claw result");
@@ -954,13 +940,11 @@ pub extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_cha
 
         let ptr = mapped_addr as *mut u8;
 
-        // Get atomic indices with Acquire ordering
         let head_ptr = ptr.add(SHM_HEAD_OFFSET) as *const AtomicUsize;
         let tail_ptr = ptr.add(SHM_TAIL_OFFSET) as *const AtomicUsize;
         let head_val = (*head_ptr).load(Ordering::Acquire);
         let tail_val = (*tail_ptr).load(Ordering::Acquire);
 
-        // Check for buffer saturation
         if head_val - tail_val >= RING_BUFFER_ENTRIES {
             log::warn!("[IPC] Ring buffer full, dropping claw result");
             return -6;
@@ -970,26 +954,21 @@ pub extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_cha
         let occupied_base = ptr.add(SHM_OCCUPIED_OFFSET);
         let slot_occupied_ptr = occupied_base.add(slot) as *mut AtomicBool;
 
-        // Double-check slot not occupied
         if (*slot_occupied_ptr).load(Ordering::Acquire) {
             log::warn!("[IPC] Slot unexpectedly occupied for claw result");
             return -7;
         }
 
-        // Write to payload area (payload starts after header)
         let slot_payload_ptr = ptr.add(SHM_PAYLOAD_OFFSET + slot * IPCEntry::SIZE);
 
-        // Write IPC entry header at CORRECT offsets matching IPCEntry layout
         std::ptr::write(slot_payload_ptr as *mut u32, IPC_MAGIC);
         std::ptr::write((slot_payload_ptr as *mut u16).add(2), IPC_VERSION);
-        std::ptr::write(slot_payload_ptr.add(6), entry_type as u8);  // entry_type at offset 6
-        std::ptr::write(slot_payload_ptr.add(7), 0u8); // flags at offset 7
+        std::ptr::write(slot_payload_ptr.add(6), entry_type as u8);
+        std::ptr::write(slot_payload_ptr.add(7), 0u8);
 
-        // Write length prefix at offset 8
         let len_bytes = (payload.len() as u32).to_le_bytes();
         std::ptr::copy_nonoverlapping(len_bytes.as_ptr(), slot_payload_ptr.add(8), 4);
 
-        // Write payload
         if !payload.is_empty() {
             std::ptr::copy_nonoverlapping(
                 payload.as_ptr(),
@@ -998,15 +977,30 @@ pub extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_cha
             );
         }
 
-        // Set occupied flag with Release ordering
         (*slot_occupied_ptr).store(true, Ordering::Release);
 
-        // Advance head pointer
         let head_mut_ptr = ptr.add(SHM_HEAD_OFFSET) as *mut AtomicUsize;
         (*head_mut_ptr).fetch_add(1, Ordering::Release);
     }
 
     0
+}
+
+/// Send claw result notification to Julia via shared memory ring buffer (C ABI)
+///
+/// # Safety
+///
+/// `result_json` must be a valid, null-terminated C string pointer.
+#[no_mangle]
+pub unsafe extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_char) -> i32 {
+    use std::ffi::CStr;
+
+    if result_json.is_null() {
+        return -1;
+    }
+
+    let c_str = CStr::from_ptr(result_json);
+    shm_notify_claw_result_bytes(c_str.to_bytes())
 }
 
 #[cfg(test)]
