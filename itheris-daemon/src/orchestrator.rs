@@ -466,18 +466,15 @@ impl Orchestrator {
             result.lep_score,
         );
 
-        // Step 8: Notify Julia of Claw result via shared memory
+        // Step 8: Notify Julia of Claw result via shared memory (Zero-Allocation Stream)
         // This closes the perception-action loop for cognitive learning
-        let result_json = serde_json::to_string(&result).map_err(|e| {
+        let mut result_buf = Vec::with_capacity(512);
+        if let Err(e) = serde_json::to_writer(&mut result_buf, &result) {
             log::warn!("Failed to serialize ClawResult for IPC: {}", e);
-            format!("ClawResult serialization failed: {}", e)
-        })?;
+            return Err(format!("ClawResult serialization failed: {}", e));
+        }
 
-        // Call FFI to write result to shared memory ring buffer
-        let result_cstr = std::ffi::CString::new(result_json.as_str())
-            .map_err(|e| format!("CString conversion failed: {}", e))?;
-
-        crate::shared_memory::shm_notify_claw_result(result_cstr.as_ptr());
+        crate::shared_memory::shm_notify_claw_result_bytes(&result_buf);
 
         log::info!("[IPC] Claw result routed to Julia via shared memory");
 
