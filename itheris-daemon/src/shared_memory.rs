@@ -909,36 +909,11 @@ pub extern "C" fn shm_recv_from_kernel(
     -1
 }
 
-/// Send claw result notification to Julia via shared memory ring buffer
-/// Called after Claw execution completes successfully
-#[no_mangle]
-pub extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_char) -> i32 {
-    use std::ffi::CStr;
-
-    if result_json.is_null() {
-        return -1;
-    }
-
-    // Convert C string to Rust string
-    let c_str = unsafe { CStr::from_ptr(result_json) };
-    let result_str = match c_str.to_str() {
-        Ok(s) => s,
-        Err(_) => return -2,
-    };
-
-    // Validate JSON contains required fields
-    if !result_str.contains("\"task_id\"") || !result_str.contains("\"success\"") {
-        log::warn!("[IPC] Invalid ClawResult JSON - missing required fields");
-        return -3;
-    }
-
-    // Serialize to payload with ClawResult entry type
-    let entry_type = IPCEntryType::ClawResult;
-    let payload = result_str.as_bytes();
-
-    // Validate payload size
-    if payload.len() > MAX_PAYLOAD_SIZE {
-        log::warn!("[IPC] ClawResult payload too large: {} bytes", payload.len());
+/// Send claw result notification to Julia via shared memory ring buffer using raw byte slice.
+/// Eliminates dynamic String and CString allocations.
+pub fn shm_notify_claw_result_bytes(payload: &[u8]) -> i32 {
+    if payload.is_empty() || payload.len() > MAX_PAYLOAD_SIZE {
+        log::warn!("[IPC] ClawResult payload size invalid: {} bytes", payload.len());
         return -4;
     }
 
@@ -982,7 +957,7 @@ pub extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_cha
         // Write IPC entry header at CORRECT offsets matching IPCEntry layout
         std::ptr::write(slot_payload_ptr as *mut u32, IPC_MAGIC);
         std::ptr::write((slot_payload_ptr as *mut u16).add(2), IPC_VERSION);
-        std::ptr::write(slot_payload_ptr.add(6), entry_type as u8);  // entry_type at offset 6
+        std::ptr::write(slot_payload_ptr.add(6), IPCEntryType::ClawResult as u8);  // entry_type at offset 6
         std::ptr::write(slot_payload_ptr.add(7), 0u8); // flags at offset 7
 
         // Write length prefix at offset 8
@@ -1007,6 +982,23 @@ pub extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_cha
     }
 
     0
+}
+
+/// Send claw result notification to Julia via shared memory ring buffer
+/// Called after Claw execution completes successfully
+#[no_mangle]
+pub extern "C" fn shm_notify_claw_result(result_json: *const std::os::raw::c_char) -> i32 {
+    use std::ffi::CStr;
+
+    if result_json.is_null() {
+        return -1;
+    }
+
+    // Convert C string to Rust string reference safely
+    let c_str = unsafe { CStr::from_ptr(result_json) };
+    let bytes = c_str.to_bytes();
+
+    shm_notify_claw_result_bytes(bytes)
 }
 
 #[cfg(test)]
