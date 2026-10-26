@@ -765,7 +765,16 @@ pub async fn start_action_listener(socket_path: &str, state: Arc<WardenServiceSt
 // MQTT Telemetry Stream - Sends Warden decisions to MQTT broker
 // ============================================================================
 
-/// Start the MQTT telemetry stream - listens for Warden decisions and publishes to MQTT
+#[derive(serde::Serialize)]
+struct TelemetryPayload<'a> {
+    timestamp: i64,
+    action_id: &'a str,
+    status: &'a str,
+    risk_level: &'a str,
+    target: &'a str,
+}
+
+/// Start the MQTT telemetry stream - listens for Warden decisions and publishes to MQTT using a persistent client.
 async fn start_telemetry_stream(config: MqttConfig, mut rx: mpsc::Receiver<WardenDecision>) {
     let broker_host = config
         .broker_host
@@ -781,33 +790,49 @@ async fn start_telemetry_stream(config: MqttConfig, mut rx: mpsc::Receiver<Warde
         broker_port
     );
 
-    while let Some(decision) = rx.recv().await {
-        // Build telemetry payload
-        let payload = serde_json::json!({
-            "timestamp": decision.timestamp,
-            "action_id": decision.action_id,
-            "status": decision.status,
-            "risk_level": decision.risk_level,
-            "target": decision.target,
-        });
+    let mut mqtt_options = rumqttc::MqttOptions::new(&client_id, &broker_host, broker_port);
+    if let (Some(username), Some(password)) = (&config.username, &config.password) {
+        mqtt_options.set_credentials(username, password);
+    }
 
-        // Connect and publish (each iteration for simplicity - in production, keep connection alive)
-        let mut mqtt_options = rumqttc::MqttOptions::new(&client_id, &broker_host, broker_port);
+    // Instantiate persistent MQTT client and eventloop driver
+    let (client, mut eventloop) = rumqttc::AsyncClient::new(mqtt_options, 100);
 
-        if let (Some(username), Some(password)) = (&config.username, &config.password) {
-            mqtt_options.set_credentials(username, password);
+    // Spawn background task to drive MQTT network event loop continuously
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = eventloop.poll().await {
+                log::debug!("[MQTT] EventLoop poll status: {:?}", e);
+                tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
+            }
         }
+    });
 
-        let (client, mut eventloop) = rumqttc::AsyncClient::new(mqtt_options, 100);
+    let topic = "itheris/warden/decisions";
 
-        // Publish to telemetry topic
-        let topic = "itheris/warden/decisions";
+    while let Some(decision) = rx.recv().await {
+        let payload_struct = TelemetryPayload {
+            timestamp: decision.timestamp,
+            action_id: &decision.action_id,
+            status: &decision.status,
+            risk_level: &decision.risk_level,
+            target: &decision.target,
+        };
+
+        let payload_bytes = match serde_json::to_vec(&payload_struct) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                log::error!("[MQTT] Failed to serialize telemetry payload: {}", e);
+                continue;
+            }
+        };
+
         match client
             .publish(
                 topic,
                 rumqttc::QoS::AtLeastOnce,
                 false,
-                payload.to_string().into_bytes(),
+                payload_bytes,
             )
             .await
         {
@@ -820,14 +845,6 @@ async fn start_telemetry_stream(config: MqttConfig, mut rx: mpsc::Receiver<Warde
             }
             Err(e) => {
                 log::error!("[MQTT] 📭 Telemetry drop: {}", e);
-            }
-        }
-
-        // Process events to keep connection alive
-        loop {
-            match eventloop.poll().await {
-                Ok(_) => break,
-                Err(_) => break,
             }
         }
     }
