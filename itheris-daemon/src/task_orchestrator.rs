@@ -44,18 +44,13 @@ pub enum TaskError {
 }
 
 /// Task priority
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum TaskPriority {
     Low = 0,
+    #[default]
     Normal = 1,
     High = 2,
     Critical = 3,
-}
-
-impl Default for TaskPriority {
-    fn default() -> Self {
-        TaskPriority::Normal
-    }
 }
 
 /// Task status
@@ -264,9 +259,11 @@ impl TaskOrchestrator {
         rate_limit: u32,
         rate_window_secs: u64,
     ) -> Self {
+        // Bolt Optimization: Pre-allocate capacity (128) for task lookup map and pending priority queue.
+        // Prevents dynamic heap re-allocations and rehashing overhead during task burst submissions on edge hardware.
         Self {
-            tasks: HashMap::new(),
-            pending_queue: BinaryHeap::new(),
+            tasks: HashMap::with_capacity(128),
+            pending_queue: BinaryHeap::with_capacity(128),
             auth: JWTAuth::with_defaults(),
             budget: MetabolicBudget::new(budget_total, budget_reset_secs),
             rate_limiter: TaskRateLimiter::new(rate_limit as usize, rate_window_secs),
