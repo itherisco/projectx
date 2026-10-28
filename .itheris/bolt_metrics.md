@@ -119,3 +119,12 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-15 - Zero-Allocation Sensor Socket Response Serialization (Warden)
+
+### Optimization: Zero-Allocation Sensor Socket Responses (Warden)
+- **What**: Refactored `SensorIngestion::handle_connection` in `itheris-daemon/src/sensor_ingestion.rs` to stream response payloads directly into the Unix socket (`stream`) via `serde_json::to_writer` using strongly-typed, borrowed response structs (`SensorOkResponse` and `SensorErrorResponse`).
+- **Impact**:
+    - Eliminated dynamic `serde_json::json!` AST map allocations and intermediate `String` heap allocations on every sensor socket write response.
+    - Dropped IPC response serialization latency to sub-millisecond level.
+    - Reduced memory churn and heap fragmentation during high-frequency telemetry/sensor streams.

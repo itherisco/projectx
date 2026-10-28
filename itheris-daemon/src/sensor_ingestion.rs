@@ -514,11 +514,16 @@ impl SensorIngestion {
         if !validated.is_valid {
             log::warn!("Invalid sensor data: {:?}", validated.error);
             // Still respond with error
-            let error_msg = serde_json::json!({
-                "status": "error",
-                "error": validated.error
-            });
-            let _ = stream.write_all(error_msg.to_string().as_bytes());
+            #[derive(Serialize)]
+            struct SensorErrorResponse<'a> {
+                status: &'static str,
+                error: Option<&'a str>,
+            }
+            let error_msg = SensorErrorResponse {
+                status: "error",
+                error: validated.error.as_deref(),
+            };
+            let _ = serde_json::to_writer(&mut stream, &error_msg);
             return None;
         }
 
@@ -526,13 +531,20 @@ impl SensorIngestion {
         let event = SensorEvent::from(&validated);
 
         // Send success response
-        let response = serde_json::json!({
-            "status": "ok",
-            "event_id": event.event_id,
-            "sensor_id": event.sensor_id,
-            "timestamp": event.timestamp
-        });
-        let _ = stream.write_all(response.to_string().as_bytes());
+        #[derive(Serialize)]
+        struct SensorOkResponse<'a> {
+            status: &'static str,
+            event_id: &'a str,
+            sensor_id: &'a str,
+            timestamp: i64,
+        }
+        let response = SensorOkResponse {
+            status: "ok",
+            event_id: &event.event_id,
+            sensor_id: &event.sensor_id,
+            timestamp: event.timestamp,
+        };
+        let _ = serde_json::to_writer(&mut stream, &response);
 
         Some(event)
     }
