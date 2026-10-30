@@ -74,15 +74,15 @@ pub fn start_zmq_metrics_subscriber() {
         );
 
         loop {
-            match socket.recv_string(0) {
-                Ok(Ok(msg)) => {
-                    // Forward the metrics to sensor broadcast for SSE
-                    crate::sensor_server::send_sensor_telemetry(&msg);
-                }
-                Ok(Err(bytes)) => {
-                    // Fallback: try to convert bytes to string
-                    let msg = String::from_utf8_lossy(&bytes).to_string();
-                    crate::sensor_server::send_sensor_telemetry(&msg);
+            // Optimization: Use recv_bytes with zero-copy UTF-8 validation to avoid
+            // allocating dynamic String objects on every ZMQ telemetry packet.
+            match socket.recv_bytes(0) {
+                Ok(bytes) => {
+                    if let Ok(msg) = std::str::from_utf8(&bytes) {
+                        crate::sensor_server::send_sensor_telemetry(msg);
+                    } else {
+                        crate::sensor_server::send_sensor_telemetry(&String::from_utf8_lossy(&bytes));
+                    }
                 }
                 Err(e) => {
                     log::error!("ZMQ metrics subscriber error: {}", e);

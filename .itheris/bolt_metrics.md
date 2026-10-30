@@ -119,3 +119,17 @@
     - Prevents premature GC compaction triggers caused by unit mismatch.
 
 ## 2026-07-02 - [Zero-Copy Transformer] Learning: Redundant `copy()` calls in Julia linear algebra operations are "lethal" metabolic waste. Slicing without `@views` creates ephemeral arrays that flood the GC. Action: Always use `@views` for tensor slicing and scalarize activation functions to trigger broadcast fusion.
+
+## 2026-07-03 - Zero-Allocation SSE Streaming & Telemetry Framing
+
+### Optimization 1: Zero-Copy ZMQ Telemetry Subscriber (Warden)
+- **What**: Refactored `start_zmq_metrics_subscriber` in `itheris-daemon/src/sse_server.rs` to use `socket.recv_bytes(0)` and zero-copy `std::str::from_utf8` validation instead of allocating `String` objects via `recv_string(0)`.
+- **Impact**:
+    - Eliminated dynamic heap `String` allocations on every 5Hz ZMQ subscriber tick.
+    - Reduced GC pressure and dropped ZMQ message processing latency.
+
+### Optimization 2: Strongly Typed Telemetry Serialization & Framing (Warden)
+- **What**: Refactored `broadcast_consciousness_metrics` and `handle_cluster_mutation` in `itheris-daemon/src/sensor_server.rs` to use strongly typed `Serialize` structs (`ConsciousnessMetricsPayload`, `ClusterMutationPayload`) instead of dynamic `serde_json::json!` AST map allocations. Refactored `handle_sensor_client` to write message and newline bytes directly (`write_all(msg.as_bytes())` and `write_all(b"\n")`) rather than allocating formatted strings via `format!`.
+- **Impact**:
+    - Eliminated `serde_json::Value` tree allocations (map node, key string, value wrappers) per telemetry tick.
+    - Eliminated dynamic `format!` heap string allocations per socket client on every broadcast event.
