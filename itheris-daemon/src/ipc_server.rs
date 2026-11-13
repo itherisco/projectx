@@ -384,7 +384,7 @@ fn default_requested_by() -> String {
 }
 
 /// Response from Warden - Protocol
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WardenResponse {
     pub status: String,
     #[serde(default)]
@@ -393,7 +393,9 @@ pub struct WardenResponse {
     pub error: Option<String>,
     #[serde(default)]
     pub execution_id: Option<String>,
+    #[serde(default)]
     pub timestamp: String,
+    #[serde(default)]
     pub confidence: f32,
     #[serde(default)]
     pub sources: Vec<String>,
@@ -478,11 +480,11 @@ fn action_type_to_risk(action_type: &ActionType) -> RiskLevel {
     }
 }
 
-async fn handle_request(request: BrainRequest, kernel: Arc<ItherisDaemonKernel>) -> WardenResponse {
+async fn handle_request(request: BrainRequest, kernel: Arc<ItherisDaemonKernel>, ipc_peer_principal: Option<String>) -> WardenResponse {
     let intent_lower = request.intent.to_lowercase();
 
-    // VETO GATE: Handle cortex_action intent - maps action_id to trusted physical actions
-    // VETO GATE: Handle cortex_action intent - maps action_id to trusted physical actions
+    // IOCAFL-001 vertical slice: cortex_action must go through authenticated Execution Broker + SIM actuator.
+    // Old direct HTTP veto_gate execution path is intentionally removed for this route (fail-closed).
     if intent_lower == "cortex_action" {
         let action_id = request
             .params
@@ -491,20 +493,75 @@ async fn handle_request(request: BrainRequest, kernel: Arc<ItherisDaemonKernel>)
             .and_then(|v| v.as_i64())
             .map(|v| v as i32);
 
-        match action_id {
-            Some(id) => {
-                let cortex_action = crate::veto_gate::CortexAction { action_id: id };
-                let result = crate::veto_gate::process_cortex_action(cortex_action);
-                if result.success {
+        let Some(id) = action_id else {
+            return WardenResponse::vetoed("cortex_action requires action_id in params");
+        };
+
+        let broker_socket = std::env::var("ITHERIS_IOCAFL_BROKER_SOCKET")
+            .unwrap_or_else(|_| "/run/itheris/iocafl_exec_broker.sock".to_string());
+        let cycle_id = request.params.as_ref()
+            .and_then(|p| p.get("cycle_id")).and_then(|v| v.as_str())
+            .unwrap_or("unknown-cycle").to_string();
+        let proposal_id = request.params.as_ref()
+            .and_then(|p| p.get("proposal_id")).and_then(|v| v.as_str())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| format!("proposal-cortex-{}-{}", id, uuid::Uuid::new_v4()));
+        let entity_hint = request.params.as_ref()
+            .and_then(|p| p.get("entity_id")).and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+
+        let req = serde_json::json!({
+            "contract_version": 1,
+            "cycle_id": cycle_id,
+            "proposal_id": proposal_id,
+            "action": { "kind": "cortex_action", "action_id": id },
+            "entity_id_hint": entity_hint,
+            "proxied_principal": ipc_peer_principal,
+        });
+        let line = match serde_json::to_string(&req) {
+            Ok(s) => s + "\n",
+            Err(e) => return WardenResponse::error(&format!("IOCAFL request encode failed: {}", e)),
+        };
+
+        // Synchronous UDS client (handler runs in async context; use blocking std stream for simplicity).
+        let result: Result<String, String> = (|| {
+            use std::io::{BufRead, BufReader, Write};
+            use std::os::unix::net::UnixStream;
+            let mut stream = UnixStream::connect(&broker_socket).map_err(|e| format!("BROKER_UNAVAILABLE: {}", e))?;
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+            let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(10)));
+            stream.write_all(line.as_bytes()).map_err(|e| format!("BROKER_IO: {}", e))?;
+            stream.flush().map_err(|e| format!("BROKER_IO: {}", e))?;
+            let mut reader = BufReader::new(stream);
+            let mut resp = String::new();
+            reader.read_line(&mut resp).map_err(|e| format!("BROKER_IO: {}", e))?;
+            Ok(resp)
+        })();
+
+        match result {
+            Ok(resp_line) => {
+                let v: serde_json::Value = match serde_json::from_str(resp_line.trim()) {
+                    Ok(v) => v,
+                    Err(e) => return WardenResponse::error(&format!("IOCAFL invalid broker response: {}", e)),
+                };
+                let status = v.get("status").and_then(|x| x.as_str()).unwrap_or("ERROR");
+                if status == "EXECUTION_COMPLETED" {
                     return WardenResponse::sanctioned(serde_json::json!({
-                        "status": "executed",
-                        "message": result.message
+                        "status": "executed_via_iocafl_sim",
+                        "broker_result": v
                     }));
+                } else if status == "DENY" {
+                    let reason = v.get("reason").and_then(|x| x.as_str()).unwrap_or("DENY");
+                    return WardenResponse::vetoed(&format!("IOCAFL_DENY: {}", reason));
                 } else {
-                    return WardenResponse::vetoed(&result.message);
+                    let reason = v.get("reason").and_then(|x| x.as_str()).unwrap_or("ERROR");
+                    return WardenResponse::error(&format!("IOCAFL_ERROR: {}", reason));
                 }
             }
-            None => return WardenResponse::vetoed("cortex_action requires action_id in params"),
+            Err(e) => {
+                // Fail closed: no fallback to physical HTTP path.
+                return WardenResponse::vetoed(&format!("IOCAFL_DENY: {}", e));
+            }
         }
     }
 
@@ -626,6 +683,13 @@ async fn handle_connection(stream: UnixStream, kernel: Arc<ItherisDaemonKernel>,
     let _connection_id = CONNECTION_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
     ACTIVE_CONNECTIONS.fetch_add(1, Ordering::Relaxed);
 
+    // Capture OS-authenticated IPC peer identity for downstream authorization context (IOCAFL).
+    let ipc_peer_principal = stream.peer_cred().ok().map(|c| {
+        let pid = c.pid().map(|p| p.to_string()).unwrap_or_else(|| "unknown".to_string());
+        let _ = pid; // pid is correlation-only; principal is uid/gid
+        format!("unix:{}:{}", c.uid(), c.gid())
+    });
+
     let (reader, writer) = tokio::io::split(stream);
     let mut broadcast_rx = get_ipc_broadcast().subscribe();
 
@@ -673,7 +737,7 @@ async fn handle_connection(stream: UnixStream, kernel: Arc<ItherisDaemonKernel>,
 
                                             // Handle the first request (typically heartbeat) before persistent loop
                                             let start = Instant::now();
-                                            let response = handle_request(request, kernel.clone()).await;
+                                            let response = handle_request(request, kernel.clone(), ipc_peer_principal.clone()).await;
                                             if let Ok(mut resp_vec) = serde_json::to_vec(&response) {
                                                 resp_vec.push(b'\n');
                                                 let mut bridge_lock = get_julia_bridge().lock().await;
@@ -699,7 +763,7 @@ async fn handle_connection(stream: UnixStream, kernel: Arc<ItherisDaemonKernel>,
                                                     if let Ok(request) = serde_json::from_str::<BrainRequest>(trimmed) {
                                                         TOTAL_REQUESTS.fetch_add(1, Ordering::Relaxed);
                                                         let start = Instant::now();
-                                                        let response = handle_request(request, kernel.clone()).await;
+                                                        let response = handle_request(request, kernel.clone(), ipc_peer_principal.clone()).await;
                                                         if let Ok(mut resp_vec) = serde_json::to_vec(&response) {
                                                             resp_vec.push(b'\n');
                                                             // Write via bridge to the julia_brain connection
@@ -733,7 +797,7 @@ let elapsed = start.elapsed();
                                             // This allows short-lived connections to work even if persistent listener exists
                                             drop(bridge);
                                             let start = Instant::now();
-                                            let response = handle_request(request, kernel.clone()).await;
+                                            let response = handle_request(request, kernel.clone(), ipc_peer_principal.clone()).await;
                                             if let Ok(mut resp_vec) = serde_json::to_vec(&response) {
                                                 resp_vec.push(b'\n');
                                                 if let ConnectionEnd::Normal(ref mut w) = connection_end {
@@ -745,7 +809,7 @@ let elapsed = start.elapsed();
                                         }
                                     } else {
                                         let start = Instant::now();
-                                        let response = handle_request(request, kernel.clone()).await;
+                                        let response = handle_request(request, kernel.clone(), ipc_peer_principal.clone()).await;
                                         if let Ok(mut resp_vec) = serde_json::to_vec(&response) {
                                             resp_vec.push(b'\n');
                                             if let ConnectionEnd::Normal(ref mut w) = connection_end {

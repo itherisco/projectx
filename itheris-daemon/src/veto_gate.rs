@@ -105,66 +105,26 @@ pub fn evaluate_action(cortex_action_id: i32) -> Result<Option<DeviceEndpoint>, 
     }
 }
 
-/// Execute a physical action against a trusted endpoint using blocking HTTP
-pub fn execute_physical_action(endpoint: &DeviceEndpoint) -> ActionResult {
-    let url = format!("http://{}/{}", endpoint.ip, endpoint.path.trim_start_matches('/'));
-
-    log::info!("🔌 [VETO GATE] Executing action against {}...", endpoint.ip);
-
-    match reqwest::blocking::Client::new()
-        .post(&url)
-        .header("Content-Type", "application/json")
-        .body(endpoint.payload.clone())
-        .send()
-    {
-        Ok(response) => {
-            let status_code = response.status().as_u16();
-            if response.status().is_success() {
-                log::info!("✅ [VETO GATE] Physical action executed successfully (HTTP {})", status_code);
-                ActionResult {
-                    success: true,
-                    message: format!("Action executed: HTTP {}", status_code),
-                }
-            } else {
-                log::error!("❌ [VETO GATE] Physical action failed: HTTP {}", status_code);
-                ActionResult {
-                    success: false,
-                    message: format!("Execution failed: HTTP {}", status_code),
-                }
-            }
-        }
-        Err(e) => {
-            log::error!("❌ [VETO GATE] HTTP request error: {}", e);
-            ActionResult {
-                success: false,
-                message: format!("HTTP error: {}", e),
-            }
-        }
+/// IOCAFL-001: Physical HTTP execution is disabled for the remediated cortex_action vertical slice.
+/// This function must not perform real network/device operations.
+pub fn execute_physical_action(_endpoint: &DeviceEndpoint) -> ActionResult {
+    log::error!("🚫 [VETO GATE/IOCAFL] Direct physical HTTP execution is disabled for cortex_action. Route via IOCAFL broker/SIM only.");
+    ActionResult {
+        success: false,
+        message: "IOCAFL_DENY: DIRECT_PHYSICAL_EXECUTION_DISABLED".to_string(),
     }
 }
 
-/// Process a CortexAction through the Veto Gate (public API)
+/// IOCAFL-001: cortex_action execution is mediated by the Execution Broker + SIM actuator.
+/// This legacy API must not perform physical execution.
 pub fn process_cortex_action(action: CortexAction) -> ActionResult {
-    // Step 1: Evaluate action against trusted registry
     match evaluate_action(action.action_id) {
-        Ok(Some(endpoint)) => {
-            // Step 2: Execute if trusted
-            execute_physical_action(&endpoint)
-        }
-        Ok(None) => {
-            // Action ID 1 (idle) - no execution needed
-            ActionResult {
-                success: true,
-                message: "Idle state - no action required".to_string(),
-            }
-        }
-        Err(e) => {
-            // Veto - block the action
-            ActionResult {
-                success: false,
-                message: e,
-            }
-        }
+        Ok(Some(_endpoint)) => ActionResult {
+            success: false,
+            message: format!("IOCAFL_DENY: USE_BROKER_SUBMIT_AND_EXECUTE for action_id {}", action.action_id),
+        },
+        Ok(None) => ActionResult { success: true, message: "Idle state - no direct action required".to_string() },
+        Err(e) => ActionResult { success: false, message: e },
     }
 }
 
